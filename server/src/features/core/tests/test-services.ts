@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptSync } from "../utils/attempt";
 import type { BackendServicesModules } from "../types";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -7,9 +9,11 @@ import type { BackendDatabaseClient } from "../database/database";
 import type { OpenRouterServiceInterface } from "../../open-router/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SocialServiceInterface } from "../../social/types";
-import { ImagesService } from "../../images/services/images-service";
+import { createImagesService } from "../live/create-images-service";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
+import type { LinkedInServiceInterface } from "../../linkedIn/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
 import {
   TestStripeService,
@@ -20,7 +24,6 @@ import type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
 } from "../../entitlements/services/types";
-import type { ScraperServiceInterface } from "../../scrapers/types";
 import type {
   BookMetadataPatch,
   BooksServiceInterface,
@@ -37,6 +40,7 @@ import {
 import { TestPdfIngestionRunnerService } from "../../pdf-ingestion/services/test-pdf-ingestion-runner-service";
 import { TestAutoTaggingBackfillRunnerService } from "../../auto-tagging/services/test-auto-tagging-backfill-runner-service";
 import { TestMediaTranscriptionRunnerService } from "../../page-interactions/services/test-media-transcription-runner-service";
+import { TestNamedEntityIndexingRunnerService } from "../../named-entities/services/test-named-entity-indexing-runner-service";
 import { TestSaveContentBulkImportRunnerService } from "../../page-interactions/services/test-save-content-bulk-import-runner-service";
 import {
   TestOpenRouterService,
@@ -96,7 +100,6 @@ export type TestBackendServiceOverrides = {
   instagram?: TestInstagramServiceOptions;
   tiktok?: TestTiktokServiceOptions;
   reddit?: TestRedditServiceOptions;
-  scrapers?: TestScraperServiceOptions;
   airtable?: TestAirtableServiceOptions;
   featurebase?: TestFeaturebaseServiceOptions;
   assemblyAI?: TestAssemblyAIServiceOptions;
@@ -110,6 +113,7 @@ export type TestBackendServiceOverrides = {
   autoTaggingBackfillRunner?: TestAutoTaggingBackfillRunnerService;
   saveContentBulkImportRunner?: TestSaveContentBulkImportRunnerService;
   mediaTranscriptionRunner?: TestMediaTranscriptionRunnerService;
+  namedEntityIndexingRunner?: TestNamedEntityIndexingRunnerService;
   books?: TestBooksServiceOptions;
 };
 
@@ -122,28 +126,14 @@ export type TestBooksServiceOptions = {
 export class TestBooksService implements BooksServiceInterface {
   constructor(private readonly options: TestBooksServiceOptions = {}) {}
 
-  async fetchBookCover(
-    _sourceUrl: string,
-  ): Promise<Awaited<ReturnType<BooksServiceInterface["fetchBookCover"]>>> {
-    return {
-      bytes: ONE_PIXEL_PNG_BYTES,
-      contentType: "image/png",
-    };
-  }
+  fetchBookCover: BooksServiceInterface["fetchBookCover"] = () =>
+    Effect.succeed({ bytes: ONE_PIXEL_PNG_BYTES, contentType: "image/png" });
 
-  async searchOpenLibrary(
-    _params: Parameters<BooksServiceInterface["searchOpenLibrary"]>[0],
-  ): Promise<Awaited<ReturnType<BooksServiceInterface["searchOpenLibrary"]>>> {
-    return [];
-  }
+  searchOpenLibrary: BooksServiceInterface["searchOpenLibrary"] = () =>
+    Effect.succeed([]);
 
-  async searchOpenLibraryAuthors(
-    _params: Parameters<BooksServiceInterface["searchOpenLibraryAuthors"]>[0],
-  ): Promise<
-    Awaited<ReturnType<BooksServiceInterface["searchOpenLibraryAuthors"]>>
-  > {
-    return [];
-  }
+  searchOpenLibraryAuthors: BooksServiceInterface["searchOpenLibraryAuthors"] =
+    () => Effect.succeed([]);
 
   async enrichBook(
     entity: Partial<BookContentEntity>,
@@ -155,11 +145,6 @@ export class TestBooksService implements BooksServiceInterface {
 export type TestRevenueCatServiceOptions = {
   customerStateByUserId?: Record<string, RevenueCatCustomerState>;
   getCustomerState?: (appUserId: string) => Promise<RevenueCatCustomerState>;
-};
-
-export type TestScraperServiceOptions = {
-  jsonByUrl?: Record<string, unknown>;
-  fetchJSON?: <T>(urlToScrape: string) => Promise<T>;
 };
 
 export type TestAirtableServiceOptions = {
@@ -178,20 +163,30 @@ export function createFallbackTestOpenRouterService(
 }
 
 export class TestSocialService implements SocialServiceInterface {
-  async fetchRemoteImageAsset() {
-    return {
+  fetchRemoteImageAsset() {
+    return Effect.succeed({
       bytes: ONE_PIXEL_PNG_BYTES,
       contentType: "image/png",
-    };
+    });
   }
 }
 
-export class TestLinkedInService extends LinkedInService {
-  async fetchPublicPost(url: string) {
-    return extractLinkedInPostSaveDataFromHtml({
-      url,
-      html: await this.fetchPublicPostHtml(url),
-    });
+export class TestLinkedInService
+  extends LinkedInService
+  implements LinkedInServiceInterface
+{
+  fetchPublicCompany() {
+    return Effect.fail(
+      new Error("LinkedIn companies require the Memex Social API"),
+    );
+  }
+
+  fetchPublicPost(url: string) {
+    return this.fetchPublicPostHtmlEffect(url).pipe(
+      Effect.flatMap((html) =>
+        attemptSync(() => extractLinkedInPostSaveDataFromHtml({ url, html })),
+      ),
+    );
   }
 }
 
@@ -204,32 +199,6 @@ function buildDefaultRevenueCatCustomerState(
     hasActiveMobileEntitlement: false,
     activeMobileProductIds: [],
   };
-}
-
-export class TestScraperService implements ScraperServiceInterface {
-  private jsonByUrl = new Map<string, unknown>();
-
-  constructor(private options: TestScraperServiceOptions = {}) {
-    for (const [url, value] of Object.entries(options.jsonByUrl ?? {})) {
-      this.jsonByUrl.set(url, value);
-    }
-  }
-
-  setJSON(params: { url: string; payload: unknown }) {
-    this.jsonByUrl.set(params.url, params.payload);
-  }
-
-  async fetchJSON<T>(urlToScrape: string): Promise<T> {
-    if (this.options.fetchJSON) {
-      return this.options.fetchJSON<T>(urlToScrape);
-    }
-
-    if (!this.jsonByUrl.has(urlToScrape)) {
-      throw new Error(`No test scraper payload configured for ${urlToScrape}`);
-    }
-
-    return this.jsonByUrl.get(urlToScrape) as T;
-  }
 }
 
 export class TestAirtableService implements AirtableServiceInterface {
@@ -249,12 +218,14 @@ export class TestAirtableService implements AirtableServiceInterface {
     return this.usersByEmail.get(email);
   }
 
-  async createOrUpdateUser(user: AirtableUser): Promise<void> {
-    if (this.options.createOrUpdateUser) {
-      return this.options.createOrUpdateUser(user);
-    }
+  createOrUpdateUser(user: AirtableUser): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      if (this.options.createOrUpdateUser) {
+        return this.options.createOrUpdateUser(user);
+      }
 
-    this.usersByEmail.set(user.email, user);
+      this.usersByEmail.set(user.email, user);
+    });
   }
 }
 
@@ -263,11 +234,13 @@ export class TestFeaturebaseService implements FeaturebaseServiceInterface {
 
   constructor(private options: TestFeaturebaseServiceOptions = {}) {}
 
-  async upsertContact(contact: FeaturebaseContact): Promise<void> {
-    if (this.options.upsertContact) {
-      return this.options.upsertContact(contact);
-    }
-    this.contacts.push(contact);
+  upsertContact(contact: FeaturebaseContact): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      if (this.options.upsertContact) {
+        return this.options.upsertContact(contact);
+      }
+      this.contacts.push(contact);
+    });
   }
 }
 
@@ -289,15 +262,19 @@ export class TestRevenueCatService implements RevenueCatServiceInterface {
     this.customerStateByUserId.set(params.userId, params.customerState);
   }
 
-  async getCustomerState(appUserId: string): Promise<RevenueCatCustomerState> {
-    if (this.options.getCustomerState) {
-      return this.options.getCustomerState(appUserId);
-    }
+  getCustomerState(
+    appUserId: string,
+  ): Effect.Effect<RevenueCatCustomerState, unknown> {
+    return attempt(async () => {
+      if (this.options.getCustomerState) {
+        return this.options.getCustomerState(appUserId);
+      }
 
-    return (
-      this.customerStateByUserId.get(appUserId) ??
-      buildDefaultRevenueCatCustomerState(appUserId)
-    );
+      return (
+        this.customerStateByUserId.get(appUserId) ??
+        buildDefaultRevenueCatCustomerState(appUserId)
+      );
+    });
   }
 }
 
@@ -328,7 +305,6 @@ export function createRemainingTestServices(
   overrides: TestBackendServiceOverrides = {},
 ) {
   return {
-    scrapers: new TestScraperService(overrides.scrapers),
     airtable: new TestAirtableService(overrides.airtable),
     featurebase: new TestFeaturebaseService(overrides.featurebase),
     assemblyAI: new TestAssemblyAIService(overrides.assemblyAI),
@@ -341,6 +317,9 @@ export function createRemainingTestServices(
     saveContentBulkImportRunner:
       overrides.saveContentBulkImportRunner ??
       new TestSaveContentBulkImportRunnerService(),
+    namedEntityIndexingRunner:
+      overrides.namedEntityIndexingRunner ??
+      new TestNamedEntityIndexingRunnerService(),
     mediaTranscriptionRunner:
       overrides.mediaTranscriptionRunner ??
       new TestMediaTranscriptionRunnerService(),
@@ -369,7 +348,7 @@ export function createTestBackendServices(options?: {
         globalThis.fetch(input, init),
       ),
     }),
-    images: new ImagesService({
+    images: createImagesService({
       fetch: (input, init) => globalThis.fetch(input, init),
       outbound: new SafeOutboundRequestService((input, init) =>
         globalThis.fetch(input, init),
@@ -404,7 +383,6 @@ export function createTestBackendServices(options?: {
     reddit: highPriorityServices.reddit,
     stripe: highPriorityServices.stripe,
     revenueCat: highPriorityServices.revenueCat,
-    scrapers: remainingServices.scrapers,
     airtable: remainingServices.airtable,
     featurebase: remainingServices.featurebase,
     assemblyAI: remainingServices.assemblyAI,
@@ -413,6 +391,7 @@ export function createTestBackendServices(options?: {
     autoTaggingBackfillRunner: remainingServices.autoTaggingBackfillRunner,
     saveContentBulkImportRunner: remainingServices.saveContentBulkImportRunner,
     mediaTranscriptionRunner: remainingServices.mediaTranscriptionRunner,
+    namedEntityIndexingRunner: remainingServices.namedEntityIndexingRunner,
     books: remainingServices.books,
     mediaTranscription: highPriorityServices.mediaTranscription,
     xaiSpeechToText: highPriorityServices.xaiSpeechToText,

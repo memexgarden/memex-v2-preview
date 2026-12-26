@@ -22,8 +22,8 @@ Use only the user's authorized browser session and selected X app. Do not accept
 
 ## Discover and orient without secrets
 
-1. Connect the Memex MCP server using its normal host authorization flow. Call `discover_actions` for setting own X/Twitter credentials. Use the returned action cards and their current `name` and `inputSummary`, rather than guessing direct HTTP endpoints or searching for Memex authentication tokens.
-2. Discover `x.credentials.status` and call it using `read_action` with `input: {}`. It returns configured/valid flags, configured field names and validation timestamps only. If valid credentials are already configured and the user did not request replacement, report that and stop. There is no action to retrieve saved credentials.
+1. Connect the Memex MCP server using its normal host authorization flow. Call `read` with the path `x.credentials` to list the actions for own X/Twitter credentials. Use the returned `tool` and `input` of each action, rather than guessing direct HTTP endpoints or searching for Memex authentication tokens.
+2. Call `read` with the path `x.credentials.status` and `input: {}`. It returns configured/valid flags, configured field names and validation timestamps only. If valid credentials are already configured and the user did not request replacement, report that and stop. There is no action to retrieve saved credentials.
 3. In the user's browser, identify the intended X account, developer project and app from non-secret metadata before inspecting keys. Start at the user-provided official developer portal; X's current developer-app documentation links to `https://console.x.com`. Follow official portal/login redirects only, and do not collect another app's or account's keys.
 4. Inspect the current app's authentication settings and the fields Memex requires. Do not assume that the portal's labels, URLs or DOM selectors are permanent. Discover those details programmatically without returning secret-bearing HTML, response bodies, headers or cookies.
 
@@ -46,7 +46,7 @@ Existing secrets may be revealable or available only when first generated. Do no
 
 ## Encrypt before returning data to the agent
 
-1. Once the app is identified and private execution is ready, discover `x.credentials.prepare`, then call it through `write_action` with `input: {}`. Read the setup object from the action result's `output` (typically `result.structuredContent.output`). It contains `setupToken`, public `publicKey`, `expiresAt`, `requiredFields` and `optionalFields`. It is bound to the current Memex account and expires in ten minutes.
+1. Once the app is identified and private execution is ready, call `write` with the path `x.credentials.prepare` and `input: {}`. Read the setup object from the action result's `output` (typically `result.structuredContent.output`). It contains `setupToken`, public `publicKey`, `expiresAt`, `requiredFields` and `optionalFields`. It is bound to the current Memex account and expires in ten minutes.
 2. Pass only that public setup object into the private collector. Within the collector, read the selected portal's values into a local `credentials` object using the field names above. Never return that object or any raw browser response. Obtain all required values from the same frontend/account, or stop without saving.
 3. Run this portable Web Crypto helper inside the private program, then emit/return only its result. The helper does not read the browser itself: the host's private collection code supplies `credentials` without placing values in tool-visible source or arguments.
 
@@ -105,11 +105,11 @@ async function sealMemexXCredentials(setup, credentials) {
 
 ## Save and verify without reading keys back
 
-1. Discover `x.credentials.save`. Call its returned `write_action` card with the encrypted helper result as `input`. Supply no user ID, plaintext fields or additional properties. Memex decrypts within its backend and reuses the same X validation, encrypted storage and sync key-change flow as Settings.
+1. Call `write` with the path `x.credentials.save` and the encrypted helper result as `input`. Supply no user ID, plaintext fields or additional properties. Memex decrypts within its backend and reuses the same X validation, encrypted storage and sync key-change flow as Settings.
 2. Check `credential.configured` and `credential.valid` in the result. Discover and call `x.credentials.status` for a separate metadata-only readback. Confirm that the four required field names are configured and validation succeeded. A generic failure is not permission to request or reveal saved keys.
 3. On validation failure, inspect only safe frontend/account/permission metadata and describe the failure without credential values. Do not silently retry on Memex's keys, start a paid data fetch or claim sync is running. Existing sync configuration is updated by Memex's canonical hooks; new sync connections and imports need their own explicit authorization.
 4. Report the account/app by non-secret name, whether credentials were saved and validated, and anything left to configure. Do not echo the encrypted envelope or any raw credential values. Close secret-bearing portal views and clear private collector references when done; JavaScript does not guarantee immediate memory zeroization.
 
 ## Official reference
 
-Use the current portal UI and Memex's discovered field contract as the runtime source of truth. X's app guide covers credential types, app permissions and reauthorization: `https://docs.x.com/fundamentals/developer-apps`.
+Use the current portal UI and Memex's returned field contract as the runtime source of truth. X's app guide covers credential types, app permissions and reauthorization: `https://docs.x.com/fundamentals/developer-apps`.

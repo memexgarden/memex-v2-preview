@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchRetrievalExecutor } from "@app/common/features/page-interactions/types";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -160,20 +161,25 @@ export function createSearchWorld({
     user: {},
     search: {
       getUserLibraryChangeMarker: async () => world.marker,
-      getRankedPageEntities: async (_userId: string, ids: string[]) =>
-        world.documents
-          .filter(
-            ({ id, saved }) => saved !== false && ids.includes(contentIdOf(id)),
-          )
-          .map(entityOf),
-      getSearchChunkTexts: async (ids: string[]) =>
-        world.documents.flatMap((document) =>
-          (document.chunks ?? [{ text: `Text of ${document.id}` }])
-            .map(({ text }, index) => ({
-              id: chunkId(document.id, index),
-              text,
-            }))
-            .filter(({ id }) => ids.includes(id)),
+      getRankedPageEntities: (_userId: string, ids: string[]) =>
+        Effect.sync(() =>
+          world.documents
+            .filter(
+              ({ id, saved }) =>
+                saved !== false && ids.includes(contentIdOf(id)),
+            )
+            .map(entityOf),
+        ),
+      getSearchChunkTexts: (ids: string[]) =>
+        Effect.sync(() =>
+          world.documents.flatMap((document) =>
+            (document.chunks ?? [{ text: `Text of ${document.id}` }])
+              .map(({ text }, index) => ({
+                id: chunkId(document.id, index),
+                text,
+              }))
+              .filter(({ id }) => ids.includes(id)),
+          ),
         ),
       getSocialBacklinks: noReferences,
       getValidRewriteCacheEntry: async () => null,
@@ -231,7 +237,7 @@ export function createSearchWorld({
       }),
     },
     search: {
-      executeSearchRpc: async ({ payload }: { payload: Json }) => {
+      executeSearchRpc: ({ payload }: { payload: Json }) => {
         const params = payload.p_search_params as Json;
         const ids = (params.p_content_entity_ids ?? []) as string[];
         const types = (params.p_content_types ?? []) as string[];
@@ -240,10 +246,10 @@ export function createSearchWorld({
             (!ids.length || ids.includes(contentIdOf(id))) &&
             (!types.length || types.includes(type ?? "web")),
         );
-        return {
+        return Effect.succeed({
           content_ids: passing.map(({ id }) => contentIdOf(id)),
           named_entity_content_ids: [],
-        };
+        });
       },
     },
     logger: Object.fromEntries(
@@ -313,8 +319,10 @@ export function createSearchWorld({
         candidates: Array<{ id: string }>;
       }) => ({
         rankedIds: candidates.map(({ id }) => id).toReversed(),
+        confidentIds: [],
         rerankModelSelection: modelSelection,
       }),
+      findGoodMatchesJev: async () => [],
       rerankCandidates: async ({
         candidates,
       }: {

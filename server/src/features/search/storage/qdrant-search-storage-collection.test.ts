@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { QdrantHttpError } from "../utils/qdrant-http-error";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import {
   testQdrantHttp,
   type QdrantHttpRequest,
 } from "../utils/test-qdrant-http";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 const createTestQdrantHttp = testQdrantHttp(
   (config) => new QdrantSearchStorage(config),
@@ -69,9 +70,8 @@ describe("Qdrant endpoint", () => {
     ).toThrow("Qdrant timeout must be a positive integer");
   });
 
-  test("names the collection and the sync target", () => {
+  test("names the sync target", () => {
     const { storage } = createTestQdrantHttp();
-    expect(storage.getCollectionName()).toBe("memex_test");
     expect(storage.getSyncTarget()).toBe(
       "https://qdrant.test/collections/memex_test",
     );
@@ -122,7 +122,7 @@ describe("Qdrant collection setup", () => {
     const { storage, requests } = createTestQdrantHttp(
       createCollectionServer(),
     );
-    await storage.ensureCollection();
+    await runBoundaryEffect(storage.ensureCollection());
 
     expect(requests.map(describeRequest)).toEqual([
       `GET ${COLLECTION}/exists`,
@@ -164,18 +164,52 @@ describe("Qdrant collection setup", () => {
   });
 
   test.each([
-    ["ram", true, false, false, undefined, "keyword"],
-    ["balanced", true, true, true, true, { type: "keyword", on_disk: true }],
-    ["disk", false, true, true, true, { type: "keyword", on_disk: true }],
+    ["ram", true, false, false, undefined, "keyword", "uuid"],
+    [
+      "tenant-ram",
+      true,
+      true,
+      false,
+      undefined,
+      { type: "keyword", on_disk: true },
+      { type: "uuid", is_tenant: true, on_disk: false },
+    ],
+    [
+      "balanced",
+      true,
+      true,
+      true,
+      true,
+      { type: "keyword", on_disk: true },
+      { type: "uuid", on_disk: true },
+    ],
+    [
+      "disk",
+      false,
+      true,
+      true,
+      true,
+      { type: "keyword", on_disk: true },
+      { type: "uuid", on_disk: true },
+    ],
   ])(
     "applies the %s memory mode to a new collection",
-    async (mode, alwaysRam, onDiskPayload, sparseOnDisk, hnsw, index) => {
+    async (
+      mode,
+      alwaysRam,
+      onDiskPayload,
+      sparseOnDisk,
+      hnsw,
+      index,
+      userIdsIndex,
+    ) => {
       vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", mode);
       const { storage, requests } = createTestQdrantHttp(
         createCollectionServer(),
       );
-      await storage.ensureCollection();
+      await runBoundaryEffect(storage.ensureCollection());
       expect(requests[1].body).toMatchObject({
+        vectors: { dense: { on_disk: true } },
         sparse_vectors: { lexical: { index: { on_disk: sparseOnDisk } } },
         quantization_config: { scalar: { always_ram: alwaysRam } },
         on_disk_payload: onDiskPayload,
@@ -188,13 +222,60 @@ describe("Qdrant collection setup", () => {
         field_name: "content_id",
         field_schema: index,
       });
+      expect(requests[6].body).toEqual({
+        field_name: "user_ids",
+        field_schema: userIdsIndex,
+      });
     },
   );
+
+  test("upgrading tenant to tenant-ram only patches quantization_config", async () => {
+    vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "tenant-ram");
+    const tenantExisting = existing({
+      config: {
+        params: {
+          vectors: { dense: { size: 1536, distance: "Cosine", on_disk: true } },
+          sparse_vectors: {
+            lexical: { modifier: "idf", index: { on_disk: false } },
+          },
+          on_disk_payload: true,
+        },
+        quantization_config: {
+          scalar: { type: "int8", quantile: 0.99, always_ram: false },
+        },
+        hnsw_config: { on_disk: false },
+      },
+      payload_schema: {
+        content_id: { data_type: "keyword", params: { on_disk: true } },
+        revision: { data_type: "integer", params: { on_disk: true } },
+        chunk_type: { data_type: "keyword", params: { on_disk: true } },
+        user_ids: {
+          data_type: "uuid",
+          params: { is_tenant: true, on_disk: false },
+        },
+      },
+    });
+    const { storage, requests } = createTestQdrantHttp(
+      createCollectionServer(tenantExisting),
+    );
+    await runBoundaryEffect(storage.ensureCollection());
+    expect(requests.map(describeRequest)).toEqual([
+      `GET ${COLLECTION}/exists`,
+      `GET ${COLLECTION}/cluster`,
+      `GET ${COLLECTION}`,
+      `PATCH ${COLLECTION}`,
+    ]);
+    expect(requests[3].body).toEqual({
+      quantization_config: {
+        scalar: { type: "int8", quantile: 0.99, always_ram: true },
+      },
+    });
+  });
 
   test("refuses an unknown memory mode before a request", async () => {
     vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "fast");
     const { storage, requests } = createTestQdrantHttp();
-    await expect(storage.ensureCollection()).rejects.toThrow(
+    await expect(runBoundaryEffect(storage.ensureCollection())).rejects.toThrow(
       'Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "fast"',
     );
     expect(requests).toEqual([]);
@@ -228,7 +309,7 @@ describe("Qdrant collection setup", () => {
     const { storage, requests } = createTestQdrantHttp(
       createCollectionServer(existing()),
     );
-    await storage.ensureCollection();
+    await runBoundaryEffect(storage.ensureCollection());
     expect(requests.map(describeRequest)).toEqual([
       `GET ${COLLECTION}/exists`,
       `GET ${COLLECTION}/cluster`,
@@ -252,16 +333,20 @@ describe("Qdrant collection setup", () => {
     const wrongVectors = existing();
     wrongVectors.config.params.vectors.dense.size = 768;
     await expect(
-      createTestQdrantHttp(
-        createCollectionServer(wrongVectors),
-      ).storage.ensureCollection(),
+      runBoundaryEffect(
+        createTestQdrantHttp(
+          createCollectionServer(wrongVectors),
+        ).storage.ensureCollection(),
+      ),
     ).rejects.toThrow("Qdrant collection is incompatible");
     const wrongIndex = existing();
     wrongIndex.payload_schema.content_id.data_type = "integer";
     await expect(
-      createTestQdrantHttp(
-        createCollectionServer(wrongIndex),
-      ).storage.ensureCollection(),
+      runBoundaryEffect(
+        createTestQdrantHttp(
+          createCollectionServer(wrongIndex),
+        ).storage.ensureCollection(),
+      ),
     ).rejects.toThrow(
       "Qdrant payload index content_id has an incompatible type",
     );
@@ -287,7 +372,7 @@ describe("Qdrant collection setup", () => {
       ...existing(),
       payload_schema: {},
     });
-    await storage.ensureCollection();
+    await runBoundaryEffect(storage.ensureCollection());
     expect(requests.map(describeRequest)).toEqual([
       `GET ${COLLECTION}/exists`,
       `PUT ${COLLECTION}`,
@@ -310,7 +395,7 @@ describe("Qdrant collection setup", () => {
         return new Response(null, { status: 500 });
       return server(request);
     });
-    await storage.ensureCollection();
+    await runBoundaryEffect(storage.ensureCollection());
     expect(state).toBe("Active");
     expect(requests.slice(0, 5).map(describeRequest)).toEqual([
       `GET ${COLLECTION}/exists`,
@@ -327,9 +412,9 @@ describe("Qdrant collection setup", () => {
         ? shards("Initializing")
         : server(request),
     );
-    const failed = expect(storage.ensureCollection()).rejects.toThrow(
-      "Qdrant collection did not become ready",
-    );
+    const failed = expect(
+      runBoundaryEffect(storage.ensureCollection()),
+    ).rejects.toThrow("Qdrant collection did not become ready");
     await vi.advanceTimersByTimeAsync(30_000);
     await failed;
     expect(describeRequest(requests.at(-1)!)).toBe(`GET ${COLLECTION}/cluster`);
@@ -344,9 +429,9 @@ describe("Qdrant collection setup", () => {
           : new Promise<never>(() => {}),
       { timeoutMs: 60_000 },
     );
-    const failed = expect(storage.ensureCollection()).rejects.toThrow(
-      "Qdrant collection did not become ready",
-    );
+    const failed = expect(
+      runBoundaryEffect(storage.ensureCollection()),
+    ).rejects.toThrow("Qdrant collection did not become ready");
     await vi.advanceTimersByTimeAsync(30_000);
     await failed;
     expect(requests).toHaveLength(2);
@@ -357,7 +442,7 @@ describe("Qdrant collection setup", () => {
     const wrongVectors = existing();
     wrongVectors.config.params.vectors.dense.size = 768;
     await expect(
-      lostCreation(wrongVectors).storage.ensureCollection(),
+      runBoundaryEffect(lostCreation(wrongVectors).storage.ensureCollection()),
     ).rejects.toThrow("Qdrant collection is incompatible");
   });
 
@@ -368,7 +453,9 @@ describe("Qdrant collection setup", () => {
     const { storage, requests } = lostCreation(existing(), {
       [failed]: status,
     });
-    await expect(storage.ensureCollection()).rejects.toMatchObject({ status });
+    await expect(
+      runBoundaryEffect(storage.ensureCollection()),
+    ).rejects.toMatchObject({ status });
     expect(describeRequest(requests.at(-1)!)).toBe(failed);
   });
 
@@ -378,7 +465,9 @@ describe("Qdrant collection setup", () => {
       optimizer_status: "ok",
       points_count: 12,
     }));
-    await expect(storage.getCollectionInfo()).resolves.toEqual({
+    await expect(
+      runBoundaryEffect(storage.getCollectionInfo()),
+    ).resolves.toEqual({
       status: "green",
       optimizerStatus: "ok",
       pointsCount: 12,
@@ -411,12 +500,16 @@ describe("Qdrant snapshots and metrics", () => {
       checksum: null,
       creationTime: "2026-12-01T10:00:00Z",
     };
-    await expect(storage.createSnapshot()).resolves.toEqual(mapped);
-    await expect(storage.listSnapshots()).resolves.toEqual([mapped]);
-    await storage.deleteSnapshot("memex.snapshot");
-    await expect(storage.deleteSnapshot("..")).rejects.toThrow(
-      "Invalid Qdrant snapshot name",
+    await expect(runBoundaryEffect(storage.createSnapshot())).resolves.toEqual(
+      mapped,
     );
+    await expect(runBoundaryEffect(storage.listSnapshots())).resolves.toEqual([
+      mapped,
+    ]);
+    await runBoundaryEffect(storage.deleteSnapshot("memex.snapshot"));
+    await expect(
+      runBoundaryEffect(storage.deleteSnapshot("..")),
+    ).rejects.toThrow("Invalid Qdrant snapshot name");
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
       `POST ${COLLECTION}/snapshots?wait=true`,
       `GET ${COLLECTION}/snapshots`,
@@ -431,7 +524,9 @@ describe("Qdrant snapshots and metrics", () => {
           "# HELP memory\nmemory_active_bytes 12\nmemory_resident_bytes 3.5e+2\nother 1\n",
         ),
     );
-    await expect(storage.getMemoryMetrics()).resolves.toEqual({
+    await expect(
+      runBoundaryEffect(storage.getMemoryMetrics()),
+    ).resolves.toEqual({
       memory_active_bytes: 12,
       memory_resident_bytes: 350,
     });
@@ -444,7 +539,7 @@ describe("Qdrant requests", () => {
     const { storage, headers } = createTestQdrantHttp(
       () => new Response("query text", { status: 500 }),
     );
-    await expect(storage.countPoints()).rejects.toThrow(
+    await expect(runBoundaryEffect(storage.countPoints())).rejects.toThrow(
       new QdrantHttpError("POST", 500),
     );
     expect(headers[0].get("api-key")).toBe("test-key");
@@ -454,7 +549,7 @@ describe("Qdrant requests", () => {
     const { storage } = createTestQdrantHttp(() =>
       Response.json({ status: { error: "bad" } }),
     );
-    await expect(storage.countPoints()).rejects.toThrow(
+    await expect(runBoundaryEffect(storage.countPoints())).rejects.toThrow(
       "Qdrant returned an unsuccessful response",
     );
   });
@@ -464,23 +559,26 @@ describe("Qdrant requests", () => {
     const pending = () => new Promise<never>(() => {});
     const controller = new AbortController();
     const aborted = createTestQdrantHttp(pending);
-    const query = aborted.storage.queryBatch(
-      [{ kind: "lexical", text: "a", filter: {}, limit: 1 }],
+    const query = runBoundaryEffect(
+      aborted.storage.queryBatch([
+        { kind: "lexical", text: "a", filter: {}, limit: 1 },
+      ]),
       { signal: controller.signal },
     );
     controller.abort();
-    await expect(query).rejects.toThrow("The operation was aborted");
+    await expect(query).rejects.toThrow("Request cancelled");
+    expect(aborted.signals[0].aborted).toBe(true);
 
     const slow = createTestQdrantHttp(pending, { timeoutMs: 40 });
-    const count = expect(slow.storage.countPoints()).rejects.toThrow(
-      "Qdrant request timed out after 40ms",
-    );
+    const count = expect(
+      runBoundaryEffect(slow.storage.countPoints()),
+    ).rejects.toThrow("Qdrant request timed out after 40ms");
     await vi.advanceTimersByTimeAsync(40);
     await count;
     expect(slow.signals[0].aborted).toBe(true);
 
     const warm = expect(
-      slow.storage.warmConnection({ timeoutMs: 15 }),
+      runBoundaryEffect(slow.storage.warmConnection({ timeoutMs: 15 })),
     ).rejects.toThrow("Qdrant request timed out after 15ms");
     await vi.advanceTimersByTimeAsync(15);
     await warm;

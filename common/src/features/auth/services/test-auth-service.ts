@@ -89,18 +89,6 @@ export class TestAuthService implements AuthServiceInterface {
     _password,
   ) => {};
 
-  updateEmail: AuthServiceInterface["updateEmail"] = async (email) => {
-    if (!this.currentUser) {
-      return;
-    }
-
-    this.setCurrentUser({
-      ...this.currentUser,
-      email,
-      isAnonymous: false,
-    });
-  };
-
   convertAnonymousUserWithEmailAndPassword: AuthServiceInterface["convertAnonymousUserWithEmailAndPassword"] =
     async (email) => {
       if (!this.currentUser) {

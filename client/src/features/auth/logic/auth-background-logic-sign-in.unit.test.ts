@@ -114,22 +114,22 @@ describe("AuthBackgroundLogic email sign-in", () => {
     [
       "Read two-factor settings",
       "auth.getTwoFactorStatus",
-      (logic) => logic.getTwoFactorStatus(),
+      (logic) => logic.getTwoFactorStatus({ userId: "a" }),
     ],
     [
       "Enable two-factor authentication",
       "auth.enableTwoFactor",
-      (logic) => logic.enableTwoFactor("pw"),
+      (logic) => logic.enableTwoFactor({ userId: "a", password: "pw" }),
     ],
     [
       "Verify two-factor enrollment",
       "auth.verifyTwoFactorEnrollment",
-      (logic) => logic.verifyTwoFactorEnrollment("1"),
+      (logic) => logic.verifyTwoFactorEnrollment({ userId: "a", code: "1" }),
     ],
     [
       "Disable two-factor authentication",
       "auth.disableTwoFactor",
-      (logic) => logic.disableTwoFactor("pw"),
+      (logic) => logic.disableTwoFactor({ userId: "a", password: "pw" }),
     ],
     [
       "Reset account password",
@@ -164,9 +164,10 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
       "cache.remove",
       "event null true",
     ]);
-    // The session counts as loaded, so this does not read the profile again.
-    await expect(t.logic.hydrateCurrentUserProfile()).resolves.toBeNull();
-    expect(t.trace).toEqual([]);
+    const nextRead = t.logic.hydrateCurrentUserProfile();
+    await vi.advanceTimersByTimeAsync(7 * 250);
+    await expect(nextRead).resolves.toBeNull();
+    expect(t.trace).toContain("user.profile anon");
   });
 
   it("reuses the session, and initializes an anonymous one again", async () => {
@@ -261,8 +262,7 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
       users: [userDoc("anon")],
     });
     await t.logic.initialize();
-    await t.logic.updateAnonymousEmail("new@example.com");
-    expect(t.takeTrace()).toEqual(["auth.updateEmail new@example.com"]);
+    t.takeTrace();
     await expect(
       t.logic.convertAnonymousUserWithEmailAndPassword("new@example.com", "pw"),
     ).resolves.toMatchObject({
@@ -289,9 +289,6 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
     const convert = () =>
       t.logic.convertAnonymousUserWithEmailAndPassword("n@example.com", "pw");
     await expect(convert()).rejects.toThrow("Current user is not anonymous");
-    await expect(t.logic.updateAnonymousEmail("n@example.com")).rejects.toThrow(
-      "Current user is not anonymous",
-    );
     t.server.authUser = authUser("anon", { isAnonymous: true });
     t.server.signInAs = authUser("other");
     await expect(convert()).rejects.toThrow(
@@ -436,7 +433,7 @@ describe("AuthBackgroundLogic provider sign-in", () => {
         "access",
       ),
       'function.sync-x-profile {"providerToken":"p"} {"accessToken":"access"}',
-      "function.claim-twitter-bot-account {}",
+      'function.claim-twitter-bot-account {} {"accessToken":"access"}',
       "user.profile a",
       ...saved("a"),
       "user.version a",
@@ -468,7 +465,12 @@ describe("AuthBackgroundLogic provider sign-in", () => {
     await t.logic.claimTwitterBotAccount({});
     const claim = "function.claim-twitter-bot-account {}";
     const read = ["user.profile a", "user.get a"];
-    expect(t.trace).toEqual([claim, claim, ...read, ...read]);
+    expect(t.trace).toEqual([
+      claim,
+      `${claim} {"accessToken":"access"}`,
+      ...read,
+      ...read,
+    ]);
   });
 });
 

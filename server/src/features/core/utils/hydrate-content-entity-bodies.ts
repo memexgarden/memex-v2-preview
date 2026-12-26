@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   type ContentBodyHydrationOptions,
   isContentBodyRef,
@@ -10,23 +11,28 @@ import type { BackendStorageModules } from "../types";
 // interactions storage. Web entities then get `full_text` derived from the
 // loaded HTML, as the storage read derived it while HTML was inline; their
 // `html` stays only with `keepHtml`.
-export async function hydrateContentEntityBodies<
+export function hydrateContentEntityBodiesEffect<
   T extends ContentEntity,
 >(params: {
   contentBodies: BackendStorageModules["contentBodies"];
   entities: T[];
   bodies: ContentBodyHydrationOptions;
   keepHtml?: boolean;
-}): Promise<T[]> {
-  const hydrated = await params.contentBodies.hydrateManyBodies(
-    params.entities as Array<T & Record<string, unknown>>,
-    params.bodies,
-  );
-  return params.bodies.html
-    ? normalizeWebContentEntities(hydrated, {
-        includeHtml: params.keepHtml,
-      })
-    : hydrated;
+}): Effect.Effect<T[], unknown> {
+  return Effect.gen(function* () {
+    const hydrated = yield* params.contentBodies.hydrateManyBodies(
+      params.entities as Array<T & Record<string, unknown>>,
+      params.bodies,
+    );
+    if (!params.bodies.html) return hydrated;
+    return yield* Effect.try({
+      try: () =>
+        normalizeWebContentEntities(hydrated, {
+          includeHtml: params.keepHtml,
+        }),
+      catch: (cause) => cause,
+    });
+  });
 }
 
 function hasUnloadedTranscript(entity: object): boolean {
@@ -47,11 +53,11 @@ function hasUnloadedTranscript(entity: object): boolean {
 // Loads the stored media transcripts of an entity built from a stored row.
 // An entity whose transcripts are loaded already, or that has none stored,
 // comes back as it is.
-export async function hydrateUnloadedTranscripts<T extends object>(
+export function hydrateUnloadedTranscripts<T extends object>(
   contentBodies: BackendStorageModules["contentBodies"],
   entity: T,
-): Promise<T> {
+): Effect.Effect<T, unknown> {
   return hasUnloadedTranscript(entity)
-    ? contentBodies.hydrateBodies(entity, { transcripts: true })
-    : entity;
+    ? contentBodies.hydrateBodiesEffect(entity, { transcripts: true })
+    : Effect.succeed(entity);
 }

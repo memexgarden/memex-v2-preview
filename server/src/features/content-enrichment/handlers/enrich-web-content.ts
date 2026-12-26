@@ -13,16 +13,19 @@ import { base64ToBytes } from "@app/common/features/core/utils/blob-utils";
 import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import { getGlobalImageAssetPath } from "~/features/core/utils/image-url";
 import { parseDocument, DomUtils } from "htmlparser2";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
 } from "../../core/utils/deferred-enrichment";
-import { extractHtmlText } from "../../core/utils/extract-html-text";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
+import { getPageSummaryText } from "../utils/summary-source-text";
 import {
-  uploadOriginalRemoteImage,
-  uploadRemoteImageWithRailwayFallback,
+  uploadOriginalRemoteImageEffect,
+  uploadRemoteImageWithRailwayFallbackEffect,
 } from "../utils/remote-image-storage";
 import {
   RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
@@ -32,6 +35,7 @@ import {
 type EnrichWebContentInput = {
   entity_id?: string;
   waitForEnrichment?: boolean;
+  processingRequestId?: string;
 };
 
 const SOCIAL_PREVIEW_IMAGE_META_KEYS = new Set([
@@ -124,24 +128,23 @@ function extractSocialPreviewImageUrl(params: {
     : undefined;
 }
 
-async function uploadSocialPreviewImage(params: {
+function uploadSocialPreviewImage(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   sourceUrl: string;
   contentType: PageLikeContentType;
   preferOriginalUpload?: boolean;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   if (params.preferOriginalUpload) {
-    await uploadOriginalRemoteImage({
+    return uploadOriginalRemoteImageEffect({
       deps: params.deps,
       sourceUrl: params.sourceUrl,
       storagePath: getGlobalImageAssetPath(params.entityId),
       fetchFailureMessage: "Failed to fetch web social preview image",
     });
-    return;
   }
 
-  await uploadRemoteImageWithRailwayFallback({
+  return uploadRemoteImageWithRailwayFallbackEffect({
     deps: params.deps,
     entityId: params.entityId,
     sourceUrl: params.sourceUrl,
@@ -155,96 +158,98 @@ async function uploadSocialPreviewImage(params: {
   });
 }
 
-async function uploadPageFavicon(params: {
+function uploadPageFavicon(params: {
   deps: FunctionHandlerDeps;
   pageUrl: string;
   sourceUrl?: string;
-}): Promise<{ sourceUrl: string; assetPath: string } | null> {
-  const assetPath = getFaviconAssetPathForUrl(params.pageUrl);
-  if (!assetPath) {
-    return null;
-  }
+}): Effect.Effect<{ sourceUrl: string; assetPath: string } | null, unknown> {
+  return Effect.gen(function* () {
+    const assetPath = getFaviconAssetPathForUrl(params.pageUrl);
+    if (!assetPath) {
+      return null;
+    }
 
-  const discovery = params.deps.services.faviconDiscovery;
-  let faviconUrl: string | null = params.sourceUrl ?? null;
-  let faviconData: string | null = null;
+    const discovery = params.deps.services.faviconDiscovery;
+    let faviconUrl: string | null = params.sourceUrl ?? null;
+    let faviconData: string | null = null;
 
-  if (faviconUrl) {
-    faviconData = await fetchFaviconData({
-      discovery,
-      url: faviconUrl,
-      logFailures: false,
-    });
-  } else {
-    const hostname = new URL(params.pageUrl).hostname;
-    const result = await fetchFaviconExhaustive({
-      discovery,
-      domain: hostname,
-    });
-    faviconUrl = result.favicon_url;
-    faviconData = result.faviconData;
-  }
+    if (faviconUrl) {
+      faviconData = yield* fetchFaviconData({
+        discovery,
+        url: faviconUrl,
+        logFailures: false,
+      });
+    } else {
+      const { hostname } = yield* attemptSync(() => new URL(params.pageUrl));
+      const result = yield* fetchFaviconExhaustive({
+        discovery,
+        domain: hostname,
+      });
+      faviconUrl = result.favicon_url;
+      faviconData = result.faviconData;
+    }
 
-  if (!faviconUrl || !faviconData) {
-    return null;
-  }
+    if (!faviconUrl || !faviconData) {
+      return null;
+    }
 
-  await params.deps.storage.contentEnrichment.uploadImageAsset({
-    storagePath: assetPath,
-    bytes: base64ToBytes(faviconData),
-    contentType: inferMimeTypeFromUrl(faviconUrl) ?? "image/png",
+    const bytes = yield* attemptSync(() => base64ToBytes(faviconData));
+    const icon = {
+      storagePath: assetPath,
+      bytes,
+      contentType: inferMimeTypeFromUrl(faviconUrl) ?? "image/png",
+    };
+    yield* Effect.uninterruptible(
+      attempt(() =>
+        params.deps.storage.contentEnrichment.uploadImageAsset(icon),
+      ),
+    );
+
+    return { sourceUrl: faviconUrl, assetPath };
   });
-
-  return { sourceUrl: faviconUrl, assetPath };
 }
 
-async function extractWebSummarySourceText(
-  metadata: Partial<PageLikeEntity>,
-): Promise<string | undefined> {
-  const fullText = asNonEmptyString(metadata.full_text);
-  if (fullText) {
-    return fullText;
-  }
-
-  const html = asNonEmptyString(metadata.html);
-  if (!html) {
-    return undefined;
-  }
-
-  return asNonEmptyString(await extractHtmlText(html));
-}
-
-async function generateWebSummary(params: {
+function generateWebSummary(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: PageLikeContentType;
   metadata: Partial<PageLikeEntity>;
-}): Promise<string | undefined> {
-  const sourceText = await extractWebSummarySourceText(params.metadata);
-  if (!sourceText) {
-    return undefined;
-  }
+  processingRequestId?: string;
+}): Effect.Effect<string | undefined, unknown> {
+  return Effect.gen(function* () {
+    const sourceText = yield* getPageSummaryText(
+      params.metadata as Record<string, unknown>,
+    );
+    if (!sourceText) {
+      return undefined;
+    }
 
-  return params.deps.contentSummaryWorkflow.summarizeForIndexing({
-    text: sourceText,
-    userId: params.deps.userId,
-    onError: async (error) => {
-      reportAsyncEnrichmentIssue({
-        backendSentry: params.deps.services.backendSentry,
-        error,
-        contentType: params.contentType,
-        stage: "generate-summary",
-        entityId: params.entityId,
+    return yield* attempt((signal) =>
+      params.deps.contentSummaryWorkflow.summarizeForIndexing({
+        text: sourceText,
+        signal,
         userId: params.deps.userId,
-      });
-      await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
-        {
-          deps: params.deps,
-          contentEntityId: params.entityId,
-          error,
+        onError: async (error) => {
+          reportAsyncEnrichmentIssue({
+            backendSentry: params.deps.services.backendSentry,
+            error,
+            contentType: params.contentType,
+            stage: "generate-summary",
+            entityId: params.entityId,
+            userId: params.deps.userId,
+          });
+          await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
+            {
+              deps: params.deps,
+              // Indexing can finish first. The request is then not active.
+              requestId: params.processingRequestId,
+              contentEntityId: params.entityId,
+              error,
+            },
+          );
         },
-      );
-    },
+      }),
+    );
   });
 }
 
@@ -272,10 +277,11 @@ function buildOutput(params: {
   };
 }
 
-export async function enrichWebContent(
+const enrichWebContentEffect = Effect.fnUntraced(function* (
   payload: EnrichWebContentInput,
   deps: FunctionHandlerDeps,
-): Promise<EnrichContentResult> {
+  options?: { signal?: AbortSignal },
+): Effect.fn.Return<EnrichContentResult, unknown> {
   const entityId = payload.entity_id?.trim();
   if (!entityId) {
     return {
@@ -285,7 +291,9 @@ export async function enrichWebContent(
     };
   }
 
-  const row = await deps.storage.contentEnrichment.getContentEntity(entityId);
+  const row = yield* attempt(() =>
+    deps.storage.contentEnrichment.getContentEntity(entityId),
+  );
 
   if (!row) {
     return {
@@ -306,7 +314,7 @@ export async function enrichWebContent(
   const contentType = row.type as PageLikeContentType;
   // The preview image fallback and the summary read the stored page HTML.
   const metadata = toPageMetadata(
-    await deps.storage.contentBodies.hydrateBodies(
+    yield* deps.storage.contentBodies.hydrateBodiesEffect(
       toPageMetadata(row.metadata) as Record<string, unknown>,
       { html: true },
     ),
@@ -334,58 +342,54 @@ export async function enrichWebContent(
   const messages: string[] = [];
   let updated = false;
 
-  const previewImagePromise = sourceUrl
+  const reportIssue = (
+    stage: string,
+    error: unknown,
+    extras: Record<string, string>,
+  ) =>
+    Effect.sync(() =>
+      reportAsyncEnrichmentIssue({
+        backendSentry: deps.services.backendSentry,
+        error,
+        contentType,
+        stage,
+        entityId: row.id,
+        userId: deps.userId,
+        extras,
+      }),
+    );
+  const storePreviewImage = sourceUrl
     ? uploadSocialPreviewImage({
         deps,
         entityId: row.id,
         sourceUrl,
         contentType,
         preferOriginalUpload: shouldUseStoredPreviewImage,
-      })
-        .then(() => true)
-        .catch((error) => {
-          reportAsyncEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
-            error,
-            contentType,
-            stage: "download-og-meta-image",
-            entityId: row.id,
-            userId: deps.userId,
-            extras: {
-              sourceUrl,
-            },
-          });
-          return false;
-        })
-    : Promise.resolve(undefined);
-  const faviconPromise =
+      }).pipe(
+        Effect.as(true),
+        Effect.catch((error) =>
+          reportIssue("download-og-meta-image", error, { sourceUrl }).pipe(
+            Effect.as(false),
+          ),
+        ),
+      )
+    : Effect.succeed(undefined);
+  const storeFavicon =
     pageUrl && (!storedFaviconUrl || faviconSourceUrl)
-      ? uploadPageFavicon({
-          deps,
-          pageUrl,
-          sourceUrl: faviconSourceUrl,
-        })
-          .then((favicon) => ({ favicon, failed: false }))
-          .catch((error) => {
-            reportAsyncEnrichmentIssue({
-              backendSentry: deps.services.backendSentry,
-              error,
-              contentType,
-              stage: "download-favicon",
-              entityId: row.id,
-              userId: deps.userId,
-              extras: {
-                pageUrl,
-              },
-            });
-            return { favicon: null, failed: true };
-          })
-      : Promise.resolve(undefined);
+      ? uploadPageFavicon({ deps, pageUrl, sourceUrl: faviconSourceUrl }).pipe(
+          Effect.map((favicon) => ({ favicon, failed: false })),
+          Effect.catch((error) =>
+            reportIssue("download-favicon", error, { pageUrl }).pipe(
+              Effect.as({ favicon: null, failed: true }),
+            ),
+          ),
+        )
+      : Effect.succeed(undefined);
 
-  const [previewImageStored, faviconResult] = await Promise.all([
-    previewImagePromise,
-    faviconPromise,
-  ]);
+  const [previewImageStored, faviconResult] = yield* Effect.all(
+    [storePreviewImage, storeFavicon],
+    { concurrency: "unbounded" },
+  );
 
   if (previewImageStored === true && sourceUrl) {
     updated = true;
@@ -415,10 +419,12 @@ export async function enrichWebContent(
   }
 
   if (Object.keys(metadataPatch).length > 0) {
-    await deps.storage.pageInteractions.patchContentEntityMetadata({
-      contentEntityId: row.id,
-      patch: metadataPatch,
-    });
+    yield* attempt(() =>
+      deps.storage.pageInteractions.patchContentEntityMetadata({
+        contentEntityId: row.id,
+        patch: metadataPatch,
+      }),
+    );
   }
 
   const requiredResult = buildOutput({
@@ -432,27 +438,43 @@ export async function enrichWebContent(
         : "No-op: web content has no enrichable images",
     includeEntity: payload.waitForEnrichment,
   });
-  const summaryPromise = generateWebSummary({
-    deps,
-    entityId: row.id,
-    contentType,
-    metadata,
-  }).then(async (summary): Promise<EnrichContentOutput> => {
-    if (summary && metadata.summary !== summary) {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: { summary },
-      });
+  const storeSummary = Effect.gen(function* () {
+    const summary = yield* generateWebSummary({
+      deps,
+      entityId: row.id,
+      contentType,
+      metadata,
+      processingRequestId: payload.processingRequestId,
+    });
+    const isNew = Boolean(summary && metadata.summary !== summary);
+    if (isNew) {
+      yield* databaseStep(() =>
+        deps.storage.pageInteractions.patchContentEntityMetadata({
+          contentEntityId: row.id,
+          patch: { summary },
+        }),
+      );
     }
     return buildOutput({
       rowId: row.id,
       type: contentType,
       metadata: { ...outputMetadata, ...(summary ? { summary } : {}) },
-      updated: Boolean(summary && metadata.summary !== summary),
+      updated: isNew,
     });
   });
   return createDeferredEnrichContentResult({
     requiredResult,
-    backgroundResult: summaryPromise,
+    backgroundResult: runBoundaryEffect(storeSummary, options),
   });
+});
+
+export function enrichWebContent(
+  payload: EnrichWebContentInput,
+  deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
+): Promise<EnrichContentResult> {
+  return runBoundaryEffect(
+    enrichWebContentEffect(payload, deps, options),
+    options,
+  );
 }

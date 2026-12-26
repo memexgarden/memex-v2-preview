@@ -1,10 +1,25 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { getUntracked, trackMemo } from "proxy-compare";
 import type { SearchLogic } from "./logic";
 
 type ResultsListItem = object & { id?: string; renderKey?: string };
 
 const getItemKey = (item: ResultsListItem): string | undefined =>
   item.renderKey ?? item.id;
+
+/**
+ * The entity behind a tracked state proxy. The component then renders again
+ * for any change of the entity, not only for the fields it read, because the
+ * results pane keeps what it worked out from the entity and reads it once.
+ */
+const followWholeItem = <Item extends object>(item: Item): Item => {
+  const entity = getUntracked(item);
+  if (entity == null) {
+    return item;
+  }
+  trackMemo(item);
+  return entity;
+};
 
 const isShallowEqual = (left: object, right: object): boolean => {
   if (left === right) {
@@ -73,7 +88,7 @@ export class SearchResultsPaneInputsLogic extends Logic<
     const previousByKey = new Map<string | undefined, Item>(
       previous.map((item) => [getItemKey(item), item]),
     );
-    const kept = results.map((item) => {
+    const kept = results.map(followWholeItem).map((item) => {
       const previousItem = previousByKey.get(getItemKey(item));
       return previousItem != null && isShallowEqual(previousItem, item)
         ? previousItem

@@ -8,6 +8,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
+import { Effect } from "effect";
 import {
   isUuidString,
   mapImageContentIdDeterministic,
@@ -33,7 +34,7 @@ import {
   isTextMarkupAnnotation,
 } from "./embedpdf-annotation-kinds";
 
-function getPdfAnnotationSelectorIdForPersistence(
+export function getPdfAnnotationSelectorIdForPersistence(
   annotation: PdfAnnotationObject,
 ): string {
   const memexSelectorId = getAnnotationMemexSelectorId(annotation);
@@ -70,7 +71,7 @@ function getInkOpacityFromSelectors(selectors: Selector[]): number | undefined {
     : undefined;
 }
 
-export async function buildImageSelectorFromEmbedPdfRectangle(params: {
+export function buildImageSelectorFromEmbedPdfRectangle(params: {
   annotation: PdfAnnotationObject;
   render: RenderCapability;
   documentId: string;
@@ -78,56 +79,67 @@ export async function buildImageSelectorFromEmbedPdfRectangle(params: {
   resolvedDocument: PdfDocumentRendererProps["resolvedDocument"];
   targetContentId: string;
   selectors: Selector[];
-}): Promise<{
-  selector: ImageSelectorEntity & { image_id: string };
-  imageEntity: ImageContentEntity;
-  snapshot: EmbedPdfImageSnapshot;
-}> {
-  const snapshot = await renderEmbedPdfAreaSnapshot({
-    render: params.render,
-    documentId: params.documentId,
-    pageIndex: params.annotation.pageIndex,
-    rect: params.annotation.rect,
-  });
-  if (!snapshot) {
-    throw new Error("Failed to render PDF rectangle image");
-  }
+}): Effect.Effect<
+  {
+    selector: ImageSelectorEntity & { image_id: string };
+    imageEntity: ImageContentEntity;
+    snapshot: EmbedPdfImageSnapshot;
+  },
+  unknown
+> {
+  return Effect.gen(function* () {
+    const snapshot = yield* renderEmbedPdfAreaSnapshot({
+      render: params.render,
+      documentId: params.documentId,
+      pageIndex: params.annotation.pageIndex,
+      rect: params.annotation.rect,
+    });
+    if (!snapshot) {
+      return yield* Effect.fail(
+        new Error("Failed to render PDF rectangle image"),
+      );
+    }
 
-  const imageId = await mapImageContentIdDeterministic({
-    bytesBase64: snapshot.bytesBase64,
-  });
-  const now = Date.now();
-  const selector: ImageSelectorEntity & { image_id: string } = {
-    id: getPdfAnnotationSelectorIdForPersistence(params.annotation),
-    target_id: params.targetContentId,
-    type: "selector",
-    selector_type: "image",
-    external_id: getPdfExternalId(params.resolvedDocument.entity),
-    color: getPdfAnnotationColorId({
-      annotation: params.annotation,
-      context: params.context,
-    }),
-    description: `PDF rectangle on page ${params.annotation.pageIndex + 1}`,
-    asset_type: "embedpdf_rectangle_region",
-    image_id: imageId,
-    pageStart: params.annotation.pageIndex + 1,
-    pageEnd: params.annotation.pageIndex + 1,
-    position: {
-      selectors: params.selectors,
-    },
-    created_at: now,
-    updated_at: now,
-  };
-  const imageEntity: ImageContentEntity = {
-    id: imageId,
-    type: "image",
-    source_url: snapshot.dataUrl,
-    description: "",
-    created_at: now,
-    updated_at: now,
-  };
+    const imageId = yield* Effect.tryPromise({
+      try: () =>
+        mapImageContentIdDeterministic({
+          bytesBase64: snapshot.bytesBase64,
+        }),
+      catch: (error) => error,
+    });
+    const now = Date.now();
+    const selector: ImageSelectorEntity & { image_id: string } = {
+      id: getPdfAnnotationSelectorIdForPersistence(params.annotation),
+      target_id: params.targetContentId,
+      type: "selector",
+      selector_type: "image",
+      external_id: getPdfExternalId(params.resolvedDocument.entity),
+      color: getPdfAnnotationColorId({
+        annotation: params.annotation,
+        context: params.context,
+      }),
+      description: `PDF rectangle on page ${params.annotation.pageIndex + 1}`,
+      asset_type: "embedpdf_rectangle_region",
+      image_id: imageId,
+      pageStart: params.annotation.pageIndex + 1,
+      pageEnd: params.annotation.pageIndex + 1,
+      position: {
+        selectors: params.selectors,
+      },
+      created_at: now,
+      updated_at: now,
+    };
+    const imageEntity: ImageContentEntity = {
+      id: imageId,
+      type: "image",
+      source_url: snapshot.dataUrl,
+      description: "",
+      created_at: now,
+      updated_at: now,
+    };
 
-  return { selector, imageEntity, snapshot };
+    return { selector, imageEntity, snapshot };
+  });
 }
 
 export function buildDrawingSelectorFromEmbedPdfAnnotation(params: {

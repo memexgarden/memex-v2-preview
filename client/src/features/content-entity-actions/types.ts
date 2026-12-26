@@ -53,7 +53,6 @@ export interface ContentEntityTagPickerOverlayProps {
   contentId: string;
   isOpen?: boolean;
   title?: string;
-  fullscreen?: boolean;
   renderAsBottomSheet?: boolean;
   portalContainer?: "shadow-root" | "document-body";
   bottomSheetPortalContainer?: Element | DocumentFragment | null;

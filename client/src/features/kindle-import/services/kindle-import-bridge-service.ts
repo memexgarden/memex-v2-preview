@@ -52,7 +52,7 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
 
   sendForceSyncCommand(input?: {
     marketplaceDomain?: string;
-  }): Effect.Effect<void, Error> {
+  }): Effect.Effect<string | undefined, Error> {
     return Effect.gen({ self: this }, function* () {
       const response = yield* this.deps.sendCommandBridgeMessage({
         type: MEMEX_EXTENSION_COMMANDS.kindleImportForceSync,
@@ -65,6 +65,7 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
           new Error(response.message ?? "Kindle sync could not be started"),
         );
       }
+      return response.message;
     });
   }
 }

@@ -91,6 +91,8 @@ export interface HighlightAnchoringGlobalPluginInterface
   selectHighlight(selectorId: string, searchRoot?: ParentNode): Range | null;
   clearHighlightSelection(selectorId?: string): void;
   anchorAndScrollToSelector(contentId: string): Promise<void>;
+  /** False when a jump to the highlight opens another page. */
+  isOnCurrentPage(selector: SelectorEntity): boolean;
   findAnnotationBySelectorId(selectorId: string): AnnotationEntity | null;
   findAnnotationsBySelectorId(selectorId: string): AnnotationEntity[];
   resolveSelectorColor(selector: SelectorEntity): string;

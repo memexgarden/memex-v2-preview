@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { ConnectSelfHostedInstanceInput } from "@app/common/features/memex-services/types";
 import type {
   EntitlementsBackgroundEvent,
@@ -52,25 +54,38 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
   redirectUrl = getMemexUrl("/upgradeSuccessful");
   pricingUrl = getMemexUrl("/dashboard?pricing=1");
 
-  async getEntitlements() {
-    const cachedUser = await this.deps.getCachedCurrentUser?.();
-    if (cachedUser) {
-      return cachedUser.entitlements ?? null;
-    }
-
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return null;
-    }
-    return this.deps.storage.user.getCurrentUserEntitlement(user.uid);
+  getEntitlements() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const getCachedUser = this.deps.getCachedCurrentUser;
+          const cachedUser = getCachedUser
+            ? yield* cacheRead(() => getCachedUser())
+            : null;
+          if (cachedUser) return cachedUser.entitlements ?? null;
+          return yield* this.readEntitlements();
+        }),
+        signal,
+      ),
+    );
   }
 
-  async getFreshEntitlements() {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return null;
-    }
-    return this.deps.storage.user.getCurrentUserEntitlement(user.uid);
+  getFreshEntitlements() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.readEntitlements(), signal),
+    );
+  }
+
+  private readEntitlements() {
+    return Effect.gen({ self: this }, function* () {
+      const user = yield* cacheRead(() =>
+        this.deps.services.auth.getCurrentUser(),
+      );
+      if (!user) return null;
+      return yield* cacheRead((signal) =>
+        this.deps.storage.user.getCurrentUserEntitlement(user.uid, { signal }),
+      );
+    });
   }
 
   async getAvailablePlans() {
@@ -80,30 +95,32 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async getCurrentBillingSummary() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    return this.deps.services.cloudFunctions.callFunction(
-      "get-current-billing-summary",
-      {},
-      {
-        accessToken: session.accessToken,
-      },
+  getCurrentBillingSummary() {
+    return this.readForAccount((session) =>
+      this.deps.services.cloudFunctions.callFunction(
+        "get-current-billing-summary",
+        {},
+        session,
+      ),
     );
   }
 
-  async createBillingPortal() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    return this.deps.services.cloudFunctions.callFunction(
-      "create-billing-portal",
-      {},
-      {
-        accessToken: session.accessToken,
-      },
+  createBillingPortal() {
+    return this.writeForAccount(({ accessToken }) =>
+      this.deps.services.cloudFunctions.callFunction(
+        "create-billing-portal",
+        {},
+        { accessToken },
+      ),
     );
   }
 
   checkout(input: CheckoutInput) {
-    return Effect.runPromise(this.checkoutEffect(input));
+    return this.writeForAccount(({ accessToken }) =>
+      this.deps.services.cloudFunctions.callFunction("checkout", input, {
+        accessToken,
+      }),
+    );
   }
 
   // No session: the person who follows the link may not be signed in.
@@ -111,37 +128,57 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
     return Effect.runPromise(this.openCheckoutLinkEffect(token));
   }
 
-  async getSavedCard() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    return this.deps.services.cloudFunctions.callFunction(
-      "get-saved-card",
-      {},
-      { accessToken: session.accessToken },
+  getSavedCard() {
+    return this.readForAccount((session) =>
+      this.deps.services.cloudFunctions.callFunction(
+        "get-saved-card",
+        {},
+        session,
+      ),
     );
   }
 
   connectSelfHostedInstance(input: ConnectSelfHostedInstanceInput) {
-    return Effect.runPromise(this.connectSelfHostedInstanceEffect(input));
+    return this.writeForAccount(({ accessToken }) =>
+      this.deps.services.cloudFunctions.callFunction(
+        "connect-self-hosted-instance",
+        input,
+        { accessToken },
+      ),
+    );
   }
 
-  private refreshIdTokenEffect() {
-    return Effect.tryPromise({
-      try: () => this.deps.services.auth.refreshIdToken(),
-      catch: (error) => error,
-    });
-  }
-
-  private checkoutEffect(input: CheckoutInput) {
+  /** The call belongs to the account that is signed in when it starts. */
+  private accountCallEffect<Output>(
+    call: (session: {
+      accessToken: string;
+      signal: AbortSignal;
+    }) => Promise<Output>,
+  ): Effect.Effect<Output, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const session = yield* this.refreshIdTokenEffect();
-      return yield* Effect.tryPromise({
-        try: () =>
-          this.deps.services.cloudFunctions.callFunction("checkout", input, {
-            accessToken: session.accessToken,
-          }),
-        catch: (error) => error,
-      });
+      const { accessToken } = yield* cacheRead(() =>
+        this.deps.services.auth.refreshIdToken(),
+      );
+      return yield* cacheRead((signal) => call({ accessToken, signal }));
     });
+  }
+
+  private readForAccount<Output>(
+    read: (session: {
+      accessToken: string;
+      signal: AbortSignal;
+    }) => Promise<Output>,
+  ): Promise<Output> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.accountCallEffect(read), signal),
+    );
+  }
+
+  /** Rule W: a purchase or another write finishes also when its caller stops. */
+  private writeForAccount<Output>(
+    write: (session: { accessToken: string }) => Promise<Output>,
+  ): Promise<Output> {
+    return Effect.runPromise(this.accountCallEffect(write));
   }
 
   private openCheckoutLinkEffect(token: string) {
@@ -154,92 +191,81 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  private connectSelfHostedInstanceEffect(
-    input: ConnectSelfHostedInstanceInput,
-  ) {
-    return Effect.gen({ self: this }, function* () {
-      const session = yield* this.refreshIdTokenEffect();
-      return yield* Effect.tryPromise({
-        try: () =>
-          this.deps.services.cloudFunctions.callFunction(
-            "connect-self-hosted-instance",
-            input,
-            { accessToken: session.accessToken },
-          ),
-        catch: (error) => error,
-      });
+  getModelCreditBalance() {
+    return this.readForAccount(async (session) => {
+      const { balance } = await this.deps.services.cloudFunctions.callFunction(
+        "get-model-credit-balance",
+        {},
+        session,
+      );
+      return balance;
     });
   }
 
-  async getModelCreditBalance() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    const { balance } = await this.deps.services.cloudFunctions.callFunction(
-      "get-model-credit-balance",
-      {},
-      { accessToken: session.accessToken },
-    );
-    return balance;
+  getModelCreditActivity() {
+    return this.readForAccount(async (session) => {
+      const { activity } = await this.deps.services.cloudFunctions.callFunction(
+        "get-model-credit-activity",
+        {},
+        session,
+      );
+      return activity;
+    });
   }
 
-  async getModelCreditActivity() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "get-model-credit-activity",
-      {},
-      { accessToken: session.accessToken },
-    );
-    return result.activity;
+  getOpenRouterCredentialStatus() {
+    return this.readForAccount(async (session) => {
+      const { credential } =
+        await this.deps.services.cloudFunctions.callFunction(
+          "get-openrouter-credential-status",
+          {},
+          session,
+        );
+      return credential;
+    });
   }
 
-  async getOpenRouterCredentialStatus() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "get-openrouter-credential-status",
-      {},
-      { accessToken: session.accessToken },
-    );
-    return result.credential;
+  setOpenRouterCredential(apiKey: string) {
+    return this.writeForAccount(async ({ accessToken }) => {
+      const { credential } =
+        await this.deps.services.cloudFunctions.callFunction(
+          "set-openrouter-credential",
+          { apiKey },
+          { accessToken },
+        );
+      return credential;
+    });
   }
 
-  async setOpenRouterCredential(apiKey: string) {
-    const session = await this.deps.services.auth.refreshIdToken();
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "set-openrouter-credential",
-      { apiKey },
-      { accessToken: session.accessToken },
-    );
-    return result.credential;
+  deleteOpenRouterCredential() {
+    return this.writeForAccount(async ({ accessToken }) => {
+      const { credential } =
+        await this.deps.services.cloudFunctions.callFunction(
+          "delete-openrouter-credential",
+          {},
+          { accessToken },
+        );
+      return credential;
+    });
   }
 
-  async deleteOpenRouterCredential() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "delete-openrouter-credential",
-      {},
-      { accessToken: session.accessToken },
-    );
-    return result.credential;
-  }
-
-  async restoreIOSPurchase() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    return this.deps.services.cloudFunctions.callFunction(
-      "restore-ios-purchase",
-      {},
-      {
-        accessToken: session.accessToken,
-      },
+  restoreIOSPurchase() {
+    return this.writeForAccount(({ accessToken }) =>
+      this.deps.services.cloudFunctions.callFunction(
+        "restore-ios-purchase",
+        {},
+        { accessToken },
+      ),
     );
   }
 
-  async syncMobilePurchase() {
-    const session = await this.deps.services.auth.refreshIdToken();
-    return this.deps.services.cloudFunctions.callFunction(
-      "sync-mobile-purchase",
-      {},
-      {
-        accessToken: session.accessToken,
-      },
+  syncMobilePurchase() {
+    return this.writeForAccount(({ accessToken }) =>
+      this.deps.services.cloudFunctions.callFunction(
+        "sync-mobile-purchase",
+        {},
+        { accessToken },
+      ),
     );
   }
 

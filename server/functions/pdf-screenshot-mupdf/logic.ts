@@ -1,5 +1,7 @@
 import { basename } from "node:path";
+import { Effect } from "effect";
 import type {
+  PdfDocumentInterface,
   PdfRenderServiceInterface,
   PdfSourceServiceInterface,
 } from "./services.ts";
@@ -98,6 +100,9 @@ export async function resolvePdfSourceWithService(
   return { source: pdfPath, bytes };
 }
 
+const attempt = <Value>(run: () => Value) =>
+  Effect.try({ try: run, catch: (error) => error });
+
 export class PdfScreenshotLogic {
   constructor(
     private readonly storage: PdfScreenshotStorageInterface,
@@ -105,65 +110,113 @@ export class PdfScreenshotLogic {
     private readonly renderService: PdfRenderServiceInterface,
   ) {}
 
-  async execute(input: PdfScreenshotInput): Promise<PdfScreenshotOutput> {
-    const pageNumbers = normalizePageNumbers(input.pageNumbers);
-    const maxPages = normalizeMaxPages(input.maxPages);
-    const dpi = normalizeDpi(input.dpi);
-    const { source, bytes: pdfBytes } = await resolvePdfSourceWithService(
-      input,
-      this.sourceService,
-    );
-    const storagePrefix = buildStoragePrefix({
-      providedPrefix: input.storagePrefix,
-      source,
+  execute(
+    input: PdfScreenshotInput,
+  ): Effect.Effect<PdfScreenshotOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { pageNumbers, maxPages, dpi } = yield* attempt(() => ({
+        pageNumbers: normalizePageNumbers(input.pageNumbers),
+        maxPages: normalizeMaxPages(input.maxPages),
+        dpi: normalizeDpi(input.dpi),
+      }));
+      const { source, bytes } = yield* Effect.tryPromise({
+        try: () => resolvePdfSourceWithService(input, this.sourceService),
+        catch: (error) => error,
+      });
+      const storagePrefix = yield* attempt(() =>
+        buildStoragePrefix({ providedPrefix: input.storagePrefix, source }),
+      );
+      // The memory of the renderer is not freed by itself after a request.
+      const uploads = yield* Effect.acquireUseRelease(
+        attempt(() => this.renderService.openDocument(bytes)),
+        (document) =>
+          this.uploadPages({
+            document,
+            pageNumbers,
+            maxPages,
+            scale: dpi / 72,
+            storagePrefix,
+          }),
+        (document) => Effect.sync(() => document.destroy()),
+      );
+
+      return {
+        source,
+        bucket: SCREENSHOT_BUCKET,
+        storagePrefix,
+        pagesProcessed: uploads.length,
+        uploads,
+      };
     });
-    const document = this.renderService.openDocument(pdfBytes);
-    const targetPages =
-      pageNumbers ??
-      Array.from({ length: document.pageCount }, (_, index) => index + 1);
-    const selectedPages =
-      maxPages == null ? targetPages : targetPages.slice(0, maxPages);
+  }
 
-    if (selectedPages.length === 0) {
-      throw new Error("No pages selected for screenshotting");
-    }
-
-    const scale = dpi / 72;
-    const uploads: PdfScreenshotUpload[] = [];
-
-    for (const pageNumber of selectedPages) {
-      if (pageNumber > document.pageCount) {
-        continue;
+  private uploadPages({
+    document,
+    pageNumbers,
+    maxPages,
+    scale,
+    storagePrefix,
+  }: {
+    document: PdfDocumentInterface;
+    pageNumbers: number[] | undefined;
+    maxPages: number | undefined;
+    scale: number;
+    storagePrefix: string;
+  }): Effect.Effect<PdfScreenshotUpload[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const targetPages =
+        pageNumbers ??
+        Array.from({ length: document.pageCount }, (_, index) => index + 1);
+      const selectedPages =
+        maxPages == null ? targetPages : targetPages.slice(0, maxPages);
+      if (selectedPages.length === 0) {
+        return yield* Effect.fail(
+          new Error("No pages selected for screenshotting"),
+        );
       }
 
-      const renderedPage = document.renderPage(pageNumber, scale);
+      const uploads = yield* Effect.forEach(
+        selectedPages.filter((pageNumber) => pageNumber <= document.pageCount),
+        (pageNumber) =>
+          this.uploadPage(document, pageNumber, scale, storagePrefix),
+      );
+      if (uploads.length === 0) {
+        return yield* Effect.fail(
+          new Error("No screenshots were generated from the provided PDF"),
+        );
+      }
+      return uploads;
+    });
+  }
+
+  private uploadPage(
+    document: PdfDocumentInterface,
+    pageNumber: number,
+    scale: number,
+    storagePrefix: string,
+  ): Effect.Effect<PdfScreenshotUpload, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { bytes, width, height } = yield* attempt(() =>
+        document.renderPage(pageNumber, scale),
+      );
       const storagePath = `${storagePrefix}/page-${String(pageNumber).padStart(4, "0")}.png`;
-      await this.storage.uploadScreenshot({
-        bucket: SCREENSHOT_BUCKET,
-        pageNumber,
-        storagePath,
-        imageBytes: renderedPage.bytes,
+      yield* Effect.tryPromise({
+        try: () =>
+          this.storage.uploadScreenshot({
+            bucket: SCREENSHOT_BUCKET,
+            pageNumber,
+            storagePath,
+            imageBytes: bytes,
+          }),
+        catch: (error) => error,
       });
-
-      uploads.push({
+      return {
         pageNumber,
-        width: renderedPage.width,
-        height: renderedPage.height,
-        byteLength: renderedPage.bytes.byteLength,
+        width,
+        height,
+        byteLength: bytes.byteLength,
         storagePath,
-      });
-    }
-
-    if (uploads.length === 0) {
-      throw new Error("No screenshots were generated from the provided PDF");
-    }
-
-    return {
-      source,
-      bucket: SCREENSHOT_BUCKET,
-      storagePrefix,
-      pagesProcessed: uploads.length,
-      uploads,
-    };
+      };
+    });
   }
 }

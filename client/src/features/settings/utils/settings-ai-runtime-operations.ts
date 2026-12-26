@@ -1,4 +1,13 @@
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { Effect, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import {
+  getErrorMessage,
+  reportActionFailure,
+  request,
+  showConnectionError,
+  showToSameAccount,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
@@ -6,218 +15,244 @@ import type {
 } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import {
+  SETTINGS_CONFIG,
+  type UserSettings,
+} from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
-  updateSettingConfig,
+  updateSettingConfigEffect,
   loadSettingsForSettingsRoute,
   showSavedMessage,
 } from "./settings-route-operations";
 
-export async function refreshAiRuntimeSettings(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
-): Promise<void> {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("aiRuntime", async () => {
-      try {
-        ctx.setState({
-          aiRuntimeError: null,
-        });
-        try {
-          const taskKinds: AiRuntimeTaskKind[] = [
-            "chat",
-            "auto_tagging",
-            "content_summary",
-          ];
-          const preferences = await Promise.all(
-            taskKinds.map((taskKind) =>
-              ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
-            ),
-          );
-          ctx.setState({
-            aiRuntimePreferences: Object.fromEntries(
-              taskKinds.map((taskKind, index) => [
-                taskKind,
-                preferences[index] ?? null,
-              ]),
-            ),
-          });
-        } catch (error) {
-          ctx.setState({
-            aiRuntimeError:
-              error instanceof Error ? error.message : String(error),
-          });
-          throw error;
-        }
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
-}
+const TASK_KINDS: AiRuntimeTaskKind[] = [
+  "chat",
+  "auto_tagging",
+  "content_summary",
+];
 
-export async function refreshAiRuntimeModels(
+export function refreshAiRuntimeSettings(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getSignal" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "setState" | "runSettingsEffect"
   >,
+): Promise<void> {
+  return ctx.runSettingsEffect("aiRuntime", () =>
+    showToSameAccount(
+      ctx,
+      Effect.forEach(
+        TASK_KINDS,
+        (taskKind) =>
+          request(() =>
+            ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+          ),
+        { concurrency: "unbounded" },
+      ),
+      (preferences) =>
+        ctx.setState({
+          aiRuntimePreferences: Object.fromEntries(
+            TASK_KINDS.map((taskKind, index) => [
+              taskKind,
+              preferences[index] ?? null,
+            ]),
+          ),
+        }),
+    ),
+  );
+}
+
+type ModelRefreshContext = Pick<
+  SettingsOperationContext,
+  "deps" | "getSignal" | "getState" | "setState" | "runSettingsEffect"
+>;
+
+interface RefreshedModels {
+  connection: AiRuntimeConnection;
+  models: AiRuntimeModel[];
+}
+
+const toError = (error: unknown) => error;
+
+const MODEL_REFRESH_FAILED = "settings-ai-runtime-models-refresh-failed";
+
+/** Closing the page stops the reads. A started save of the lists finishes. */
+export function refreshAiRuntimeModels(
+  ctx: ModelRefreshContext,
   options: {
     onlyMissing?: boolean;
   } = {},
 ): Promise<void> {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("aiRuntime", async () => {
-      try {
-        ctx.setState({
-          aiRuntimeError: null,
-        });
-        try {
-          const connections = (
-            await ctx.deps.bgModules.aiExecutions.listConnections()
-          ).filter(
-            (connection) =>
-              connection.status === "connected" &&
-              connection.provider !== "openrouter",
-          );
-          if (ctx.getSignal().aborted) return;
-          const currentSettings = getCurrentRouteSettings(ctx);
-          const cachedConnections =
-            currentSettings.aiChat.config.providerRuntime.connections;
-          const connectionsToRefresh = options.onlyMissing
-            ? connections.filter(
-                (connection) =>
-                  (cachedConnections[connection.id]?.availableModels.length ??
-                    0) === 0,
-              )
-            : connections;
-          if (connectionsToRefresh.length === 0) return;
-          const modelResults = await Promise.allSettled(
-            connectionsToRefresh.map(
-              async (
-                connection,
-              ): Promise<{
-                connection: AiRuntimeConnection;
-                models: AiRuntimeModel[];
-              }> => ({
-                connection,
-                // Missing lists load the server's cached list;
-                // the Refresh button rediscovers them.
-                models: (options.onlyMissing
-                  ? await ctx.deps.bgModules.aiExecutions.listConnectionModels(
-                      connection.id,
-                    )
-                  : await ctx.deps.bgModules.aiExecutions.refreshConnectionModels(
-                      connection.id,
-                    )
-                ).sort((left, right) => left.name.localeCompare(right.name)),
-              }),
+  return ctx.runSettingsEffect("aiRuntime", () => refreshModels(ctx, options));
+}
+
+function refreshModels(
+  ctx: ModelRefreshContext,
+  options: { onlyMissing?: boolean },
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return Effect.gen(function* () {
+      const results = yield* readConnectionModels(ctx, options);
+      const isSameAccount = globalLogic.state.user?.id === userId;
+      const refreshed = results.flatMap((result) =>
+        Result.isSuccess(result) ? [result.success] : [],
+      );
+      const [failed] = results.flatMap((result) =>
+        Result.isFailure(result) ? [result.failure] : [],
+      );
+      if (isSameAccount && refreshed.length > 0) {
+        yield* Effect.tryPromise({
+          try: () =>
+            ctx.runSettingsEffect("settingsMutation", () =>
+              saveRefreshedModels(ctx, refreshed),
             ),
-          );
-          if (ctx.getSignal().aborted) return;
-          const refreshed = modelResults.flatMap((result) =>
-            result.status === "fulfilled" ? [result.value] : [],
-          );
-          const errors = modelResults.flatMap((result) =>
-            result.status === "rejected"
-              ? [
-                  result.reason instanceof Error
-                    ? result.reason.message
-                    : String(result.reason),
-                ]
-              : [],
-          );
-          if (refreshed.length > 0) {
-            await ctx.runSettingsTask("settingsMutation", async () => {
-              if (ctx.getSignal().aborted) return;
-              const activeConnections =
-                await ctx.deps.bgModules.aiExecutions.listConnections();
-              if (ctx.getSignal().aborted) return;
-              const providerRuntime =
-                getCurrentRouteSettings(ctx).aiChat.config.providerRuntime;
-              const nextConnections = {
-                ...providerRuntime.connections,
-              };
-              const modelsUpdatedAt = Date.now();
-              let changed = false;
-              for (const { connection, models } of refreshed) {
-                const active = activeConnections.find(
-                  (item) => item.id === connection.id,
-                );
-                if (
-                  active?.status !== "connected" ||
-                  active.provider !== connection.provider ||
-                  active.authMode !== connection.authMode ||
-                  active.credential?.id !== connection.credential?.id
-                ) {
-                  continue;
-                }
-                nextConnections[connection.id] = {
-                  provider: connection.provider,
-                  selectedModelId:
-                    nextConnections[connection.id]?.selectedModelId ?? null,
-                  availableModels: models,
-                  modelsUpdatedAt,
-                };
-                changed = true;
-              }
-              if (changed) {
-                await updateSettingConfig(ctx, SETTINGS_CONFIG.aiChat.id, {
-                  providerRuntime: {
-                    ...providerRuntime,
-                    connections: nextConnections,
-                  },
-                });
-              }
-            });
-            if (ctx.getSignal().aborted) return;
-          }
-          if (errors.length > 0) {
-            const error = new Error(errors[0]);
-            ctx.setState({
-              aiRuntimeError: error.message,
-            });
-            if (refreshed.length === 0) throw error;
-          }
-        } catch (error) {
-          ctx.setState({
-            aiRuntimeError:
-              error instanceof Error ? error.message : String(error),
-          });
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "settings-ai-runtime-models-refresh-failed",
-              errorClass: "yellow",
-            },
-          });
-          throw error;
-        }
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
+          catch: toError,
+        });
       }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
+      if (failed !== undefined) {
+        const error = new Error(getErrorMessage(failed));
+        if (isSameAccount) ctx.setState({ aiRuntimeError: error.message });
+        if (!isSameAccount || refreshed.length === 0) yield* Effect.fail(error);
+      }
+    }).pipe(
+      reportActionFailure(ctx, { context: MODEL_REFRESH_FAILED, userId }),
+    );
+  });
+}
+
+/** One result for each connection, so one failure keeps the other lists. */
+function readConnectionModels(
+  ctx: ModelRefreshContext,
+  { onlyMissing }: { onlyMissing?: boolean },
+) {
+  const { aiExecutions } = ctx.deps.bgModules;
+  return Effect.gen(function* () {
+    const connections = yield* Effect.tryPromise({
+      try: () => aiExecutions.listConnections(),
+      catch: toError,
     });
+    const connectionsToRefresh = yield* Effect.try({
+      try: () => {
+        const cached =
+          getCurrentRouteSettings(ctx).aiChat.config.providerRuntime
+            .connections;
+        return connections.filter(
+          ({ id, provider, status }) =>
+            status === "connected" &&
+            provider !== "openrouter" &&
+            (!onlyMissing || (cached[id]?.availableModels.length ?? 0) === 0),
+        );
+      },
+      catch: toError,
+    });
+    return yield* Effect.forEach(
+      connectionsToRefresh,
+      (connection) =>
+        Effect.tryPromise({
+          // Missing lists load the server's cached list;
+          // the Refresh button rediscovers them.
+          try: () =>
+            onlyMissing
+              ? aiExecutions.listConnectionModels(connection.id)
+              : aiExecutions.refreshConnectionModels(connection.id),
+          catch: toError,
+        }).pipe(
+          Effect.flatMap((models) =>
+            Effect.try({
+              try: (): RefreshedModels => ({
+                connection,
+                models: models.toSorted((left, right) =>
+                  left.name.localeCompare(right.name),
+                ),
+              }),
+              catch: toError,
+            }),
+          ),
+          Effect.result,
+        ),
+      { concurrency: "unbounded" },
+    );
+  });
+}
+
+function saveRefreshedModels(
+  ctx: ModelRefreshContext,
+  refreshed: RefreshedModels[],
+) {
+  const signal = ctx.getSignal();
+  return Effect.gen(function* () {
+    const activeConnections = yield* Effect.tryPromise({
+      try: () => ctx.deps.bgModules.aiExecutions.listConnections(),
+      catch: toError,
+    });
+    const current = refreshed.filter(({ connection }) =>
+      isUnchangedConnection(connection, activeConnections),
+    );
+    if (current.length === 0) return;
+    yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        const saved = yield* Effect.result(
+          updateSettingConfigEffect(
+            ctx,
+            SETTINGS_CONFIG.aiChat.id,
+            (settings) => ({
+              providerRuntime: withRefreshedModels(settings, current),
+            }),
+          ),
+        );
+        if (Result.isSuccess(saved)) return;
+        // The caller reports a failure while the page is open.
+        if (signal.aborted) {
+          yield* Effect.tryPromise({
+            try: () =>
+              ctx.deps.bgModules.errorHandling.events.emit({
+                type: "captureError",
+                error: saved.failure,
+                options: {
+                  context: MODEL_REFRESH_FAILED,
+                  errorClass: "yellow",
+                },
+              }),
+            catch: toError,
+          });
+        }
+        yield* Effect.fail(saved.failure);
+      }),
+    );
+  });
+}
+
+function isUnchangedConnection(
+  connection: AiRuntimeConnection,
+  activeConnections: AiRuntimeConnection[],
+): boolean {
+  const active = activeConnections.find((item) => item.id === connection.id);
+  return (
+    active?.status === "connected" &&
+    active.provider === connection.provider &&
+    active.authMode === connection.authMode &&
+    active.credential?.id === connection.credential?.id
+  );
+}
+
+function withRefreshedModels(
+  { aiChat }: UserSettings,
+  refreshed: RefreshedModels[],
+) {
+  const { providerRuntime } = aiChat.config;
+  const connections = { ...providerRuntime.connections };
+  const modelsUpdatedAt = Date.now();
+  for (const { connection, models } of refreshed) {
+    connections[connection.id] = {
+      provider: connection.provider,
+      selectedModelId: connections[connection.id]?.selectedModelId ?? null,
+      availableModels: models,
+      modelsUpdatedAt,
+    };
+  }
+  return { ...providerRuntime, connections };
 }
 
 export function openAiProviderConnection(
@@ -241,40 +276,79 @@ export function closeAiProviderConnection(
   });
 }
 
-export async function onAiProviderConnected(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "getSignal" | "getState" | "setState" | "runSettingsTask"
-  >,
-): Promise<void> {
-  return ctx.runSettingsTask("aiProviderConnected", async () => {
-    await ctx.deps.bgModules.settings.refreshSettings({
-      afterPending: true,
-    });
-    await loadSettingsForSettingsRoute(ctx);
-    await refreshAiRuntimeSettings(ctx);
-    await refreshAiRuntimeModels(ctx, {
-      onlyMissing: true,
-    }).catch(() => undefined);
-    closeAiProviderConnection(ctx);
-  });
+/** The connection dialog shows a failure, so it also reaches the caller. */
+export function onAiProviderConnected(ctx: ModelRefreshContext): Promise<void> {
+  return ctx.runSettingsEffect("aiProviderConnected", () =>
+    showToSameAccount(
+      ctx,
+      Effect.gen(function* () {
+        yield* request(() =>
+          ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+        );
+        yield* request(() => loadSettingsForSettingsRoute(ctx));
+        yield* request(() => refreshAiRuntimeSettings(ctx));
+        // The model choices show this failure. The provider is connected.
+        yield* Effect.ignore(
+          request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
+        );
+      }),
+      () => {
+        ctx.setState({ aiConnectionErrors: {} });
+        closeAiProviderConnection(ctx);
+      },
+    ),
+  );
 }
 
-export async function removeAiRuntimeConnection(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsTask">,
+/** The row of the account shows and the error system gets a failed removal. */
+export function removeAiRuntimeConnection(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "getState" | "setState" | "runSettingsEffect" | "runSettingsWrite"
+  >,
   connectionId: string,
 ): Promise<void> {
-  return ctx.runSettingsTask("removeAiRuntimeConnection", async () => {
-    await ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId);
-    await refreshAiRuntimeSettings(ctx);
-  });
+  const { bgModules, globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx
+    .runSettingsWrite("removeAiRuntimeConnection", () =>
+      Effect.gen(function* () {
+        showConnectionError(ctx, connectionId, null);
+        yield* request(() =>
+          bgModules.aiExecutions.deleteConnection(connectionId),
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (globalLogic.state.user?.id !== userId) return;
+              showConnectionError(ctx, connectionId, getErrorMessage(error));
+            }),
+          ),
+        );
+        // The next account loads its own preferences. The model choices show
+        // a failure of this read.
+        if (globalLogic.state.user?.id !== userId) return;
+        yield* request(() => refreshAiRuntimeSettings(ctx));
+      }).pipe(
+        reportActionFailure(ctx, {
+          context: "settings-ai-runtime-connection-removal-failed",
+          userId,
+        }),
+        Effect.asVoid,
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
+    });
 }
 
+type ConnectionValidationContext = Pick<
+  SettingsOperationContext,
+  "deps" | "getSignal" | "getState" | "setState" | "runSettingsEffect"
+>;
+
+/** The server stores the result, so a started validation finishes. */
 export async function validateAiRuntimeConnection(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "getSignal" | "getState" | "setState" | "runSettingsTask"
-  >,
+  ctx: ConnectionValidationContext,
   connectionId: string,
 ): Promise<void> {
   if (ctx.getState().aiRuntimeValidatingConnections[connectionId]) return;
@@ -282,48 +356,79 @@ export async function validateAiRuntimeConnection(
     ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config.aiProviderConnections.find(
       (entry) => entry.id === connectionId,
     );
-  ctx.setState({
-    aiRuntimeError: null,
-    aiRuntimeValidatingConnections: {
-      ...ctx.getState().aiRuntimeValidatingConnections,
-      [connectionId]: true,
-    },
-  });
-  try {
-    if (
-      connection?.authMode === "subscription" &&
-      connection.status === "reauthentication_required" &&
-      connection.provider !== "openrouter"
-    ) {
-      openAiProviderConnection(ctx, connection.provider, "connection-failed");
-      return;
-    }
-    try {
-      await ctx.deps.bgModules.aiExecutions.validateConnection(connectionId);
-    } finally {
-      await refreshAiRuntimeSettings(ctx);
-    }
-    await refreshAiRuntimeModels(ctx, {
-      onlyMissing: true,
-    }).catch(() => undefined);
-  } catch (error) {
-    ctx.setState({
-      aiRuntimeError: error instanceof Error ? error.message : String(error),
-    });
-  } finally {
-    ctx.setState({
-      aiRuntimeValidatingConnections: {
-        ...ctx.getState().aiRuntimeValidatingConnections,
-        [connectionId]: false,
-      },
-    });
+  ctx.setState({ aiRuntimeError: null });
+  showConnectionError(ctx, connectionId, null);
+  if (
+    connection?.authMode === "subscription" &&
+    connection.status === "reauthentication_required" &&
+    connection.provider !== "openrouter"
+  ) {
+    showValidating(ctx, connectionId, false);
+    openAiProviderConnection(ctx, connection.provider, "connection-failed");
+    return;
   }
+  showValidating(ctx, connectionId, true);
+  await runBoundaryEffect(validateConnection(ctx, connectionId));
 }
 
-export async function updateAiRuntimeTaskPreference(
+function showValidating(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  connectionId: string,
+  isValidating: boolean,
+): void {
+  ctx.setState({
+    aiRuntimeValidatingConnections: {
+      ...ctx.getState().aiRuntimeValidatingConnections,
+      [connectionId]: isValidating,
+    },
+  });
+}
+
+function validateConnection(
+  ctx: ConnectionValidationContext,
+  connectionId: string,
+): Effect.Effect<void> {
+  const { aiExecutions } = ctx.deps.bgModules;
+  const { globalLogic } = ctx.deps;
+  return Effect.suspend(() => {
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    return Effect.gen(function* () {
+      const validated = yield* Effect.result(
+        request(() => aiExecutions.validateConnection(connectionId)),
+      );
+      // The next account loads its own preferences and models.
+      const refreshed = isSameAccount()
+        ? yield* Effect.result(request(() => refreshAiRuntimeSettings(ctx)))
+        : Result.succeed(undefined);
+      yield* Effect.fromResult(validated);
+      yield* Effect.fromResult(refreshed);
+      if (!isSameAccount()) return;
+      // The refresh reports and shows its own failure.
+      yield* Effect.ignore(
+        request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
+      );
+    }).pipe(
+      reportActionFailure(ctx, {
+        context: "settings-ai-runtime-validation-failed",
+        userId,
+      }),
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => showValidating(ctx, connectionId, false)),
+      ),
+    );
+  });
+}
+
+export function updateAiRuntimeTaskPreference(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsWrite"
   >,
   params: {
     taskKind: AiRuntimeTaskKind;
@@ -331,32 +436,34 @@ export async function updateAiRuntimeTaskPreference(
     modelId: string | null;
   },
 ): Promise<void> {
-  return ctx.runSettingsTask("updateAiRuntimeTaskPreference", async () => {
-    const currentPreference =
-      ctx.getState().aiRuntimePreferences[params.taskKind];
-    const preference =
-      await ctx.deps.bgModules.aiExecutions.updateTaskPreference(
-        params.taskKind,
-        {
-          connectionId: params.connectionId,
-          modelId: params.modelId,
-          betaEnabled: currentPreference?.betaEnabled ?? true,
-        },
-      );
-    ctx.setState({
-      aiRuntimePreferences: {
-        ...ctx.getState().aiRuntimePreferences,
-        [params.taskKind]: preference,
-      },
-    });
-  });
+  const { taskKind, connectionId, modelId } = params;
+  return ctx.runSettingsWrite("updateAiRuntimeTaskPreference", () =>
+    showToSameAccount(
+      ctx,
+      request(() =>
+        ctx.deps.bgModules.aiExecutions.updateTaskPreference(taskKind, {
+          connectionId,
+          modelId,
+          betaEnabled:
+            ctx.getState().aiRuntimePreferences[taskKind]?.betaEnabled ?? true,
+        }),
+      ),
+      (preference) =>
+        ctx.setState({
+          aiRuntimePreferences: {
+            ...ctx.getState().aiRuntimePreferences,
+            [taskKind]: preference,
+          },
+        }),
+    ),
+  );
 }
 
 /** Selects a model when the value parses as a provider runtime model selection. */
 export function selectAiRuntimeTaskModel(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsWrite"
   >,
   taskKind: AiRuntimeTaskKind,
   value: string | number | null,
@@ -382,7 +489,7 @@ export function selectAskButtonProvider(
     | "getSignal"
     | "getState"
     | "setState"
-    | "runSettingsTask"
+    | "runSettingsWrite"
   >,
   value: string | number | null,
 ): void {
@@ -399,7 +506,7 @@ export async function setAskButtonProvider(
     | "getSignal"
     | "getState"
     | "setState"
-    | "runSettingsTask"
+    | "runSettingsWrite"
   >,
   provider: string,
 ): Promise<void> {
@@ -407,23 +514,30 @@ export async function setAskButtonProvider(
     provider !== "" &&
     provider !== "codex" &&
     provider !== "claude" &&
-    provider !== "grok"
+    provider !== "grok" &&
+    provider !== "openrouter"
   )
     return;
   await ctx
-    .runSettingsTask("aiRuntime", async () => {
-      const currentPreference =
-        getCurrentRouteSettings(ctx).aiChat.config
-          .externalAgentLaunchPreference;
-      await updateSettingConfig(ctx, SETTINGS_CONFIG.aiChat.id, {
-        externalAgentLaunchPreference: provider
-          ? {
-              provider,
-              destination: currentPreference?.destination ?? "web",
-            }
-          : null,
-      });
-      showSavedMessage(ctx);
-    })
+    .runSettingsWrite("aiRuntime", () =>
+      showToSameAccount(
+        ctx,
+        updateSettingConfigEffect(
+          ctx,
+          SETTINGS_CONFIG.aiChat.id,
+          ({ aiChat }) => ({
+            externalAgentLaunchPreference: provider
+              ? {
+                  provider,
+                  destination:
+                    aiChat.config.externalAgentLaunchPreference?.destination ??
+                    "web",
+                }
+              : null,
+          }),
+        ),
+        () => showSavedMessage(ctx),
+      ),
+    )
     .catch(() => undefined);
 }

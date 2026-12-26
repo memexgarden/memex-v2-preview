@@ -44,7 +44,7 @@ try {
       .toSorted();
     if (differences.length) {
       throw new Error(
-        `Generated ${registry} files differ:\n${differences.map((filename) => `  ${filename}`).join("\n")}\nRun pnpm exec node scripts/install-vendor.ts. Do not edit copied source.`,
+        `Generated ${registry} files differ:\n${differences.map((filename) => `  ${filename}`).join("\n")}\nRun pnpm exec node scripts/install-vendor.ts. Do not edit copied source. The files also differ after the live registry changes. A template sync does not refresh them in a project.`,
       );
     }
     console.log(`Checked ${generated.size} ${registry} files with CLI ${pin}.`);

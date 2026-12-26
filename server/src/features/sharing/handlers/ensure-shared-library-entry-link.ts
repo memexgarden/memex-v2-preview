@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   EnsureSharedLibraryEntryLinkInput,
   EnsureSharedLibraryEntryLinkOutput,
@@ -18,5 +19,5 @@ export async function ensureSharedLibraryEntryLink(
   deps: FunctionHandlerDeps,
 ): Promise<EnsureSharedLibraryEntryLinkOutput> {
   const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.ensureSharedLibraryEntryLink(input);
+  return runHandlerEffect(sharing.ensureSharedLibraryEntryLink(input));
 }

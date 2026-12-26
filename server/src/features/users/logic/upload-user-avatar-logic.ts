@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getMemexUserAvatarAssetPath } from "~/features/users/utils/user-avatar-url";
 import type {
   UploadUserAvatarInput,
@@ -39,38 +40,41 @@ export class UploadUserAvatarLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute({
+  execute({
     input,
     userId,
   }: {
     input: UploadUserAvatarInput;
     userId: string | null;
-  }): Promise<UploadUserAvatarOutput> {
-    const { storage } = this.deps;
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+  }): Effect.Effect<UploadUserAvatarOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage } = this.deps;
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    if (!input.bytesBase64 || input.bytesBase64.length === 0) {
-      throw new Error("Avatar image bytes are empty");
-    }
+      if (!input.bytesBase64 || input.bytesBase64.length === 0) {
+        return yield* Effect.fail(new Error("Avatar image bytes are empty"));
+      }
 
-    const buffer = Buffer.from(input.bytesBase64, "base64");
-    if (buffer.length === 0) {
-      throw new Error("Avatar image bytes are empty");
-    }
+      const buffer = Buffer.from(input.bytesBase64, "base64");
+      if (buffer.length === 0) {
+        return yield* Effect.fail(new Error("Avatar image bytes are empty"));
+      }
 
-    const contentType = normalizeAvatarMimeType(input.mimeType);
-    const path = getMemexUserAvatarAssetPath(userId);
-    await storage.users.uploadUserImageAsset({
-      path,
-      bytes: buffer,
-      contentType,
+      const contentType = yield* Effect.try({
+        try: () => normalizeAvatarMimeType(input.mimeType),
+        catch: (error) => error,
+      });
+      const path = getMemexUserAvatarAssetPath(userId);
+      yield* storage.users
+        .uploadUserImageAsset({ path, bytes: buffer, contentType })
+        .pipe(Effect.uninterruptible);
+
+      return {
+        path,
+        mimeType: contentType,
+      };
     });
-
-    return {
-      path,
-      mimeType: contentType,
-    };
   }
 }

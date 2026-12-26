@@ -102,11 +102,13 @@ function SyncStatus({
   error,
   fallbackError,
   showSuccess = true,
+  successText = "Sync completed.",
 }: {
   taskState: string;
   error: string | null | undefined;
   fallbackError: string;
   showSuccess?: boolean;
+  successText?: string;
 }) {
   if (taskState === "error") {
     return (
@@ -115,7 +117,7 @@ function SyncStatus({
       </span>
     );
   }
-  return taskState === "success" && showSuccess ? <>Sync completed.</> : null;
+  return taskState === "success" && showSuccess ? <>{successText}</> : null;
 }
 export function IntegrationsPage({
   context,
@@ -126,6 +128,7 @@ export function IntegrationsPage({
   settings,
   isKindleImportEnabled,
   isXSyncEnabled,
+  isPhoneApp,
 }: SettingsPageProps & {
   isKindleImportEnabled: boolean;
   isXSyncEnabled: boolean;
@@ -145,8 +148,10 @@ export function IntegrationsPage({
   // their backend is unfinished.
   const isXFullSyncVisible = isXSyncEnabled;
   const xIntegrationSwitchId = useId();
+  // The first sync has no time yet while a highlight has no book.
   const hasKindleImportActivated =
-    settings.kindleImport.config.lastSyncAt != null;
+    settings.kindleImport.config.lastSyncAt != null ||
+    settings.kindleImport.config.status === "success";
   return (
     <>
       <CardFrame
@@ -186,31 +191,33 @@ export function IntegrationsPage({
         {settings.xIntegration.config.enabled ? (
           <Card>
             <div className="flex flex-col">
-              <div className="px-6 pt-4">
-                <Alert variant="info">
-                  <InfoIcon aria-hidden="true" />
-                  <AlertDescription>
-                    {X_EXTENSION_REQUIRED_NOTICE}
-                  </AlertDescription>
-                  <AlertAction>
-                    <Button
-                      render={
-                        <a
-                          href={CHROME_WEBSTORE_DOWNLOAD_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="Install extension"
-                        />
-                      }
-                      variant="outline"
-                      size="sm"
-                    >
-                      <Icon icon="chromeMonochrome" />
-                      {"Install extension"}
-                    </Button>
-                  </AlertAction>
-                </Alert>
-              </div>
+              {!isPhoneApp && (
+                <div className="px-6 pt-4">
+                  <Alert variant="info">
+                    <InfoIcon aria-hidden="true" />
+                    <AlertDescription>
+                      {X_EXTENSION_REQUIRED_NOTICE}
+                    </AlertDescription>
+                    <AlertAction>
+                      <Button
+                        render={
+                          <a
+                            href={CHROME_WEBSTORE_DOWNLOAD_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Install extension"
+                          />
+                        }
+                        variant="outline"
+                        size="sm"
+                      >
+                        <Icon icon="chromeMonochrome" />
+                        {"Install extension"}
+                      </Button>
+                    </AlertAction>
+                  </Alert>
+                </div>
+              )}
               {X_IN_FEED_SAVE_TYPES.map((saveType, index) => {
                 const enabled =
                   settings.xIntegration.config.enabledSaveTypes.includes(
@@ -443,8 +450,14 @@ export function IntegrationsPage({
                           error={state.kindleManualSyncError}
                           fallbackError="Failed to sync Kindle highlights."
                           showSuccess={hasKindleImportActivated}
+                          successText={
+                            state.kindleManualSyncNotice
+                              ? "Sync finished."
+                              : undefined
+                          }
                         />
-                      }
+                      }{" "}
+                      {state.kindleManualSyncNotice}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

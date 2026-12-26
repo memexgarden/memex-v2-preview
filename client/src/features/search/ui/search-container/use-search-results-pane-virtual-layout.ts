@@ -1,23 +1,12 @@
 import { SEARCH_RESULTS_LIST_GAP_PX } from "./layout";
-import { SearchResultEntity } from "./logic";
-import {
-  hasExactGridResultItemHeight,
-  warmUpcomingGridResultHeights,
-  type GridCardHeightModelContext,
-} from "./prepaint-text-height";
+import type { SearchResultCardLayoutInputs } from "./search-result-card-layouts";
+import { getEffectiveSearchResultTagIds } from "./search-result-scoped-cache";
 import { useSearchResultsVirtualLayout } from "./results-virtual-layout";
-import {
-  buildGridItemHeightMeasurementKey,
-  estimateSearchResultsVirtualItemSize,
-  getEffectiveSearchResultEntityForHeight,
-} from "./search-result-height-estimates";
-import type {
-  SearchResultsListItem,
-  SearchResultsVirtualResultItem,
-} from "./search-result-types";
+import type { SearchResultsVirtualResultItem } from "./search-result-types";
 import { SEARCH_RESULT_LOADING_GRID_CARD_SPECS } from "./search-results-loading-specs";
 import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import { isSearchResultsPromoItem } from "./search-results-promos";
+import { spreadSectionTitle } from "./search-results-sections";
 import type { useSearchResultsPaneState } from "./use-search-results-pane-state";
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
@@ -104,27 +93,17 @@ export const useSearchResultsPaneVirtualLayout = ({
 }: UseSearchResultsPaneVirtualLayoutInputs) => {
   const resultVirtualListItems: SearchResultsVirtualResultItem[] =
     resultsViewMode === "grid" || maxMountedVirtualResultItems != null
-      ? allResults.map((item, originalIndex) => ({
-          kind: "result",
-          item,
-          originalIndex,
-        }))
+      ? allResults.flatMap((result, originalIndex) =>
+          spreadSectionTitle(result, actualNumColumns).map((item) => ({
+            kind: "result" as const,
+            item,
+            originalIndex,
+          })),
+        )
       : [];
-  const getEffectiveSearchResultEntityForMeasurement = (
-    item: SearchResultsListItem,
-  ) =>
-    getEffectiveSearchResultEntityForHeight({
-      item,
-      contentEntitiesById,
-    });
-  const getGridItemHeightMeasurementKey = (
-    item: SearchResultsListItem,
-  ): string =>
-    buildGridItemHeightMeasurementKey({
-      item,
-      itemKey: getResultsListItemKey(item),
-      effectiveEntity: getEffectiveSearchResultEntityForMeasurement(item),
-    });
+  const resultVirtualListItemKeys = resultVirtualListItems.map(({ item }) =>
+    getResultsListItemKey(item),
+  );
   const gridItemHeightMeasurementLayoutKey = [
     isSearchResultCardsModuleReady,
     resultsViewMode,
@@ -153,16 +132,16 @@ export const useSearchResultsPaneVirtualLayout = ({
             !isSearchResultsPromoItem(item) && item.id === selectedResultId,
         )?.item;
   const tagsState = useLogicState(globalLogic.plugins.tags);
-  const tagEntitiesById: NonNullable<
-    GridCardHeightModelContext["tagEntitiesById"]
-  > = {};
+  const tagEntitiesById: SearchResultCardLayoutInputs["tagEntitiesById"] = {};
   let hasModelledTags = false;
   if (resultsViewMode === "grid") {
     for (const { item } of resultVirtualListItems) {
       if (isSearchResultsPromoItem(item) || item.hasStreamedBrowseDetails)
         continue;
-      const entity = getEffectiveSearchResultEntityForMeasurement(item) ?? item;
-      for (const tagId of entity.tag_ids ?? []) {
+      for (const tagId of getEffectiveSearchResultTagIds(
+        item,
+        contentEntitiesById,
+      )) {
         hasModelledTags = true;
         const tag = tagsState.tagEntities[tagId];
         if (tag != null) tagEntitiesById[tagId] = tag;
@@ -178,45 +157,26 @@ export const useSearchResultsPaneVirtualLayout = ({
     resultCardWidthMeasurementKey > 0
       ? resultCardWidthMeasurementKey
       : gridLayout.cardWidthPx;
-  const getGridCardHeightModelContext = (
-    entity: SearchResultEntity,
-  ): GridCardHeightModelContext => {
-    const cardOverrides = getResultCardOverrides?.(entity);
-    return {
-      cardWidthPx: effectiveGridCardWidthPx,
-      query,
-      previewMode: query.trim() ? resultPreviewMode : "chunks",
-      snippets: snippets[entity.id],
-      contentEntitiesById,
-      referencesByContentEntityId,
-      tagEntitiesById,
-      isLoadingTags,
-      currentUserId,
-      userId: sharedAssetUserId,
-      hasCardOverrides:
-        cardOverrides?.contentHeader != null ||
-        cardOverrides?.footerHeader != null ||
-        cardOverrides?.footerActions != null,
-      isForceExpanded:
-        forceExpandedContentEntityIds?.includes(entity.id) === true,
-      isSavingEntity: savingContentEntityIds?.[entity.id] === true,
-    };
+  const cardLayoutInputs: SearchResultCardLayoutInputs = {
+    resultsViewMode,
+    cardWidthPx: effectiveGridCardWidthPx,
+    query,
+    previewMode: query.trim() ? resultPreviewMode : "chunks",
+    isLoadingTags,
+    currentUserId,
+    userId: sharedAssetUserId,
+    getResultCardOverrides,
+    contentEntitiesById,
+    referencesByContentEntityId,
+    tagEntitiesById,
+    snippetsById: snippets,
+    savingById: savingContentEntityIds ?? {},
+    forceExpandedById: Object.fromEntries(
+      (forceExpandedContentEntityIds ?? []).map((id) => [id, true]),
+    ),
+    runtimeConfig: services.runtimeConfig,
+    logger: services.logger,
   };
-  const hasExactGridItemHeight = (item: SearchResultsListItem): boolean =>
-    hasExactGridResultItemHeight(
-      item,
-      isSearchResultsPromoItem,
-      getEffectiveSearchResultEntityForMeasurement,
-      getGridCardHeightModelContext,
-    );
-  const warmUpcomingGridHeights = (): void =>
-    warmUpcomingGridResultHeights(
-      resultsViewMode,
-      resultVirtualListItems,
-      isSearchResultsPromoItem,
-      getEffectiveSearchResultEntityForMeasurement,
-      getGridCardHeightModelContext,
-    );
   const shouldWaitForInitialVirtualResultMeasurements =
     resultCardEditorContext === "notes" &&
     resultsViewMode === "grid" &&
@@ -226,6 +186,7 @@ export const useSearchResultsPaneVirtualLayout = ({
     paneLogic,
     errorHandling: bgModules.errorHandling,
     resultVirtualListItems,
+    resultVirtualListItemKeys,
     resultsViewMode,
     lanes: resultsViewMode === "grid" ? actualNumColumns : 1,
     gapPx: virtualListGapPx,
@@ -251,22 +212,7 @@ export const useSearchResultsPaneVirtualLayout = ({
         ? undefined
         : getResultsListItemKey(selectedDirectItem),
     getResultsListItemKey,
-    getGridItemHeightMeasurementKey,
-    hasExactGridItemHeight,
-    warmUpcomingGridHeights,
-    estimateItemSize: (virtualListItem, measured) =>
-      estimateSearchResultsVirtualItemSize({
-        virtualListItem,
-        resultsViewMode,
-        cardWidthPx: effectiveGridCardWidthPx,
-        measuredGridItemHeightsByKey: measured.heightsByKey,
-        gridItemHeightMeasurementLayoutKey,
-        runtimeConfig: services.runtimeConfig,
-        logger: services.logger,
-        getGridItemHeightMeasurementKey,
-        getEffectiveSearchResultEntityForMeasurement,
-        getGridCardHeightModelContext,
-      }),
+    cardLayoutInputs,
     onGridNavigationItemsChange,
   });
   const {
@@ -277,6 +223,8 @@ export const useSearchResultsPaneVirtualLayout = ({
     gridPaginationPreloadItems,
     shouldHoldGridPaginationResultBatch,
     shouldHoldResultsForMeasuredVirtualItems,
+    getGridItemHeightMeasurementKey,
+    hasExactGridItemHeight,
   } = virtualLayout;
   return {
     virtualLayout,

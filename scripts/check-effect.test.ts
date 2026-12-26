@@ -357,6 +357,20 @@ test("in a project, skips the files that the template owns", (context) => {
   );
 });
 
+test("passes when lint ignores every changed file", (context) => {
+  const file = `${UI}/copied-logic.ts`;
+  const repo = repository(context, {
+    [file]: LEGACY,
+    ".eslintignore": `${file}\n`,
+  });
+  write(repo, {
+    [file]: edit(LEGACY, "api.list();", "api.list({ all: true });"),
+  });
+
+  const result = check(repo);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 const files = (result: { findings: string[] }) =>
   result.findings.map((finding) => finding.split(":")[0]);
 

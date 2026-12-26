@@ -1,211 +1,214 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
+import type { SharedContentIdentity } from "./types";
 
-export async function getContentEntityExternalId(
+export function getContentEntityIdentity(
   db: BackendDatabaseClient,
   contentId: string,
-): Promise<string | null> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("external_id")
-    .eq("id", contentId)
-    .maybeSingle();
+): Effect.Effect<SharedContentIdentity | null, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("content_entities")
+        .select("type, external_id")
+        .eq("id", contentId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
 
-  if (error) {
-    throw error;
-  }
-
-  return data?.external_id?.trim() || null;
+    return data
+      ? { type: data.type, externalId: data.external_id?.trim() || null }
+      : null;
+  });
 }
 
-export async function getShareableContentEntityById(
+export function getShareableContentEntityById(
   db: BackendDatabaseClient,
   params: {
     ownerUserId: string;
     contentEntityId: string;
   },
-): Promise<{
-  id: string;
-  content_type: string;
-  external_id: string | null;
-} | null> {
-  const { data: contentEntity, error: contentEntityError } = await db
-    .from("content_entities")
-    .select("id, type, external_id, user_id")
-    .eq("id", params.contentEntityId)
-    .maybeSingle();
+): Effect.Effect<
+  {
+    id: string;
+    content_type: string;
+    external_id: string | null;
+  } | null,
+  unknown
+> {
+  return Effect.gen(function* () {
+    const contentEntity = yield* readPostgrestEffect((signal) =>
+      db
+        .from("content_entities")
+        .select("id, type, external_id, user_id")
+        .eq("id", params.contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
 
-  if (contentEntityError) {
-    throw contentEntityError;
-  }
+    if (!contentEntity) {
+      return null;
+    }
 
-  if (!contentEntity) {
-    return null;
-  }
+    if (
+      contentEntity.user_id != null &&
+      contentEntity.user_id !== params.ownerUserId
+    ) {
+      return null;
+    }
 
-  if (
-    contentEntity.user_id != null &&
-    contentEntity.user_id !== params.ownerUserId
-  ) {
-    return null;
-  }
-
-  return {
-    id: contentEntity.id,
-    content_type: contentEntity.type,
-    external_id: contentEntity.external_id ?? null,
-  };
+    return {
+      id: contentEntity.id,
+      content_type: contentEntity.type,
+      external_id: contentEntity.external_id ?? null,
+    };
+  });
 }
 
-export async function getUserLibraryEntryIdForContentId(
+export function getUserLibraryEntryIdForContentId(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     contentEntityId: string;
   },
-): Promise<string | null> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select("id")
-    .eq("user_id", params.userId)
-    .eq("content_id", params.contentEntityId)
-    .maybeSingle();
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("user_content_entities")
+        .select("id")
+        .eq("user_id", params.userId)
+        .eq("content_id", params.contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
 
-  if (error) {
-    throw error;
-  }
-
-  return data?.id ?? null;
+    return data?.id ?? null;
+  });
 }
 
-export async function getPublicAnnotationById(
+export function getPublicAnnotationById(
   db: BackendDatabaseClient,
   contentEntityId: string,
-): Promise<{
-  id: string;
-  content_type: "annotation";
-  owner_user_id: string;
-} | null> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, user_id, metadata")
-    .eq("id", contentEntityId)
-    .maybeSingle();
+): Effect.Effect<
+  {
+    id: string;
+    content_type: "annotation";
+    owner_user_id: string;
+  } | null,
+  unknown
+> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("content_entities")
+        .select("id, type, user_id, metadata")
+        .eq("id", contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
 
-  if (error) {
-    throw error;
-  }
+    const metadata =
+      data?.metadata != null &&
+      typeof data.metadata === "object" &&
+      !Array.isArray(data.metadata)
+        ? (data.metadata as Record<string, unknown>)
+        : null;
 
-  const metadata =
-    data?.metadata != null &&
-    typeof data.metadata === "object" &&
-    !Array.isArray(data.metadata)
-      ? (data.metadata as Record<string, unknown>)
-      : null;
+    if (
+      !data ||
+      data.type !== "annotation" ||
+      metadata?.private === true ||
+      !data.user_id
+    ) {
+      return null;
+    }
 
-  if (
-    !data ||
-    data.type !== "annotation" ||
-    metadata?.private === true ||
-    !data.user_id
-  ) {
-    return null;
-  }
-
-  return {
-    id: data.id,
-    content_type: "annotation",
-    owner_user_id: data.user_id,
-  };
+    return {
+      id: data.id,
+      content_type: "annotation",
+      owner_user_id: data.user_id,
+    };
+  });
 }
 
-export async function getContentEntityReferenceContentIds(
+export function getContentEntityReferenceContentIds(
   db: BackendDatabaseClient,
   params: {
     contentEntityId: string;
   },
-): Promise<string[]> {
-  const { data: relationshipRows, error: relationshipError } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", params.contentEntityId);
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const relationshipRows = yield* readPostgrestEffect((signal) =>
+      db
+        .from("content_entities_relationships")
+        .select("target_id")
+        .eq("source_id", params.contentEntityId)
+        .abortSignal(signal),
+    );
 
-  if (relationshipError) {
-    throw relationshipError;
-  }
+    const targetIds = Array.from(
+      new Set(
+        (relationshipRows ?? [])
+          .map((row) => row.target_id)
+          .filter((value): value is string => value.length > 0),
+      ),
+    );
+    const privateAnnotationIds = new Set(
+      yield* listPrivateAnnotationIds(db, targetIds),
+    );
 
-  const targetIds = Array.from(
-    new Set(
-      (relationshipRows ?? [])
-        .map((row) => row.target_id)
-        .filter((value): value is string => value.length > 0),
-    ),
-  );
-  const privateAnnotationIds = new Set(
-    await listPrivateAnnotationIds(db, targetIds),
-  );
-
-  return targetIds.filter((id) => !privateAnnotationIds.has(id));
+    return targetIds.filter((id) => !privateAnnotationIds.has(id));
+  });
 }
 
-export async function listPrivateAnnotationIds(
+export function listPrivateAnnotationIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
-): Promise<string[]> {
-  if (!contentEntityIds.length) {
-    return [];
-  }
-
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", contentEntityIds)
-    .eq("type", "annotation")
-    .eq("metadata->>private", "true");
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []).map((row) => row.id);
+): Effect.Effect<string[], unknown> {
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", batch)
+      .eq("type", "annotation")
+      .eq("metadata->>private", "true")
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
-export async function getOwnerTagEntitiesByIds(
+export function getOwnerTagEntitiesByIds(
   db: BackendDatabaseClient,
   params: {
     ownerUserId: string;
     tagIds: string[];
   },
-): Promise<TagEntity[]> {
-  if (params.tagIds.length === 0) {
-    return [];
-  }
-
-  const { data, error } = await db
-    .from("user_tags")
-    .select("*")
-    .eq("user_id", params.ownerUserId)
-    .in("id", params.tagIds);
-
-  if (error) {
-    throw error;
-  }
-
-  return data.map((row) => {
-    const specialType = getSpecialTagTypeFromTag({
-      id: row.id,
-      name: row.name,
-      special_type: row.special_type,
-    });
-
-    return {
-      id: row.id,
-      name: row.name,
-      created_at: new Date(row.created_at).getTime(),
-      updated_at: new Date(row.updated_at).getTime(),
-      special_type: specialType,
-      hidden: row.hidden,
-    };
-  });
+): Effect.Effect<TagEntity[], unknown> {
+  return readByIdsEffect(params.tagIds, (batch, signal) =>
+    db
+      .from("user_tags")
+      .select("*")
+      .eq("user_id", params.ownerUserId)
+      .in("id", batch)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        created_at: new Date(row.created_at).getTime(),
+        updated_at: new Date(row.updated_at).getTime(),
+        special_type: getSpecialTagTypeFromTag({
+          id: row.id,
+          name: row.name,
+          special_type: row.special_type,
+        }),
+        hidden: row.hidden,
+      })),
+    ),
+  );
 }

@@ -3,31 +3,31 @@ import {
   PERSISTED_CONTENT_ENTITY_TYPES,
   PERSISTED_CONTENT_ENTITY_TYPES_DOC,
 } from "../../../page-interactions/types";
-import type { MemexMcpGatewayDefinition } from "@app/common/features/agent-actions/types";
 
 const SEARCH_CONTENT_TYPES_DESCRIPTION = `Restrict results to one or more exact content_entity.type values. Available values: ${PERSISTED_CONTENT_ENTITY_TYPES_DOC}.`;
 
-const MCP_DISCOVER_ACTIONS_INPUT_SCHEMA = {
-  request: z
-    .string()
+export const MCP_MULTI_SEARCH_INPUT_SCHEMA = {
+  queries: z
+    .array(
+      z.union([
+        z.string().trim().min(1),
+        z.object({ query: z.string().trim().min(1) }).passthrough(),
+      ]),
+    )
+    .min(2)
+    .max(6)
     .describe(
-      "The user's request or intended Memex operation. Include URLs relevant to that request verbatim. Discover saving actions only when the user asks to save content.",
+      "Two to six distinct queries: a string, or an object with query and library.search filters.",
     ),
-  maxActions: z
-    .number()
-    .int()
+  iterationReason: z
+    .string()
+    .trim()
     .min(1)
+    .describe("Why this round of searches is needed."),
+  priorAssessment: z
+    .string()
     .optional()
-    .default(6)
-    .describe("Requested maximum action cards. The gateway returns at most 8."),
-};
-
-const MCP_EXECUTE_ACTION_INPUT_SCHEMA = {
-  actionId: z.string().describe("Stable action ID from discover_actions."),
-  input: z
-    .record(z.unknown())
-    .default({})
-    .describe("The selected action input object."),
+    .describe("What earlier rounds found and still miss."),
 };
 
 export const MCP_SEARCH_CONTENT_INPUT_SCHEMA = {
@@ -183,7 +183,7 @@ export const MCP_SEARCH_CONTENT_INPUT_SCHEMA = {
     .number()
     .optional()
     .describe(
-      "Maximum current-page rerank window. Defaults to 15 for normal queries and 30 for memory-style queries. Capped at 30.",
+      "Maximum current-page rerank window. Defaults to 30. Capped at 100.",
     ),
   includeTags: z
     .boolean()
@@ -233,7 +233,7 @@ export const MCP_ENSURE_TAG_ON_CONTENTS_INPUT_SCHEMA = {
     .array(z.string())
     .min(1)
     .describe(
-      "Saved content entity IDs to tag. Use content IDs from the library.search action in read_action.",
+      "Saved content entity IDs to tag. Use content IDs from library.search.",
     ),
   tagName: z
     .string()
@@ -246,7 +246,7 @@ export const MCP_CREATE_SHARING_LINK_INPUT_SCHEMA = {
   contentId: z
     .string()
     .describe(
-      "The saved content entity ID to share. Use a content ID from library.search in read_action or library.save_url in write_action.",
+      "The saved content entity ID to share. Use a content ID from library.search or library.save_url.",
     ),
   access: z
     .enum(["view", "collaborate"])
@@ -273,67 +273,3 @@ export const MCP_LIST_SHARING_LINKS_INPUT_SCHEMA = {
       "Optional sharing access filter. view lists read-only links; collaborate lists collaborative links.",
     ),
 };
-
-const MCP_EXECUTE_ACTION_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    actionId: {
-      type: "string",
-      description: "Stable canonical action ID returned by discover_actions.",
-    },
-    input: { type: "object", additionalProperties: true },
-  },
-  required: ["actionId"],
-  additionalProperties: false,
-};
-
-export const MEMEX_MCP_GATEWAY_CATALOG: readonly MemexMcpGatewayDefinition[] = [
-  {
-    id: "discover_actions",
-    name: "discover_actions",
-    title: "Discover Memex actions",
-    description:
-      "Find available Memex library and product actions relevant to a requested outcome. Returns action IDs, input descriptions, required scopes, and the read_action or write_action tool for each action. Discovery does not execute actions or save content.",
-    annotations: { readOnlyHint: true, destructiveHint: false },
-    inputSchema: MCP_DISCOVER_ACTIONS_INPUT_SCHEMA,
-    jsonSchema: {
-      type: "object",
-      properties: {
-        request: {
-          type: "string",
-          description: "The user request or intended outcome.",
-        },
-        maxActions: {
-          type: "integer",
-          minimum: 1,
-          maximum: 8,
-        },
-      },
-      required: ["request"],
-      additionalProperties: false,
-    },
-    order: 0,
-  },
-  {
-    id: "read_action",
-    name: "read_action",
-    title: "Read Memex data",
-    description:
-      "Execute a read-only Memex action by actionId with its documented input object. Retrieves library content or account information without modifying stored data. Action IDs and inputs are described by discover_actions.",
-    annotations: { readOnlyHint: true, destructiveHint: false },
-    inputSchema: MCP_EXECUTE_ACTION_INPUT_SCHEMA,
-    jsonSchema: MCP_EXECUTE_ACTION_JSON_SCHEMA,
-    order: 1,
-  },
-  {
-    id: "write_action",
-    name: "write_action",
-    title: "Change Memex data",
-    description:
-      "Execute a Memex action that creates, modifies, deletes, shares, or processes data by actionId with its documented input object. Can change stored data or trigger external processing. Action IDs and inputs are described by discover_actions. An agent run cannot execute an action marked approval: required; tell the user to do it in Memex.",
-    annotations: { readOnlyHint: false, destructiveHint: true },
-    inputSchema: MCP_EXECUTE_ACTION_INPUT_SCHEMA,
-    jsonSchema: MCP_EXECUTE_ACTION_JSON_SCHEMA,
-    order: 2,
-  },
-];

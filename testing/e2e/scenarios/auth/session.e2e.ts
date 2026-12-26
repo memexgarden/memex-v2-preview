@@ -3,7 +3,6 @@ import { expect } from "e2e";
 import { signIn, test } from "../../fixtures.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { SignInPageObject } from "../../page-objects/sign-in-page-object.ts";
-import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 const REFUSED_CREDENTIALS = "Invalid email or password";
 const DASHBOARD_URL = /\/dashboard(?:[?#].*)?$/;
@@ -46,7 +45,6 @@ describe("sign-in with email", () => {
       pages: [page],
     } = await accounts.copy("library", { urls: [TARDIGRADE] });
     const signInPage = new SignInPageObject(app, screen);
-    const viewer = new ViewerPageObject(app, screen, browser);
     await signInPage.gotoWithNext(`/read/${page!.id}`);
     await signInPage.openEmailLogIn();
 
@@ -55,7 +53,7 @@ describe("sign-in with email", () => {
     await expect(browser).toHaveURL(
       new RegExp(`/read/${page!.id}(?:[?#].*)?$`),
     );
-    await expect(viewer.title(page!.title!)).toBeVisible({
+    await expect(browser).toHaveTitle(page!.title!, {
       timeout: 30_000,
     });
     await expect(signInPage.heading).toBeHidden();

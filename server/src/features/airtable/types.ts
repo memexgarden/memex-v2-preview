@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface AirtableUser {
   email: string;
   name?: string | null;
@@ -6,5 +8,5 @@ export interface AirtableUser {
 }
 
 export interface AirtableServiceInterface {
-  createOrUpdateUser(user: AirtableUser): Promise<void>;
+  createOrUpdateUser(user: AirtableUser): Effect.Effect<void, unknown>;
 }

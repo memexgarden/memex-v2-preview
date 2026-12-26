@@ -89,8 +89,7 @@ export const SidebarSurfaces = ({
     isTagPickerSidebarOpen,
     isSidebarOpen,
     isStandardSidebarOpen,
-    mobileTagPickerPortalContainer,
-    phoneShellPortalContainer,
+    sheetPortalContainer,
     isDocumentFlowSidepanel,
     shouldRenderMobileBrowserTopBar,
     mobileBrowserTopBarTitle,
@@ -127,7 +126,7 @@ export const SidebarSurfaces = ({
       {effectivePhoneShellAdapter != null ? (
         <PhoneShell
           adapter={effectivePhoneShellAdapter}
-          portalContainer={phoneShellPortalContainer}
+          portalContainer={sheetPortalContainer}
           actionConfigs={phoneShellActionConfigs}
           isRouteSheetOpen={isStandardSidebarOpen}
           routeSheetContent={sidebarContent}
@@ -222,9 +221,9 @@ export const SidebarSurfaces = ({
         )}
       {!shouldUsePhoneShell &&
       useMobileActionBarLayout &&
-      mobileTagPickerPortalContainer != null ? (
+      sheetPortalContainer != null ? (
         <MobileBottomSheetPortal
-          portalContainer={mobileTagPickerPortalContainer}
+          portalContainer={sheetPortalContainer}
           isOpen={isTagPickerSidebarOpen}
           keepAlive
           ariaLabel="Tags"

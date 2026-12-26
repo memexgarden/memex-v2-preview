@@ -24,7 +24,6 @@ import type {
   MemexSocialOperation,
 } from "@app/common/features/self-hosting/types";
 import type { RumbleServiceInterface } from "../rumble/types";
-import type { ScraperServiceInterface } from "../scrapers/types";
 import type {
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
@@ -34,36 +33,20 @@ export type SocialContentProviderAcquireOptions = {
   upstreamBearerToken?: string;
 };
 
-export type AcquireSocialContent = (
+/** A stop of the Effect also stops the provider request. */
+export type AcquireSocialContentEffect = (
   operation: MemexSocialOperation,
   input: Record<string, string>,
   options?: SocialContentProviderAcquireOptions,
-) => Promise<unknown>;
-
-export interface SocialContentProviderServiceInterface {
-  acquire: AcquireSocialContent;
-}
+) => Effect.Effect<unknown, unknown>;
 
 /** The platform services that the social provider supplies by itself. */
-export type SocialContentPlatformServiceInterface =
-  SocialContentProviderServiceInterface &
-    Pick<RumbleServiceInterface, "fetchVideo" | "fetchChannel"> &
-    Required<
-      Pick<
-        YoutubeChannelServiceInterface,
-        | "searchChannels"
-        | "fetchChannelInfo"
-        | "fetchChannelVideoPage"
-        | "fetchChannelVideos"
-      >
-    > &
-    Required<
-      Pick<
-        YoutubeTranscriptServiceInterface,
-        "fetchVideoInfo" | "fetchTranscript" | "fetchAudio"
-      >
-    > &
-    Pick<ScraperServiceInterface, "fetchJSON">;
+export type SocialContentPlatformServiceInterface = Pick<
+  RumbleServiceInterface,
+  "fetchVideo" | "fetchChannel"
+> &
+  YoutubeChannelServiceInterface &
+  Required<YoutubeTranscriptServiceInterface>;
 
 /**
  * Records what the social provider answered while memex.garden fetches a URL,

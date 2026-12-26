@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   DashboardRoute,
@@ -104,9 +106,12 @@ export class DashboardLogic extends Logic<
       return;
     }
 
-    void this.deps.bgModules.dashboard
-      .persistStateCachePatch(patch)
-      .catch(() => undefined);
+    const userId = this.deps.globalLogic.state.user?.id;
+    void runBoundaryEffect(
+      Effect.tryPromise(() =>
+        this.deps.bgModules.dashboard.persistStateCachePatch(patch, userId),
+      ).pipe(Effect.ignore),
+    );
   }
 
   setAIChatWidth = (width: number) => {
@@ -407,16 +412,18 @@ export class DashboardLogic extends Logic<
   };
 
   uploadDroppedFiles = (files: FileList | File[], expectedUserId?: string) =>
-    uploadDashboardDroppedFiles(
-      {
-        bgModules: this.deps.bgModules,
-        globalLogic: this.deps.globalLogic,
-        getEvents: () => this.currentInputs.events,
-        addActiveImageUploads: this.addActiveImageUploads,
-        removeActiveImageUploads: this.removeActiveImageUploads,
-      },
-      files,
-      expectedUserId,
+    runBoundaryEffect(
+      uploadDashboardDroppedFiles(
+        {
+          bgModules: this.deps.bgModules,
+          globalLogic: this.deps.globalLogic,
+          getEvents: () => this.currentInputs.events,
+          addActiveImageUploads: this.addActiveImageUploads,
+          removeActiveImageUploads: this.removeActiveImageUploads,
+        },
+        files,
+        expectedUserId,
+      ),
     );
 
   setShowNotes = (showNotes: boolean) => {
@@ -617,34 +624,51 @@ export class DashboardLogic extends Logic<
     });
   };
 
-  deleteNotesForSelector = async (request: DashboardSelectorNotesRequest) => {
-    const annotationIds = this.getAnnotationIdsForSelector(request.selectorId);
-    if (annotationIds.length === 0) {
-      return;
-    }
-
+  deleteNotesForSelector = (
+    request: DashboardSelectorNotesRequest,
+  ): Promise<void> => {
     const globalLogicWithDelete = this.deps
       .globalLogic as typeof this.deps.globalLogic & {
       deleteAnnotation?: (id: AnnotationEntity["id"]) => Promise<void>;
     };
 
-    for (const annotationId of annotationIds) {
-      await globalLogicWithDelete.deleteAnnotation?.(annotationId);
-    }
+    return runBoundaryEffect(
+      Effect.forEach(
+        this.getAnnotationIdsForSelector(request.selectorId),
+        (annotationId) =>
+          Effect.tryPromise({
+            try: async () =>
+              globalLogicWithDelete.deleteAnnotation?.(annotationId),
+            catch: (error) => error,
+          }),
+        { discard: true },
+      ),
+    );
   };
 
   logout = async () => {
     let failure: { error: unknown } | undefined;
-    await this.executeTask("logout", async () => {
-      try {
-        await this.deps.bgModules.auth.signOut();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: sign-out finishes with the move to the sign-in page also after the dashboard closes.
-        window.location.replace(buildAuthPath(window.location.search));
-      } catch (error) {
-        failure = { error };
-        throw error;
-      }
-    });
+    await this.executeTask("logout", () =>
+      Effect.tryPromise({
+        try: () => this.deps.bgModules.auth.signOut(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            // The extension shows this menu on websites, which have no sign-in page.
+            if (!this.deps.services.runtimeConfig.isWebApp) return;
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: sign-out finishes with the move to the sign-in page also after the dashboard closes.
+            window.location.replace(buildAuthPath(window.location.search));
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
     if (failure) throw failure.error;
   };
 }

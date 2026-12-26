@@ -124,6 +124,7 @@ export type SearchResultNotePresenceResult =
 export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterface<void> {
   searchContent(
     params: SearchBackgroundContentInput,
+    options?: RpcCallOptions,
   ): Promise<SearchContentRawOutput>;
   createSharedSearchScope(
     params: CreateSharedSearchScopeInput,
@@ -142,6 +143,7 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   ): Promise<ResolveSharedInviteOutput>;
   executeSharedSearch(
     params: ExecuteSharedSearchInput,
+    options?: RpcCallOptions,
   ): Promise<ExecuteSharedSearchOutput>;
   getSharedResource(
     params: GetSharedResourceInput,
@@ -151,18 +153,23 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   ): Promise<GetSharedSearchScopeOutput>;
   listSharedLibraryEntryLinks(
     params: ListSharedLibraryEntryLinksInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedLibraryEntryLinksOutput>;
   listSharedNoteSourcesForContent(
     params: ListSharedNoteSourcesForContentInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedNoteSourcesForContentOutput>;
   listSharedResourceGrants(
     params: ListSharedResourceGrantsInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedResourceGrantsOutput>;
   listSharedSearchLinks(
     params: ListSharedSearchLinksInput,
+    options?: RpcCallOptions,
   ): Promise<ListSharedSearchLinksOutput>;
   listVisitedSharedSearchLinks(
     params: ListVisitedSharedSearchLinksInput,
+    options?: RpcCallOptions,
   ): Promise<ListVisitedSharedSearchLinksOutput>;
   deleteSharedSearchLink(
     params: DeleteSharedSearchLinkInput,
@@ -191,9 +198,15 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   createView(params: CreateViewInput): Promise<CreateViewOutput>;
   updateView(params: UpdateViewInput): Promise<UpdateViewOutput>;
   deleteView(params: DeleteViewInput): Promise<DeleteViewOutput>;
-  getView(params: GetViewInput): Promise<GetViewOutput>;
+  getView(
+    params: GetViewInput,
+    options?: RpcCallOptions,
+  ): Promise<GetViewOutput>;
   joinView(params: JoinViewInput): Promise<JoinViewOutput>;
-  listViews(params: ListViewsInput): Promise<ListViewsOutput>;
+  listViews(
+    params: ListViewsInput,
+    options?: RpcCallOptions,
+  ): Promise<ListViewsOutput>;
   shareView(params: ShareViewInput): Promise<ShareViewOutput>;
   deleteSharedViewLink(
     params: DeleteSharedViewLinkInput,
@@ -214,16 +227,22 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
     },
     options?: RpcCallOptions,
   ): Promise<SearchResultsRelatedContent>;
-  getNamedEntityFilterOptions(params: {
-    query?: string;
-    limit?: number;
-    cursor?: NamedEntityFilterCursor;
-  }): Promise<NamedEntityFilterOptionsPage>;
-  getWebDomainFilterOptions(params: {
-    query?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<string[]>;
+  getNamedEntityFilterOptions(
+    params: {
+      query?: string;
+      limit?: number;
+      cursor?: NamedEntityFilterCursor;
+    },
+    options?: RpcCallOptions,
+  ): Promise<NamedEntityFilterOptionsPage>;
+  getWebDomainFilterOptions(
+    params: {
+      query?: string;
+      limit?: number;
+      offset?: number;
+    },
+    options?: RpcCallOptions,
+  ): Promise<string[]>;
   submitNamedEntityFeedback(params: {
     contentEntityId: string;
     namedEntityId: string;

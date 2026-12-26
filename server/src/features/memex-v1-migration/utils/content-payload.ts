@@ -1,11 +1,11 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MemexV1FirestoreSource } from "./source";
 import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-input";
 import { assertQueuedSaveContentPayload } from "../../core/utils/assert-queued-save-content-payload";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { toCommonJson } from "../../core/utils/to-common-json";
-import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "../../page-interactions/utils/types";
 import type { MigrationProcessingRequestSeed } from "../storage/memex-v1-migration-progress-storage";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import {
@@ -109,44 +109,26 @@ export function* stagingBatches(items: MemexV1ProjectedContent[]) {
   }
 }
 
-function orderedMigrationRequestId(timestamp: number): string {
-  const bytes = randomBytes(16);
-  bytes.writeUIntBE(timestamp, 0, 6);
-  bytes[6] = (bytes[6] & 0x0f) | 0x70;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 type SeedInput = {
   run: { id: string; destination_user_id: string };
   item: MemexV1ProjectedContent;
   previousStatus?: string;
-  queueOrderTimestamp?: number;
 };
 
 function contentRequestSeed(
   params: SeedInput & { payload: SaveContentItemInput },
 ): MigrationProcessingRequestSeed {
   return {
-    id:
-      params.queueOrderTimestamp == null
-        ? randomUUID()
-        : orderedMigrationRequestId(params.queueOrderTimestamp),
+    id: randomUUID(),
     user_id: params.run.destination_user_id,
-    source:
-      params.queueOrderTimestamp == null
-        ? "memex-v1-migration"
-        : MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
+    source: "memex-v1-migration",
     migration_run_id: params.run.id,
     migration_item_id: params.item.contentId,
     migration_item_kind: "content",
     migration_completed_at: null,
     migration_error: null,
     content_entity_id: null,
-    ...(params.queueOrderTimestamp == null
-      ? {}
-      : { content_type: params.item.contentType }),
+    content_type: params.item.contentType,
     original_payload: toCommonJson(params.payload),
     result_payload: toCommonJson({
       sourceSnapshot: params.item,
@@ -197,8 +179,7 @@ export function stageRequestSeed(
       onSuccess: (payload) => [contentRequestSeed({ ...input, payload })],
       onFailure: (error) => {
         const message = recordFailure(error);
-        // The seed RPC requeues failed rows on conflict. Only retry
-        // an existing failure once we have a usable payload.
+        // Keep the payload of the earlier failure until a usable one exists.
         if (input.previousStatus === "failed") return [];
         return [
           {
@@ -230,10 +211,9 @@ export function prepareWebPayload(params: {
       const staged = reusableStagedPayload(item, row?.original_payload);
       if (staged) return staged;
     }
-    const html = yield* Effect.tryPromise({
-      try: () => source.readStoredWebHtml(legacyFirebaseUid, item.sourceId),
-      catch: (error) => error,
-    });
+    const html = yield* attempt(() =>
+      source.readStoredWebHtml(legacyFirebaseUid, item.sourceId),
+    );
     return contentPayloadForItem(item, html ?? undefined);
   });
 }
@@ -266,23 +246,20 @@ export function prepareContentPayloadForItem(params: {
     const payload = contentPayloadForItem(item);
     const uploadId = item.pdfSourceUploadId;
     if (!uploadId) return payload;
-    const bytes = yield* Effect.tryPromise({
-      try: () => source.readStoredPdf(run.legacy_firebase_uid, uploadId),
-      catch: (error) => error,
-    });
-    const pdfSourceStorage = yield* Effect.tryPromise({
-      try: () =>
-        deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
-          {
-            userId: run.destination_user_id,
-            pdfSource: {
-              pdfBase64: Buffer.from(bytes).toString("base64"),
-              sourceFileName: item.contentId + ".pdf",
-            },
+    const bytes = yield* attempt(() =>
+      source.readStoredPdf(run.legacy_firebase_uid, uploadId),
+    );
+    const pdfSourceStorage = yield* attemptWrite(() =>
+      deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
+        {
+          userId: run.destination_user_id,
+          pdfSource: {
+            pdfBase64: Buffer.from(bytes).toString("base64"),
+            sourceFileName: item.contentId + ".pdf",
           },
-        ),
-      catch: (error) => error,
-    });
+        },
+      ),
+    );
     return { ...payload, pdfSourceStorage };
   });
 }

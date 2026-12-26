@@ -9,7 +9,7 @@ import {
 } from "../../fixtures.ts";
 import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
 
-// Real file with provenance in .cache/e2e-round/files/README.md (arXiv
+// Real file with provenance in testing/e2e/files/README.md (arXiv
 // 1706.03762v7). Its extracted text contains the whole word "transformer"
 // 28 times, 3 of them on the first page (checked with pypdf on 2026-12-15).
 const PAPER = "attention-is-all-you-need-1706.03762v7.pdf";

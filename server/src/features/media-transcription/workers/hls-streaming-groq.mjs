@@ -1,7 +1,4 @@
 import { Effect, Fiber, Queue, Semaphore } from "effect";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { findSegmentWindowForRange } from "./hls-playlist.mjs";
 import {
   clipSegmentsToRange,
@@ -23,13 +20,7 @@ import {
   downloadHlsSegmentsStreamEffect,
   feedHlsSilenceDecoderEffect,
 } from "./hls-stream-coordinator.mjs";
-
-function tryPromise(tryFn) {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
+import { attempt, withTempDir } from "./worker-effects.mjs";
 
 function runHlsSectionEffect({
   coordinator,
@@ -110,15 +101,13 @@ function runHlsSectionEffect({
     }
 
     const uploadStartedAt = Date.now();
-    const response = yield* tryPromise(() =>
-      groqUploader.enqueue(({ onBackpressure }) =>
-        runGroqSection({
-          audioBuffer: chunkBuffer,
-          includeWordTimestamps: true,
-          onBackpressure,
-          section,
-        }),
-      ),
+    const response = yield* groqUploader.enqueue(({ onBackpressure }) =>
+      runGroqSection({
+        audioBuffer: chunkBuffer,
+        includeWordTimestamps: true,
+        onBackpressure,
+        section,
+      }),
     );
     const uploadDurationMs = Date.now() - uploadStartedAt;
     sectionResults.set(section.sectionIndex, { section, response });
@@ -138,24 +127,22 @@ function runHlsSectionEffect({
         response.segments,
         section.clipStartMs / 1000,
       );
-      yield* tryPromise(() =>
-        Promise.resolve(
-          onChunkTranscription({
-            chunkIndex: section.sectionIndex,
-            contentType: "audio/mp4",
-            cutReason: section.cutReason,
-            endMs: section.endMs,
-            fileName: `section-${section.sectionIndex}.m4a`,
-            response,
-            segments: clipSegmentsToRange(
-              globalSegments,
-              section.startMs / 1000,
-              section.endMs / 1000,
-            ),
-            source: "groq",
-            startMs: section.startMs,
-          }),
-        ),
+      yield* attempt(() =>
+        onChunkTranscription({
+          chunkIndex: section.sectionIndex,
+          contentType: "audio/mp4",
+          cutReason: section.cutReason,
+          endMs: section.endMs,
+          fileName: `section-${section.sectionIndex}.m4a`,
+          response,
+          segments: clipSegmentsToRange(
+            globalSegments,
+            section.startMs / 1000,
+            section.endMs / 1000,
+          ),
+          source: "groq",
+          startMs: section.startMs,
+        }),
       );
     }
   }).pipe(
@@ -163,7 +150,8 @@ function runHlsSectionEffect({
   );
 }
 
-function transcribeHlsStreamWithGroqEffect({
+/** `transcribeSectionAudio` makes an Effect. */
+export function transcribeHlsStreamWithGroq({
   downloadConcurrency,
   effectiveUploadBudgetBytes,
   forceChunking = false,
@@ -178,7 +166,6 @@ function transcribeHlsStreamWithGroqEffect({
   onChunkTranscription = null,
   remuxMaxConcurrency,
   requestId,
-  resolveFfmpegBin,
   runFfmpegCommandWithTimeout,
   segmentDownloads,
   segmentEntries,
@@ -190,117 +177,115 @@ function transcribeHlsStreamWithGroqEffect({
   uploadMaxConcurrency,
   uploadMinConcurrency,
 }) {
-  return Effect.acquireUseRelease(
-    tryPromise(() => mkdtemp(join(tmpdir(), "memex-hls-stream-"))),
-    (tempDir) =>
-      Effect.gen(function* () {
-        const isFixture = isFixtureFileUrl(mediaPlaylistUrl);
-        const stats = { groq429Count: 0, groqRetryCount: 0 };
+  return withTempDir("memex-hls-stream-", (tempDir) =>
+    Effect.gen(function* () {
+      const isFixture = isFixtureFileUrl(mediaPlaylistUrl);
+      const stats = { groq429Count: 0, groqRetryCount: 0 };
 
-        const runGroqSection = ({
+      const runGroqSection = ({
+        audioBuffer,
+        includeWordTimestamps,
+        onBackpressure,
+        section,
+      }) =>
+        transcribeSectionAudio({
           audioBuffer,
+          chunkIndex: section.sectionIndex,
+          contentType: "audio/mp4",
+          fileName: `section-${section.sectionIndex}.m4a`,
           includeWordTimestamps,
           onBackpressure,
-          section,
-        }) =>
-          transcribeSectionAudio({
-            audioBuffer,
-            chunkIndex: section.sectionIndex,
-            contentType: "audio/mp4",
-            fileName: `section-${section.sectionIndex}.m4a`,
-            includeWordTimestamps,
-            onBackpressure,
-            onRetry: ({ status }) => {
-              stats.groqRetryCount += 1;
-              if (status === 429) stats.groq429Count += 1;
-            },
-          });
+          onRetry: ({ status }) => {
+            stats.groqRetryCount += 1;
+            if (status === 429) stats.groq429Count += 1;
+          },
+        });
 
-        if (!forceChunking && mediaDurationMs <= SECTION_MAX_DURATION_MS) {
-          const singlePassResult = yield* tryShortHlsSinglePassEffect({
-            effectiveUploadBudgetBytes,
-            isFixture,
-            logSummary,
-            mediaDurationMs,
-            onChunkPlan,
-            onChunkTranscription,
-            requestId,
-            runFfmpegCommandWithTimeout,
-            runGroqSection,
-            segmentDownloads,
-            segmentEntries,
-            segmentTimeoutMs,
-            startedAt,
-            stats,
-            tempDir,
-          });
-          if (singlePassResult) return singlePassResult;
-        }
-
-        const abortController = new AbortController();
-        const downloadStartedAt = Date.now();
-        const {
-          downloaded,
-          initBufferBySource,
-          initLocalNameBySource,
-          localSegmentNames,
-          localSegmentPaths,
-        } = yield* prepareHlsSegmentFilesEffect({
-          abortSignal: abortController.signal,
+      if (!forceChunking && mediaDurationMs <= SECTION_MAX_DURATION_MS) {
+        const singlePassResult = yield* tryShortHlsSinglePassEffect({
+          effectiveUploadBudgetBytes,
           isFixture,
+          logSummary,
+          mediaDurationMs,
+          onChunkPlan,
+          onChunkTranscription,
+          requestId,
+          runFfmpegCommandWithTimeout,
+          runGroqSection,
           segmentDownloads,
           segmentEntries,
           segmentTimeoutMs,
+          startedAt,
+          stats,
           tempDir,
         });
+        if (singlePassResult) return singlePassResult;
+      }
 
-        const coordinator = createHlsStreamCoordinator({
-          abortController,
-          downloadConcurrency,
-          downloadStartedAt,
-          downloaded,
-          isFixture,
-          localSegmentPaths,
-          logStage,
-          requestId,
-          segmentEntries,
-        });
+      const abortController = new AbortController();
+      const downloadStartedAt = Date.now();
+      const {
+        downloaded,
+        initBufferBySource,
+        initLocalNameBySource,
+        localSegmentNames,
+        localSegmentPaths,
+      } = yield* prepareHlsSegmentFilesEffect({
+        abortSignal: abortController.signal,
+        isFixture,
+        segmentDownloads,
+        segmentEntries,
+        segmentTimeoutMs,
+        tempDir,
+      });
 
-        const remuxSemaphore = yield* Semaphore.make(
-          Math.max(1, remuxMaxConcurrency),
-        );
-        const groqUploader = createAdaptiveGroqUploader({
-          maxConcurrency: uploadMaxConcurrency,
-          minConcurrency: uploadMinConcurrency,
-          onConcurrencyChange: ({
-            currentConcurrency,
-            previousConcurrency,
-            reason,
-          }) => {
-            logStage(
-              requestId,
-              reason === "backpressure"
-                ? "Reduced HLS upload concurrency after Groq backpressure"
-                : "Recovered HLS upload concurrency after successful sections",
-              { currentConcurrency, previousConcurrency },
-            );
-          },
-          signal: abortController.signal,
-        });
+      const coordinator = createHlsStreamCoordinator({
+        abortController,
+        downloadConcurrency,
+        downloadStartedAt,
+        downloaded,
+        isFixture,
+        localSegmentPaths,
+        logStage,
+        requestId,
+        segmentEntries,
+      });
 
+      const remuxSemaphore = yield* Semaphore.make(
+        Math.max(1, remuxMaxConcurrency),
+      );
+      const groqUploader = createAdaptiveGroqUploader({
+        maxConcurrency: uploadMaxConcurrency,
+        minConcurrency: uploadMinConcurrency,
+        onConcurrencyChange: ({
+          currentConcurrency,
+          previousConcurrency,
+          reason,
+        }) => {
+          logStage(
+            requestId,
+            reason === "backpressure"
+              ? "Reduced HLS upload concurrency after Groq backpressure"
+              : "Recovered HLS upload concurrency after successful sections",
+            { currentConcurrency, previousConcurrency },
+          );
+        },
+      });
+
+      const transcribeStream = Effect.gen(function* () {
         const sectionResults = new Map();
         const sectionQueue = yield* Queue.unbounded();
         let planner = null;
         const getOpenSectionStartMs = () =>
           planner ? planner.getCurrentSectionStartMs() : null;
 
-        const sectionDispatcherFiber = yield* Effect.forkChild(
+        const sectionDispatcherFiber = yield* Effect.forkScoped(
           Effect.gen(function* () {
             const sectionFibers = [];
             while (true) {
               const item = yield* Queue.take(sectionQueue);
               if (item === null) break;
-              const fiber = yield* Effect.forkChild(
+              const fiber = yield* Effect.forkScoped(
                 runHlsSectionEffect({
                   coordinator,
                   effectiveUploadBudgetBytes,
@@ -355,14 +340,12 @@ function transcribeHlsStreamWithGroqEffect({
           },
         });
 
-        const decoder = spawnHlsSilenceDecoder({
-          abortSignal: abortController.signal,
+        const decoder = yield* spawnHlsSilenceDecoder({
           mediaPlaylistUrl,
           normalizeMissingAudioStreamError,
           onFail: coordinator.fail,
           onProgressMs: (ms) => planner.advanceTime(ms),
           onSilenceEvent: (event) => planner.onSilenceEvent(event),
-          resolveFfmpegBin,
           silenceMinDurationSeconds,
           silenceThresholdDb,
         });
@@ -385,38 +368,23 @@ function transcribeHlsStreamWithGroqEffect({
           localSegmentPaths,
           segmentEntries,
         });
-        const decoderClosedEffect = decoder.closedEffect.pipe(
-          Effect.catch((error) => Effect.sync(() => coordinator.fail(error))),
+
+        yield* Effect.all(
+          [downloadAllEffect, feedDecoderEffect, decoder.closedEffect],
+          { concurrency: "unbounded", discard: true },
         );
+        const decodeError = coordinator.getFatalError();
+        if (decodeError) return yield* Effect.fail(decodeError);
 
-        yield* Effect.gen(function* () {
-          yield* Effect.all(
-            [downloadAllEffect, feedDecoderEffect, decoderClosedEffect],
-            { concurrency: "unbounded", discard: true },
-          );
-
-          if (!coordinator.getFatalError()) {
-            planner.finish(mediaDurationMs);
-            onChunkPlan?.({
-              chunkCount: planner.getSectionCount(),
-              mediaDurationMs,
-            });
-          }
-
-          yield* Queue.offer(sectionQueue, null);
-          yield* Fiber.await(sectionDispatcherFiber);
-        }).pipe(
-          Effect.onInterrupt(() =>
-            Effect.sync(() =>
-              coordinator.fail(
-                new Error("HLS streaming transcription interrupted"),
-              ),
-            ),
-          ),
-        );
-
-        const fatalError = coordinator.getFatalError();
-        if (fatalError) return yield* Effect.fail(fatalError);
+        planner.finish(mediaDurationMs);
+        onChunkPlan?.({
+          chunkCount: planner.getSectionCount(),
+          mediaDurationMs,
+        });
+        yield* Queue.offer(sectionQueue, null);
+        yield* Fiber.join(sectionDispatcherFiber);
+        const sectionError = coordinator.getFatalError();
+        if (sectionError) return yield* Effect.fail(sectionError);
 
         const orderedSections = [...sectionResults.entries()]
           .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
@@ -426,49 +394,50 @@ function transcribeHlsStreamWithGroqEffect({
             new Error("HLS transcription produced no section outputs"),
           );
         }
+        return orderedSections;
+      });
 
-        const merged = mergeSectionTranscriptions(
-          orderedSections,
-          mediaDurationMs,
-        );
-        const totalMs = Date.now() - startedAt;
-        const downloadFinishedAt = coordinator.getDownloadFinishedAt();
-        const downloadMs =
-          downloadFinishedAt != null
-            ? Math.max(0, downloadFinishedAt - downloadStartedAt)
-            : 0;
-        const transcriptionMs = groqUploader.getTranscriptionDurationMs();
+      // The first failure ends the downloads, the decoder and the sections.
+      const orderedSections = yield* Effect.raceFirst(
+        transcribeStream,
+        coordinator.failureEffect,
+      ).pipe(Effect.scoped);
 
-        logStage(requestId, "Completed HLS streaming transcription", {
-          downloadMs,
-          groq429Count: stats.groq429Count,
-          groqRetryCount: stats.groqRetryCount,
-          mediaDurationMs,
-          sectionCount: orderedSections.length,
-          segmentCount: merged.segments.length,
-          totalMs,
-          transcriptionMs,
-        });
-        logSummary({
-          downloadMs,
-          groq429Count: stats.groq429Count,
-          groqRetryCount: stats.groqRetryCount,
-          mediaDurationMs,
-          requestId,
-          sectionCount: orderedSections.length,
-          source: "hls",
-          totalMs,
-          transcriptionMs,
-        });
+      const merged = mergeSectionTranscriptions(
+        orderedSections,
+        mediaDurationMs,
+      );
+      const totalMs = Date.now() - startedAt;
+      const downloadFinishedAt = coordinator.getDownloadFinishedAt();
+      const downloadMs =
+        downloadFinishedAt != null
+          ? Math.max(0, downloadFinishedAt - downloadStartedAt)
+          : 0;
+      const transcriptionMs = groqUploader.getTranscriptionDurationMs();
 
-        return merged;
-      }),
-    (tempDir) =>
-      Effect.promise(() => rm(tempDir, { recursive: true, force: true })),
+      logStage(requestId, "Completed HLS streaming transcription", {
+        downloadMs,
+        groq429Count: stats.groq429Count,
+        groqRetryCount: stats.groqRetryCount,
+        mediaDurationMs,
+        sectionCount: orderedSections.length,
+        segmentCount: merged.segments.length,
+        totalMs,
+        transcriptionMs,
+      });
+      logSummary({
+        downloadMs,
+        groq429Count: stats.groq429Count,
+        groqRetryCount: stats.groqRetryCount,
+        mediaDurationMs,
+        requestId,
+        sectionCount: orderedSections.length,
+        source: "hls",
+        totalMs,
+        transcriptionMs,
+      });
+
+      return merged;
+    }),
   );
-}
-
-// Promise boundary for the legacy Promise-based caller in the worker.
-export function transcribeHlsStreamWithGroq(params) {
-  return Effect.runPromise(transcribeHlsStreamWithGroqEffect(params));
 }

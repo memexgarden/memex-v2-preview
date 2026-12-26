@@ -34,7 +34,14 @@ function readProfile(
   return mapRowsToUserDoc(data);
 }
 
-export function createUserProfileReads(storage: CommonDataClient) {
+/**
+ * Joins the reads of a profile that run at the same time. Without
+ * `keepProfiles`, a later read asks the database again.
+ */
+export function createUserProfileReads(
+  storage: CommonDataClient,
+  { keepProfiles = true }: { keepProfiles?: boolean } = {},
+) {
   const cached = new Map<string, UserDoc>();
   const pending = new Map<string, Fiber.Fiber<Profile, unknown>>();
 
@@ -75,7 +82,7 @@ export function createUserProfileReads(storage: CommonDataClient) {
       producer.addObserver((exit) => {
         if (pending.get(userId) !== producer) return;
         pending.delete(userId);
-        if (Exit.isSuccess(exit) && exit.value) {
+        if (keepProfiles && Exit.isSuccess(exit) && exit.value) {
           cached.set(userId, exit.value);
         }
       });

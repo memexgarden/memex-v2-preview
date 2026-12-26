@@ -1,8 +1,14 @@
+import { Effect } from "effect";
 import { MEMEX_ACTION_CATALOG } from "@app/common/features/core/utils/agent-actions/agent-action-catalog";
+import {
+  getMemexActionPath,
+  isMemexActionRun,
+} from "@app/common/features/core/utils/agent-actions/agent-action-tree";
 import { createMemexSourcePackets } from "@app/common/features/core/utils/ai/memex-source-packets";
 import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/core/utils/ai/ai-runtime-source-prompt";
 import { parseAiRuntimeSourceRegistrationEnvelope } from "@app/common/features/core/utils/ai/ai-runtime-source-registry";
 import { AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY } from "@app/common/features/ai-runtime/types";
+import type { AiRuntimeSourcePacket } from "../../core/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,
@@ -22,14 +28,13 @@ function isSourceActionCall(request: unknown): boolean {
   if (!isRecord(request) || request.method !== "tools/call") return false;
   const params = isRecord(request.params) ? request.params : {};
   const args = isRecord(params.arguments) ? params.arguments : {};
-  const actionId =
-    typeof args.actionId === "string" ? args.actionId.trim() : "";
-  if (!actionId) return false;
+  const path = getMemexActionPath(args);
   const action = MEMEX_ACTION_CATALOG.find(
-    (candidate) => candidate.id === actionId,
+    (candidate) => candidate.id === path,
   );
+  // Without input the server answers with the action's details, not sources.
   return Boolean(
-    action?.sourceProjection && params.name === action.api.mcpToolName,
+    action?.sourceProjection && isMemexActionRun(params.name, args, action),
   );
 }
 
@@ -89,53 +94,55 @@ function getSourcePayload(value: unknown): {
   };
 }
 
-export async function transformSourceResponse(
-  body: unknown,
-  registry: ProviderExecutionSourceRegistry,
-): Promise<{ body: JsonRecord; effect?: RegisteredSourceDelta }> {
+/** The checked parts of a source result, or nothing when it has no sources. */
+function readSourceResult(body: unknown) {
   if (!isRecord(body)) {
     throw new Error("source_response_invalid");
   }
-  if ("error" in body && body.result === undefined) {
-    return { body };
-  }
+  if ("error" in body && body.result === undefined) return { body };
   if (!isRecord(body.result)) {
     throw new Error("source_response_invalid");
   }
-  const result = body.result;
-  if (result.isError === true) {
-    return { body };
-  }
+  const { result } = body;
+  if (result.isError === true) return { body };
   const meta = isRecord(result._meta) ? result._meta : undefined;
   const envelope = meta?.[AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY];
   if (envelope === undefined) {
     throw new Error("source_envelope_missing");
   }
-  const parsedEnvelope = parseAiRuntimeSourceRegistrationEnvelope(envelope);
-  const sourcePayload = getSourcePayload(result.structuredContent);
-  const sourcePackets = parsedEnvelope.sourcePackets
-    ? parsedEnvelope.sourcePackets
-    : parsedEnvelope.sourceIds?.length
-      ? await createMemexSourcePackets(sourcePayload)
-      : [];
-  if (parsedEnvelope.sourceIds) {
+  return {
+    body,
+    source: {
+      result,
+      meta,
+      envelope: parseAiRuntimeSourceRegistrationEnvelope(envelope),
+      payload: getSourcePayload(result.structuredContent),
+    },
+  };
+}
+
+type SourceResult = NonNullable<ReturnType<typeof readSourceResult>["source"]>;
+
+/** Registers the sources, and returns the result that the agent may see. */
+function registerSourceResult(
+  { result, meta, envelope }: SourceResult,
+  sourcePackets: AiRuntimeSourcePacket[],
+  registry: ProviderExecutionSourceRegistry,
+): { result: JsonRecord; effect: RegisteredSourceDelta } {
+  if (envelope.sourceIds) {
     const registeredIds = new Set(sourcePackets.map((packet) => packet.id));
     if (
-      registeredIds.size !== parsedEnvelope.sourceIds.length ||
-      parsedEnvelope.sourceIds.some((id) => !registeredIds.has(id))
+      registeredIds.size !== envelope.sourceIds.length ||
+      envelope.sourceIds.some((id) => !registeredIds.has(id))
     ) {
       throw new Error("source_envelope_mismatch");
     }
   }
-  const effect = registry.register({
-    ...parsedEnvelope,
-    sourceIds: undefined,
-    sourcePackets,
-  });
-  const sourceContext = formatAiRuntimeSourcesAsYAML({
-    sourcePackets,
-    registeredSourcePackets: registry.packets,
-  });
+  const { effect, description } = registry.register(
+    { ...envelope, sourceIds: undefined, sourcePackets },
+    (registeredSourcePackets) =>
+      formatAiRuntimeSourcesAsYAML({ sourcePackets, registeredSourcePackets }),
+  );
   const structuredContent = Object.fromEntries(
     Object.entries(result.structuredContent as JsonRecord).filter(
       ([key]) => key !== "sources" && key !== "annotations",
@@ -150,66 +157,94 @@ export async function transformSourceResponse(
     : undefined;
   return {
     effect,
-    body: {
-      ...body,
-      result: {
-        ...result,
-        content: [{ type: "text", text: sourceContext }],
-        structuredContent: Object.keys(structuredContent).length
-          ? structuredContent
-          : undefined,
-        ...(publicMeta && Object.keys(publicMeta).length
-          ? { _meta: publicMeta }
-          : { _meta: undefined }),
-      },
+    result: {
+      ...result,
+      content: [{ type: "text", text: description }],
+      structuredContent: Object.keys(structuredContent).length
+        ? structuredContent
+        : undefined,
+      ...(publicMeta && Object.keys(publicMeta).length
+        ? { _meta: publicMeta }
+        : { _meta: undefined }),
     },
   };
 }
 
-export async function transformSourceSseResponse(
+export function transformSourceResponse(
+  response: unknown,
+  registry: ProviderExecutionSourceRegistry,
+): Effect.Effect<
+  { body: JsonRecord; effect?: RegisteredSourceDelta },
+  unknown
+> {
+  return Effect.gen(function* () {
+    const { body, source } = yield* Effect.try({
+      try: () => readSourceResult(response),
+      catch: (error) => error,
+    });
+    if (!source) return { body };
+    const { envelope, payload } = source;
+    const sourcePackets =
+      envelope.sourcePackets ??
+      (envelope.sourceIds?.length
+        ? yield* Effect.tryPromise({
+            try: () => createMemexSourcePackets(payload),
+            catch: (error) => error,
+          })
+        : []);
+    const { result, effect } = yield* Effect.try({
+      try: () => registerSourceResult(source, sourcePackets, registry),
+      catch: (error) => error,
+    });
+    return { effect, body: { ...body, result } };
+  });
+}
+
+function readSseEvent(event: string) {
+  const lines = event.split("\n");
+  const dataIndexes = lines.flatMap((line, index) =>
+    line.startsWith("data:") ? [index] : [],
+  );
+  const data = dataIndexes
+    .map((index) => lines[index]!.slice(5).replace(/^ /, ""))
+    .join("\n");
+  if (!data.trim() || data.trim() === "[DONE]") return undefined;
+  const parsed = JSON.parse(data) as unknown;
+  if (!isRecord(parsed) || !isRecord(parsed.result)) return undefined;
+  return { lines, dataIndexes, parsed };
+}
+
+export function transformSourceSseResponse(
   value: string,
   registry: ProviderExecutionSourceRegistry,
-): Promise<{ body: string; effects: RegisteredSourceDelta[] }> {
-  const newline = value.includes("\r\n") ? "\r\n" : "\n";
-  const normalized = value.replace(/\r\n/g, "\n");
-  const effects: RegisteredSourceDelta[] = [];
-  const events: string[] = [];
-  for (const event of normalized.split("\n\n")) {
-    const lines = event.split("\n");
-    const dataIndexes = lines.flatMap((line, index) =>
-      line.startsWith("data:") ? [index] : [],
-    );
-    if (dataIndexes.length === 0) {
-      events.push(event);
-      continue;
+): Effect.Effect<{ body: string; effects: RegisteredSourceDelta[] }, unknown> {
+  return Effect.gen(function* () {
+    const newline = value.includes("\r\n") ? "\r\n" : "\n";
+    const effects: RegisteredSourceDelta[] = [];
+    const events: string[] = [];
+    for (const event of value.replace(/\r\n/g, "\n").split("\n\n")) {
+      const source = yield* Effect.try({
+        try: () => readSseEvent(event),
+        catch: (error) => error,
+      });
+      if (!source) {
+        events.push(event);
+        continue;
+      }
+      const { lines, dataIndexes, parsed } = source;
+      const transformed = yield* transformSourceResponse(parsed, registry);
+      if (transformed.effect) effects.push(transformed.effect);
+      events.push(
+        lines
+          .flatMap((line, index) => {
+            if (index === dataIndexes[0]) {
+              return [`data: ${JSON.stringify(transformed.body)}`];
+            }
+            return dataIndexes.includes(index) ? [] : [line];
+          })
+          .join("\n"),
+      );
     }
-    const data = dataIndexes
-      .map((index) => lines[index]!.slice(5).replace(/^ /, ""))
-      .join("\n");
-    if (!data.trim() || data.trim() === "[DONE]") {
-      events.push(event);
-      continue;
-    }
-    const parsed = JSON.parse(data) as unknown;
-    if (!isRecord(parsed) || !isRecord(parsed.result)) {
-      events.push(event);
-      continue;
-    }
-    const transformed = await transformSourceResponse(parsed, registry);
-    if (transformed.effect) {
-      effects.push(transformed.effect);
-    }
-    const firstDataIndex = dataIndexes[0];
-    events.push(
-      lines
-        .flatMap((line, index) => {
-          if (index === firstDataIndex) {
-            return [`data: ${JSON.stringify(transformed.body)}`];
-          }
-          return dataIndexes.includes(index) ? [] : [line];
-        })
-        .join("\n"),
-    );
-  }
-  return { body: events.join(newline + newline), effects };
+    return { body: events.join(newline + newline), effects };
+  });
 }

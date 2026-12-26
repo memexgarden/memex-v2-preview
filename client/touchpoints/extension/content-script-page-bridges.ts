@@ -1,6 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { setupInstalledExtensionSelfUninstallBridge } from "@/features/settings/utils/extension-uninstall-bridge";
+import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/utils/extension/pairing-content-bridge";
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
 import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/utils/content-script-command-bridge";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
@@ -99,11 +100,13 @@ export function mountMemexPageBridges(
       bgModules,
       bridgeService: new ExtensionUninstallBridgeService({ window }),
     });
+  const cleanupPairingBridge = setupSelfHostedPairingContentBridge();
 
   return () => {
     isDisposed = true;
     cleanupCommandBridge();
     cleanupInstalledExtensionSelfUninstallBridge();
+    cleanupPairingBridge();
     rpcTransport.destroy();
   };
 }

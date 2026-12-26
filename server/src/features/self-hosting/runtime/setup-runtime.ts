@@ -2,7 +2,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
 import { createAdminRequestGuard } from "./admin-request-guard";
 import type { SelfHostedServerConfig } from "./config";
-import { RequestBodyError, readJsonBody, writeJson } from "./http";
+import {
+  RequestBodyError,
+  readJsonBody,
+  runUntilDisconnect,
+  writeJson,
+} from "./http";
 import {
   InstanceAuthRequestError,
   type InstanceAuthAdminService,
@@ -15,6 +20,10 @@ import {
 import type { ProviderVerification } from "./provider-verification";
 import type { InstanceSetupStorage } from "../storage/instance-setup-storage";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 
 const SETUP_PREFIX = "/api/setup/";
 
@@ -46,66 +55,51 @@ export function createSetupRuntime(params: {
   const guard = createAdminRequestGuard(params.config);
   const setup = createInstanceSetupRuntime(params);
 
-  const route = async (
+  const route = (
     request: IncomingMessage,
-    response: ServerResponse,
     url: URL,
-  ): Promise<boolean> => {
-    const method = request.method;
-    const pathname = url.pathname;
-
-    if (method === "GET" && pathname === "/api/setup/state") {
-      writeJson(response, 200, await setup.state());
-      return true;
-    }
-    if (method === "POST" && pathname === "/api/setup/admin") {
-      writeJson(
-        response,
-        201,
-        await setup.claimAdmin(await readJsonBody(request, 16 * 1024)),
-      );
-      return true;
-    }
-    if (pathname === "/api/setup/provider-verification") {
-      if (method === "POST") {
-        await guard.authenticate(request);
-        writeJson(
-          response,
-          200,
-          await Effect.runPromise(
-            params.providerVerification.start(
-              await readJsonBody(request, 16 * 1024),
+  ): Effect.Effect<{ status: number; body: unknown } | null, unknown> =>
+    Effect.gen(function* () {
+      switch (`${request.method} ${url.pathname}`) {
+        case "GET /api/setup/state":
+          return { status: 200, body: yield* setup.state() };
+        case "POST /api/setup/admin":
+          return {
+            status: 201,
+            body: yield* setup.claimAdmin(
+              yield* readJsonBody(request, 16 * 1024),
             ),
-          ),
-        );
-        return true;
+          };
+        case "POST /api/setup/provider-verification":
+          yield* guard.authenticate(request);
+          return {
+            status: 200,
+            body: yield* params.providerVerification.start(
+              yield* readJsonBody(request, 16 * 1024),
+            ),
+          };
+        case "GET /api/setup/provider-verification":
+          yield* guard.authenticate(request);
+          return {
+            status: 200,
+            body: yield* params.providerVerification.status(
+              url.searchParams.get("id"),
+            ),
+          };
+        case "POST /api/setup/features": {
+          const admin = yield* guard.authenticate(request);
+          return {
+            status: 202,
+            body: yield* setup.applyFeatures(
+              admin.email,
+              yield* readJsonBody(request, 64 * 1024),
+            ),
+          };
+        }
+        default:
+          return null;
       }
-      if (method === "GET") {
-        await guard.authenticate(request);
-        writeJson(
-          response,
-          200,
-          await Effect.runPromise(
-            params.providerVerification.status(url.searchParams.get("id")),
-          ),
-        );
-        return true;
-      }
-    }
-    if (method === "POST" && pathname === "/api/setup/features") {
-      const admin = await guard.authenticate(request);
-      writeJson(
-        response,
-        202,
-        await setup.applyFeatures(
-          admin.email,
-          await readJsonBody(request, 64 * 1024),
-        ),
-      );
-      return true;
-    }
-    return false;
-  };
+    });
 
   return {
     async handle(input: {
@@ -116,15 +110,21 @@ export function createSetupRuntime(params: {
       if (!input.url.pathname.startsWith(SETUP_PREFIX)) return false;
       try {
         guard.assertOrigin(input.request);
-        if (await route(input.request, input.response, input.url)) {
-          return true;
-        }
-        writeJson(input.response, 404, {
-          error: "not_found",
-          message: "Setup route not found",
-        });
+        const work = route(input.request, input.url);
+        // An accepted setup step finishes even if the browser leaves.
+        const answer = await (input.request.method === "GET"
+          ? runUntilDisconnect(input.response, work)
+          : runBoundaryEffect(Effect.uninterruptible(work)));
+        writeJson(
+          input.response,
+          answer?.status ?? 404,
+          answer
+            ? answer.body
+            : { error: "not_found", message: "Setup route not found" },
+        );
         return true;
       } catch (error) {
+        if (error instanceof RequestCancelledError) return true;
         if (error instanceof RequestBodyError) {
           writeJson(input.response, error.statusCode, {
             error: "setup_request_failed",

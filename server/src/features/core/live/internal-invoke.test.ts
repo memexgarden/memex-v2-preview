@@ -1,3 +1,4 @@
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -26,9 +27,12 @@ async function setup() {
   };
   const started = Promise.withResolvers<Request>();
   const release = Promise.withResolvers<Response>();
-  const db = createRoutedDatabaseClient(async (input, init) => {
-    started.resolve(new Request(input, init));
-    return release.promise;
+  const db = createRoutedDatabaseClient({
+    logger: new MemoryLoggerService(),
+    fetch: async (input, init) => {
+      started.resolve(new Request(input, init));
+      return release.promise;
+    },
   });
   const services = createTestBackendServices({ db });
   const controller = new AbortController();
@@ -75,6 +79,25 @@ it.each([
     expect(nested.headers.get("x-user-id")).toBe(
       request.headers.get("x-user-id"),
     );
+    expect(nested.signal.aborted).toBe(cancelled);
+  },
+);
+
+it.each([
+  { name: "get-view", cancelled: true },
+  { name: "create-view", cancelled: false },
+])(
+  "gives $name its own read owner under an accepted request ($cancelled)",
+  async ({ name, cancelled }) => {
+    const { started, release, run } = await setup();
+    const owner = new AbortController();
+    const pending = run(false, (deps) =>
+      deps.invokeRegisteredFunction!(name, {}, { signal: owner.signal }),
+    );
+    const nested = await started.promise;
+    owner.abort();
+    release.resolve(Response.json({}));
+    expect((await pending).status).toBe(cancelled ? 499 : 200);
     expect(nested.signal.aborted).toBe(cancelled);
   },
 );

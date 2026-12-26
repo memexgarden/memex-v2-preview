@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
@@ -57,16 +58,20 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
         // A database has no order without an ORDER BY.
         getSearchChunks: async () => [...rows.values()].toReversed(),
         getContentEntityUserId: async () => "owner",
-        getPrimarySearchChunkAnchors: async (ids: string[]) =>
-          ids.map((id) => ({
-            search_chunk_id: id,
-            selector_content_entity_id: `selector-of-${id}`,
-          })),
-        getContentEntityMetadataByIds: async (ids: string[]) =>
-          ids.map((id) => ({
-            id,
-            metadata: { image_description_source: "extracted_pdf_image" },
-          })),
+        getPrimarySearchChunkAnchors: (ids: string[]) =>
+          Effect.succeed(
+            ids.map((id) => ({
+              search_chunk_id: id,
+              selector_content_entity_id: `selector-of-${id}`,
+            })),
+          ),
+        getContentEntityMetadataByIds: (ids: string[]) =>
+          Effect.succeed(
+            ids.map((id) => ({
+              id,
+              metadata: { image_description_source: "extracted_pdf_image" },
+            })),
+          ),
         getSearchChunkIdsMissingEmbeddings: async (ids: string[]) => ids,
         updateSearchChunkEmbedding: async (row: { searchChunkId: string }) => {
           mark([row.searchChunkId], "done");
@@ -82,11 +87,11 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
         }) => mark(params.chunkIds, "failed", params.errorMessage),
       },
       searchQdrant: {
-        updateDenseVectors: async (
-          updates: Array<{ id: string; dense: unknown }>,
-        ) => {
-          for (const { id, dense } of updates) vectors[id] = dense;
-        },
+        updateDenseVectors: (updates: Array<{ id: string; dense: unknown }>) =>
+          Effect.sync(() => {
+            for (const { id, dense } of updates) vectors[id] = dense;
+            return [];
+          }),
       },
     },
   });
@@ -98,9 +103,10 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
           services,
           searchWorkflow: {
             ...workflows.searchWorkflow,
-            syncSearchContentChunks: async (input: { chunks: Chunk[] }) => {
-              synced.push(input.chunks.map(({ id }) => id).toSorted());
-            },
+            syncSearchContentChunks: (input: { chunks: Chunk[] }) =>
+              Effect.sync(() => {
+                synced.push(input.chunks.map(({ id }) => id).toSorted());
+              }),
           } as unknown as FunctionHandlerDeps["searchWorkflow"],
           imageAnalysisWorkflow: {
             downloadTransformedStorageImage: async ({

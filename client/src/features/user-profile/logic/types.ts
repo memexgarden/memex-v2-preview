@@ -15,6 +15,9 @@ import type { BackgroundModuleRemoteInterface } from "@/features/core/live/backg
 
 export type UserProfileBackgroundEvent = Record<string, unknown>;
 
+/** The change fails when another account, or none, is signed in. */
+export type ExpectedAccount = { expectedUserId: string | undefined };
+
 export interface UserProfileBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<UserProfileBackgroundEvent> {
   checkMemexHandleAvailability(input: {
     handle: string;
@@ -31,9 +34,11 @@ export interface UserProfileBackgroundRemoteInterface extends BackgroundModuleRe
     input: UploadUserBannerInput,
   ): Promise<UploadUserBannerOutput>;
   syncXProfile(
-    input: SyncXProfileInput,
+    input: SyncXProfileInput & ExpectedAccount,
   ): Promise<SyncXProfileOutput & { user: UserDoc | null }>;
-  unlinkXProfile(): Promise<UnlinkXProfileOutput & { user: UserDoc | null }>;
+  unlinkXProfile(
+    input: ExpectedAccount,
+  ): Promise<UnlinkXProfileOutput & { user: UserDoc | null }>;
 }
 
 export interface UserProfileBackgroundState {}

@@ -19,6 +19,7 @@ function setup(parent: Partial<TagFolder> | null = null) {
   };
   // No page interactions: the tag picker makes its IDs itself.
   const logic = new TagPickerBackgroundLogic({
+    folderLocks: navigator.locks,
     services: { auth: { getCurrentUser: async () => ({ uid: "user-1" }) } },
     storage: { tagPicker },
   } as unknown as Deps);

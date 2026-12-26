@@ -16,7 +16,7 @@ import { ExtensionHostPageObject } from "../../../../page-objects/extension-host
 import { ExtensionSidebarChatPageObject } from "../../../../page-objects/extension-sidebar-chat-page-object.ts";
 import { ExtensionSidebarPageObject } from "../../../../page-objects/extension-sidebar-page-object.ts";
 
-// Live provider (OpenRouter, the account's own key entered in Settings).
+// The fake OpenRouter of the test backend answers.
 // Assertions are structural only: threads, messages, runs and references,
 // never the answer's wording. Real public MDN pages, one per scenario.
 const SUMMARY_PAGE =

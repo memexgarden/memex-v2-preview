@@ -107,12 +107,12 @@ export interface OpenRouterBillingDispatch {
 export interface OpenRouterChatBillingGateway {
   beforeDispatch(params: {
     context: OpenRouterBillingContext;
-  }): Promise<OpenRouterBillingDispatch>;
+  }): Effect.Effect<OpenRouterBillingDispatch, unknown>;
   failDispatch(params: {
     context: OpenRouterBillingContext;
     dispatch: OpenRouterBillingDispatch;
     error: unknown;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export interface OpenRouterMemexServicesCredentials {
@@ -201,6 +201,11 @@ export interface OpenRouterProxyChatOptions {
   signal?: AbortSignal;
 }
 
+/** The signal of a caller that no longer needs the answer. */
+export interface OpenRouterCallOptions {
+  signal?: AbortSignal;
+}
+
 export interface OpenRouterServiceInterface {
   hasApiKey(): boolean;
   /** Its own key, or the memex.garden account of a self-hosted instance. */
@@ -226,7 +231,9 @@ export interface OpenRouterServiceInterface {
   ): Promise<
     AsyncGenerator<string, OpenRouterUsageMetadata | undefined, unknown>
   >;
-  proxyChatCompletions?(options: OpenRouterProxyChatOptions): Promise<Response>;
+  proxyChatCompletions?(
+    options: OpenRouterProxyChatOptions,
+  ): Effect.Effect<Response, unknown>;
   listModels(options?: {
     apiKey?: string;
     signal?: AbortSignal;
@@ -239,7 +246,7 @@ export interface OpenRouterServiceInterface {
   generateEmbedding(
     text: string,
     billingContext: OpenRouterBillingContext,
-    apiKey?: string,
+    options?: OpenRouterCallOptions,
   ): Promise<number[]>;
   generateEmbeddingWithUsage?(
     text: string,
@@ -249,7 +256,7 @@ export interface OpenRouterServiceInterface {
   generateEmbeddings(
     texts: string[],
     billingContext: OpenRouterBillingContext,
-    apiKey?: string,
+    options?: OpenRouterCallOptions,
   ): Promise<number[][]>;
   generateEmbeddingsWithUsage?(
     texts: string[],
@@ -281,10 +288,12 @@ export interface OpenRouterServiceInterface {
   rewriteSearchQuery(
     query: string,
     billingContext: OpenRouterBillingContext,
+    options?: OpenRouterCallOptions,
   ): Promise<SearchRewriteResult>;
   translateQuery(
     query: string,
     billingContext: OpenRouterBillingContext,
+    options?: OpenRouterCallOptions,
   ): Promise<string>;
 }
 

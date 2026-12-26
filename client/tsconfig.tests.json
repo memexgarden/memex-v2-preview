@@ -1,8 +1,21 @@
+// The source of `tsconfig.checker.json` and all tests. CI runs this one program
+// in place of both (`scripts/ci/left-out-checks.mjs`).
 {
   "extends": "./tsconfig.checker.json",
+  "include": [
+    "src/**/*",
+    "touchpoints/web/**/*",
+    "touchpoints/extension/**/*",
+    "touchpoints/in-page-runtimes/**/*",
+    "touchpoints/obsidian/**/*",
+    "build-config/**/*.test.ts",
+    "../common/**/*",
+    "vite-env.d.ts"
+  ],
   "exclude": [
     "src/features/help/featurebase-sdk.js",
     "src/features/icons/services/generated-icons.ts",
+    "touchpoints/*/vite.config.ts",
     "../common/**/vendored/**",
     "../common/**/*.test.ts",
     "../common/**/*.test.tsx",

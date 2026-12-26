@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AuthSecondFactorChallenge,
   AuthSecondFactorVerification,
@@ -38,10 +39,20 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   signInWithSecondFactor(
     verification: AuthSecondFactorVerification,
   ): Promise<AuthenticatedInstanceSession>;
-  getTwoFactorStatus(): Promise<AuthTwoFactorStatus>;
-  enableTwoFactor(password?: string): Promise<AuthTwoFactorEnrollment>;
-  verifyTwoFactorEnrollment(code: string): Promise<void>;
-  disableTwoFactor(password?: string): Promise<void>;
+  // Each fails without a change when `userId` is not the signed-in account.
+  getTwoFactorStatus(params: { userId: string }): Promise<AuthTwoFactorStatus>;
+  enableTwoFactor(params: {
+    userId: string;
+    password?: string;
+  }): Promise<AuthTwoFactorEnrollment>;
+  verifyTwoFactorEnrollment(params: {
+    userId: string;
+    code: string;
+  }): Promise<void>;
+  disableTwoFactor(params: {
+    userId: string;
+    password?: string;
+  }): Promise<void>;
   resetPasswordWithToken(token: string, password: string): Promise<void>;
   getCurrentSession(params?: {
     userId: string;
@@ -52,11 +63,26 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   exchangeOAuthCodeForSession(code: string): Promise<AuthSessionPayload>;
   restoreSession(session: AuthSessionPayload): Promise<AuthSessionPayload>;
   refreshAccessToken(): Promise<string>;
+  /** With a session ID, keeps the session of a sign-in that came later. */
+  signOut(params?: { sessionId: string }): Promise<void>;
   /** The Memex Auth session of the stored sign-in, or null when signed out. */
   getCurrentSessionId(): Promise<string | null>;
+  /** Fails without a change when the session is not the one of the guest. */
+  convertAnonymousUserWithEmailAndPassword(
+    email: string,
+    password: string,
+    context: { guestUserId: string; clientTimeZone?: string | null },
+  ): Promise<AuthUser & { accessToken?: string }>;
   /** Records the current session as this browser's sign-in link. */
   linkExtensionSession(): Promise<void>;
-  /** Signs in with a new session from this browser's sign-in link; null without a valid link. */
+  /** The session that the callback installed, with its own account. */
+  completeOAuthFromCallbackUrl(
+    callbackUrl: string,
+  ): Promise<CompletedOAuthSessionPayload & { user: AuthUser }>;
+  /**
+   * Signs in with a new session from this browser's sign-in link. Null without
+   * a valid link, and when a sign-in or a sign-out came during the request.
+   */
   restoreLinkedExtensionSession(): Promise<AuthenticatedInstanceSession | null>;
   /** Removes this browser's sign-in link. */
   unlinkExtensionSession(): Promise<void>;
@@ -77,10 +103,39 @@ export interface MemexAuthClientServiceInterface {
     body: object,
     requireSession: boolean,
   ): Promise<{ user: MemexAuthUser; session: MemexAuthSession | null }>;
+  /**
+   * Installs the session that `request` gets, as one step of the session queue.
+   * A sign-in or a sign-out that starts later runs after it. Null when the
+   * request gives no tokens. With `canRepeat`, the user can send the sign-in
+   * again, so its account read has a time limit.
+   */
+  signInWith(
+    request: (
+      loadSession: Effect.Effect<MemexAuthSession | null, unknown>,
+    ) => Effect.Effect<MemexAuthTokens | null, unknown>,
+    options?: { canRepeat: boolean },
+  ): Promise<MemexAuthSession | null>;
+  /**
+   * Installs the session that `request` gets, unless a session is there or the
+   * session changed meanwhile. The queue does not wait for the request.
+   */
+  signInWhenSignedOut(
+    request: Effect.Effect<MemexAuthTokens | null, unknown>,
+  ): Promise<MemexAuthSession | null>;
   exchangeCodeForSession(code: string): Promise<MemexAuthSession>;
-  updateUser(attributes: object): Promise<MemexAuthUser>;
-  signOut(): Promise<void>;
+  /** With a user ID, fails before the request when another account signed in. */
+  updateUser(
+    attributes: object,
+    params?: { userId: string },
+  ): Promise<MemexAuthUser>;
+  /** With a session ID, keeps the session of a sign-in that came later. */
+  signOut(params?: { sessionId: string }): Promise<void>;
   handleRejectedSession(accessToken: string): Promise<void>;
+}
+
+export interface SignInLinkServiceInterface {
+  /** Consumes a one-time sign-in link token and returns the new session it grants. */
+  exchange(token: string): Effect.Effect<AuthSessionPayload, unknown>;
 }
 
 export interface McpAppSessionServiceInterface {
@@ -160,10 +215,11 @@ export interface ChatgptLoginStatus {
 
 export interface ChatgptLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<ChatgptLoginStatus>;
-  getStatus(): Promise<ChatgptLoginStatus>;
-  complete(): Promise<void>;
-  cancel(): Promise<void>;
+  start(): Effect.Effect<ChatgptLoginStatus, unknown>;
+  getStatus(): Effect.Effect<ChatgptLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
+  cancel(): Effect.Effect<void, unknown>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 
@@ -182,11 +238,12 @@ export interface ClaudeLoginStatus {
 
 export interface ClaudeLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<ClaudeLoginStatus>;
-  getStatus(): Promise<ClaudeLoginStatus>;
-  submitCode(code: string): Promise<ClaudeLoginStatus>;
-  complete(): Promise<void>;
-  cancel(): Promise<void>;
+  start(): Effect.Effect<ClaudeLoginStatus, unknown>;
+  getStatus(): Effect.Effect<ClaudeLoginStatus, unknown>;
+  submitCode(code: string): Effect.Effect<ClaudeLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
+  cancel(): Effect.Effect<void, unknown>;
   open(url: string): void;
 }
 
@@ -205,10 +262,11 @@ export interface GrokLoginStatus {
 
 export interface GrokLoginServiceInterface {
   resume(capturedHash?: string): boolean;
-  start(): Promise<GrokLoginStatus>;
-  getStatus(): Promise<GrokLoginStatus>;
-  complete(): Promise<void>;
-  cancel(): Promise<void>;
+  start(): Effect.Effect<GrokLoginStatus, unknown>;
+  getStatus(): Effect.Effect<GrokLoginStatus, unknown>;
+  /** Interruption drops the redirect, not the accepted request. */
+  complete(): Effect.Effect<void, unknown>;
+  cancel(): Effect.Effect<void, unknown>;
   copyAndOpen(code: string, url: string): Promise<void>;
 }
 
@@ -229,4 +287,29 @@ export interface AuthPageBuildConfig {
 
 export interface NativeAuthBridgeServiceInterface {
   postMessage(message: string): Promise<void>;
+}
+
+export type OAuthAuthorizationRequest = {
+  client_id: string;
+  redirect_uri: string;
+  response_type: "code";
+  state?: string;
+  scope?: string;
+  code_challenge: string;
+  code_challenge_method: "S256";
+  resource?: string;
+};
+
+export interface OAuthRelayServiceInterface {
+  lookupClient(params: {
+    endpoint: string;
+    clientId: string;
+    redirectUri: string;
+    signal?: AbortSignal;
+  }): Promise<Response>;
+  authorize(params: {
+    endpoint: string;
+    accessToken: string;
+    authorizationRequest: OAuthAuthorizationRequest;
+  }): Promise<Response>;
 }

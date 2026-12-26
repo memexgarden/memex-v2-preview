@@ -41,6 +41,12 @@ export type TestStripeServiceOptions = {
   getSubscriptionUserId?: (subscriptionId: string) => Promise<string | null>;
 };
 
+const answer = <A>(read: () => A | Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({
+    try: async () => read(),
+    catch: (error) => error,
+  });
+
 export class TestStripeService implements StripeServiceInterface {
   private priceEntitlementInfoById = new Map<
     string,
@@ -48,8 +54,10 @@ export class TestStripeService implements StripeServiceInterface {
   >();
   private checkoutSessionPriceIdsById = new Map<string, string[]>();
 
-  async createBillingPortalSession(): Promise<{ portalUrl: string }> {
-    return { portalUrl: "https://billing.stripe.com/p/session/test" };
+  createBillingPortalSession(): Effect.Effect<{ portalUrl: string }, unknown> {
+    return Effect.succeed({
+      portalUrl: "https://billing.stripe.com/p/session/test",
+    });
   }
   private subscriptionPriceIdsById = new Map<string, string[]>();
   private subscriptionUserIdById = new Map<string, string | null>();
@@ -106,24 +114,22 @@ export class TestStripeService implements StripeServiceInterface {
     );
   }
 
-  async cancelUserSubscriptions(options: {
+  cancelUserSubscriptions(options: {
     userId: string;
     subscriptionId?: string | null;
-  }): Promise<void> {
-    if (this.options.cancelUserSubscriptions) {
-      return this.options.cancelUserSubscriptions(options);
-    }
+  }): Effect.Effect<void, unknown> {
+    return answer(() => this.options.cancelUserSubscriptions?.(options));
   }
 
-  async hasCustomerWithEmail(): Promise<boolean> {
-    return false;
+  hasCustomerWithEmail(): Effect.Effect<boolean, unknown> {
+    return Effect.succeed(false);
   }
 
-  async listCustomerEmails(): Promise<Set<string>> {
-    return new Set();
+  listCustomerEmails(): Effect.Effect<Set<string>, unknown> {
+    return Effect.succeed(new Set());
   }
 
-  async createCheckout(options: {
+  createCheckout(options: {
     userId: string;
     variantId: string | number;
     productId?: string | number;
@@ -131,16 +137,15 @@ export class TestStripeService implements StripeServiceInterface {
     customData?: Record<string, string>;
     idempotencyKey?: string;
     discountCode?: string;
-  }): Promise<{ checkoutUrl: string }> {
-    if (this.options.createCheckout) {
-      return this.options.createCheckout(options);
-    }
-
-    return {
-      checkoutUrl:
-        this.options.checkoutUrl ??
-        `https://checkout.test/${options.userId}/${options.variantId}`,
-    };
+  }): Effect.Effect<{ checkoutUrl: string }, unknown> {
+    return answer(
+      () =>
+        this.options.createCheckout?.(options) ?? {
+          checkoutUrl:
+            this.options.checkoutUrl ??
+            `https://checkout.test/${options.userId}/${options.variantId}`,
+        },
+    );
   }
 
   createAgenticPayment(options: {
@@ -171,27 +176,36 @@ export class TestStripeService implements StripeServiceInterface {
     });
   }
 
-  async getCheckoutSessionPriceIds(sessionId: string): Promise<string[]> {
-    if (this.options.getCheckoutSessionPriceIds) {
-      return this.options.getCheckoutSessionPriceIds(sessionId);
-    }
-
-    return this.checkoutSessionPriceIdsById.get(sessionId) ?? [];
+  getCheckoutSessionPriceIds(
+    sessionId: string,
+  ): Effect.Effect<string[], unknown> {
+    return answer(
+      () =>
+        this.options.getCheckoutSessionPriceIds?.(sessionId) ??
+        this.checkoutSessionPriceIdsById.get(sessionId) ??
+        [],
+    );
   }
 
-  async getSubscriptionPriceIds(subscriptionId: string): Promise<string[]> {
-    if (this.options.getSubscriptionPriceIds) {
-      return this.options.getSubscriptionPriceIds(subscriptionId);
-    }
-
-    return this.subscriptionPriceIdsById.get(subscriptionId) ?? [];
+  getSubscriptionPriceIds(
+    subscriptionId: string,
+  ): Effect.Effect<string[], unknown> {
+    return answer(
+      () =>
+        this.options.getSubscriptionPriceIds?.(subscriptionId) ??
+        this.subscriptionPriceIdsById.get(subscriptionId) ??
+        [],
+    );
   }
 
-  async getSubscriptionUserId(subscriptionId: string): Promise<string | null> {
-    if (this.options.getSubscriptionUserId) {
-      return this.options.getSubscriptionUserId(subscriptionId);
-    }
-
-    return this.subscriptionUserIdById.get(subscriptionId) ?? null;
+  getSubscriptionUserId(
+    subscriptionId: string,
+  ): Effect.Effect<string | null, unknown> {
+    return answer(
+      () =>
+        this.options.getSubscriptionUserId?.(subscriptionId) ??
+        this.subscriptionUserIdById.get(subscriptionId) ??
+        null,
+    );
   }
 }

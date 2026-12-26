@@ -154,6 +154,8 @@ test("remains strictly greater than an already-higher committed baseline", async
   const higherBaseline = structuredClone(baseConfig);
   higherBaseline.version = "2026.12.21.500";
   higherBaseline.sdk.version = "2026.12.210500";
+  assert.ok(higherBaseline.mobileApp.ios);
+  assert.ok(higherBaseline.mobileApp.android);
   higherBaseline.mobileApp.ios.buildNumber = "100";
   higherBaseline.mobileApp.android.versionCode = 200;
 

@@ -31,14 +31,14 @@ pnpm run test:e2e:full --mobile-check  # only print the mobile decision
 pnpm run test:e2e:full --max-browsers 8 --keep-up
 ```
 
-`testing/e2e/scripts/run-full.mjs` does, in order:
+[On `main`](../../docs/agents/e2e-testing.md#the-daily-black-box-suite) most run daily.
+`run-full.mjs`:
 
 1. Setup: `e2e:ns build`, then at once the client, mobile and `scripts/`
    unit tests and every namespace: `harness` 1000, `library` 1100, `backend`
    1300, `content` 1400, `ai` 1500, `idle` 1800 (idle sleep after 1 minute),
-   `extension` 1900, `nostripe` 3600 (no Stripe key). A missing namespace is
-   created, with `provider-keys.env` copied from the repo's env files as
-   below. A running namespace is refreshed; a stopped one, or one started
+   `extension` 1900, `nostripe` 3600 (no Stripe key). A new namespace gets
+   `provider-keys.env` as below. A running namespace is refreshed; a stopped one, or one started
    with another launcher, namespace tool, `provider-keys.env` or `.env` base
    part (hash in `<home>/full-run.json`), gets `down` + `up`. A schema change
    still needs `destroy` by hand. The extension is rebuilt only when the web
@@ -51,8 +51,8 @@ pnpm run test:e2e:full --max-browsers 8 --keep-up
    settings, notes, sharing), each with 2 workers, and `ai` with 1; the
    extension suite (fresh-install plus 4 signed-in shards); the backend
    integration files on `backend`; idle sleep on `idle`; the Stripe-free test
-   on `nostripe`. A new scenario folder must be added to a group in the
-   script, which refuses to start otherwise.
+   on `nostripe`. Add a new folder to `scripts/web-groups.mjs`, or
+   the script refuses to start.
 3. Mobile phase, after the main phase, only when a file the native app, its
    shell JavaScript or the mobile tests read changed since the last
    successful mobile run (`.cache/e2e/mobile-last-run.json`: commit and the
@@ -101,8 +101,8 @@ pnpm run e2e:ns destroy <ns>                # stop and delete the home
 pnpm run e2e:ns list                        # namespaces and their offsets
 ```
 
-- The first `up` builds the shared bundles into `.cache/e2e/_build` (3–4 min)
-  and prepares Postgres (migrations and seed).
+- `up` installs the auth and storage packages. The first also builds
+  `.cache/e2e/_build` (3–4 min) and prepares Postgres.
 - After a product code change: `pnpm run e2e:ns build`, then
   `pnpm run e2e:ns refresh <ns>` (no `down` needed). A schema change needs
   `destroy` + `up`; a change in `server/launcher/` needs `down` + `up` (the
@@ -179,16 +179,14 @@ line, copied without printing:
 ```sh
 NS=<ns>; F=.cache/e2e/$NS/provider-keys.env; touch $F; chmod 600 $F
 grep '^STRIPE_SECRET_KEY=' server/.env.local >> $F                  # needed by every namespace
-grep '^OPENROUTER_API_KEY=' server/.env.external-apis.local >> $F   # saving pages, indexing, AI
 pnpm run e2e:ns down $NS && pnpm run e2e:ns up $NS --port-offset <N>
 ```
 
 - `STRIPE_SECRET_KEY` (test mode, check the `sk_test_` prefix only) is needed
   for account creation: `initialize-user` asks Stripe for every new account.
-- `OPENROUTER_API_KEY` is needed by any scenario that saves a page by URL
-  (page content validation) or needs indexing, search or AI.
-- Live AI scenarios type a key into the app's connect form; they read it from
-  `E2E_OPENROUTER_API_KEY` in the same file (`providerApiKey()`).
+- OpenRouter needs no key. The fake in `fake-openrouter/` answers each request
+  of the backend and its agents, and a real key in this file is left out. A
+  scenario that connects OpenRouter types `FAKE_OPENROUTER_KEY` into the app.
 - Social providers run `MEMEX_SOCIAL_PROVIDER_MODE=disabled` unless the file
   sets a mode and its key. Stripe webhooks: put the `whsec_…` from
   `stripe listen` there as `STRIPE_WEBHOOK_SECRET`.
@@ -197,8 +195,7 @@ pnpm run e2e:ns down $NS && pnpm run e2e:ns up $NS --port-offset <N>
 
 ### Seeded test accounts
 
-With `STRIPE_SECRET_KEY` and `OPENROUTER_API_KEY` in `provider-keys.env`, `up`
-gives each namespace a small set of reusable accounts
+With `STRIPE_SECRET_KEY` in `provider-keys.env`, `up` gives each namespace a small set of reusable accounts
 (`testing/e2e/seed-catalog.json`), with credentials and IDs in
 `.cache/e2e/<ns>/seed.json`. On macOS a new namespace starts from a shared copy
 of that data. **Use `up --reseed` when you changed how pages are saved or
@@ -214,12 +211,12 @@ nothing.
 
 ### RAM
 
-Measured on a 32 GB Mac next to the dev stack: one idle namespace takes
-0.8–1.1 GB, one under a run 1.2–1.7 GB, one `e2e run` with one worker about
-1.2 GB. Up to 8 namespaces with one run each fit; past that the CPU is the
-limit. `down` a namespace you are not using. A second web worker adds about
-0.5–0.6 GB on the runner side (worker process ~0.2 GB, its headless Chromium
-~0.3 GB, video encoder ~0.1 GB); two workers measured 1.3 GB in total.
+On 32 GB, one idle namespace takes 0.8–1.1 GB, one under a run 1.2–1.7 GB, one
+`e2e run` with one worker about 1.2 GB. Up to 8 namespaces with one run each
+fit; past that the CPU is the limit. Namespaces use the launcher's `eco`
+preset, `MEMEX_PERF_*` in `provider-keys.env` wins. `down` a namespace you are
+not using. A second web worker adds 0.5–0.6 GB (worker ~0.2 GB, headless
+Chromium ~0.3 GB, video encoder ~0.1 GB); two measured 1.3 GB.
 
 ## Web scenarios
 
@@ -292,12 +289,11 @@ testing/e2e/extension.config.ts <file>`.
   ([build cache, UI evidence](ui-evidence.md)).
 - `extension/chrome-provider.ts` launches Playwright's Chrome for Testing
   (new headless runs MV3 extensions) with the build loaded, a namespace
-  profile and a DevTools port, waits for the service worker and hands the
-  CDP endpoint to the runner. Extension ID `jafcdndekgfbdajgmkiogbjackacckdp`.
-- Profiles: `fresh-install/` wipes the profile before each attempt (a newly
-  installed, signed-out extension); `signed-in/` keeps one profile for the
-  run, signed in once through the extension's own sign-in screen. One worker
-  per namespace.
+  profile and a DevTools port, waits for the service worker and gives
+  the runner the CDP endpoint. Extension ID `jafcdndekgfbdajgmkiogbjackacckdp`.
+- Profiles: `fresh-install/` wipes the profile before each attempt (newly
+  installed, signed out); `signed-in/` keeps one profile for the run, signed
+  in once through its sign-in screen. One worker per namespace.
 - Fixtures (`extension/fixtures.ts`): `signedInExtension`, `extensionUser`,
   `extensionDb.query()` (read-only transaction on the namespace database),
   and `extension` helpers: `openWebsite()` (waits until the in-page UI is
@@ -305,10 +301,10 @@ testing/e2e/extension.config.ts <file>`.
   role, label and text queries on it search its open shadow root),
   `openPage()` / `openOptions()` for `chrome-extension://` pages,
   `serviceWorker()`.
-- The headless browser has no toolbar: use the in-page UI, the keyboard
-  shortcuts (Alt+N notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI)
-  or `openOptions()`. Never reload the extension. Use a different real page
-  per scenario, because `signed-in/` shares one account.
+- Use `clickToolbarButton()`, the in-page UI, the keyboard shortcuts (Alt+N
+  notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI) or
+  `openOptions()`. Reload only with `unloadFromOpenTabs()`, as the last step.
+  Use a different real page per scenario: `signed-in/` shares one account.
 - Output: `testing/e2e/.artifacts/extension-<ns>-<fresh|shared>/`; Chrome
   logs in `.cache/e2e/<ns>/chrome-<mode>.log`.
 

@@ -308,9 +308,9 @@ export class GlobalUINoteReferencesController {
     }));
   }
 
-  async buildSourceContentUnsavedReferenceForNoteSave(
+  buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
+  ): SaveContentUnsavedReference | undefined {
     const targetEntity = resolveCachedContentEntityByAnyId(
       this.state,
       targetContentId,

@@ -9,6 +9,7 @@
  * Slow: each sleep takes about a minute of idle time.
  */
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,10 +39,10 @@ async function namespaceInfo(backend: TestBackend): Promise<NamespaceInfo> {
   ) as NamespaceInfo;
 }
 
-async function serviceStates(
+async function readServices(
   backend: TestBackend,
   info: NamespaceInfo,
-): Promise<Record<string, string>> {
+): Promise<{ name: string; state: string; pid: number | null }[]> {
   const { stdout } = await execFileAsync(
     process.execPath,
     [
@@ -55,7 +56,14 @@ async function serviceStates(
     ],
     { cwd: repoRoot, timeout: 30_000 },
   );
-  const rows = JSON.parse(stdout) as { name: string; state: string }[];
+  return JSON.parse(stdout);
+}
+
+async function serviceStates(
+  backend: TestBackend,
+  info: NamespaceInfo,
+): Promise<Record<string, string>> {
+  const rows = await readServices(backend, info);
   return Object.fromEntries(rows.map((row) => [row.name, row.state]));
 }
 
@@ -101,6 +109,18 @@ async function assertIdleSleepArmed(backend: TestBackend) {
     rest: 1,
     "object-storage": 1,
   });
+}
+
+async function waitForRow(
+  backend: TestBackend,
+  params: { sql: string; id: string; expected: Record<string, unknown> },
+) {
+  await expect
+    .poll(
+      async () => (await backend.db.query(params.sql, [params.id])).rows[0],
+      { timeout: 120_000, interval: 2_000 },
+    )
+    .toMatchObject(params.expected);
 }
 
 describe("launcher idle sleep", () => {
@@ -191,14 +211,106 @@ describe("launcher idle sleep", () => {
     await waitForStates(backend, info, SLEEPING_SERVICES, "sleeping", 240_000);
   }, 600_000);
 
-  it("a pdf_ingestion_pending notification wakes the sleeping workers", async () => {
+  it("a direct call wakes the sleeping workers and gets its answer", async () => {
     const backend = await createTestBackend();
     onTestFinished(() => backend.close());
     await assertIdleSleepArmed(backend);
     const info = await namespaceInfo(backend);
     await waitForStates(backend, info, ["workers"], "sleeping", 240_000);
 
-    await backend.db.query("select pg_notify('pdf_ingestion_pending', '')");
+    const response = await fetch(
+      `http://127.0.0.1:${info.ports.workers}/run/pdf-ingestion?wait=true`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${backend.stack.backgroundWorkerToken}`,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      runnerName: "pdf-ingestion",
+    });
     await waitForStates(backend, info, ["workers"], "running", 30_000);
   }, 300_000);
+
+  it("continues a save, a chat and a PDF that a crash of core interrupted", async () => {
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    await assertIdleSleepArmed(backend);
+    const info = await namespaceInfo(backend);
+    const user = await backend.createUser();
+    const [pageId, chatId, pdfId, requestId, ingestionId] = Array.from(
+      { length: 5 },
+      () => randomUUID(),
+    );
+    onTestFinished(async () => {
+      await backend.db.query(
+        "delete from public.content_entities where id = any($1::uuid[])",
+        [[pageId, chatId, pdfId]],
+      );
+    });
+    await waitForStates(backend, info, ["workers"], "sleeping", 240_000);
+
+    // No call can stop core between two stages, so the rows show that state.
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       values ($1, 'web', $3, $4::jsonb), ($2, 'pdf', $3, '{}'::jsonb)`,
+      [
+        pageId,
+        pdfId,
+        user.id,
+        JSON.stringify({
+          title: "Interrupted page",
+          url: `https://example.com/${pageId}`,
+          markdown: "This page was saved just before the server stopped.",
+        }),
+      ],
+    );
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       values ($1, 'chatThread', $2, $3::jsonb)`,
+      [chatId, user.id, JSON.stringify({ title: "Interrupted chat" })],
+    );
+    await backend.db.query(
+      `insert into public.content_processing_requests
+         (id, user_id, content_entity_id, content_type, original_payload,
+          current_stage, fetch_status, enrichment_status, indexing_status,
+          auto_tagging_status)
+       values ($1, $2, $3, 'web', '{}'::jsonb, 'indexing', 'completed',
+               'skipped', 'pending', 'skipped')`,
+      [requestId, user.id, pageId],
+    );
+    await backend.db.query(
+      `insert into public.pdf_ingestion_jobs
+         (id, content_entity_id, user_id, model, transcription_prompt,
+          source_storage_path)
+       values ($1, $2, $3, 'none', 'none', $4)`,
+      [ingestionId, pdfId, user.id, `missing/${ingestionId}.pdf`],
+    );
+    const services = await readServices(backend, info);
+    const corePid = services.find(({ name }) => name === "core")?.pid;
+    if (!corePid) throw new Error("Core has no process");
+    process.kill(corePid, "SIGKILL");
+
+    await waitForRow(backend, {
+      sql: "select overall_status, indexing_status, last_error_message from public.content_processing_requests where id = $1",
+      id: requestId,
+      expected: { overall_status: "completed", indexing_status: "completed" },
+    });
+    await waitForRow(backend, {
+      sql: "select lifecycle_status from public.content_entities where id = $1",
+      id: chatId,
+      expected: { lifecycle_status: "indexing-done" },
+    });
+    // The file is missing, so the woken worker ends this PDF with an error.
+    await waitForRow(backend, {
+      sql: "select status, error_message from public.pdf_ingestion_jobs where id = $1",
+      id: ingestionId,
+      expected: { status: "failed" },
+    });
+  }, 600_000);
 });

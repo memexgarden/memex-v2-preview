@@ -1,78 +1,70 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   InstanceFeatureSettings,
   InstanceSearchBackfill,
 } from "@app/common/features/self-hosting/utils/feature-settings";
+import { requestWorkerRun } from "../../core/utils/request-worker-run";
+import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 import type { InstanceSetupStorage } from "../storage/instance-setup-storage";
 
 const QUEUE_BATCH_SIZE = 2_000;
-const WORKERS_START_TIMEOUT_MS = 30_000;
-const WORKERS_RETRY_MS = 1_000;
+const FUNCTIONS_START_TIMEOUT_MS = 30_000;
 
 const canReadPdfs = (
   settings: Pick<InstanceFeatureSettings, "openRouter" | "memexServices">,
 ): boolean =>
   settings.openRouter.configured || settings.memexServices.connected;
 
-/** Wakes the workers and lets them embed the queued chunks in the background. */
-function runContentIndexingResume(params: {
-  backgroundWorkersUrl?: string;
+/** Lets the functions embed the queued chunks in the background. */
+function startPendingEmbeddings(params: {
+  functionsUrl?: string;
   backgroundWorkerServiceToken: string;
 }): Effect.Effect<void, unknown> {
-  return Effect.gen(function* () {
-    if (!params.backgroundWorkersUrl) {
-      return yield* Effect.fail(
-        new Error(
-          "Missing required environment variable: BACKGROUND_WORKERS_URL",
-        ),
-      );
-    }
-    const timeoutSignal = AbortSignal.timeout(WORKERS_START_TIMEOUT_MS);
-    const url = `${params.backgroundWorkersUrl.replace(/\/+$/, "")}/run/content-indexing-resume`;
-    for (;;) {
-      const response = yield* Effect.tryPromise({
-        try: (signal) =>
-          fetch(url, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${params.backgroundWorkerServiceToken}`,
-            },
-            signal: combineSignals(timeoutSignal, signal),
-          }),
-        catch: (error) => error,
-      });
-      yield* Effect.tryPromise({
-        try: () => response.body?.cancel() ?? Promise.resolve(),
-        catch: (error) => error,
-      });
-      if (response.ok) return;
-      // The workers answer 503 while they start or go to sleep.
-      if (response.status !== 503) {
-        return yield* Effect.fail(
-          new Error(
-            `The workers could not start the search backfill (HTTP ${response.status})`,
+  const { functionsUrl } = params;
+  if (!functionsUrl) {
+    return Effect.fail(
+      new Error(
+        "Missing required environment variable: SERVERLESS_FUNCTIONS_ORIGIN",
+      ),
+    );
+  }
+  return Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(
+        `${functionsUrl}/api/v1/functions/resume-content-processing`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            [backgroundWorkerServiceAuth.headerName]:
+              params.backgroundWorkerServiceToken,
+          },
+          body: "{}",
+          signal: combineSignals(
+            AbortSignal.timeout(FUNCTIONS_START_TIMEOUT_MS),
+            signal,
           ),
+        },
+      );
+      const body = await response.text();
+      if (!response.ok) {
+        throw new Error(
+          `The functions could not start the search backfill (HTTP ${response.status}): ${body}`,
         );
       }
-      yield* Effect.tryPromise({
-        try: (signal) =>
-          delay(WORKERS_RETRY_MS, undefined, {
-            signal: combineSignals(timeoutSignal, signal),
-          }),
-        catch: (error) => error,
-      });
-    }
+    },
+    catch: (error) => error,
   });
 }
 
-// Indexes the content that was saved without embeddings. With Memex credits the
-// workers start at once. A new OpenRouter key works only after a restart, and
-// the workers take the queued work when they start: the content indexing resume
-// pass embeds the chunks, and the PDF ingestion runner reads the PDF pages.
+// Indexes the content that was saved without embeddings. With Memex credits
+// the work starts at once. A new OpenRouter key works only after a restart,
+// and the functions and the PDF ingestion runner take queued work when they
+// start.
 export function createSearchBackfillRuntime(params: {
   backgroundWorkersUrl?: string;
+  functionsUrl?: string;
   backgroundWorkerServiceToken: string;
   /** The key as saved, which the running services may not have yet. */
   readSettings: () => Effect.Effect<
@@ -114,14 +106,18 @@ export function createSearchBackfillRuntime(params: {
           queued = yield* storage.queueUnembeddedChunks(QUEUE_BATCH_SIZE);
         } while (queued === QUEUE_BATCH_SIZE);
         const settings = yield* params.readSettings();
-        if (canReadPdfs(settings)) {
-          yield* storage.queueUnreadPdfPages();
-        }
+        const readsPdfs = canReadPdfs(settings);
+        if (readsPdfs) yield* storage.queueUnreadPdfPages();
         if (!settings.openRouter.restartRequired) {
-          yield* runContentIndexingResume({
-            backgroundWorkersUrl: params.backgroundWorkersUrl,
-            backgroundWorkerServiceToken: params.backgroundWorkerServiceToken,
-          });
+          yield* startPendingEmbeddings(params);
+          if (readsPdfs) {
+            yield* requestWorkerRun({
+              serviceUrl: params.backgroundWorkersUrl,
+              authToken: params.backgroundWorkerServiceToken,
+              runnerName: "pdf-ingestion",
+              payload: {},
+            });
+          }
         }
         return yield* read();
       });

@@ -1,10 +1,18 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 import type {
-  SaveUserLibraryEntryInput,
-  SaveUserLibraryEntryOutput,
-} from "@app/common/features/page-interactions/handlers/types";
+  LibraryEntrySaveInput,
+  SaveUserLibraryEntryLogicInterface,
+} from "./types";
+import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { SaveUserLibraryEntryOutput } from "@app/common/features/page-interactions/handlers/types";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
-import type { BackendStorageModules } from "~/features/core/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
+import type { SharingStorageInterface } from "../../sharing/storage/types";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
+import { readEffect } from "../../core/utils/read-effect";
+import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,8 +70,31 @@ function isEntityAccessibleForLibrarySave(params: {
   return true;
 }
 
-type SaveUserLibraryEntryLogicDeps = {
-  storage: Pick<BackendStorageModules, "pageInteractions">;
+type LibraryShareCheck = {
+  userId: string;
+  contentId: string;
+  input: LibraryEntrySaveInput;
+};
+
+type SaveUserLibraryEntryLogicDeps = BackendLogicProps<
+  "pageInteractions",
+  "crypto"
+> & {
+  storage: {
+    sharing: Pick<
+      SharingStorageInterface,
+      | "getSharedResourceByPublicTokenHash"
+      | "getSharedResourceById"
+      | "getActiveGrant"
+      | "listGrantedChatsReferencing"
+      | "getShareableContentEntityById"
+    >;
+  };
+  isContentIdWithinSharedLibraryEntryReadScope: (params: {
+    rootContentEntityId: string;
+    rootContentType: string;
+    requestedContentId: string;
+  }) => Effect.Effect<boolean, unknown>;
   resolveLibrarySaveChargeMicros: (params: {
     userId: string;
     contentType: string;
@@ -79,61 +110,163 @@ export class SaveUserLibraryEntryLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(params: {
-    input: SaveUserLibraryEntryInput;
-    userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
-    syncSocialTargets: (
-      postId: string,
-      libraryId: string,
-      tweet?: Record<string, unknown>,
-    ) => Promise<void>;
-  }): Promise<SaveUserLibraryEntryOutput> {
-    const { input, userId } = params;
-    if (!userId) {
-      throw new Error("Authentication required");
-    }
+  private findAuthorizedShares({
+    userId,
+    contentId,
+    input,
+  }: LibraryShareCheck) {
+    return Effect.gen({ self: this }, function* () {
+      const { sharing } = this.deps.storage;
+      const id =
+        typeof input.sharedResourceId === "string"
+          ? input.sharedResourceId.trim()
+          : "";
+      const token =
+        typeof input.publicToken === "string" ? input.publicToken.trim() : "";
+      if (id && !isUuidString(id)) return [];
 
-    const contentEntityId =
-      typeof input?.contentEntityId === "string"
-        ? input.contentEntityId.trim()
-        : "";
-    if (!isUuidString(contentEntityId)) {
-      throw new Error("contentEntityId must be a valid UUID");
-    }
+      if (token) {
+        const hash = yield* readEffect(() =>
+          hashSecretToken(this.deps.services.crypto, token),
+        );
+        const resource =
+          yield* sharing.getSharedResourceByPublicTokenHash(hash);
+        return resource &&
+          (!id || resource.id === id) &&
+          isPublicSharedResourceAccessMode(resource.access_mode)
+          ? [resource]
+          : [];
+      }
+      if (id) {
+        const resource = yield* sharing.getSharedResourceById(id);
+        if (!resource) return [];
+        const allowed =
+          resource.owner_user_id === userId ||
+          isPublicSharedResourceAccessMode(resource.access_mode) ||
+          (yield* sharing.getActiveGrant({
+            sharedResourceId: id,
+            granteeUserId: userId,
+          }));
+        return allowed ? [resource] : [];
+      }
 
-    const storage = this.deps.storage.pageInteractions;
-    const entity = await storage.getStoredContentEntity({
-      contentEntityId,
+      // Opening a chat link while signed in stores a grant. Later saves send only the item ID.
+      return yield* sharing.listGrantedChatsReferencing({
+        granteeUserId: userId,
+        contentId,
+      });
     });
-    if (!entity || !isEntityAccessibleForLibrarySave({ entity, userId })) {
-      throw new Error(`Content entity not found for id ${contentEntityId}`);
-    }
+  }
 
-    const metadata = isPlainRecord(entity.metadata) ? entity.metadata : null;
-    const chargeMicros = await this.deps.resolveLibrarySaveChargeMicros({
-      userId,
-      contentType: entity.type,
-      pdfPageCount: entity.type === "pdf" ? parsePdfPageCount(metadata) : null,
+  private canSaveSharedItem(
+    check: LibraryShareCheck,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { deps } = this;
+      for (const resource of yield* this.findAuthorizedShares(check)) {
+        if (resource.resource_type !== "library_entry" || !resource.resource_id)
+          continue;
+        const root = yield* deps.storage.sharing.getShareableContentEntityById({
+          ownerUserId: resource.owner_user_id,
+          contentEntityId: resource.resource_id,
+        });
+        if (!root) continue;
+        const inScope =
+          yield* deps.isContentIdWithinSharedLibraryEntryReadScope({
+            rootContentEntityId: root.id,
+            rootContentType: root.content_type,
+            requestedContentId: check.contentId,
+          });
+        if (inScope) return true;
+      }
+      return false;
     });
+  }
 
-    const { libraryId, isNew } = await storage.saveUserLibraryEntry({
-      userId,
-      contentEntityId,
-      chargeMicros,
-    });
+  execute(
+    params: Parameters<SaveUserLibraryEntryLogicInterface["execute"]>[0],
+  ): Effect.Effect<SaveUserLibraryEntryOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { input, userId } = params;
+      if (!userId) {
+        return yield* Effect.fail(new Error("Authentication required"));
+      }
 
-    if (entity.type === "twitter" || entity.type === "linkedin") {
-      await params.syncSocialTargets(
-        contentEntityId,
-        libraryId,
-        entity.type === "twitter" && entity.lifecycle_status === "indexing-done"
-          ? (metadata ?? undefined)
-          : undefined,
+      const contentEntityId =
+        typeof input?.contentEntityId === "string"
+          ? input.contentEntityId.trim()
+          : "";
+      if (!isUuidString(contentEntityId)) {
+        return yield* Effect.fail(
+          new Error("contentEntityId must be a valid UUID"),
+        );
+      }
+
+      const storage = this.deps.storage.pageInteractions;
+      const entity = yield* attempt(() =>
+        storage.getStoredContentEntity({
+          contentEntityId,
+        }),
       );
-    }
-    await params.syncSearchContentUserIds(contentEntityId);
+      if (!entity || !isEntityAccessibleForLibrarySave({ entity, userId })) {
+        return yield* Effect.fail(new ContentEntityNotSavableError());
+      }
 
-    return { libraryId, isNew };
+      // Legacy web pages without a personal scope can be saved before a share exists.
+      if (entity.user_id !== userId && entity.type !== "web") {
+        const accessible = yield* storage.listAccessibleContentIds({
+          userId,
+          contentIds: [contentEntityId],
+        });
+        if (
+          accessible.length === 0 &&
+          !(yield* this.canSaveSharedItem({
+            input,
+            userId,
+            contentId: contentEntityId,
+          })) &&
+          !(yield* params.isOpenThroughShare(userId, contentEntityId))
+        ) {
+          return yield* Effect.fail(new ContentEntityNotSavableError());
+        }
+      }
+
+      const metadata = isPlainRecord(entity.metadata) ? entity.metadata : null;
+      const chargeMicros = yield* attempt(() =>
+        this.deps.resolveLibrarySaveChargeMicros({
+          userId,
+          contentType: entity.type,
+          pdfPageCount:
+            entity.type === "pdf" ? parsePdfPageCount(metadata) : null,
+        }),
+      );
+
+      const { libraryId, isNew } = yield* attemptWrite(() =>
+        storage.saveUserLibraryEntry({
+          userId,
+          contentEntityId,
+          chargeMicros,
+        }),
+      );
+
+      if (entity.type === "twitter" || entity.type === "linkedin") {
+        yield* attemptWrite(() =>
+          params.syncSocialTargets(
+            contentEntityId,
+            libraryId,
+            entity.type === "twitter" &&
+              entity.lifecycle_status === "indexing-done"
+              ? (metadata ?? undefined)
+              : undefined,
+          ),
+        );
+      }
+      yield* params.syncSearchContentUserIds(contentEntityId);
+
+      return { libraryId, isNew };
+    }).pipe(
+      // A stop must not leave a new entry that search does not know.
+      Effect.uninterruptible,
+    );
   }
 }

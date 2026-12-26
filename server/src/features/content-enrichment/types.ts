@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -21,11 +22,15 @@ export type {
 export type TranscribeMediaUrlCandidatesWithBilling =
   typeof import("./utils/transcribe-media-url-candidates-with-billing").transcribeMediaUrlCandidatesWithBilling;
 
-export type IdentifyTranscriptSpeakerIds =
-  typeof import("./utils/speaker-identification").identifyTranscriptSpeakerIds;
+type SpeakerIdentification =
+  typeof import("./utils/speaker-identification").identifyTranscriptSpeakerIdsEffect;
+
+export type IdentifyTranscriptSpeakerIds = (
+  params: Parameters<SpeakerIdentification>[0] & { signal?: AbortSignal },
+) => Promise<Effect.Success<ReturnType<SpeakerIdentification>>>;
 
 export type EnrichVideoMediaSummaries =
-  typeof import("./utils/enrich-video-media-summaries").enrichVideoMediaSummaries;
+  VideoSummaryOperations["enrichVideoMediaSummaries"];
 
 export type HasMissingVideoMediaSummaries =
   typeof import("./utils/enrich-video-media-summaries").hasMissingVideoMediaSummaries;
@@ -39,7 +44,9 @@ export type ContentEnrichmentTiming = {
 };
 
 export interface ContentEnrichmentLogicInterface {
-  enrichContent(payload: EnrichContentInput): Promise<EnrichContentOutput>;
+  enrichContent(
+    payload: EnrichContentInput,
+  ): Effect.Effect<EnrichContentOutput, unknown>;
 }
 
 export const RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION = 1200;
@@ -55,6 +62,7 @@ export type VideoSummaryOperations = {
     contentBodies: BackendStorageModules["contentBodies"];
     userId?: string | null;
     media: TMedia[];
+    signal?: AbortSignal;
     onError?: (
       error: unknown,
       context: { mediaIndex: number; language: string },
@@ -120,11 +128,11 @@ export type MediaCandidateTranscriptionResult<T> =
 
 export type MediaCandidateOperations = {
   transcribeMediaUrlCandidatesWithBilling: <T>(
-    params: MediaCandidateTranscriptionParams<T>,
+    params: MediaCandidateTranscriptionParams<T> & { signal?: AbortSignal },
   ) => Promise<MediaCandidateTranscriptionResult<T>>;
 };
 
-export type MediaCandidateTranscriptionDeps = {
+type MediaCandidateTranscriptionDeps = {
   services: Pick<
     BackendServicesModules,
     "backendSentry" | "logger" | "mediaTranscription" | "xaiSpeechToText"
@@ -144,9 +152,9 @@ export type MediaCandidateBilling = {
   details?: Record<string, unknown>;
 };
 
-export type EmptyTranscriptionResult<T> = T | null | undefined;
+type EmptyTranscriptionResult<T> = T | null | undefined;
 
-export type TranscriptionCandidateSuccess<T> = {
+type TranscriptionCandidateSuccess<T> = {
   status: "success";
   usedUrl: string;
   transcription: MediaTranscriptionResponse;

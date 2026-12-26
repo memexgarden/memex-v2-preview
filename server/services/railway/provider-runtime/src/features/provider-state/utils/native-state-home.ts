@@ -1,6 +1,8 @@
-import { cp, lstat, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Effect } from "effect";
+import { attempt, cleanUp, untilAborted } from "../../core/utils/attempt";
 import type {
   NativeStateCheckpoint,
   NativeStateHomeLease,
@@ -13,86 +15,61 @@ export interface NativeStateCheckpointStore {
   restore(
     checkpoint: NativeStateCheckpoint,
     destination: string,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   capture(params: {
     sessionId: string;
     source: string;
     nextGeneration: number;
     excludeRootFiles?: readonly string[];
-  }): Promise<NativeStateCheckpoint>;
+  }): Effect.Effect<NativeStateCheckpoint, unknown>;
 }
 
 export class NativeStateHomeManager implements NativeStateHomeManagerInterface {
   constructor(private readonly checkpoints: NativeStateCheckpointStore) {}
 
-  async acquire(params: {
+  /** A failure or an abort of the signal leaves no own directory behind. */
+  acquire(params: {
     sessionId: string;
     checkpoint?: NativeStateCheckpoint;
     directory?: string;
-  }): Promise<NativeStateHomeLease> {
-    const path =
-      params.directory ??
-      (await mkdtemp(join(tmpdir(), "memex-provider-home-")));
-    if (params.checkpoint) {
-      try {
-        await this.checkpoints.restore(params.checkpoint, path);
-      } catch (error) {
-        if (!params.directory) {
-          await rm(path, { recursive: true, force: true });
-        }
-        throw error;
+    signal?: AbortSignal;
+  }): Effect.Effect<NativeStateHomeLease, unknown> {
+    const removeDirectory = (path: string) =>
+      attempt(() => rm(path, { recursive: true, force: true }));
+    return Effect.gen({ self: this }, function* () {
+      const { checkpoint, directory, signal } = params;
+      const path =
+        directory ??
+        (yield* attempt(() => mkdtemp(join(tmpdir(), "memex-provider-home-"))));
+      // The owner of a given directory removes it.
+      const dispose = directory ? Effect.void : removeDirectory(path);
+      if (checkpoint) {
+        const restore = this.checkpoints.restore(checkpoint, path);
+        yield* (signal ? untilAborted(signal, restore) : restore).pipe(
+          Effect.onError(() => cleanUp(dispose, { resource: "native home" })),
+        );
       }
-    }
-    return {
-      path,
-      checkpoint: params.checkpoint,
-      restoreWorkspace: async (destination) => {
-        const source = join(path, WORKSPACE_CHECKPOINT_DIRECTORY);
-        try {
-          if (!(await lstat(source)).isDirectory()) {
-            throw new Error("Workspace checkpoint is not a directory");
-          }
-        } catch (error) {
-          // Older checkpoints contain native state without workspace files.
-          if (
-            error instanceof Error &&
-            "code" in error &&
-            error.code === "ENOENT"
-          ) {
-            return;
-          }
-          throw error;
-        }
-        await cp(source, destination, {
-          recursive: true,
-          force: true,
-        });
-      },
-      capture: async (nextGeneration, excludeRootFiles, workspacePath) => {
-        if (workspacePath) {
-          const workspaceCheckpoint = join(
-            path,
-            WORKSPACE_CHECKPOINT_DIRECTORY,
-          );
-          await rm(workspaceCheckpoint, {
-            recursive: true,
-            force: true,
-          });
-          await cp(workspacePath, workspaceCheckpoint, {
-            recursive: true,
-            force: true,
-          });
-        }
-        return this.checkpoints.capture({
-          sessionId: params.sessionId,
-          source: path,
-          nextGeneration,
-          excludeRootFiles,
-        });
-      },
-      dispose: async () => {
-        if (!params.directory) await rm(path, { recursive: true, force: true });
-      },
-    };
+      return {
+        path,
+        checkpoint,
+        capture: (nextGeneration, excludeRootFiles, workspacePath) =>
+          Effect.gen({ self: this }, function* () {
+            if (workspacePath) {
+              const target = join(path, WORKSPACE_CHECKPOINT_DIRECTORY);
+              yield* removeDirectory(target);
+              yield* attempt(() =>
+                cp(workspacePath, target, { recursive: true, force: true }),
+              );
+            }
+            return yield* this.checkpoints.capture({
+              sessionId: params.sessionId,
+              source: path,
+              nextGeneration,
+              excludeRootFiles,
+            });
+          }),
+        dispose,
+      } satisfies NativeStateHomeLease;
+    });
   }
 }

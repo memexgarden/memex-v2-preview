@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import { dataUrlToBase64 } from "@app/common/features/core/utils/blob-utils";
 
@@ -193,7 +194,8 @@ export const parsePersistedMobileSharePayload = (
     return undefined;
   }
 };
-export async function dispatchMobileSharedImports(params: {
+/** Imports all parts of a share and gives the failures: a part that fails does not stop the other parts. */
+export function dispatchMobileSharedImports(params: {
   items: MobileSharedPayloadItem[];
   importSharedUrl: (
     url: string,
@@ -210,7 +212,7 @@ export async function dispatchMobileSharedImports(params: {
   finishSharedImagePlaceholder?: (id: string) => void;
   onSharedImageCancelled?: () => void;
   getCurrentUserId?: () => string | undefined;
-}): Promise<void> {
+}): Effect.Effect<unknown[]> {
   const cancelledIds = new Set(
     params.items.flatMap((item) =>
       item.kind === "image-cancelled" ? [item.id] : [],
@@ -220,14 +222,19 @@ export async function dispatchMobileSharedImports(params: {
     params.finishSharedImagePlaceholder?.(id);
     params.onSharedImageCancelled?.();
   };
-  const importWithCancellation = async (save: () => Promise<void> | void) => {
-    try {
-      await save();
-    } catch (error) {
-      if (!isAccountChangedError(error)) throw error;
-      params.onSharedImageCancelled?.();
-    }
-  };
+  const importWithCancellation = (
+    save: () => Promise<void> | void,
+  ): Effect.Effect<void, unknown> =>
+    Effect.tryPromise({
+      try: async () => save(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) => {
+        if (!isAccountChangedError(error)) return Effect.fail(error);
+        params.onSharedImageCancelled?.();
+        return Effect.void;
+      }),
+    );
   const canImport = (
     item: Extract<MobileSharedPayloadItem, { value: string }>,
   ) => {
@@ -243,37 +250,9 @@ export async function dispatchMobileSharedImports(params: {
     }
     return true;
   };
-  cancelledIds.forEach(finishCancelled);
-  params.items
-    .filter(
-      (
-        item,
-      ): item is Extract<
-        MobileSharedPayloadItem,
-        {
-          kind: "image-placeholder";
-        }
-      > => item.kind === "image-placeholder",
-    )
-    .filter((item) => !cancelledIds.has(item.id))
-    .forEach((item) =>
-      params.importSharedImagePlaceholder?.({
-        id: item.id,
-        fileName: item.fileName,
-      }),
-    );
-  await Promise.all(
+  const importUrls = () =>
     params.items
-      .filter(
-        (
-          item,
-        ): item is Extract<
-          MobileSharedPayloadItem,
-          {
-            kind: "url";
-          }
-        > => item.kind === "url",
-      )
+      .filter((item) => item.kind === "url")
       .filter(canImport)
       .map((item) => {
         if (item.placeholderId) {
@@ -284,35 +263,60 @@ export async function dispatchMobileSharedImports(params: {
             ? params.importSharedUrl(item.value)
             : params.importSharedUrl(item.value, item.recipientUserId),
         );
-      }),
-  );
-  const importSharedImages = params.importSharedImages;
-  if (!importSharedImages) return;
-
-  const imagesByRecipient = new Map<string | undefined, File[]>();
-  params.items
-    .filter(
-      (item): item is Extract<MobileSharedPayloadItem, { kind: "image" }> =>
-        item.kind === "image",
-    )
-    .filter(canImport)
-    .forEach((item, index) => {
-      if (item.placeholderId) {
-        params.finishSharedImagePlaceholder?.(item.placeholderId);
-      }
-      const file = createFileFromMobileSharedImage(item, index);
-      if (file == null) return;
-      const files = imagesByRecipient.get(item.recipientUserId) ?? [];
-      files.push(file);
-      imagesByRecipient.set(item.recipientUserId, files);
-    });
-  await Promise.all(
-    Array.from(imagesByRecipient, ([userId, files]) =>
-      importWithCancellation(() =>
-        userId === undefined
-          ? importSharedImages(files)
-          : importSharedImages(files, userId),
+      });
+  const importImages = (): Array<Effect.Effect<void, unknown>> => {
+    const { importSharedImages } = params;
+    if (!importSharedImages) return [];
+    const unreadable: Array<Effect.Effect<void, unknown>> = [];
+    const imagesByRecipient = new Map<string | undefined, File[]>();
+    params.items
+      .filter((item) => item.kind === "image")
+      .filter(canImport)
+      .forEach((item, index) => {
+        if (item.placeholderId) {
+          params.finishSharedImagePlaceholder?.(item.placeholderId);
+        }
+        try {
+          const file = createFileFromMobileSharedImage(item, index);
+          if (file == null) return;
+          const files = imagesByRecipient.get(item.recipientUserId) ?? [];
+          files.push(file);
+          imagesByRecipient.set(item.recipientUserId, files);
+        } catch (error) {
+          unreadable.push(Effect.fail(error));
+        }
+      });
+    return [
+      ...unreadable,
+      ...Array.from(imagesByRecipient, ([userId, files]) =>
+        importWithCancellation(() =>
+          userId === undefined
+            ? importSharedImages(files)
+            : importSharedImages(files, userId),
+        ),
       ),
-    ),
-  );
+    ];
+  };
+  const runAll = (imports: Array<Effect.Effect<void, unknown>>) =>
+    Effect.forEach(imports, Effect.result, { concurrency: "unbounded" }).pipe(
+      Effect.map((results) =>
+        results.filter(Result.isFailure).map(({ failure }) => failure),
+      ),
+    );
+  return Effect.gen(function* () {
+    cancelledIds.forEach(finishCancelled);
+    params.items
+      .filter((item) => item.kind === "image-placeholder")
+      .filter((item) => !cancelledIds.has(item.id))
+      .forEach((item) =>
+        params.importSharedImagePlaceholder?.({
+          id: item.id,
+          fileName: item.fileName,
+        }),
+      );
+    const failedUrls = yield* runAll(importUrls());
+    // The account can change during the import of the URLs.
+    const failedImages = yield* runAll(importImages());
+    return [...failedUrls, ...failedImages];
+  });
 }

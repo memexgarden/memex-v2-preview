@@ -1,10 +1,6 @@
 import { Effect } from "effect";
-import {
-  RequestCancelledError,
-  runBoundaryEffect,
-} from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
-import { QdrantHttpError } from "../utils/qdrant-http-error";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import { record } from "../utils/qdrant-search-helpers";
 
 export interface QdrantConnection {
@@ -37,24 +33,13 @@ export function allowsPrivateHttp(hostname: string): boolean {
   );
 }
 
-type QdrantRequest = [
+export function requestQdrant(
   connection: QdrantConnection,
   method: string,
   path: string,
   body?: unknown,
-  textResponse?: boolean,
+  textResponse = false,
   options?: { timeoutMs?: number },
-];
-
-export function requestQdrantEffect(
-  ...[
-    connection,
-    method,
-    path,
-    body,
-    textResponse = false,
-    options,
-  ]: QdrantRequest
 ): Effect.Effect<unknown, unknown> {
   const timeoutMs = options?.timeoutMs ?? connection.timeoutMs;
   return Effect.tryPromise({
@@ -87,35 +72,4 @@ export function requestQdrantEffect(
         Effect.fail(new Error(`Qdrant request timed out after ${timeoutMs}ms`)),
     }),
   );
-}
-
-export async function requestQdrant(
-  connection: QdrantConnection,
-  method: string,
-  path: string,
-  body?: unknown,
-  textResponse = false,
-  options?: {
-    timeoutMs?: number;
-    signal?: AbortSignal;
-  },
-): Promise<unknown> {
-  try {
-    return await runBoundaryEffect(
-      requestQdrantEffect(
-        connection,
-        method,
-        path,
-        body,
-        textResponse,
-        options,
-      ),
-      { signal: options?.signal },
-    );
-  } catch (error) {
-    // Promise callers expect the abort error of fetch.
-    if (error instanceof RequestCancelledError)
-      throw new DOMException("The operation was aborted", "AbortError");
-    throw error;
-  }
 }

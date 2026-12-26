@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
+import type {
+  DrawingSelectorEntity,
+  ImageSelectorEntity,
+} from "@app/common/features/page-interactions/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { Effect } from "effect";
@@ -217,6 +220,34 @@ describe("AnnotationHighlightingService drawings", () => {
     expect(onPostClick).not.toHaveBeenCalled();
   });
 
+  it("starts a second drag from the place of a move that is not saved yet", async () => {
+    const saves: PromiseWithResolvers<void>[] = [];
+    const moved: number[] = [];
+    const { highlight, position } = await renderDrawing((selector) => {
+      moved.push(selector.drawing.strokes[0].points[0].x);
+      const save = Promise.withResolvers<void>();
+      saves.push(save);
+      return save.promise;
+    });
+    const drag = (clientX: number) => {
+      highlight.dispatchEvent(pointer("pointerdown"));
+      highlight.dispatchEvent(pointer("pointermove", { clientX }));
+      highlight.dispatchEvent(pointer("pointerup", { clientX }));
+    };
+
+    drag(20);
+    drag(10);
+    expect(moved).toEqual([70, 80]);
+    expect(position()).toEqual(["70px", "40px"]);
+
+    saves[0].resolve();
+    await saves[0].promise;
+    saves[1].reject(new Error("save failed"));
+    await vi.waitFor(() => expect(position()).toEqual(["60px", "40px"]));
+    drag(5);
+    expect(moved).toEqual([70, 80, 75]);
+  });
+
   it("ignores other mouse buttons and other pointers", async () => {
     const { highlight, position } = await renderDrawing(() => undefined);
 
@@ -260,5 +291,40 @@ describe("AnnotationHighlightingService drawings", () => {
 
     expect(position()).toEqual(["40px", "40px"]);
     expect(highlight.style.cursor).toBe("pointer");
+  });
+
+  it("draws the next image after a drawing and an image that it cannot find", async () => {
+    const { anchor } = integration;
+    const missing = new Error("no such page");
+    let calls = 0;
+    integration.anchor = async (params) => {
+      calls += 1;
+      if (calls < 3) throw missing;
+      return anchor(params);
+    };
+    const image = {
+      ...DRAWING,
+      selector_type: "image",
+      colorValue: "#FDFF95",
+    } as unknown as ImageSelectorEntity & { colorValue: string };
+    const service = new AnnotationHighlightingService({
+      dom: new HighlightDom({ document }, new CryptoService(crypto)),
+      logger,
+    });
+
+    const rendered = await Effect.runPromise(
+      service.renderHighlights([
+        { ...DRAWING, colorValue: "#FDFF95" },
+        { ...image, id: "image-1" },
+        { ...image, id: "image-2" },
+      ]),
+    );
+
+    expect([...rendered.keys()]).toEqual(["image-2"]);
+    expect(page.querySelectorAll(".memex-image-highlight")).toHaveLength(1);
+    expect(logger.entries).toEqual([
+      expect.objectContaining({ level: "error" }),
+      expect.objectContaining({ level: "error" }),
+    ]);
   });
 });

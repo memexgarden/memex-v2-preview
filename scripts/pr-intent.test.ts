@@ -34,6 +34,23 @@ test("the check reads the PR body as data and rejects the unchanged template", a
   assert.equal(filled.status, 0, filled.stderr);
 });
 
+test("the example of the template does not count, and text below it does", async () => {
+  const template = await readFile(
+    new URL("../.github/pull_request_template.md", import.meta.url),
+    "utf8",
+  );
+  assert.equal(pullRequestIntent(template), "");
+  assert.equal(
+    pullRequestIntent(
+      template.replace(
+        "\n## Changes",
+        "\nSearch saved pages offline.\n\n## Changes",
+      ),
+    ),
+    "Search saved pages offline.",
+  );
+});
+
 test("only text in the intent section counts", () => {
   for (const body of [
     null,

@@ -19,8 +19,8 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 import JavaScriptObfuscator from "javascript-obfuscator";
-import { compileRailwayFunctionSnapshot } from "../deploy/compile-railway-function-snapshot.mjs";
-import { compiledEntrypoint } from "../edge-functions/entrypoint.mjs";
+import { stageCompiledFunctions } from "../deploy/stage-compiled-functions.mjs";
+import { syncDirectoryInPlace } from "./sync-directory.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -284,155 +284,107 @@ async function buildFunctionsRuntime(stageDir) {
     },
   );
 
-  const snapshotDir = await mkdtemp(
-    path.join(os.tmpdir(), "memex-self-hosted-functions-"),
-  );
-  try {
-    for (const { slug } of functions) {
-      const destination = path.join(snapshotDir, "functions", slug);
-      await mkdir(destination, { recursive: true });
-      await copyFile(
-        path.join(serverRoot, compiledEntrypoint(slug)),
-        path.join(destination, "index.js"),
-      );
-    }
-
-    const { dependencies } = await compileRailwayFunctionSnapshot({
-      snapshotDir,
-      stageDir,
-      functions,
-      writeLockfile: false,
-    });
-    const runtimeDepsPackage = JSON.parse(
-      await readFile(
-        path.join(
-          repoRoot,
-          "client/touchpoints/self-hosting/runtime-dependencies/package.json",
-        ),
-        "utf8",
+  const { dependencies } = await stageCompiledFunctions({
+    serverRoot,
+    stageDir,
+    functions,
+  });
+  const runtimeDepsPackage = JSON.parse(
+    await readFile(
+      path.join(
+        repoRoot,
+        "client/touchpoints/self-hosting/runtime-dependencies/package.json",
       ),
+      "utf8",
+    ),
+  );
+  const installedRuntimeDeps = new Set(
+    Object.keys(runtimeDepsPackage.dependencies ?? {}),
+  );
+  const missingRuntimeDeps = Object.keys(dependencies).filter(
+    (name) => !installedRuntimeDeps.has(name),
+  );
+  if (missingRuntimeDeps.length) {
+    throw new Error(
+      `Compiled self-hosted functions require dependencies missing from client/touchpoints/self-hosting/runtime-dependencies/package.json: ${missingRuntimeDeps.join(", ")}`,
     );
-    const installedRuntimeDeps = new Set(
-      Object.keys(runtimeDepsPackage.dependencies ?? {}),
-    );
-    const missingRuntimeDeps = Object.keys(dependencies).filter(
-      (name) => !installedRuntimeDeps.has(name),
-    );
-    if (missingRuntimeDeps.length) {
-      throw new Error(
-        `Compiled self-hosted functions require dependencies missing from client/touchpoints/self-hosting/runtime-dependencies/package.json: ${missingRuntimeDeps.join(", ")}`,
+  }
+
+  const protectedFunctions = functions.filter(({ verify_jwt }) => verify_jwt);
+  if (protectedFunctions.length) {
+    for (const { slug } of protectedFunctions) {
+      const directory = path.join(stageDir, "functions", slug);
+      const entry = path.join(directory, "index.mjs");
+      await rename(entry, path.join(directory, "handler.mjs"));
+      await writeFile(
+        entry,
+        [
+          "export async function handleProtectedRequest(request, verifyRequest) {",
+          "    const rejection = await verifyRequest(request)",
+          "    if (rejection) return rejection",
+          "    const { default: handler } = await import('./handler.mjs')",
+          "    return handler(request)",
+          "}",
+          "",
+        ].join("\n"),
       );
     }
+  }
 
-    const protectedFunctions = functions.filter(({ verify_jwt }) => verify_jwt);
-    if (protectedFunctions.length) {
-      for (const { slug } of protectedFunctions) {
-        const directory = path.join(stageDir, "functions", slug);
-        const entry = path.join(directory, "index.mjs");
-        await rename(entry, path.join(directory, "handler.mjs"));
-        await writeFile(
-          entry,
-          [
-            "export async function handleProtectedRequest(request, verifyRequest) {",
-            "    const rejection = await verifyRequest(request)",
-            "    if (rejection) return rejection",
-            "    const { default: handler } = await import('./handler.mjs')",
-            "    return handler(request)",
-            "}",
-            "",
-          ].join("\n"),
-        );
-      }
-    }
+  await build({
+    absWorkingDir: repoRoot,
+    entryPoints: [path.join(functionsRuntimeRoot, "server.mjs")],
+    outfile: path.join(stageDir, "server.mjs"),
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    target: "node24",
+    alias: {
+      "@app/common": path.join(repoRoot, "common/src"),
+    },
+    minify: !developmentBuild && !debugBuild,
+    sourcemap: developmentBuild,
+    legalComments: "none",
+  });
 
-    await build({
-      absWorkingDir: repoRoot,
-      entryPoints: [path.join(functionsRuntimeRoot, "server.mjs")],
-      outfile: path.join(stageDir, "server.mjs"),
-      bundle: true,
-      format: "esm",
-      platform: "node",
-      target: "node24",
-      alias: {
-        "@app/common": path.join(repoRoot, "common/src"),
+  const snapshot = createHash("sha256")
+    .update(
+      JSON.stringify(
+        functions
+          .map(({ slug, version, verify_jwt }) => [slug, version, verify_jwt])
+          .sort(),
+      ),
+    )
+    .digest("hex");
+  const serializeManifest = (tier, tierFunctions) =>
+    `${JSON.stringify(
+      {
+        tier,
+        snapshot,
+        functions: tierFunctions.map(({ slug, version, verify_jwt }) => ({
+          slug,
+          version,
+          verify_jwt,
+        })),
       },
-      minify: !developmentBuild && !debugBuild,
-      sourcemap: developmentBuild,
-      legalComments: "none",
-    });
+      null,
+      2,
+    )}\n`;
 
-    const snapshot = createHash("sha256")
-      .update(
-        JSON.stringify(
-          functions
-            .map(({ slug, version, verify_jwt }) => [slug, version, verify_jwt])
-            .sort(),
-        ),
-      )
-      .digest("hex");
-    const serializeManifest = (tier, tierFunctions) =>
-      `${JSON.stringify(
-        {
-          tier,
-          snapshot,
-          functions: tierFunctions.map(({ slug, version, verify_jwt }) => ({
-            slug,
-            version,
-            verify_jwt,
-          })),
-        },
-        null,
-        2,
-      )}\n`;
-
-    await mkdir(path.join(stageDir, "always-on"), { recursive: true });
-    await mkdir(path.join(stageDir, "serverless"), { recursive: true });
-    await writeFile(
-      path.join(stageDir, "always-on/manifest.json"),
-      serializeManifest("always-on", alwaysOnFunctions),
-    );
-    await writeFile(
-      path.join(stageDir, "serverless/manifest.json"),
-      serializeManifest("serverless", serverlessFunctions),
-    );
-    await writeFile(
-      path.join(stageDir, "manifest.json"),
-      serializeManifest("self-hosted", functions),
-    );
-  } finally {
-    await rm(snapshotDir, { recursive: true, force: true });
-  }
-}
-
-async function syncDirectoryInPlace(sourceDir, targetDir) {
-  await mkdir(targetDir, { recursive: true });
-  const [sourceEntries, targetEntries] = await Promise.all([
-    readdir(sourceDir, { withFileTypes: true }),
-    readdir(targetDir, { withFileTypes: true }),
-  ]);
-  const sourceNames = new Set(sourceEntries.map((entry) => entry.name));
-  for (const entry of targetEntries) {
-    if (!sourceNames.has(entry.name)) {
-      await rm(path.join(targetDir, entry.name), {
-        recursive: true,
-        force: true,
-      });
-    }
-  }
-  // Write manifest.json last so nodemon restarts after all handlers are in place.
-  const ordered = [
-    ...sourceEntries.filter((entry) => entry.name !== "manifest.json"),
-    ...sourceEntries.filter((entry) => entry.name === "manifest.json"),
-  ];
-  for (const entry of ordered) {
-    const sourcePath = path.join(sourceDir, entry.name);
-    const targetPath = path.join(targetDir, entry.name);
-    if (entry.isDirectory()) {
-      await syncDirectoryInPlace(sourcePath, targetPath);
-    } else {
-      await copyFile(sourcePath, targetPath);
-    }
-  }
+  await mkdir(path.join(stageDir, "always-on"), { recursive: true });
+  await mkdir(path.join(stageDir, "serverless"), { recursive: true });
+  await writeFile(
+    path.join(stageDir, "always-on/manifest.json"),
+    serializeManifest("always-on", alwaysOnFunctions),
+  );
+  await writeFile(
+    path.join(stageDir, "serverless/manifest.json"),
+    serializeManifest("serverless", serverlessFunctions),
+  );
+  await writeFile(
+    path.join(stageDir, "manifest.json"),
+    serializeManifest("self-hosted", functions),
+  );
 }
 
 async function syncLocalAuthSources(targetDir) {

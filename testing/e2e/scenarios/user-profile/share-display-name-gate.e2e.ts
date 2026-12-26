@@ -45,11 +45,18 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await sharing.createLinkButton.click();
 
       await expect(gate.dialog).toBeVisible();
+      // Each button is as high as its picture, not as a normal button (32 px).
+      expect((await gate.bannerButton.boundingBox())?.height).toBeGreaterThan(
+        120,
+      );
+      expect((await gate.pictureButton.boundingBox())?.height).toBeGreaterThan(
+        40,
+      );
       await gate.displayNameField.fill(DISPLAY_NAME);
       await expect(gate.displayNameField).toHaveValue(DISPLAY_NAME);
       await gate.saveButton.click();
@@ -84,7 +91,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(gate.dialog).toBeVisible();
 
@@ -121,7 +128,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(gate.dialog).toBeVisible();
 
@@ -154,7 +161,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await sharing.createLinkButton.click();
 

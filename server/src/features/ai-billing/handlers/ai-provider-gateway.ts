@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -51,27 +52,36 @@ export const aiProviderGatewayOptions: FunctionHandlerOptions = {
   skipBodyParsing: true,
 };
 
-export async function aiProviderGateway(
+export function aiProviderGateway(
   _input: undefined,
   deps: FunctionHandlerDeps,
-): Promise<Response> {
-  try {
+): Effect.Effect<Response> {
+  return Effect.gen(function* () {
     if (deps.userId !== null) {
       return errorResponse("Service authentication is required", 403);
     }
     if (deps.request.method !== "POST") {
       return errorResponse("Method not allowed", 405);
     }
-    assertChatCompletionsPath(deps.request);
-    return await deps.aiProviderGatewayWorkflow.dispatch({
-      body: normalizeGatewayChatCompletionBody(await deps.request.json()),
+    const body = yield* Effect.tryPromise({
+      try: async () => {
+        assertChatCompletionsPath(deps.request);
+        return normalizeGatewayChatCompletionBody(await deps.request.json());
+      },
+      catch: (error) => error,
+    });
+    return yield* deps.aiProviderGatewayWorkflow.dispatch({
+      body,
       headers: deps.request.headers,
       signal: deps.request.signal,
     });
-  } catch (error) {
-    if (error instanceof AiProviderGatewayError) {
-      return createAiProviderGatewayErrorResponse(error);
-    }
-    return errorResponse(getGatewayErrorMessage(error), 400);
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.succeed(
+        error instanceof AiProviderGatewayError
+          ? createAiProviderGatewayErrorResponse(error)
+          : errorResponse(getGatewayErrorMessage(error), 400),
+      ),
+    ),
+  );
 }

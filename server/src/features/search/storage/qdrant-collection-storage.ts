@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
+import { createQdrantCollectionEffect } from "../../core/utils/create-qdrant-collection";
 import {
   QDRANT_DENSE_DIMENSIONS,
   QDRANT_DENSE_VECTOR,
@@ -7,9 +9,9 @@ import {
 import {
   denseQuantizationConfig,
   hasExpectedDenseQuantization,
+  isTenantScopedQdrantMemoryMode,
   resolveQdrantMemoryModeProfile,
 } from "../utils/qdrant-memory-mode";
-import { QdrantHttpError } from "../utils/qdrant-http-error";
 import { optionalRecord, record } from "../utils/qdrant-search-helpers";
 import type {
   QdrantCollectionStorageInfo,
@@ -18,8 +20,7 @@ import type {
 } from "../types";
 
 export interface QdrantCollectionDeps {
-  request: (method: string, path: string, body?: unknown) => Promise<unknown>;
-  requestEffect: (
+  request: (
     method: string,
     path: string,
     body?: unknown,
@@ -84,28 +85,8 @@ function snapshot(value: unknown): QdrantSnapshot {
   };
 }
 
-const COLLECTION_READY_TIMEOUT_MS = 30_000;
-const COLLECTION_READY_POLL_MS = 25;
-
-function hasActiveShards(value: unknown): boolean {
-  const cluster = record(value, "collection shards");
-  if (
-    typeof cluster.shard_count !== "number" ||
-    !Array.isArray(cluster.local_shards) ||
-    !Array.isArray(cluster.remote_shards)
-  )
-    throw new Error("Invalid Qdrant collection shards");
-  const active = [...cluster.local_shards, ...cluster.remote_shards]
-    .map((shard) => record(shard, "collection shard"))
-    .filter(({ state }) => state === "Active");
-  return (
-    cluster.shard_count > 0 &&
-    new Set(active.map(({ shard_id }) => shard_id)).size === cluster.shard_count
-  );
-}
-
-export function ensureCollectionEffect({
-  requestEffect: request,
+export function ensureCollection({
+  request,
   collectionPath,
 }: QdrantCollectionDeps): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
@@ -113,17 +94,10 @@ export function ensureCollectionEffect({
     const targetQuantization = denseQuantizationConfig(
       memoryProfile.quantizationAlwaysRam,
     );
-    const exists = record(
-      yield* request("GET", `${collectionPath}/exists`),
-      "collection existence",
-    );
-    if (typeof exists.exists !== "boolean")
-      return yield* Effect.fail(
-        new Error("Invalid Qdrant collection existence"),
-      );
-    let createdHere = false;
-    if (!exists.exists) {
-      createdHere = yield* request("PUT", collectionPath, {
+    yield* createQdrantCollectionEffect({
+      request,
+      collectionPath,
+      definition: {
         vectors: {
           [QDRANT_DENSE_VECTOR]: {
             size: QDRANT_DENSE_DIMENSIONS,
@@ -148,30 +122,8 @@ export function ensureCollectionEffect({
         },
         replication_factor: 1,
         write_consistency_factor: 1,
-      }).pipe(
-        Effect.as(true),
-        // Another process created the collection after the check.
-        Effect.catchIf(
-          (error) => error instanceof QdrantHttpError && error.status === 409,
-          () => Effect.succeed(false),
-        ),
-      );
-    }
-    if (!createdHere) {
-      // Qdrant lists a new collection before its shards can answer a read.
-      yield* Effect.gen(function* () {
-        while (
-          !hasActiveShards(yield* request("GET", `${collectionPath}/cluster`))
-        )
-          yield* Effect.sleep(COLLECTION_READY_POLL_MS);
-      }).pipe(
-        Effect.timeoutOrElse({
-          duration: COLLECTION_READY_TIMEOUT_MS,
-          orElse: () =>
-            Effect.fail(new Error("Qdrant collection did not become ready")),
-        }),
-      );
-    }
+      },
+    });
     const info = record(
       yield* request("GET", collectionPath),
       "collection info",
@@ -200,8 +152,11 @@ export function ensureCollectionEffect({
     const lexicalIndex = optionalRecord(lexical.index);
     const hnswConfig = optionalRecord(config.hnsw_config);
     const patch: Record<string, unknown> = {};
-    if (memoryProfile.mode === "tenant" && dense.on_disk !== true) {
-      // Unpinned quantization inherits the raw vector's placement.
+    if (
+      isTenantScopedQdrantMemoryMode(memoryProfile.mode) &&
+      dense.on_disk !== true
+    ) {
+      // Keep raw float32 vectors on disk in tenant modes.
       patch.vectors = { [QDRANT_DENSE_VECTOR]: { on_disk: true } };
     }
     if (
@@ -232,7 +187,9 @@ export function ensureCollectionEffect({
     }
     const schema = record(info.payload_schema, "payload schema");
     for (const [field, type] of Object.entries(PAYLOAD_INDEXES)) {
-      const tenant = field === "user_ids" && memoryProfile.mode === "tenant";
+      const tenant =
+        field === "user_ids" &&
+        isTenantScopedQdrantMemoryMode(memoryProfile.mode);
       const onDisk = !tenant && memoryProfile.payloadIndexOnDisk;
       if (schema[field] != null) {
         const existing = record(schema[field], "payload index");
@@ -273,55 +230,73 @@ export function ensureCollectionEffect({
   });
 }
 
-export async function getCollectionInfo({
+export function getCollectionInfo({
   request,
   collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantCollectionInfo> {
-  const info = record(await request("GET", collectionPath), "collection info");
-  if (typeof info.status !== "string")
-    throw new Error("Invalid Qdrant collection status");
-  const storage = extractCollectionStorageInfo(info);
-  return {
-    status: info.status,
-    optimizerStatus: info.optimizer_status,
-    pointsCount:
-      typeof info.points_count === "number" ? info.points_count : null,
-    indexedVectorsCount:
-      typeof info.indexed_vectors_count === "number"
-        ? info.indexed_vectors_count
-        : null,
-    ...(storage ? { storage } : {}),
-  };
-}
-
-export async function createSnapshot({
-  request,
-  collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantSnapshot> {
-  return snapshot(
-    await request("POST", `${collectionPath}/snapshots?wait=true`),
+}: QdrantCollectionDeps): Effect.Effect<QdrantCollectionInfo, unknown> {
+  return request("GET", collectionPath).pipe(
+    Effect.flatMap((result) =>
+      attemptSync(() => {
+        const info = record(result, "collection info");
+        if (typeof info.status !== "string")
+          throw new Error("Invalid Qdrant collection status");
+        const storage = extractCollectionStorageInfo(info);
+        return {
+          status: info.status,
+          optimizerStatus: info.optimizer_status,
+          pointsCount:
+            typeof info.points_count === "number" ? info.points_count : null,
+          indexedVectorsCount:
+            typeof info.indexed_vectors_count === "number"
+              ? info.indexed_vectors_count
+              : null,
+          ...(storage ? { storage } : {}),
+        };
+      }),
+    ),
   );
 }
 
-export async function listSnapshots({
+export function createSnapshot({
   request,
   collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantSnapshot[]> {
-  const results = await request("GET", `${collectionPath}/snapshots`);
-  if (!Array.isArray(results)) throw new Error("Invalid Qdrant snapshot list");
-  return results.map(snapshot);
+}: QdrantCollectionDeps): Effect.Effect<QdrantSnapshot, unknown> {
+  return request("POST", `${collectionPath}/snapshots?wait=true`).pipe(
+    Effect.flatMap((result) => attemptSync(() => snapshot(result))),
+    Effect.uninterruptible,
+  );
 }
 
-export async function deleteSnapshot(
+export function listSnapshots({
+  request,
+  collectionPath,
+}: QdrantCollectionDeps): Effect.Effect<QdrantSnapshot[], unknown> {
+  return request("GET", `${collectionPath}/snapshots`).pipe(
+    Effect.flatMap((results) =>
+      attemptSync(() => {
+        if (!Array.isArray(results))
+          throw new Error("Invalid Qdrant snapshot list");
+        return results.map(snapshot);
+      }),
+    ),
+  );
+}
+
+export function deleteSnapshot(
   { request, collectionPath }: QdrantCollectionDeps,
   name: string,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name === "." || name === "..")
-    throw new Error("Invalid Qdrant snapshot name");
-  const result = await request(
+    return Effect.fail(new Error("Invalid Qdrant snapshot name"));
+  return request(
     "DELETE",
     `${collectionPath}/snapshots/${encodeURIComponent(name)}?wait=true`,
+  ).pipe(
+    Effect.flatMap((result) =>
+      result === true
+        ? Effect.void
+        : Effect.fail(new Error("Qdrant snapshot deletion was not completed")),
+    ),
+    Effect.uninterruptible,
   );
-  if (result !== true)
-    throw new Error("Qdrant snapshot deletion was not completed");
 }

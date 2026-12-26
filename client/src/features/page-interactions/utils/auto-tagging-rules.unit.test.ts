@@ -24,7 +24,10 @@ function setupOperations() {
   const context = {
     deps: {
       services: {
-        auth: { getCurrentUser: async () => ({ uid: "user-1" }) },
+        auth: {
+          getCurrentUser: async () => ({ uid: "user-1" }),
+          getCurrentSession: async () => ({ accessToken: "token-1" }),
+        },
         cloudFunctions: { callFunction },
       },
       storage: {
@@ -58,22 +61,51 @@ describe("auto-tagging reads", () => {
         setup.receiver,
       );
       await vi.waitFor(() => expect(setup.query).toHaveBeenCalledOnce());
+      const signal = setup.query.mock.calls[0][1]?.signal;
+      expect(signal?.aborted).toBe(false);
       setup[owner].abort();
       await expect(read).rejects.toMatchObject({ name: "AbortError" });
+      expect(signal?.aborted).toBe(true);
       expect(getEventListeners(setup.run.signal, "abort")).toHaveLength(0);
       expect(getEventListeners(setup.caller.signal, "abort")).toHaveLength(0);
     },
   );
 
-  it("stops the database query of a rule read with its caller", async () => {
-    const { caller, query, context, receiver } = setupOperations();
-    const read = bindOperation(context, getAutoTaggingRules).call(receiver);
-    await vi.waitFor(() => expect(query).toHaveBeenCalledOnce());
-    const signal = query.mock.calls[0][1]?.signal;
-    expect(signal?.aborted).toBe(false);
-    caller.abort();
+  it("returns the account's rules and preserves a database error", async () => {
+    const { query, context, receiver } = setupOperations();
+    const read = bindOperation(context, getAutoTaggingRules);
+    const rule = {
+      id: "rule-1",
+      user_id: "user-1",
+      tag_id: "tag-1",
+      enabled: true,
+      created_at: 1,
+      updated_at: 1,
+    };
+    const error = { message: "Rule read denied", code: "42501" };
+    query
+      .mockResolvedValueOnce(Response.json([rule]))
+      .mockResolvedValueOnce(Response.json(error, { status: 403 }));
+    await expect(read.call(receiver)).resolves.toMatchObject([rule]);
+    await expect(read.call(receiver)).rejects.toMatchObject(error);
+  });
+
+  it("starts no rule request when the caller stops during the user ID read", async () => {
+    const setup = setupOperations();
+    const { auth } = setup.context.deps.services;
+    const readUser = auth.getCurrentUser;
+    vi.spyOn(auth, "getCurrentUser").mockImplementation(async () => {
+      const user = await readUser();
+      setup.caller.abort();
+      return user;
+    });
+    const read = bindOperation(setup.context, getAutoTaggingRules).call(
+      setup.receiver,
+    );
     await expect(read).rejects.toMatchObject({ name: "AbortError" });
-    expect(signal?.aborted).toBe(true);
+    // The database client sends its request some microtasks after the call.
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(setup.query).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -106,6 +138,6 @@ describe("auto-tagging reads", () => {
       ...library,
     });
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
-    expect(callFunction.mock.calls[0]).toHaveLength(2);
+    expect(callFunction.mock.calls[0][2]).toEqual({ accessToken: "token-1" });
   });
 });

@@ -1,0 +1,110 @@
+{
+  "slug": "youtube-translator",
+  "title": {
+    "en": "Free YouTube Transcript Translator"
+  },
+  "description": {
+    "en": "Paste a YouTube URL to translate the transcript into your language, keep each timestamp, search the text, and export it for notes or research."
+  },
+  "seoTitle": {
+    "en": "Free YouTube Transcript Translator with Timestamps | Memex"
+  },
+  "seoDescription": {
+    "en": "Translate YouTube transcripts into English or another language. Keep timestamps, search the translated text, and export to Markdown, HTML, or rich text."
+  },
+  "toolType": "youtube",
+  "status": "soon",
+  "mode": "transcript",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I translate a YouTube video transcript?"
+      },
+      "answer": {
+        "en": "Paste the YouTube URL. You can translate the transcript into your chosen language and keep timestamps so you can jump back to the video."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I translate a YouTube video to English?"
+      },
+      "answer": {
+        "en": "Yes. You can translate a YouTube transcript into English or another supported language when a transcript is available for the video."
+      }
+    },
+    {
+      "question": {
+        "en": "Does this create dubbed audio?"
+      },
+      "answer": {
+        "en": "No. It translates the transcript text so you can read, search, and export the video in another language. It does not replace the video's audio."
+      }
+    },
+    {
+      "question": {
+        "en": "Will timestamps stay in the translated transcript?"
+      },
+      "answer": {
+        "en": "Yes. Timestamps stay attached to transcript segments so you can verify translated text against exact moments in the source video."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export the translated transcript?"
+      },
+      "answer": {
+        "en": "Yes. You can export the translated transcript as Markdown, HTML, or rich text for notes, documents, and research workflows."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Translate YouTube transcripts without losing timestamps"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Paste a URL, translate the transcript, and keep each timestamp connected to the exact moment in the video. You can compare translated text against the original whenever accuracy matters."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Turn foreign-language videos into searchable text"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Study lectures, follow tutorials, review interviews, and find key passages after translation. You can search the translated transcript instead of replaying the full video."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export translations to the tools you already use"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Move translated transcripts into Markdown, HTML, or rich text for notes, documents, and research workflows. You can keep your translated source material in the same place as the rest of your work."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Use translations for research, not just playback"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Get reusable translated text you can quote, search, compare, and verify against the original video. You can turn multilingual YouTube content into reliable research material."
+      }
+    }
+  ]
+}

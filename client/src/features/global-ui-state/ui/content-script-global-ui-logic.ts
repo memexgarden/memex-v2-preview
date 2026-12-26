@@ -3,6 +3,7 @@ import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runti
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import type { ContentScriptEvent } from "@/features/core/live/content-script/events";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { BaseGlobalUILogic } from "./base-global-ui-logic";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
 import type {
@@ -22,7 +23,6 @@ import type { SaveContentUnsavedReference } from "@app/common/features/page-inte
 import { mapImageContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { UIThemeTarget } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { type PageNoteLoad } from "./page-note-load";
-import { formatSavePageErrorMessage } from "./content-script-save-helpers";
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/ui/page-helper/types";
 import { createContentScriptParts } from "./content-script-parts";
 
@@ -65,7 +65,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     checkExtensionValidity: () => this.checkExtensionValidity(),
     runContentEntitySaveProcess: (...args) =>
       this.runContentEntitySaveProcess(...args),
-    withTabBlocking: (process) => this.withTabBlocking(process),
     refreshEntitlementsOnce: () => this.refreshEntitlementsOnce(),
     hasInFlightSourceContentSave: (...args) =>
       this.hasInFlightSourceContentSave(...args),
@@ -137,14 +136,18 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     }
     this.contentScriptParts.pageLoad.startPageRequests();
     this.setupContentChangesVisibilityListeners();
+    const signal = this.signal;
     await this.executeTask("refresh", () =>
       Effect.gen({ self: this }, function* () {
         yield* Effect.tryPromise({
           try: () => this.refreshGlobalState(),
           catch: (error) => error,
         });
-        if (this.signal.aborted || this.initialPageInfoLoadSkipped) return;
+        if (signal.aborted || this.initialPageInfoLoadSkipped) return;
         this.contentScriptParts.pageLoad.setupURLChangeListener();
+        this.registerCleanup(
+          this.contentScriptParts.pageLoad.followSignedInAccount(),
+        );
         this.setupSaveCurrentPageListener();
         const page = this.contentScriptParts.pageLoad.beginPageLoad();
         if (page)
@@ -155,6 +158,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
+            if (signal.aborted) return;
             this.contentScriptParts.pageLoad.updatePageReadyForStorageOps(
               false,
               {
@@ -237,9 +241,11 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       if (!currentContentEntity) {
         throw new Error("The page has no current content entity");
       }
-      return this.contentScriptParts.pageSave.buildCurrentPageSaveRequest({
-        currentContentEntity,
-      });
+      return runBoundaryEffect(
+        this.contentScriptParts.pageSave.buildCurrentPageSaveRequest({
+          currentContentEntity,
+        }),
+      );
     },
     anchorAndScrollToSelector: ({ contentId }) =>
       this.plugins.highlightAnchoring.anchorAndScrollToSelector(contentId),
@@ -247,7 +253,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
 
   protected async onCleanup() {
     await super.onCleanup();
-    this.contentScriptParts.pageSave.clearEntitlementsRefreshAfterSave();
     this.contentScriptParts.pageLoad.stopURLChangeListener();
     this.unsubscribeSaveCurrentPageListener?.();
     this.unsubscribeSaveCurrentPageListener = null;
@@ -276,35 +281,11 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
 
   protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
     return this.contentScriptParts.pageSave.buildSourceContentUnsavedReferenceForNoteSave(
       targetContentId,
     );
   }
-
-  saveCurrentPageAndWait = async () => {
-    if (this.checkExtensionValidity()) {
-      return;
-    }
-    if (!this.isPageReadyForStorageOps()) {
-      return;
-    }
-    try {
-      return await this.contentScriptParts.pageSave.runCurrentPageSave({
-        awaitResult: true,
-        blockTab: true,
-        responseMode: "content",
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the page save runs to the end after cleanup, so its failure is still reported.
-      this.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: formatSavePageErrorMessage(error),
-      });
-      throw error;
-    }
-  };
 
   saveCurrentPage = async () => {
     if (this.checkExtensionValidity()) {
@@ -314,11 +295,11 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       return;
     }
     try {
-      await this.contentScriptParts.pageSave.runCurrentPageSave({
-        awaitResult: this.resolveCurrentContentEntity()?.type !== "youtube",
-        blockTab: false,
-        responseMode: "receipt",
-      });
+      await runBoundaryEffect(
+        this.contentScriptParts.pageSave.runCurrentPageSave({
+          awaitResult: this.resolveCurrentContentEntity()?.type !== "youtube",
+        }),
+      );
     } catch {
       return;
     }

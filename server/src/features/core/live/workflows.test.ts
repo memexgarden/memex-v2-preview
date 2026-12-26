@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { bindSearchHandlerWorkflows } from "./workflows";
 import { createFakeBackend } from "./test-fake-backend";
 import { createTestBackendWorkflows } from "../tests/test-workflows";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 
 const sharedStateSlots = [
   Symbol.for("memex.searchL1Cache"),
@@ -71,12 +73,10 @@ describe("search workflow", () => {
           },
         },
         searchQdrant: {
-          deleteContentPoints: async (...args: unknown[]) => {
-            calls.push(["delete", ...args]);
-          },
-          setPayloadByContentId: async (...args: unknown[]) => {
-            calls.push(["payload", ...args]);
-          },
+          deleteContentPoints: (...args: unknown[]) =>
+            Effect.sync(() => calls.push(["delete", ...args])),
+          setPayloadByContentId: (...args: unknown[]) =>
+            Effect.sync(() => calls.push(["payload", ...args])),
         },
       },
     };
@@ -91,12 +91,18 @@ describe("search workflow", () => {
       workflows.pageInteractionsRuntimeWorkflow,
     ]) {
       index.calls.length = 0;
-      await workflow.deleteSearchContentPoints({ deps, contentId: "page" });
-      await workflow.syncSearchContentUserIds({ deps, contentId: "page" });
-      await workflow.deleteSearchContentPoints({
-        deps,
-        contentId: "never-indexed",
-      });
+      await runBoundaryEffect(
+        workflow.deleteSearchContentPoints({ deps, contentId: "page" }),
+      );
+      await runBoundaryEffect(
+        workflow.syncSearchContentUserIds({ deps, contentId: "page" }),
+      );
+      await runBoundaryEffect(
+        workflow.deleteSearchContentPoints({
+          deps,
+          contentId: "never-indexed",
+        }),
+      );
 
       expect(index.calls).toEqual([
         ["delete", "page", [], 7],
@@ -116,20 +122,23 @@ describe("search workflow", () => {
     const index = createSearchIndex();
     const { workflows, deps } = createFakeBackend({ storage: index.storage });
 
-    const targets =
-      await workflows.searchWorkflow.collectUserSearchIndexTargets({
+    const targets = await runBoundaryEffect(
+      workflows.searchWorkflow.collectUserSearchIndexTargets({
         deps,
         userId: "user-1",
-      });
+      }),
+    );
     expect(targets).toEqual({
       ownedContentIds: ["owned"],
       libraryContentIds: ["saved"],
     });
 
-    await workflows.searchWorkflow.syncDeletedUserSearchIndex({
-      deps,
-      ...targets,
-    });
+    await runBoundaryEffect(
+      workflows.searchWorkflow.syncDeletedUserSearchIndex({
+        deps,
+        ...targets,
+      }),
+    );
     expect(index.calls).toEqual(
       expect.arrayContaining([
         ["delete", "owned", [], 7],
@@ -144,8 +153,8 @@ describe("search workflow", () => {
   });
 
   test("a request binding reads from the Storage of that request", async () => {
-    const readCatalog = vi.fn(async () => ({ data: [], error: null }));
-    const readRequest = vi.fn(async () => ({ data: [], error: null }));
+    const readCatalog = vi.fn(() => Effect.succeed([]));
+    const readRequest = vi.fn(() => Effect.succeed([]));
     const catalog = createFakeBackend({
       services: { search: { executeSearchRpc: readCatalog } },
     });
@@ -202,7 +211,6 @@ describe("billing workflows", () => {
     vi.stubEnv("REVENUECAT_WEBHOOK_AUTH_TOKEN", " revenue-token ");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "stripe-secret");
     vi.stubEnv("AGENT_SERVICE_TOKEN", "agent-token");
-    vi.stubEnv("OUTRANK_WEBHOOK_KEY", "blog-key");
     const { workflows } = createFakeBackend({
       options: { railwayWebhookSecret: "railway-secret" },
     });
@@ -212,7 +220,6 @@ describe("billing workflows", () => {
     );
     expect(workflows.stripeWebhookWorkflow.webhookSecret).toBe("stripe-secret");
     expect(workflows.agentCreateUserWorkflow.serviceToken).toBe("agent-token");
-    expect(workflows.blogWebhookWorkflow.key).toBe("blog-key");
     expect(workflows.railwayDeploymentWebhookWorkflow.secret).toBe(
       "railway-secret",
     );
@@ -270,14 +277,15 @@ describe("user workflows", () => {
           markQdrantSearchContentIndexed: async () => {},
         },
         searchQdrant: {
-          deleteContentPoints: async (contentId: string) => {
-            steps.push(`remove points ${contentId}`);
-          },
+          deleteContentPoints: (contentId: string) =>
+            Effect.sync(() => steps.push(`remove points ${contentId}`)),
         },
       },
     });
 
-    await workflows.usersWorkflow.deleteUserAccount.execute("user-1");
+    await Effect.runPromise(
+      workflows.usersWorkflow.deleteUserAccount.execute("user-1"),
+    );
 
     expect(steps).toEqual([
       "collect user-1",
@@ -290,7 +298,7 @@ describe("user workflows", () => {
 
 describe("agent and MCP workflows", () => {
   test("records the use of Memex for the X sync", async () => {
-    const touchActivity = vi.fn(async () => {});
+    const touchActivity = vi.fn(() => Effect.void);
     const { workflows } = createFakeBackend({
       storage: { xSync: { touchActivity } },
     });

@@ -29,9 +29,13 @@ export function getKindleImportAttention(
     needsReauth?: boolean;
   },
 ): {
-  kind: "reauth" | "unreachable";
+  kind: "reauth" | "unreachable" | "unmatched";
   message: string;
 } | null {
+  // A sync that saved only a part of the highlights says so in its message.
+  if (settings?.status === "success" && settings.errorMessage) {
+    return { kind: "unmatched", message: settings.errorMessage };
+  }
   const failureMessage =
     settings?.status === "error"
       ? (settings.errorMessage ?? fallback?.lastError ?? "")

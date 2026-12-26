@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -15,8 +16,14 @@ import {
 } from "../indexing/shared/target";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { ContentProcessingPendingError } from "../../content-processing/types";
-import { toCommonJson } from "../../core/utils/to-common-json";
-import { triggerAutoTagContentBestEffort } from "../../core/utils/internal-function-invocation";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { holdContentProcessingEffect } from "../../core/utils/content-processing-ownership";
+import {
+  finalizeContentIndexing,
+  INDEXING_DONE_STATUS,
+  isObjectRecord,
+} from "../utils/finalize-content-indexing";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 
 export type {
@@ -30,15 +37,8 @@ export const indexContentOptions: FunctionHandlerOptions = {
   serviceAuth: backgroundWorkerServiceAuth,
 };
 
-const INDEXING_DONE_STATUS = "indexing-done";
-const RESUME_INDEXING_STALENESS_MS = 6 * 60 * 1000;
-const INDEXING_FINALIZATION_LEASE_MS = 10 * 60_000;
 const QUOTED_TWEET_INDEX_POLL_INTERVAL_MS = 5_000;
 const QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
 
 function getQuotedContentEntityId(row: ContentEntityRow): string | null {
   if (!isObjectRecord(row.metadata)) {
@@ -64,95 +64,75 @@ function getQuotedContentEntityId(row: ContentEntityRow): string | null {
   return null;
 }
 
-async function waitForQuotedContentIndexing(params: {
+function waitForQuotedContentIndexing(params: {
   deps: FunctionHandlerDeps;
   quotedContentEntityId: string;
-}): Promise<void> {
-  const deadline = Date.now() + QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS;
-
-  while (true) {
-    const quotedContentRow = await fetchIndexingRow(
-      params.deps,
-      params.quotedContentEntityId,
-    );
-    const quotedStatus = quotedContentRow?.lifecycle_status;
-
-    if (quotedStatus === INDEXING_DONE_STATUS) {
-      return;
+}): Effect.Effect<void, unknown> {
+  const { deps, quotedContentEntityId } = params;
+  return Effect.gen(function* () {
+    const deadline = Date.now() + QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const row = yield* fetchIndexingRow(deps, quotedContentEntityId);
+      if (row?.lifecycle_status === INDEXING_DONE_STATUS) return;
+      yield* Effect.sleep(QUOTED_TWEET_INDEX_POLL_INTERVAL_MS);
     }
-
-    if (Date.now() >= deadline) {
-      throw new Error(
-        `Timed out waiting for quoted content ${params.quotedContentEntityId} indexing completion`,
-      );
-    }
-
-    await new Promise((resolve) =>
-      setTimeout(resolve, QUOTED_TWEET_INDEX_POLL_INTERVAL_MS),
+    yield* Effect.fail(
+      new Error(
+        `Timed out waiting for quoted content ${quotedContentEntityId} indexing completion`,
+      ),
     );
-  }
+  });
 }
 
-async function attachQuotedContentSelectorsToRoot(params: {
+function attachQuotedContentSelectorsToRoot(params: {
   deps: FunctionHandlerDeps;
   rootContentEntityId: string;
   quotedContentEntityId: string;
-}): Promise<void> {
-  await waitForQuotedContentIndexing({
-    deps: params.deps,
-    quotedContentEntityId: params.quotedContentEntityId,
-  });
-
-  await params.deps.storage.pageInteractions.upsertContentEntityRelationship({
-    sourceContentId: params.rootContentEntityId,
-    targetContentId: params.quotedContentEntityId,
-    relationshipType: "reference",
-  });
-  await params.deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-    deps: params.deps,
-    contentId: params.quotedContentEntityId,
-  });
-
-  const relatedSourceIds = [
-    ...new Set(
-      (
-        await params.deps.storage.search.getRelationshipSources(
-          params.quotedContentEntityId,
-        )
-      ).filter(
-        (id): id is string => typeof id === "string" && id.trim().length > 0,
-      ),
-    ),
-  ];
-  if (relatedSourceIds.length === 0) {
-    return;
-  }
-
-  const selectorRows = await fetchWithInFilter({
-    ids: relatedSourceIds,
-    fetchByIds: async (sourceIds) => {
-      return (await params.deps.storage.search.getSelectorRows(sourceIds)).map(
-        (row) => ({ id: row.id }),
-      );
-    },
-  });
-
-  const selectorIds = [
-    ...new Set(
-      (selectorRows ?? [])
-        .map((row) => row.id)
-        .filter(
-          (id): id is string => typeof id === "string" && id.trim().length > 0,
-        ),
-    ),
-  ];
-
-  for (const selectorId of selectorIds) {
-    await params.deps.storage.pageInteractions.upsertContentEntityRelationship({
-      sourceContentId: selectorId,
-      targetContentId: params.rootContentEntityId,
+}): Effect.Effect<void, unknown> {
+  const { deps, rootContentEntityId, quotedContentEntityId } = params;
+  const { pageInteractions, search } = deps.storage;
+  const isId = (id: unknown): id is string =>
+    typeof id === "string" && id.trim().length > 0;
+  return Effect.gen(function* () {
+    yield* waitForQuotedContentIndexing(params);
+    yield* attempt(() =>
+      pageInteractions.upsertContentEntityRelationship({
+        sourceContentId: rootContentEntityId,
+        targetContentId: quotedContentEntityId,
+        relationshipType: "reference",
+      }),
+    );
+    yield* deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+      deps,
+      contentId: quotedContentEntityId,
     });
-  }
+
+    const sourceIds = new Set(
+      (yield* attempt(() =>
+        search.getRelationshipSources(quotedContentEntityId),
+      )).filter(isId),
+    );
+    if (sourceIds.size === 0) return;
+    const selectorRows = yield* attempt(() =>
+      fetchWithInFilter({
+        ids: [...sourceIds],
+        fetchByIds: async (ids) =>
+          (await search.getSelectorRows(ids)).map(({ id }) => ({ id })),
+      }),
+    );
+    const selectorIds = new Set(selectorRows.map(({ id }) => id).filter(isId));
+    yield* Effect.forEach(
+      selectorIds,
+      (selectorId) =>
+        attempt(() =>
+          pageInteractions.upsertContentEntityRelationship({
+            sourceContentId: selectorId,
+            targetContentId: rootContentEntityId,
+          }),
+        ),
+      { discard: true },
+    );
+  });
 }
 
 function scheduleQuotedContentSelectorsAttachment(params: {
@@ -162,442 +142,183 @@ function scheduleQuotedContentSelectorsAttachment(params: {
   contentType: string;
   userId?: string | null;
 }): void {
-  const attachmentPromise = attachQuotedContentSelectorsToRoot(params).catch(
-    async (error) => {
-      reportAsyncEnrichmentIssue({
-        backendSentry: params.deps.services.backendSentry,
-        error,
-        contentType: params.contentType,
-        stage: "quoted-content-selector-attachment",
-        entityId: params.rootContentEntityId,
-        userId: params.userId,
-        extras: {
-          quotedContentEntityId: params.quotedContentEntityId,
-        },
-      });
-      params.deps.services.logger.warn(
-        "Quoted content selector attachment did not complete",
-        {
-          rootContentEntityId: params.rootContentEntityId,
-          quotedContentEntityId: params.quotedContentEntityId,
-          error: error instanceof Error ? error : await getErrorMessage(error),
-        },
-      );
-    },
+  const { deps, rootContentEntityId, quotedContentEntityId } = params;
+  const promise = runBoundaryEffect(
+    attachQuotedContentSelectorsToRoot(params).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          reportAsyncEnrichmentIssue({
+            backendSentry: deps.services.backendSentry,
+            error,
+            contentType: params.contentType,
+            stage: "quoted-content-selector-attachment",
+            entityId: rootContentEntityId,
+            userId: params.userId,
+            extras: { quotedContentEntityId },
+          });
+          deps.services.logger.warn(
+            "Quoted content selector attachment did not complete",
+            { rootContentEntityId, quotedContentEntityId, error },
+          );
+        }),
+      ),
+    ),
   );
 
-  params.deps.backgroundTaskTracker?.track({
+  deps.backgroundTaskTracker?.track({
     functionName: "index-content",
-    promise: attachmentPromise,
+    promise,
     contextLabel: "index-content:quoted-content-selector-attachment",
-    payload: {
-      rootContentEntityId: params.rootContentEntityId,
-      quotedContentEntityId: params.quotedContentEntityId,
-    },
+    payload: { rootContentEntityId, quotedContentEntityId },
   });
-
-  const waitUntil = params.deps.services.edgeRuntime.getWaitUntil();
-  if (waitUntil) {
-    waitUntil(attachmentPromise);
-    return;
-  }
-
-  void attachmentPromise;
+  deps.services.edgeRuntime.getWaitUntil()?.(promise);
 }
 
-let workerModulePromise: Promise<
-  typeof import("../utils/index-content-worker.js")
-> | null = null;
-
-async function getWorkerModule() {
-  if (!workerModulePromise) {
-    workerModulePromise = import("../utils/index-content-worker.js");
-  }
-
-  return workerModulePromise;
-}
-
-async function finalizeContentIndexing(params: {
-  deps: FunctionHandlerDeps;
-  entityId?: string;
-  processingRequestId?: string;
-  contentType?: string;
-  userId?: string | null;
-  result: IndexContentResult;
-  forceFinalization?: boolean;
-  resumeContinuation?: () => Promise<void>;
-}): Promise<IndexContentResult> {
-  const {
-    deps,
-    entityId,
-    processingRequestId,
-    contentType,
-    result,
-    forceFinalization,
-  } = params;
-  if (result.success && processingRequestId) {
-    let claimed = false;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const request =
-        await deps.storage.contentProcessing.loadRequest(processingRequestId);
-      if (!request)
-        throw new Error("Indexing processing request no longer exists");
-      if (
-        request.indexing_status === "completed" ||
-        request.indexing_status === "skipped"
-      )
-        return result;
-      if (request.indexing_status === "failed")
-        throw new Error(
-          request.last_error_message ?? "Indexing processing request failed",
-        );
-      const payload = isObjectRecord(request.result_payload)
-        ? request.result_payload
-        : {};
-      const finalization = isObjectRecord(payload.indexingFinalization)
-        ? payload.indexingFinalization
-        : {};
-      const startedAt =
-        typeof finalization.startedAt === "string"
-          ? Date.parse(finalization.startedAt)
-          : 0;
-      if (
-        !forceFinalization &&
-        finalization.indexingStartedAt === request.indexing_started_at &&
-        Date.now() - startedAt < INDEXING_FINALIZATION_LEASE_MS
-      )
-        break;
-      claimed = await deps.storage.contentProcessing.updateRequestIfUnchanged({
-        requestId: processingRequestId,
-        updatedAt: request.updated_at,
-        patch: {
-          result_payload: toCommonJson({
-            ...payload,
-            indexingFinalization: {
-              startedAt: new Date().toISOString(),
-              indexingStartedAt: request.indexing_started_at,
-            },
-          }),
-        },
-      });
-      if (claimed) break;
-    }
-    if (!claimed)
-      throw new ContentProcessingPendingError(
-        "Indexing finalization is already being coordinated",
-        processingRequestId,
-        "indexing",
-        INDEXING_FINALIZATION_LEASE_MS,
-      );
-  }
-  await params.resumeContinuation?.();
-  const embeddingIssue = result.embeddingIssue;
-  const handlerRan =
-    result.ftsUpdated !== undefined || result.embeddingUpdated !== undefined;
-
-  const hasEmbeddingFailure =
-    embeddingIssue?.status === "failed" || embeddingIssue?.status === "partial";
-
-  if (result.success && entityId && handlerRan && !hasEmbeddingFailure) {
-    await deps.storage.pageInteractions.setContentEntityMetadataStatus({
-      contentEntityId: entityId,
-      status: INDEXING_DONE_STATUS,
-    });
-  }
-
-  if (result.success && entityId && processingRequestId) {
-    await deps.searchRuntimeWorkflow.markContentProcessingStageCompleted({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-      contentEntityId: entityId,
-      contentType: contentType ?? null,
-      completeOverall: false,
-      resultPatch: {
-        indexing: {
-          success: result.success,
-          message: result.message,
-          ftsUpdated: result.ftsUpdated,
-          embeddingUpdated: result.embeddingUpdated,
-          embeddingIssue,
-        },
-      },
-    });
-  }
-
-  return embeddingIssue ? { ...result, embeddingIssue } : result;
-}
-
-async function runResumeContinuation(params: {
-  deps: FunctionHandlerDeps;
-  processingRequestId: string;
-  indexedRow: ContentEntityRow;
-  userId: string | null;
-}): Promise<void> {
-  const { deps, processingRequestId, indexedRow, userId } = params;
-  let continuation =
-    await deps.storage.contentProcessing.loadRequest(processingRequestId);
-  if (
-    continuation?.enrichment_status === "running" &&
-    ["enrichment-done", INDEXING_DONE_STATUS].includes(
-      String(indexedRow.lifecycle_status),
-    )
-  ) {
-    await deps.searchRuntimeWorkflow.markContentProcessingStageCompleted({
-      deps,
-      requestId: processingRequestId,
-      stage: "enrichment",
-      preserveCurrentStage: true,
-      resultPatch: {
-        enrichment: { success: true, resumed: true },
-      },
-    });
-    continuation =
-      await deps.storage.contentProcessing.loadRequest(processingRequestId);
-  }
-  if (continuation?.auto_tagging_status === "pending") {
-    if (indexedRow.type === "selector") {
-      await deps.searchRuntimeWorkflow.markContentProcessingStageSkipped({
-        deps,
-        requestId: processingRequestId,
-        stage: "auto_tagging",
-      });
-    } else {
-      await triggerAutoTagContentBestEffort(
-        deps,
-        {
-          content_entity_id: indexedRow.id,
-          content_type: indexedRow.type,
-          user_id: userId ?? undefined,
-          processing_request_id: processingRequestId,
-        },
-        "index-content:resume-auto-tag-content",
-      );
-      const resumed =
-        await deps.storage.contentProcessing.loadRequest(processingRequestId);
-      if (
-        !resumed ||
-        !["completed", "skipped", "failed"].includes(
-          resumed.auto_tagging_status,
-        )
-      )
-        throw new ContentProcessingPendingError(
-          "Auto-tagging continuation has not finished",
-          processingRequestId,
-          "indexing",
-          INDEXING_FINALIZATION_LEASE_MS,
-        );
-    }
-  }
-  await deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
-    { entityId: indexedRow.id },
-  );
-}
-
-export async function resumeContentIndexing(params: {
-  deps: FunctionHandlerDeps;
-  processingRequestId: string;
-  ignoreStaleness?: boolean;
-  rerunIncomplete?: boolean;
-}): Promise<boolean> {
-  const { deps, processingRequestId } = params;
-  const request =
-    await deps.storage.contentProcessing.loadRequest(processingRequestId);
-  if (
-    !request ||
-    request.overall_status !== "running" ||
-    !request.content_entity_id
-  ) {
-    return false;
-  }
-
-  const isIndexingPendingReady =
-    params.rerunIncomplete === true &&
-    request.fetch_status === "completed" &&
-    (request.enrichment_status === "completed" ||
-      request.enrichment_status === "skipped") &&
-    request.indexing_status === "pending";
-
-  if (request.indexing_status !== "running" && !isIndexingPendingReady) {
-    return false;
-  }
-
-  if (
-    !params.ignoreStaleness &&
-    Date.now() - Date.parse(request.updated_at) < RESUME_INDEXING_STALENESS_MS
-  ) {
-    return false;
-  }
-
-  const indexedRow = await fetchIndexingRow(deps, request.content_entity_id);
-  if (!indexedRow) return false;
-
-  const payload = isObjectRecord(request.result_payload)
-    ? request.result_payload
-    : {};
-  const checkpoint = isObjectRecord(payload.indexingCheckpoint)
-    ? payload.indexingCheckpoint
-    : null;
-  const chunkSummary =
-    await deps.storage.search.getContentEmbeddingQueueSummary({
-      entityId: indexedRow.id,
-    });
-
-  const hasValidCheckpoint =
-    request.indexing_status === "running" &&
-    checkpoint != null &&
-    isObjectRecord(checkpoint.result) &&
-    checkpoint.result.success === true &&
-    typeof checkpoint.result.embeddingUpdated === "boolean" &&
-    chunkSummary.active === 0 &&
-    chunkSummary.failed === 0 &&
-    chunkSummary.cancelled === 0;
-
-  const canAdoptCompletedChunks =
-    request.indexing_status === "running" &&
-    checkpoint == null &&
-    chunkSummary.active === 0 &&
-    chunkSummary.total > 0 &&
-    chunkSummary.failed === 0 &&
-    chunkSummary.cancelled === 0 &&
-    ["enrichment-done", INDEXING_DONE_STATUS].includes(
-      String(indexedRow.lifecycle_status),
-    );
-
-  if (!hasValidCheckpoint && !canAdoptCompletedChunks) {
-    if (!params.rerunIncomplete) {
-      return false;
-    }
-
-    await indexContent(
-      {
-        content_entity_id: indexedRow.id,
-        type: request.content_type ?? indexedRow.type,
-        user_id: request.user_id ?? undefined,
-        processing_request_id: processingRequestId,
-        force: true,
-      },
-      deps,
-    );
-    await runResumeContinuation({
-      deps,
-      processingRequestId,
-      indexedRow,
-      userId: request.user_id,
-    });
-    deps.services.logger.warn("[index-content] re-ran unfinished indexing", {
-      processingRequestId,
-      entityId: indexedRow.id,
-    });
-    return true;
-  }
-
-  const result: IndexContentResult = hasValidCheckpoint
-    ? {
-        ...(checkpoint.result as IndexContentResult),
-        message: "Resumed persisted indexing completion",
-      }
-    : {
-        success: true,
-        ftsUpdated: false,
-        embeddingUpdated: true,
-        message: "Recovered completed chunk indexing",
-      };
-
-  await finalizeContentIndexing({
-    deps,
-    entityId: indexedRow.id,
-    processingRequestId,
-    contentType: indexedRow.type,
-    userId: request.user_id,
-    result,
-    forceFinalization: params.ignoreStaleness,
-    resumeContinuation: () =>
-      runResumeContinuation({
-        deps,
-        processingRequestId,
-        indexedRow,
-        userId: request.user_id,
-      }),
-  });
-  deps.services.logger.warn("[index-content] resumed indexing completion", {
-    processingRequestId,
-    entityId: indexedRow.id,
-  });
-  return true;
-}
+const loadWorker = attempt(() => import("../utils/index-content-worker.js"));
 
 /**
  * Both runtimes set `isServiceRequest: false` for a request that authenticated
  * as a user. Such a caller may reindex an entity they own, and every other
  * payload field is reserved for internal callers.
  */
-async function scopeIndexRequestToCaller(
+function scopeIndexRequestToCaller(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
-): Promise<IndexContentPayload | null> {
-  const { entityId, force } = normalizeIndexContentPayload(payload);
-  const row = entityId ? await fetchIndexingRow(deps, entityId) : null;
-  if (!deps.userId || row?.user_id !== deps.userId) {
-    return null;
-  }
+): Effect.Effect<IndexContentPayload | null, unknown> {
+  return Effect.gen(function* () {
+    const { entityId, force } = normalizeIndexContentPayload(payload);
+    const row = entityId ? yield* fetchIndexingRow(deps, entityId) : null;
+    if (!deps.userId || row?.user_id !== deps.userId) {
+      return null;
+    }
 
-  return { content_entity_id: entityId, force };
+    return { content_entity_id: entityId, force };
+  });
 }
 
-export async function indexContent(
+export function indexContent(
   requestPayload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
-  const payload =
-    deps.isServiceRequest === false
-      ? await scopeIndexRequestToCaller(requestPayload, deps)
-      : requestPayload;
-  if (!payload) {
-    return { success: true, message: "Content not found" };
-  }
+  // The signal does not interrupt the Effect. It only stops later steps, so
+  // that the request always gets a final state.
+  return runBoundaryEffect(indexContentEffect(requestPayload, deps, options));
+}
 
-  const worker = await getWorkerModule();
-  const payloadWithCleanup = payload as IndexContentPayload & {
-    cleanup_on_failure?: boolean;
+export function indexContentEffect(
+  requestPayload: IndexContentPayload,
+  deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
+): Effect.Effect<IndexContentResult, unknown> {
+  return Effect.gen(function* () {
+    const payload =
+      deps.isServiceRequest === false
+        ? yield* scopeIndexRequestToCaller(requestPayload, deps)
+        : requestPayload;
+    if (!payload) {
+      return { success: true, message: "Content not found" };
+    }
+
+    return yield* holdContentProcessingEffect({
+      deps,
+      requestId: (payload as { processing_request_id?: string })
+        .processing_request_id,
+      work: indexAuthorizedContent(payload, deps, options),
+    });
+  });
+}
+
+type IndexContentTarget = {
+  payload: IndexContentPayload;
+  deps: FunctionHandlerDeps;
+  entityId?: string;
+  processingRequestId?: string;
+  userId?: string | null;
+};
+
+function indexAuthorizedContent(
+  payload: IndexContentPayload,
+  deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
+): Effect.Effect<IndexContentResult, unknown> {
+  const fields = payload as IndexContentPayload & {
     user_id?: string;
     entity_id?: string;
     content_entity_id?: string;
     processing_request_id?: string;
   };
-  const entityId =
-    payloadWithCleanup.entity_id ?? payloadWithCleanup.content_entity_id;
-  const processingRequestId = payloadWithCleanup.processing_request_id;
+  const target: IndexContentTarget = {
+    payload,
+    deps,
+    entityId: fields.entity_id ?? fields.content_entity_id,
+    processingRequestId: fields.processing_request_id,
+    userId: fields.user_id ?? deps.userId,
+  };
 
-  try {
-    await deps.searchRuntimeWorkflow.markContentProcessingStageRunning({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-    });
+  return indexAndRecordResult(target, options).pipe(
+    // An unexpected exception must also end the request as failed.
+    Effect.catchDefect((defect) => Effect.fail<unknown>(defect)),
+    Effect.tapError((error) =>
+      error instanceof ContentProcessingPendingError
+        ? Effect.void
+        : recordIndexingFailure(target, error),
+    ),
+  );
+}
+
+function indexAndRecordResult(
+  target: IndexContentTarget,
+  options?: { signal?: AbortSignal },
+): Effect.Effect<IndexContentResult, unknown> {
+  const { payload, deps, processingRequestId } = target;
+  return Effect.gen(function* () {
+    const worker = yield* loadWorker;
+    yield* attempt(() =>
+      deps.searchRuntimeWorkflow.markContentProcessingStageRunning({
+        deps,
+        requestId: processingRequestId,
+        stage: "indexing",
+      }),
+    );
     const indexingWaitStatus = processingRequestId
-      ? await deps.storage.contentProcessing.loadIndexingWaitStatus(
-          processingRequestId,
+      ? yield* attempt(() =>
+          deps.storage.contentProcessing.loadIndexingWaitStatus(
+            processingRequestId,
+          ),
         )
       : null;
 
-    const result = await worker.indexContent(payload, deps);
+    const result = yield* worker.indexContentEffect(payload, deps, options);
+    return yield* recordResult(target, {
+      result,
+      indexingStartedAt: indexingWaitStatus?.indexing_started_at,
+    });
+  });
+}
 
+/** A stop waits for the records of a finished run. */
+function recordResult(
+  target: IndexContentTarget,
+  run: { result: IndexContentResult; indexingStartedAt?: string | null },
+): Effect.Effect<IndexContentResult, unknown> {
+  const { payload, deps, entityId, processingRequestId, userId } = target;
+  const { result, indexingStartedAt } = run;
+  return Effect.gen(function* () {
     if (result.success && entityId && processingRequestId) {
-      await deps.searchRuntimeWorkflow.patchContentProcessingResult({
-        deps,
-        requestId: processingRequestId,
-        resultPatch: {
-          indexingCheckpoint: {
-            result,
-            indexingStartedAt: indexingWaitStatus?.indexing_started_at,
+      yield* attempt(() =>
+        deps.searchRuntimeWorkflow.patchContentProcessingResult({
+          deps,
+          requestId: processingRequestId,
+          resultPatch: {
+            indexingCheckpoint: { result, indexingStartedAt },
           },
-        },
-      });
+        }),
+      );
     }
 
     if (result.success && entityId) {
-      const indexedRow = await fetchIndexingRow(deps, entityId);
+      const indexedRow = yield* fetchIndexingRow(deps, entityId);
       const quotedContentEntityId = indexedRow
         ? getQuotedContentEntityId(indexedRow)
         : null;
@@ -607,59 +328,57 @@ export async function indexContent(
           rootContentEntityId: entityId,
           quotedContentEntityId,
           contentType: indexedRow.type,
-          userId: payloadWithCleanup.user_id ?? deps.userId,
+          userId,
         });
       }
-    }
-
-    if (result.success && entityId) {
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
-        {
-          entityId,
-        },
+      yield* attempt(() =>
+        deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
+          { entityId },
+        ),
       );
     }
 
-    return await finalizeContentIndexing({
+    return yield* finalizeContentIndexing({
       deps,
       entityId,
       processingRequestId,
       contentType: typeof payload.type === "string" ? payload.type : undefined,
-      userId: payloadWithCleanup.user_id ?? deps.userId,
+      userId,
       result,
     });
-  } catch (error) {
-    if (error instanceof ContentProcessingPendingError) {
-      throw error;
-    }
+  }).pipe(Effect.uninterruptible);
+}
 
-    await deps.searchRuntimeWorkflow.markContentProcessingStageFailed({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-      error,
-    });
-
-    if (entityId) {
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
-        {
-          entityId,
-          failureCode: "index-content-failed",
-          failureMessage: await getErrorMessage(error),
-        },
-      );
-
-      reportAsyncEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
+function recordIndexingFailure(
+  target: IndexContentTarget,
+  error: unknown,
+): Effect.Effect<void, unknown> {
+  const { payload, deps, entityId, processingRequestId, userId } = target;
+  return Effect.gen(function* () {
+    yield* attemptWrite(() =>
+      deps.searchRuntimeWorkflow.markContentProcessingStageFailed({
+        deps,
+        requestId: processingRequestId,
+        stage: "indexing",
         error,
-        contentType:
-          typeof payload.type === "string" ? payload.type : "unknown",
-        stage: "index-content",
-        entityId,
-        userId: payloadWithCleanup.user_id ?? deps.userId,
-      });
+      }),
+    );
+    if (!entityId) {
+      return;
     }
-
-    throw error;
-  }
+    const failureMessage = yield* attempt(() => getErrorMessage(error));
+    yield* attempt(() =>
+      deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
+        { entityId, failureCode: "index-content-failed", failureMessage },
+      ),
+    );
+    reportAsyncEnrichmentIssue({
+      backendSentry: deps.services.backendSentry,
+      error,
+      contentType: typeof payload.type === "string" ? payload.type : "unknown",
+      stage: "index-content",
+      entityId,
+      userId,
+    });
+  });
 }

@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { GlobalReader } from "@/features/core/logic/global-reader";
 import type {
@@ -55,17 +57,26 @@ export interface TagPickerBackgroundRemoteInterface extends BackgroundModuleRemo
   }>;
   setListMode(params: { listMode: "lastUsed" | "favourites" }): Promise<void>;
   setRecentTagIds(params: { tagIds: string[] }): Promise<void>;
-  searchUserTags(params?: SearchUserTagsParams): Promise<SearchUserTagsResult>;
+  searchUserTags(
+    params?: SearchUserTagsParams,
+    options?: RpcCallOptions,
+  ): Promise<SearchUserTagsResult>;
   createFolder(
     name: string,
     parent_id?: TagFolder["id"],
     id?: TagFolder["id"],
     position?: number,
+    expectedUserId?: string,
   ): Promise<string>;
-  renameFolder(id: TagFolder["id"], name: string): Promise<void>;
-  deleteFolder(id: TagFolder["id"]): Promise<void>;
+  renameFolder(
+    id: TagFolder["id"],
+    name: string,
+    expectedUserId?: string,
+  ): Promise<void>;
+  deleteFolder(id: TagFolder["id"], expectedUserId?: string): Promise<void>;
   getTagFolders(): Promise<TagFolder[]>;
   reorderFolderChild(params: {
+    expectedUserId?: string;
     sourceLocationId: TagFolder["id"] | undefined;
     targetLocationId: TagFolder["id"] | undefined;
     reorderedEntity: {
@@ -81,6 +92,7 @@ export interface TagPickerBackgroundRemoteInterface extends BackgroundModuleRemo
     position?: number;
   }): Promise<void>;
   removeFolderMember(params: {
+    expectedUserId?: string;
     folderId: TagFolder["id"];
     memberId: string;
   }): Promise<void>;
@@ -244,9 +256,15 @@ export interface TagsGlobalPluginInterface
     folderId: string;
     memberId: string;
   }): Promise<void>;
-  searchUserTags(params?: SearchUserTagsParams): Promise<SearchUserTagsResult>;
+  searchUserTags(
+    params?: SearchUserTagsParams,
+  ): Effect.Effect<SearchUserTagsResult, unknown>;
   ensureTagEntitiesLoaded(tagIds: string[]): Promise<TagEntity[]>;
   loadAllTagsIntoCache(options?: {
     force?: boolean;
   }): Promise<TagEntity[] | undefined>;
+  /** Tells whether a library change was saved since the call or still runs. */
+  trackLibraryChanges(): () => boolean;
+  /** Ends when the changes that run at the call have ended. */
+  waitForLibraryChanges(): Effect.Effect<void>;
 }

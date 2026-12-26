@@ -12,19 +12,16 @@ import { mediaEntryHasTranscript } from "@app/common/features/content-bodies/typ
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
-import {
-  buildYoutubeVideoUrl,
-  waitForVideoFrameAtTime,
-} from "../utils/youtube-screenshot-recovery";
+import { buildYoutubeVideoUrl } from "../utils/youtube-screenshot-recovery";
 import {
   buildInlineYoutubeEmbedUrl,
-  closeMobileSidebarBeforeReferenceNavigation,
   getCanonicalImageId,
   resolveContentEntityByAnyId,
-  seekTranscriptReferenceOnCurrentPage,
+  seekTranscriptReference,
   type ReferenceMediaNavigation,
 } from "./reference-navigation";
 import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
+import { retryYoutubeScreenshotEffect } from "./youtube-screenshot-retry";
 
 export interface YoutubeReferencePillInputs {
   editor: ReferenceNodeViewEditor;
@@ -47,6 +44,7 @@ export interface YoutubeReferencePillInputs {
   navigation: ReferenceMediaNavigation;
   services: ExtUIContextType["services"];
   bgModules: ExtUIContextType["bgModules"];
+  getUserId: () => string | undefined;
 }
 
 export class YoutubeReferencePillLogic extends Logic<
@@ -102,6 +100,7 @@ export class YoutubeReferencePillLogic extends Logic<
       navigation,
       services,
       bgModules,
+      getUserId,
     } = this.currentInputs;
     event.preventDefault();
     event.stopPropagation();
@@ -119,54 +118,15 @@ export class YoutubeReferencePillLogic extends Logic<
     if (!resolvedImageId) {
       return;
     }
-    await this.plugins.image.runScreenshotRetry(async () => {
-      try {
-        this.plugins.image.setImageLoadFailed(false);
-        this.plugins.image.setImageLoading(true);
-        const player = await services.video.findFirstVideoPlayer();
-        if (!player) {
-          throw new Error("No active YouTube player found");
-        }
-        if (screenshotTime != null && !Number.isNaN(screenshotTime)) {
-          player.setCurrentTime(screenshotTime);
-          await waitForVideoFrameAtTime({
-            player,
-            targetTime: screenshotTime,
-          });
-        }
-        const screenshot = await player.getScreenshot();
-        if (!screenshot) {
-          throw new Error("Failed to capture screenshot from the player");
-        }
-        this.plugins.image.setImageSrc(
-          `data:${screenshot.mimeType};base64,${screenshot.base64}`,
-        );
-        await bgModules.imageSupport.uploadImage({
-          id: resolvedImageId,
-          bytes: screenshot.base64,
-          mimeType: screenshot.mimeType,
-          skipContentEntitySave: true,
-          description: "",
-          fileName: uploadFileName,
-          isReference: true,
-          sourceUrl: window.location.href,
-          sourceTitle: document.title,
-        });
-        this.plugins.image.setImageLoadFailed(false);
-      } catch (error) {
-        this.plugins.image.setImageLoadFailed(true);
-        navigation.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message:
-            "Error regenerating screenshot: " +
-            (error instanceof Error ? error.message : String(error)),
-        });
-        throw error;
-      } finally {
-        this.plugins.image.setImageLoading(false);
-      }
-    });
+    await this.plugins.image.runScreenshotRetry(() =>
+      retryYoutubeScreenshotEffect({
+        deps: { services, bgModules, events: navigation.events, getUserId },
+        image: this.plugins.image,
+        imageId: resolvedImageId,
+        fileName: uploadFileName,
+        screenshotTime,
+      }),
+    );
   };
 
   seekToTime = async (
@@ -188,6 +148,7 @@ export class YoutubeReferencePillLogic extends Logic<
       onReferenceActivate,
       navigation,
       services,
+      bgModules,
     } = this.currentInputs;
     const tweetVideoEntries =
       contentEntity != null &&
@@ -253,18 +214,17 @@ export class YoutubeReferencePillLogic extends Logic<
     if (handledByHost === true) {
       return;
     }
-    closeMobileSidebarBeforeReferenceNavigation(navigation);
-    await seekTranscriptReferenceOnCurrentPage({
+    await seekTranscriptReference({
+      reportContext: "reference-pill-seek-transcript",
       startTime: nextStartTime,
       youtubeId,
-      shouldForceMiniPlayer:
-        editorContext === "agent-chat" &&
-        window.location.pathname.startsWith("/dashboard"),
+      videoPosterUrl,
       currentContentId,
       targetContentId: contentEntity?.target_id,
-      videoPosterUrl,
-      globalLogic: navigation,
+      editorContext,
+      navigation,
       services,
+      bgModules,
     });
   };
 }

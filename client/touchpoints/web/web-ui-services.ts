@@ -57,11 +57,6 @@ export function setupWebUIServices(
       await import("@/features/kindle-import/services/kindle-import-bridge-service");
     return new KindleImportBridgeService(bridgeDeps);
   });
-  const substack = loadOnce(async () => {
-    const { SubstackImportBridgeService } =
-      await import("@/features/substack-import/services/substack-import-bridge-service");
-    return new SubstackImportBridgeService(bridgeDeps);
-  });
   let recorder: VoiceCaptureServiceInterface | undefined;
   let releaseGeneration = 0;
   const voice = loadOnce(async () => {
@@ -81,11 +76,24 @@ export function setupWebUIServices(
         (await video()).findNativeVideoPlayerByPosterUrl(url),
     },
     pdfSource: {
-      fetchPdfSource: async (url) => (await pdf()).fetchPdfSource(url),
+      fetchPdfSource: (url, signal) =>
+        Effect.gen(function* () {
+          const service = yield* Effect.tryPromise({
+            try: pdf,
+            catch: (error) => error,
+          });
+          return yield* service.fetchPdfSource(url, signal);
+        }),
     },
     audioExtraction: {
-      getServerTranscriptionUrl: async (...args) =>
-        (await audio()).getServerTranscriptionUrl(...args),
+      getServerTranscriptionUrl: (...args) =>
+        Effect.gen(function* () {
+          const service = yield* Effect.tryPromise({
+            try: () => audio(),
+            catch: (error) => error,
+          });
+          return yield* service.getServerTranscriptionUrl(...args);
+        }),
       extractAudioFromVideo: (...args) =>
         Effect.gen(function* () {
           if (args[1]?.signal?.aborted)
@@ -114,16 +122,6 @@ export function setupWebUIServices(
           Effect.flatMap((service) => service.sendForceSyncCommand(input)),
         ),
     },
-    substackImportBridge: {
-      canUseDirectExtensionRuntime: () => false,
-      sendStartImportCommand: (input) =>
-        Effect.tryPromise({
-          try: () => substack(),
-          catch: (error) => error as Error,
-        }).pipe(
-          Effect.flatMap((service) => service.sendStartImportCommand(input)),
-        ),
-    },
     voiceCapture: {
       hasMicrophoneAccess: () => navigator.mediaDevices?.getUserMedia != null,
       hasRecordingSupport: () => typeof MediaRecorder !== "undefined",
@@ -143,7 +141,11 @@ export function setupWebUIServices(
           }
           yield* service.start(params);
         }),
-      stop: async () => (await voice()).stop(),
+      stop: () =>
+        Effect.tryPromise({
+          try: () => voice(),
+          catch: (error) => error,
+        }).pipe(Effect.flatMap((service) => service.stop())),
       release() {
         releaseGeneration++;
         recorder?.release();

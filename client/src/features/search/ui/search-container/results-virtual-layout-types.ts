@@ -5,10 +5,11 @@ import type {
   SearchResultGridNavigationItem,
 } from "./search-logic-types";
 import type { GridCardPosition } from "./grid-rearrange-animator";
+import { isSearchResultsSectionTitle } from "./search-results-sections";
 import type { SearchResultsPaneViewLogic } from "./search-results-pane-view-logic";
+import type { SearchResultCardLayoutInputs } from "./search-result-card-layouts";
 import type { SearchResultsNavigationScrollRequest } from "./search-component-inner-view-logic";
 import type {
-  MeasuredGridItemHeight,
   SearchResultsGridPaginationBatch,
   SearchResultsListItem,
   SearchResultsVirtualItem,
@@ -48,7 +49,12 @@ export function buildGridRearrangePositions(params: {
     params.cardWidthPx * params.lanes + params.gapPx * (params.lanes - 1);
   params.mountedVirtualItems.forEach((virtualItem) => {
     const virtualListItem = params.virtualListItems[virtualItem.index];
-    if (virtualListItem?.kind !== "result") {
+    // A title is stretched to level the lanes above it, so it does not move
+    // like a card.
+    if (
+      virtualListItem?.kind !== "result" ||
+      isSearchResultsSectionTitle(virtualListItem.item)
+    ) {
       return;
     }
     const itemKey = params.getResultsListItemKey(virtualListItem.item);
@@ -71,6 +77,7 @@ export type SearchResultsVirtualLayoutParams = {
   errorHandling?: ExtDependencies["bgModules"]["errorHandling"];
   /** The results in the order of the list, without skeletons. */
   resultVirtualListItems: SearchResultsVirtualResultItem[];
+  resultVirtualListItemKeys: string[];
   resultsViewMode: SearchLogicState["viewMode"];
   lanes: number;
   gapPx: number;
@@ -96,16 +103,8 @@ export type SearchResultsVirtualLayoutParams = {
   selectedResultId?: string;
   selectedDirectItemKey?: string;
   getResultsListItemKey: (item: SearchResultsListItem) => string;
-  getGridItemHeightMeasurementKey: (item: SearchResultsListItem) => string;
-  hasExactGridItemHeight: (item: SearchResultsListItem) => boolean;
-  warmUpcomingGridHeights: () => void;
-  estimateItemSize: (
-    virtualListItem: SearchResultsVirtualItem | undefined,
-    measured: {
-      heightsByKey: Record<string, MeasuredGridItemHeight>;
-      appendedOffsetByKey: Map<string, number>;
-    },
-  ) => number;
+  /** What the keys and heights of the cards depend on. */
+  cardLayoutInputs: SearchResultCardLayoutInputs;
   onGridNavigationItemsChange: (
     gridNavigationItems: SearchResultGridNavigationItem[],
   ) => void;

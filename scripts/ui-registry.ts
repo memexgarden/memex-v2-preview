@@ -28,13 +28,18 @@ export function verifyLicense(content: string | Buffer) {
 const cssSeed =
   '@import "tailwindcss" source(none);\n@import "tw-animate-css";\n@custom-variant dark (&:is(.dark *));\n';
 
+/**
+ * The coss items that the repository installs: the template list and the
+ * project list. In the project list, `!name` leaves out an item of the
+ * template list.
+ */
 export async function registryList(root: string) {
-  const lists = await Promise.all(
-    [false, true].map(async (project) => {
-      const filename = `scripts/coss-components${project ? ".project" : ""}.json`;
+  const [template, project] = await Promise.all(
+    [false, true].map(async (isProject) => {
+      const filename = `scripts/coss-components${isProject ? ".project" : ""}.json`;
       const content = await readFile(path.join(root, filename), "utf8").catch(
         (error: NodeJS.ErrnoException) => {
-          if (project && error.code === "ENOENT") {
+          if (isProject && error.code === "ENOENT") {
             return "[]";
           }
           throw error;
@@ -45,7 +50,8 @@ export async function registryList(root: string) {
         !Array.isArray(names) ||
         !names.every(
           (name: unknown) =>
-            typeof name === "string" && /^[a-z0-9-]+$/.test(name),
+            typeof name === "string" &&
+            (isProject ? /^!?[a-z0-9-]+$/ : /^[a-z0-9-]+$/).test(name),
         )
       ) {
         throw new Error(`${filename} must be an array of registry names.`);
@@ -53,7 +59,18 @@ export async function registryList(root: string) {
       return names as string[];
     }),
   );
-  return [...new Set(lists.flat())];
+  const names = new Set([...template!, ...project!]);
+  for (const entry of project!.filter((name) => name.startsWith("!"))) {
+    const name = entry.slice(1);
+    if (!template!.includes(name) || project!.includes(name)) {
+      throw new Error(
+        `scripts/coss-components.project.json: "${entry}" must leave out an item of scripts/coss-components.json that the project list does not add.`,
+      );
+    }
+    names.delete(entry);
+    names.delete(name);
+  }
+  return [...names];
 }
 
 export async function registryText(url: string) {

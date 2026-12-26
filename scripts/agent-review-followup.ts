@@ -37,13 +37,17 @@ import type {
  * review. An issue keeps the status that each model gave it, with the reason,
  * so that the comments can show where the models disagree.
  *
- * An open issue is addressed when its quote is not in its file now, or when
- * each model that gave it a status says it is addressed. A finding of the
- * script is addressed when the script does not report it again. Otherwise an
- * issue that a maintainer accepted is accepted. An addressed issue that a
- * model reports again is open again. A finding or a note that no issue covers
- * gets the next ID of its kind. `head` is the newest commit at which the
- * issue was open, for the link of an addressed issue.
+ * An open issue is addressed when each model that gave it a status says it is
+ * addressed. When its quote is not in its file now, it is also addressed with
+ * no status from any model, unless a model failed and so could not check it. A
+ * model that says it is open, or reports it again, keeps it open without the
+ * quote, because an edit of the quoted line can leave the problem in place. A
+ * finding of the script is addressed when the script does not report it again.
+ * Otherwise an issue that a maintainer accepted is accepted. An addressed
+ * issue that a model reports again is open again. A finding or a note that no
+ * issue covers gets the next ID of its kind. `head` is the newest commit at
+ * which the issue was open and its file had the quote. Links use it with the
+ * line.
  */
 export function followUp({
   issues,
@@ -69,8 +73,9 @@ export function followUp({
   head: string;
 }): { issues: Issue[]; changes: Changes } {
   const answered = models.filter((model) => model.state === "ok");
-  // The models that report each issue again, by its ID.
-  const reported = new Map<string, string[]>();
+  const modelFailed = models.some((model) => model.state === "failed");
+  // The findings and notes that report each issue again, by its ID.
+  const reported = new Map<string, Finding[]>();
   const unmatched: (Finding & { kind: "F" | "N" })[] = [];
   const groups: ["F" | "N", Finding[]][] = [
     ["F", findings],
@@ -87,10 +92,7 @@ export function followUp({
           sameFinding(issue, item),
       );
       if (match) {
-        reported.set(match.id, [
-          ...(reported.get(match.id) ?? []),
-          ...item.models,
-        ]);
+        reported.set(match.id, [...(reported.get(match.id) ?? []), item]);
       } else {
         unmatched.push({ ...item, kind });
       }
@@ -104,17 +106,27 @@ export function followUp({
     disagree: [],
   };
   const next = issues.map((issue): Issue => {
-    const again = reported.has(issue.id);
+    const reports = reported.get(issue.id) ?? [];
+    const again = reports.length > 0;
     const checkable = issue.quote && !SENSITIVE_RULES.has(issue.rule);
-    // Only after the check of the quote, because a later commit can have
-    // deleted the file.
+    const quoteGone = checkable && !quoteIsInFile(issue);
+    // A new report quotes text that the file has now. Without one, the issue
+    // keeps its line at the last commit that had the quote, because a later
+    // commit can have deleted the file.
+    const located = quoteGone ? reports[0] : issue;
     const now = () => ({
       ...factsOf(issue),
       models: [
-        ...new Set([...issue.models, ...(reported.get(issue.id) ?? [])]),
+        ...new Set([
+          ...issue.models,
+          ...reports.flatMap((report) => report.models),
+        ]),
       ],
-      head,
-      line: checkable ? linesOfQuote(issue).start : issue.line,
+      ...(located && {
+        head,
+        quote: located.quote,
+        line: checkable ? linesOfQuote(located).start : issue.line,
+      }),
     });
     if (issue.status === "fixed") {
       if (!again) {
@@ -154,14 +166,12 @@ export function followUp({
     if (issue.models.includes("script") && !again) {
       return fix("The script does not report it now.");
     }
-    if (checkable && !quoteIsInFile(issue)) {
+    const heldOpen =
+      again || statuses.some((vote) => vote.status !== "addressed");
+    if (quoteGone && !heldOpen && (statuses.length > 0 || !modelFailed)) {
       return fix("The quoted text is not in the file now.");
     }
-    if (
-      !again &&
-      statuses.length > 0 &&
-      statuses.every((status) => status.status === "addressed")
-    ) {
+    if (!heldOpen && statuses.length > 0) {
       return fix("Each model that checked it says that it is addressed.");
     }
     const matchedApproval = approvedFindings.find(
@@ -200,9 +210,16 @@ export function followUp({
       votes,
       ...(again
         ? { reason: "A model reported it again." }
-        : statuses.length === 0 && {
-            reason: "No model gave a status for it.",
-          }),
+        : statuses.length === 0
+          ? {
+              reason: quoteGone
+                ? "The quoted text is not in the file now, but a model failed and no model gave a status for it."
+                : "No model gave a status for it.",
+            }
+          : quoteGone && {
+              reason:
+                "The quoted text is not in the file now, but a model says that the issue is open.",
+            }),
     };
     if (new Set(statuses.map((status) => status.status)).size > 1) {
       changes.disagree.push(item);

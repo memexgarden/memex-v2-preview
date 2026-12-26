@@ -27,6 +27,8 @@ export interface XSyncImportFeedState {
   paginationToken?: string;
   processedCount: number;
   errorMessage?: string;
+  /** Starts of the worker that found the import at this page. */
+  resumeCount?: number;
 }
 
 export type XSyncImportState = Partial<
@@ -35,6 +37,8 @@ export type XSyncImportState = Partial<
 
 export interface XSyncStatus {
   connected: boolean;
+  /** False after X refused the credentials, until the user connects again. */
+  enabled: boolean;
   authMode: XSyncAuthMode | null;
   xUsername: string | null;
   status: "connected" | "syncing" | "failed" | null;
@@ -87,9 +91,4 @@ export interface SweepXSyncOutput {
   failedUserCount: number;
   pausedUserCount: number;
   savedItemCount: number;
-}
-
-export interface RunXSyncImportStepOutput {
-  claimed: boolean;
-  processedCount: number;
 }

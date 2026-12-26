@@ -164,7 +164,14 @@ export class AddContentPageObject {
       await this.addMenuButton.click();
     }
     await this.addMenuButton.click();
-    await this.addUrlsMenuItem.waitFor({ state: "visible" });
+    try {
+      await this.addUrlsMenuItem.waitFor({ state: "visible", timeout: 5_000 });
+    } catch {
+      // An import finished just before the press, which then only hid its
+      // summary.
+      await this.addMenuButton.click();
+      await this.addUrlsMenuItem.waitFor({ state: "visible" });
+    }
   }
 
   async openAddUrls(): Promise<void> {
@@ -195,6 +202,22 @@ export class AddContentPageObject {
   async uploadFiles(paths: readonly string[]): Promise<void> {
     await this.openAddFiles();
     await this.filePicker.setInputFiles(paths);
+  }
+
+  failedImportCard(url: string): Locator {
+    return this.#screen.getByRole("article").filter({ hasText: url });
+  }
+
+  async cancelFailedImport(url: string): Promise<void> {
+    await this.failedImportCard(url)
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+  }
+
+  async retryFailedImport(url: string): Promise<void> {
+    await this.failedImportCard(url)
+      .getByRole("button", { name: "Retry", exact: true })
+      .click();
   }
 
   /** Every library card title that reads exactly `title`. */
@@ -241,6 +264,11 @@ export class AddContentPageObject {
     return this.#screen.getByText(`${saved} saved · ${failed} failed`, {
       exact: true,
     });
+  }
+
+  /** The title of the import summary while more than one import runs. */
+  importsRunning(count: number): Locator {
+    return this.#screen.getByText(`${count} imports running`, { exact: true });
   }
 
   get importsFinished(): Locator {

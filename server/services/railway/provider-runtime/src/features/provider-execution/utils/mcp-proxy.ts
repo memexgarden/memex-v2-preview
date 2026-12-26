@@ -1,23 +1,28 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import {
   createServer,
-  type IncomingHttpHeaders,
   type IncomingMessage,
   type Server,
   type ServerResponse,
 } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { Cause, Effect, Result } from "effect";
 
-import {
-  AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
-  AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
-} from "@app/common/features/ai-runtime/types";
-
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
   getLocalMcpResponse,
   isSupportedMcpProtocolVersion,
 } from "./mcp-discovery";
+import {
+  copyAllowedRequestHeaders,
+  copyAllowedResponseHeaders,
+  discardBody,
+  readHeader,
+  readRequestBody,
+  readSourceBody,
+  writeText,
+} from "./mcp-proxy-http";
 import {
   classifySourceActionRequest,
   transformSourceResponse,
@@ -31,21 +36,7 @@ import type {
 const LOOPBACK_HOST = "127.0.0.1";
 const LOOPBACK_PATH = "/mcp";
 const DEFAULT_CAPABILITY_TTL_MS = 35 * 60_000;
-const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
-const MAX_JSON_RESPONSE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_METHODS = new Set(["GET", "POST", "DELETE"]);
-const FORWARDED_REQUEST_HEADERS = [
-  "accept",
-  "content-type",
-  "last-event-id",
-  "mcp-protocol-version",
-  "mcp-session-id",
-] as const;
-const FORWARDED_RESPONSE_HEADERS = [
-  "cache-control",
-  "content-type",
-  "mcp-session-id",
-] as const;
 
 function isLoopbackAddress(value: string | undefined): boolean {
   return (
@@ -60,66 +51,6 @@ function isLoopbackHostname(hostname: string): boolean {
     normalized === "::1" ||
     normalized === "localhost"
   );
-}
-
-function writeText(
-  response: ServerResponse,
-  status: number,
-  text: string,
-): void {
-  response.writeHead(status, {
-    "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": "no-store",
-  });
-  response.end(text);
-}
-
-function readHeader(
-  headers: IncomingHttpHeaders,
-  name: string,
-): string | undefined {
-  const value = headers[name];
-  return Array.isArray(value) ? value[0] : value;
-}
-
-async function readRequestBody(request: IncomingMessage): Promise<Buffer> {
-  const declaredLength = Number(readHeader(request.headers, "content-length"));
-  if (
-    Number.isFinite(declaredLength) &&
-    declaredLength > MAX_REQUEST_BODY_BYTES
-  ) {
-    throw new Error("request_too_large");
-  }
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > MAX_REQUEST_BODY_BYTES) {
-      throw new Error("request_too_large");
-    }
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks);
-}
-
-function copyAllowedRequestHeaders(
-  incoming: IncomingHttpHeaders,
-  upstream: URL,
-  authorization: string,
-): Headers {
-  const headers = new Headers();
-  for (const name of FORWARDED_REQUEST_HEADERS) {
-    const value = readHeader(incoming, name);
-    if (value) headers.set(name, value);
-  }
-  headers.set("authorization", authorization);
-  headers.set("host", upstream.host);
-  headers.set(
-    AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
-    String(AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION),
-  );
-  return headers;
 }
 
 export class ExecutionMcpProxy {
@@ -165,7 +96,7 @@ export class ExecutionMcpProxy {
     this.expiresAt = params.now() + params.ttlMs;
   }
 
-  static async start(params: {
+  static start(params: {
     executionId: string;
     upstreamMcpUrl: string;
     upstreamAuthorization: string;
@@ -175,15 +106,17 @@ export class ExecutionMcpProxy {
     fetch?: typeof fetch;
     now?: () => number;
     ttlMs?: number;
-  }): Promise<ExecutionMcpProxy> {
-    const proxy = new ExecutionMcpProxy({
-      ...params,
-      fetch: params.fetch ?? fetch,
-      now: params.now ?? Date.now,
-      ttlMs: params.ttlMs ?? DEFAULT_CAPABILITY_TTL_MS,
-    });
-    await proxy.listen();
-    return proxy;
+  }): Effect.Effect<ExecutionMcpProxy, unknown> {
+    return Effect.try({
+      try: () =>
+        new ExecutionMcpProxy({
+          ...params,
+          fetch: params.fetch ?? fetch,
+          now: params.now ?? Date.now,
+          ttlMs: params.ttlMs ?? DEFAULT_CAPABILITY_TTL_MS,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.tap((proxy) => proxy.listen()));
   }
 
   get url(): string {
@@ -214,52 +147,41 @@ export class ExecutionMcpProxy {
     writeText(response, status, text);
   }
 
-  async close(): Promise<void> {
+  readonly close: Effect.Effect<void, unknown> = Effect.callback((resume) => {
     this.revoke();
     const server = this.server;
     this.server = undefined;
-    if (!server) return;
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-      server.closeAllConnections();
-    });
-  }
+    if (!server) return resume(Effect.void);
+    server.close((error) => resume(error ? Effect.fail(error) : Effect.void));
+    server.closeAllConnections();
+  });
 
-  private async listen(): Promise<void> {
+  private listen(): Effect.Effect<void, unknown> {
     const server = createServer((request, response) => {
-      void this.handle(request, response).catch((error: unknown) => {
-        if (
-          response.destroyed &&
-          error instanceof Error &&
-          error.name === "AbortError"
-        ) {
-          return;
-        }
-        console.error("[provider-runtime] mcp_proxy_request_failed", {
-          executionId: this.params.executionId,
-          method: request.method,
-          url: request.url,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        if (!response.headersSent && !response.destroyed) {
-          this.writeTransportFailure(response, 502, "MCP proxy request failed");
-        } else {
-          response.destroy();
-        }
+      const disconnected = new AbortController();
+      response.once("close", () => {
+        if (!response.writableFinished) disconnected.abort();
+      });
+      const { signal } = disconnected;
+      void runRuntimeEffect(this.answer(request, response, signal), {
+        signal,
+      }).catch((error: unknown) => {
+        // The Effect reports its own failures. Only its interruption is left.
+        if (!signal.aborted) throw error;
       });
     });
     this.server = server;
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
+    return Effect.callback<void, unknown>((resume) => {
+      const fail = (error: unknown) => resume(Effect.fail(error));
+      server.once("error", fail);
       server.listen(0, LOOPBACK_HOST, () => {
-        server.off("error", reject);
+        server.off("error", fail);
         const address = server.address();
         if (!address || typeof address === "string") {
-          reject(new Error("Provider MCP proxy has no TCP address"));
-          return;
+          return fail(new Error("Provider MCP proxy has no TCP address"));
         }
         this.port = address.port;
-        resolve();
+        resume(Effect.void);
       });
     });
   }
@@ -281,146 +203,242 @@ export class ExecutionMcpProxy {
     );
   }
 
-  private async handle(
+  private answer(
     request: IncomingMessage,
     response: ServerResponse,
-  ): Promise<void> {
+    disconnected: AbortSignal,
+  ): Effect.Effect<void> {
+    return this.reportFailure(
+      request,
+      response,
+      this.handle(request, response, disconnected),
+    );
+  }
+
+  private reportFailure(
+    request: IncomingMessage,
+    response: ServerResponse,
+    work: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void> {
+    return work.pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (Cause.hasInterruptsOnly(cause)) return;
+          const error = Cause.squash(cause);
+          console.error("[provider-runtime] mcp_proxy_request_failed", {
+            executionId: this.params.executionId,
+            method: request.method,
+            url: request.url,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          if (!response.headersSent && !response.destroyed) {
+            this.writeTransportFailure(
+              response,
+              502,
+              "MCP proxy request failed",
+            );
+          } else {
+            response.destroy();
+          }
+        }),
+      ),
+    );
+  }
+
+  /** Answers a request that must not reach the upstream or have its body read. */
+  private answerWithoutBody(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): boolean {
     if (!this.hasValidCapability(request)) {
       this.writeTransportFailure(response, 401, "Unauthorized");
-      return;
+      return true;
     }
     if (request.url !== LOOPBACK_PATH) {
       writeText(response, 404, "Not Found");
-      return;
+      return true;
     }
     const method = request.method ?? "";
     if (!ALLOWED_METHODS.has(method)) {
       writeText(response, 405, "Method Not Allowed");
-      return;
+      return true;
     }
     const protocolVersion = readHeader(request.headers, "mcp-protocol-version");
     if (protocolVersion && !isSupportedMcpProtocolVersion(protocolVersion)) {
       writeText(response, 400, "Unsupported MCP protocol version");
-      return;
+      return true;
     }
     if (method === "GET") {
       writeText(response, 405, "MCP notifications stream is not available");
-      return;
+      return true;
     }
     if (method === "DELETE") {
       response.writeHead(200, { "Cache-Control": "no-store" });
       response.end();
-      return;
+      return true;
     }
     if (
-      method === "POST" &&
       readHeader(request.headers, "content-type")
         ?.split(";", 1)[0]
         ?.trim()
         .toLowerCase() !== "application/json"
     ) {
       writeText(response, 415, "Unsupported Media Type");
-      return;
+      return true;
     }
+    return false;
+  }
 
-    let body: Buffer | undefined;
-    try {
-      body = method === "POST" ? await readRequestBody(request) : undefined;
-    } catch {
-      writeText(response, 413, "Payload Too Large");
-      return;
-    }
-    let sourceActionRequest: ReturnType<typeof classifySourceActionRequest> =
-      "ordinary";
-    let rpcRequest: unknown;
-    try {
-      rpcRequest = body ? JSON.parse(body.toString("utf8")) : undefined;
-      sourceActionRequest = classifySourceActionRequest(rpcRequest);
-    } catch {
-      writeText(response, 400, "Invalid JSON-RPC request");
-      return;
-    }
+  /** Answers a call that the proxy knows itself, such as the tool list. */
+  private answerLocally(
+    request: IncomingMessage,
+    response: ServerResponse,
+    rpcRequest: unknown,
+  ): boolean {
     const localResponse = getLocalMcpResponse(
       rpcRequest,
       this.params.grantedScopes,
     );
-    if (localResponse) {
-      const accept = readHeader(request.headers, "accept") ?? "";
-      if (
-        !accept.includes("application/json") ||
-        !accept.includes("text/event-stream")
-      ) {
-        writeText(response, 406, "JSON and SSE response types are required");
+    if (!localResponse) return false;
+    const accept = readHeader(request.headers, "accept") ?? "";
+    if (
+      !accept.includes("application/json") ||
+      !accept.includes("text/event-stream")
+    ) {
+      writeText(response, 406, "JSON and SSE response types are required");
+      return true;
+    }
+    response.writeHead(localResponse.status, {
+      ...(localResponse.body ? { "Content-Type": "application/json" } : {}),
+      "Cache-Control": "no-store",
+    });
+    response.end(
+      localResponse.body ? JSON.stringify(localResponse.body) : undefined,
+    );
+    return true;
+  }
+
+  private handle(
+    request: IncomingMessage,
+    response: ServerResponse,
+    disconnected: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.answerWithoutBody(request, response)) return;
+      const read = yield* Effect.result(readRequestBody(request));
+      if (Result.isFailure(read)) {
+        writeText(response, 413, "Payload Too Large");
         return;
       }
-      response.writeHead(localResponse.status, {
-        ...(localResponse.body ? { "Content-Type": "application/json" } : {}),
-        "Cache-Control": "no-store",
-      });
-      response.end(
-        localResponse.body ? JSON.stringify(localResponse.body) : undefined,
+      const body = read.success;
+      const parsed = yield* Effect.result(
+        Effect.try({
+          try: () => {
+            const rpcRequest: unknown = JSON.parse(body.toString("utf8"));
+            return {
+              rpcRequest,
+              kind: classifySourceActionRequest(rpcRequest),
+            };
+          },
+          catch: (error) => error,
+        }),
       );
-      return;
-    }
-    if (sourceActionRequest === "source_batch") {
-      writeText(
-        response,
-        400,
-        "Batched source-producing MCP actions are not supported",
-      );
-      return;
-    }
-    const isSourceAction = sourceActionRequest === "single_source";
-    if (response.destroyed) return;
-    const abort = new AbortController();
-    // An accepted source action must finish so its effects can be recorded.
-    if (!isSourceAction) {
-      response.once("close", () => {
-        if (!response.writableFinished) abort.abort();
-      });
-    }
-    const upstreamResponse = await this.params.fetch(this.upstream, {
-      method,
-      headers: copyAllowedRequestHeaders(
-        request.headers,
-        this.upstream,
-        this.params.upstreamAuthorization,
-      ),
-      body,
-      redirect: "manual",
-      signal: abort.signal,
+      if (Result.isFailure(parsed)) {
+        writeText(response, 400, "Invalid JSON-RPC request");
+        return;
+      }
+      const { rpcRequest, kind } = parsed.success;
+      if (this.answerLocally(request, response, rpcRequest)) return;
+      if (kind === "source_batch") {
+        writeText(
+          response,
+          400,
+          "Batched source-producing MCP actions are not supported",
+        );
+        return;
+      }
+      if (response.destroyed) return;
+      if (kind === "single_source") {
+        // An accepted source action must finish so its effects can be recorded.
+        // Its report is part of it, because the client can be gone by then.
+        yield* Effect.uninterruptible(
+          this.reportFailure(
+            request,
+            response,
+            this.forwardSourceAction(request, response, body),
+          ),
+        );
+        return;
+      }
+      yield* this.forwardCall(request, response, body, disconnected);
     });
-    if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
-      await upstreamResponse.body?.cancel();
-      this.writeTransportFailure(
-        response,
-        502,
-        "MCP upstream redirect rejected",
-      );
-      return;
-    }
-    if (!upstreamResponse.ok) {
+  }
+
+  /** Returns nothing when the failure is already in the response. */
+  private requestUpstream(params: {
+    request: IncomingMessage;
+    response: ServerResponse;
+    body: Buffer;
+    signal?: AbortSignal;
+  }): Effect.Effect<Response | undefined, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { request, response } = params;
+      const upstreamResponse = yield* Effect.tryPromise({
+        try: () =>
+          this.params.fetch(this.upstream, {
+            method: request.method,
+            headers: copyAllowedRequestHeaders(
+              request.headers,
+              this.upstream,
+              this.params.upstreamAuthorization,
+            ),
+            body: params.body,
+            redirect: "manual",
+            // Bound to the connection, because it must also end a body that
+            // still arrives after this step.
+            signal: params.signal,
+          }),
+        catch: (error) => error,
+      });
+      if (upstreamResponse.ok) return upstreamResponse;
+      const { status } = upstreamResponse;
+      if (status >= 300 && status < 400) {
+        yield* discardBody(upstreamResponse);
+        this.writeTransportFailure(
+          response,
+          502,
+          "MCP upstream redirect rejected",
+        );
+        return undefined;
+      }
       console.error("[provider-runtime] mcp_proxy_upstream_failed", {
         executionId: this.params.executionId,
-        status: upstreamResponse.status,
+        status,
       });
-      await upstreamResponse.body?.cancel();
-      this.writeTransportFailure(
+      yield* discardBody(upstreamResponse);
+      this.writeTransportFailure(response, status, "MCP upstream failed");
+      return undefined;
+    });
+  }
+
+  private forwardCall(
+    request: IncomingMessage,
+    response: ServerResponse,
+    body: Buffer,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const upstreamResponse = yield* this.requestUpstream({
+        request,
         response,
+        body,
+        signal,
+      });
+      if (!upstreamResponse) return;
+      response.writeHead(
         upstreamResponse.status,
-        "MCP upstream failed",
+        copyAllowedResponseHeaders(upstreamResponse),
       );
-      return;
-    }
-    const responseHeaders: Record<string, string> = {};
-    for (const name of FORWARDED_RESPONSE_HEADERS) {
-      const value = upstreamResponse.headers.get(name);
-      if (value) responseHeaders[name] = value;
-    }
-    const contentType = upstreamResponse.headers.get("content-type") ?? "";
-    const mediaType = contentType.split(";", 1)[0]?.trim().toLowerCase();
-    if (!isSourceAction) {
-      response.writeHead(upstreamResponse.status, responseHeaders);
       if (!upstreamResponse.body) {
         response.end();
         return;
@@ -432,70 +450,94 @@ export class ExecutionMcpProxy {
           this.transportFailure = "MCP upstream response stream failed";
         }
       });
-      await pipeline(upstreamBody, response, { signal: abort.signal });
-      return;
-    }
-    if (mediaType !== "application/json" && mediaType !== "text/event-stream") {
-      await upstreamResponse.body?.cancel();
-      this.writeTransportFailure(
-        response,
-        502,
-        "MCP upstream source response unsupported",
-      );
-      return;
-    }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    if (upstreamResponse.body) {
-      const reader = upstreamResponse.body.getReader();
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > MAX_JSON_RESPONSE_BYTES) {
-            await reader.cancel();
-            this.writeTransportFailure(
-              response,
-              502,
-              "MCP upstream response too large",
-            );
-            return;
-          }
-          chunks.push(value);
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    }
-    const buffer = Buffer.concat(chunks, size);
-    let publicBody: string;
-    if (mediaType === "text/event-stream") {
-      const transformed = await transformSourceSseResponse(
-        buffer.toString("utf8"),
-        this.params.registry,
-      );
-      for (const effect of transformed.effects) {
-        await this.params.onSourceEffect(effect);
-      }
-      publicBody = transformed.body;
-    } else {
-      const parsed = JSON.parse(buffer.toString("utf8")) as unknown;
-      const transformed = await transformSourceResponse(
-        parsed,
-        this.params.registry,
-      );
-      if (transformed.effect) {
-        await this.params.onSourceEffect(transformed.effect);
-      }
-      publicBody = JSON.stringify(transformed.body);
-    }
-    if (response.destroyed) return;
-    response.writeHead(upstreamResponse.status, {
-      ...responseHeaders,
-      "Content-Type": contentType,
-      "Content-Length": Buffer.byteLength(publicBody),
+      yield* Effect.tryPromise({
+        try: () => pipeline(upstreamBody, response, { signal }),
+        catch: (error) => error,
+      });
     });
-    response.end(publicBody);
+  }
+
+  private forwardSourceAction(
+    request: IncomingMessage,
+    response: ServerResponse,
+    body: Buffer,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const upstreamResponse = yield* this.requestUpstream({
+        request,
+        response,
+        body,
+      });
+      if (!upstreamResponse) return;
+      const contentType = upstreamResponse.headers.get("content-type") ?? "";
+      const mediaType = contentType.split(";", 1)[0]?.trim().toLowerCase();
+      if (
+        mediaType !== "application/json" &&
+        mediaType !== "text/event-stream"
+      ) {
+        yield* discardBody(upstreamResponse);
+        this.writeTransportFailure(
+          response,
+          502,
+          "MCP upstream source response unsupported",
+        );
+        return;
+      }
+      const buffer = yield* readSourceBody(upstreamResponse);
+      if (!buffer) {
+        this.writeTransportFailure(
+          response,
+          502,
+          "MCP upstream response too large",
+        );
+        return;
+      }
+      const publicBody = yield* this.recordSources(
+        buffer.toString("utf8"),
+        mediaType,
+      );
+      if (response.destroyed) return;
+      response.writeHead(upstreamResponse.status, {
+        ...copyAllowedResponseHeaders(upstreamResponse),
+        "Content-Type": contentType,
+        "Content-Length": Buffer.byteLength(publicBody),
+      });
+      response.end(publicBody);
+    });
+  }
+
+  /** Registers the sources of a result, and returns what the agent may see. */
+  private recordSources(
+    body: string,
+    mediaType: "application/json" | "text/event-stream",
+  ): Effect.Effect<string, unknown> {
+    const { registry } = this.params;
+    return Effect.gen({ self: this }, function* () {
+      if (mediaType === "text/event-stream") {
+        const transformed = yield* transformSourceSseResponse(body, registry);
+        for (const effect of transformed.effects) {
+          yield* this.reportSourceEffect(effect);
+        }
+        return transformed.body;
+      }
+      const parsed = yield* Effect.try({
+        try: () => JSON.parse(body) as unknown,
+        catch: (error) => error,
+      });
+      const transformed = yield* transformSourceResponse(parsed, registry);
+      if (transformed.effect) {
+        yield* this.reportSourceEffect(transformed.effect);
+      }
+      return JSON.stringify(transformed.body);
+    });
+  }
+
+  private reportSourceEffect(
+    effect: RegisteredSourceDelta,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => this.params.onSourceEffect(effect),
+      catch: (error) => error,
+    });
   }
 }

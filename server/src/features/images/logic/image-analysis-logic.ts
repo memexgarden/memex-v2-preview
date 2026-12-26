@@ -5,15 +5,12 @@ import {
   type ImageAnalysisDeps,
 } from "./image-analysis-plugin";
 
-export class ImageAnalysisLogic
-  extends Logic<
-    ImageAnalysisDeps,
-    Record<string, never>,
-    never,
-    { analysis: ImageAnalysisPlugin }
-  >
-  implements ImageAnalysisWorkflow
-{
+export class ImageAnalysisLogic extends Logic<
+  ImageAnalysisDeps,
+  Record<string, never>,
+  never,
+  { analysis: ImageAnalysisPlugin }
+> {
   constructor(deps: ImageAnalysisDeps) {
     super({
       deps,

@@ -4,9 +4,11 @@ import type {
   Rect,
   SearchResult,
 } from "@embedpdf/models";
+import { Effect } from "effect";
 import type { TextRegionSelector } from "@/features/annotations/types";
 import { normalizePdfSearchQuery } from "./embedpdf-annotations";
 import { PDF_PAGE_COORDINATE_SYSTEM } from "./pdf-selector-descriptors";
+import { runPdfTask } from "./run-pdf-task";
 
 // A text chunk (what the AI chat cites) stores its text and page range but no
 // position on the page. Its text comes from the PDF's extracted text, so it
@@ -85,94 +87,98 @@ function overlapsVertically(
  * page, in page points from the top left. Null when its text is not found
  * within its pages.
  */
-export async function locateTextChunkInPdf(params: {
+export function locateTextChunkInPdf(params: {
   engine: PdfEngine;
   document: PdfDocumentObject;
   quote: string;
   pageStart?: number;
   pageEnd?: number;
-}): Promise<TextChunkRegions | null> {
-  const words = chunkWords(params.quote);
-  const lastPageIndex = params.document.pages.length - 1;
-  const firstPage = Math.max(0, (params.pageStart ?? 1) - 1);
-  const lastPage = Math.min(
-    lastPageIndex,
-    (params.pageEnd ?? params.pageStart ?? lastPageIndex + 1) - 1,
-  );
-  const inPages = (result: SearchResult) =>
-    result.pageIndex >= firstPage &&
-    result.pageIndex <= lastPage &&
-    result.rects.length > 0;
+}): Effect.Effect<TextChunkRegions | null, unknown> {
+  return Effect.gen(function* () {
+    const words = chunkWords(params.quote);
+    const lastPageIndex = params.document.pages.length - 1;
+    const firstPage = Math.max(0, (params.pageStart ?? 1) - 1);
+    const lastPage = Math.min(
+      lastPageIndex,
+      (params.pageEnd ?? params.pageStart ?? lastPageIndex + 1) - 1,
+    );
+    const inPages = (result: SearchResult) =>
+      result.pageIndex >= firstPage &&
+      result.pageIndex <= lastPage &&
+      result.rects.length > 0;
 
-  const search = async (probe: string) =>
-    (
-      await params.engine.searchAllPages(params.document, probe).toPromise()
-    ).results
-      .filter(inPages)
-      .sort(compareResults);
+    const search = (probe: string) =>
+      runPdfTask(() =>
+        params.engine.searchAllPages(params.document, probe),
+      ).pipe(
+        Effect.map(({ results }) =>
+          results.filter(inPages).sort(compareResults),
+        ),
+      );
 
-  let start: SearchResult | null = null;
-  for (const probe of probesFromStart(words)) {
-    start = (await search(probe))[0] ?? null;
-    if (start) break;
-  }
-  if (!start) {
-    return null;
-  }
-
-  let end: SearchResult | null = null;
-  for (const probe of probesFromEnd(words)) {
-    end =
-      (await search(probe)).find((result) =>
-        words.length > PROBE_WORDS
-          ? compareResults(result, start) > 0
-          : compareResults(result, start) >= 0,
-      ) ?? null;
-    if (end) break;
-  }
-  end ??= start;
-
-  const startBounds = verticalBounds(start.rects);
-  const endBounds = verticalBounds(end.rects);
-  const regions: TextChunkRegions = [];
-  for (
-    let pageIndex = start.pageIndex;
-    pageIndex <= end.pageIndex;
-    pageIndex++
-  ) {
-    const page = params.document.pages[pageIndex];
-    if (!page) continue;
-    const lineRects = (
-      await params.engine.getPageTextRects(params.document, page).toPromise()
-    )
-      .filter((textRect) => textRect.content.trim() !== "")
-      .map((textRect) => textRect.rect);
-    const isStartPage = pageIndex === start.pageIndex;
-    const isEndPage = pageIndex === end.pageIndex;
-    const rects = lineRects.filter((rect) => {
-      const top = rect.origin.y;
-      const bottom = rect.origin.y + rect.size.height;
-      // The first and last lines are covered by the matches' own rects,
-      // which start and end where the passage does.
-      if (
-        isStartPage &&
-        (top < startBounds.top || overlapsVertically(rect, startBounds))
-      ) {
-        return false;
-      }
-      if (
-        isEndPage &&
-        (bottom > endBounds.bottom || overlapsVertically(rect, endBounds))
-      ) {
-        return false;
-      }
-      return true;
-    });
-    if (isStartPage) rects.unshift(...start.rects);
-    if (isEndPage && end !== start) rects.push(...end.rects);
-    if (rects.length > 0) {
-      regions.push({ ...PDF_PAGE_COORDINATE_SYSTEM, pageIndex, rects });
+    let start: SearchResult | null = null;
+    for (const probe of probesFromStart(words)) {
+      start = (yield* search(probe))[0] ?? null;
+      if (start) break;
     }
-  }
-  return regions.length > 0 ? regions : null;
+    if (!start) {
+      return null;
+    }
+
+    let end: SearchResult | null = null;
+    for (const probe of probesFromEnd(words)) {
+      end =
+        (yield* search(probe)).find((result) =>
+          words.length > PROBE_WORDS
+            ? compareResults(result, start) > 0
+            : compareResults(result, start) >= 0,
+        ) ?? null;
+      if (end) break;
+    }
+    end ??= start;
+
+    const startBounds = verticalBounds(start.rects);
+    const endBounds = verticalBounds(end.rects);
+    const regions: TextChunkRegions = [];
+    for (
+      let pageIndex = start.pageIndex;
+      pageIndex <= end.pageIndex;
+      pageIndex++
+    ) {
+      const page = params.document.pages[pageIndex];
+      if (!page) continue;
+      const lineRects = (yield* runPdfTask(() =>
+        params.engine.getPageTextRects(params.document, page),
+      ))
+        .filter((textRect) => textRect.content.trim() !== "")
+        .map((textRect) => textRect.rect);
+      const isStartPage = pageIndex === start.pageIndex;
+      const isEndPage = pageIndex === end.pageIndex;
+      const rects = lineRects.filter((rect) => {
+        const top = rect.origin.y;
+        const bottom = rect.origin.y + rect.size.height;
+        // The first and last lines are covered by the matches' own rects,
+        // which start and end where the passage does.
+        if (
+          isStartPage &&
+          (top < startBounds.top || overlapsVertically(rect, startBounds))
+        ) {
+          return false;
+        }
+        if (
+          isEndPage &&
+          (bottom > endBounds.bottom || overlapsVertically(rect, endBounds))
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (isStartPage) rects.unshift(...start.rects);
+      if (isEndPage && end !== start) rects.push(...end.rects);
+      if (rects.length > 0) {
+        regions.push({ ...PDF_PAGE_COORDINATE_SYSTEM, pageIndex, rects });
+      }
+    }
+    return regions.length > 0 ? regions : null;
+  });
 }

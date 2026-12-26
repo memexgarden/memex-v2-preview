@@ -73,7 +73,9 @@ beforeAll(async () => {
     write: false,
   });
   script = bundle.outputFiles[0].text;
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({
+    channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
+  });
 });
 afterAll(() => browser?.close());
 
@@ -95,14 +97,18 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
   const result = await check(async () => {
     const { client, logger } = connect();
     await client.kindle.saveLastImportState(state);
-    await client.kindle.saveLastManualImportStartedAt(7);
+    await client.kindle.saveLastManualImport({
+      userId: "a",
+      startedAt: 7,
+      skippedBookKeys: ["skipped"],
+    });
     const before = await rows();
     const transaction = IDBDatabase.prototype.transaction;
     const aborted: string[] = [];
     const rejected: boolean[] = [];
     for (const method of [
       "getLastImportState",
-      "getLastManualImportStartedAt",
+      "getLastManualImport",
     ] as const) {
       const viewer = new AbortController();
       IDBDatabase.prototype.transaction = function (...args) {
@@ -113,7 +119,7 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
       };
       rejected.push(
         await client({ signal: viewer.signal })
-          .kindle[method]()
+          .kindle[method]("a")
           .then(
             () => false,
             (error: unknown) => error === viewer.signal.reason,
@@ -127,24 +133,28 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
       errors: logger.entries.length,
       ids: before.map(({ id }) => id),
       intact: JSON.stringify(await rows()) === JSON.stringify(before),
-      startedAt: await client.kindle.getLastManualImportStartedAt(),
+      lastImport: await client.kindle.getLastManualImport("a"),
     };
   });
   expect(result).toEqual({
     aborted: ["readonly", "readonly"],
     rejected: [true, true],
     errors: 0,
-    ids: ["last-import", "last-manual-import-started-at"],
+    ids: ["last-import", "last-manual-import-started-at:a"],
     intact: true,
-    startedAt: 7,
+    lastImport: { startedAt: 7, skippedBookKeys: ["skipped"] },
   });
 });
 
 test("a closed background stops a read and finishes an accepted save", async () => {
   const result = await check(async () => {
     const { client, background } = connect();
-    await client.kindle.saveLastManualImportStartedAt(7);
-    const read = client.kindle.getLastManualImportStartedAt().then(
+    await client.kindle.saveLastManualImport({
+      userId: "a",
+      startedAt: 7,
+      skippedBookKeys: ["skipped"],
+    });
+    const read = client.kindle.getLastManualImport("a").then(
       () => "read",
       () => "stopped",
     );
@@ -197,7 +207,7 @@ test("a failed read gives null and only a real failure is logged", async () => {
     const broken = connect();
     const values = [
       await broken.client.kindle.getLastImportState(),
-      await broken.client.kindle.getLastManualImportStartedAt(),
+      await broken.client.kindle.getLastManualImport("a"),
     ];
     return {
       none,
@@ -210,6 +220,44 @@ test("a failed read gives null and only a real failure is logged", async () => {
     none: null,
     silent: true,
     values: [null, null],
-    failedIds: ["last-import", "last-manual-import-started-at"],
+    failedIds: ["last-import", "last-manual-import-started-at:a"],
+  });
+});
+
+test("an aborted write ends the save of the import start and is logged once", async () => {
+  const result = await check(async () => {
+    const { client, logger } = connect();
+    await client.kindle.saveLastManualImport({
+      userId: "a",
+      startedAt: 7,
+      skippedBookKeys: ["skipped"],
+    });
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      request.addEventListener("success", () => this.transaction.abort());
+      return request;
+    };
+    const ended = await Promise.race([
+      client.kindle
+        .saveLastManualImport({
+          userId: "a",
+          startedAt: 8,
+          skippedBookKeys: [],
+        })
+        .then(() => true),
+      new Promise((resolve) => setTimeout(resolve, 3_000, false)),
+    ]);
+    IDBObjectStore.prototype.put = put;
+    return {
+      ended,
+      logged: logger.entries.map(({ message }) => message),
+      lastImport: await client.kindle.getLastManualImport("a"),
+    };
+  });
+  expect(result).toEqual({
+    ended: true,
+    logged: ["Failed to save Kindle clipping manual import watermark"],
+    lastImport: { startedAt: 7, skippedBookKeys: ["skipped"] },
   });
 });

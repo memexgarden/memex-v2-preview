@@ -1,6 +1,5 @@
+import { Effect, Exit, Result } from "effect";
 import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createWriteStream } from "node:fs";
 import { createHedgedGroqSections } from "./groq-section-hedge.mjs";
 import { transcribeLocalMediaWithGroq } from "./local-media-groq.mjs";
 import { join } from "node:path";
@@ -23,23 +22,22 @@ import {
   SILENCE_MIN_DURATION_SECONDS,
   SILENCE_THRESHOLD_DB,
 } from "./worker-config.mjs";
-import {
-  createAudioSession,
-  startSessionProducer,
-} from "./session-producer.mjs";
+import { startSessionUpload, withAudioSession } from "./session-producer.mjs";
 import {
   transcribeSessionWithDeepInfra,
   transcribeSessionWithGroq,
 } from "./session-transcription.mjs";
-import { closeSession } from "./session-state.mjs";
+import { waitForSessionWork } from "./session-state.mjs";
 import { isLikelyHlsUrl } from "./hls-media-playlist.mjs";
 import {
   createStageError,
-  createTimeoutError,
   normalizeMissingAudioStreamError,
   serializeErrorDetails,
 } from "./worker-errors.mjs";
-import { fetchPublicRemoteUrl } from "./remote-destination.mjs";
+import {
+  fetchPublicRemoteUrl,
+  saveResponseBody,
+} from "./remote-destination.mjs";
 import { normalizeChunkStrategy } from "./chunk-strategy.mjs";
 import { transcribeChunkBufferWithGroqRetry } from "./groq-transcription.mjs";
 import {
@@ -50,12 +48,13 @@ import {
 } from "./whisper-responses.mjs";
 import { runFfmpegCommandWithTimeout } from "./ffmpeg-process.mjs";
 import { transcribeHlsSessionWithGroq } from "./hls-session-transcription.mjs";
+import { attempt, withTimeLimit } from "./worker-effects.mjs";
 
 const DIRECT_MEDIA_DOWNLOAD_MAX_BYTES = 1024 * 1024 * 1024;
 const DIRECT_MEDIA_HEAD_TIMEOUT_MS = 15 * 1000;
 const DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 
-async function transcribeMediaUrlWithDeepInfra({
+function transcribeMediaUrlWithDeepInfra({
   chunkStrategy = null,
   deepinfraApiKey,
   maxAttempts,
@@ -64,7 +63,6 @@ async function transcribeMediaUrlWithDeepInfra({
   requestId,
 }) {
   const sourceType = inferSourceTypeFromMediaUrl(mediaUrl);
-  let session = null;
 
   return runLoggedStep({
     requestId,
@@ -80,145 +78,116 @@ async function transcribeMediaUrlWithDeepInfra({
       hasText: Boolean(transcription.text?.trim()),
       segmentCount: transcription.segments?.length ?? 0,
     }),
-    operation: async () => {
-      try {
-        session = await createAudioSession({
+    operation: () =>
+      withAudioSession(
+        {
           chunkStrategy,
           forceTranscode: true,
           mediaUrl,
           requestId,
           sourceType,
-        });
-
-        const transcription = await transcribeSessionWithDeepInfra({
-          deepinfraApiKey,
-          maxAttempts,
-          maxConcurrency,
-          requestId,
-          session,
-        });
-
-        await closeSession(session, "completed");
-        return transcription;
-      } catch (error) {
-        await closeSession(session, "failed");
-        throw error;
-      }
-    },
+        },
+        (session) =>
+          transcribeSessionWithDeepInfra({
+            deepinfraApiKey,
+            maxAttempts,
+            maxConcurrency,
+            requestId,
+            session,
+          }),
+      ),
   });
 }
 
-async function shouldDownloadDirectMediaOnce({ mediaUrl, requestId }) {
-  const protocol = new URL(mediaUrl).protocol;
-  if (
-    isLikelyHlsUrl(mediaUrl) ||
-    (protocol !== "https:" && protocol !== "http:")
-  ) {
-    return false;
-  }
+function shouldDownloadDirectMediaOnce({ mediaUrl, requestId }) {
+  return Effect.gen(function* () {
+    const { host, protocol } = new URL(mediaUrl);
+    if (
+      isLikelyHlsUrl(mediaUrl) ||
+      (protocol !== "https:" && protocol !== "http:")
+    ) {
+      return false;
+    }
 
-  const controller = new AbortController();
-  const timeoutHandle = setTimeout(() => {
-    controller.abort(
-      createTimeoutError(
-        `Direct media HEAD timed out after ${DIRECT_MEDIA_HEAD_TIMEOUT_MS}ms`,
+    const response = yield* withTimeLimit(
+      fetchPublicRemoteUrl(mediaUrl, { method: "HEAD" }).pipe(
+        Effect.map((result) => result.response),
+        Effect.scoped,
+      ),
+      {
+        message: "Direct media HEAD timed out",
+        milliseconds: DIRECT_MEDIA_HEAD_TIMEOUT_MS,
+      },
+    ).pipe(
+      Effect.mapError((error) =>
+        createStageError("direct-media-head", error, { mediaUrlHost: host }),
       ),
     );
-  }, DIRECT_MEDIA_HEAD_TIMEOUT_MS);
-  let result;
-  try {
-    result = await fetchPublicRemoteUrl(mediaUrl, {
-      method: "HEAD",
-      signal: controller.signal,
-    });
-  } catch (error) {
-    throw createStageError("direct-media-head", error, {
-      mediaUrlHost: new URL(mediaUrl).host,
-    });
-  } finally {
-    clearTimeout(timeoutHandle);
-  }
+    const contentLength = Number.parseInt(
+      response.headers.get("content-length") ?? "",
+      10,
+    );
+    const downloadOnce =
+      response.ok &&
+      Number.isFinite(contentLength) &&
+      contentLength > 0 &&
+      contentLength <= DIRECT_MEDIA_DOWNLOAD_MAX_BYTES;
 
-  const { response } = result;
-  const contentLength = Number.parseInt(
-    response.headers.get("content-length") ?? "",
-    10,
-  );
-  const downloadOnce =
-    response.ok &&
-    Number.isFinite(contentLength) &&
-    contentLength > 0 &&
-    contentLength <= DIRECT_MEDIA_DOWNLOAD_MAX_BYTES;
+    logStage(requestId, "Resolved direct media download applicability", {
+      contentLength: Number.isFinite(contentLength) ? contentLength : null,
+      downloadOnce,
+      maxBytes: DIRECT_MEDIA_DOWNLOAD_MAX_BYTES,
+      mediaUrlHost: host,
+      status: response.status,
+    });
 
-  logStage(requestId, "Resolved direct media download applicability", {
-    contentLength: Number.isFinite(contentLength) ? contentLength : null,
-    downloadOnce,
-    maxBytes: DIRECT_MEDIA_DOWNLOAD_MAX_BYTES,
-    mediaUrlHost: new URL(mediaUrl).host,
-    status: response.status,
+    return downloadOnce;
   });
-
-  return downloadOnce;
 }
 
-async function downloadDirectMediaToFile({ mediaUrl, outputPath, requestId }) {
+function downloadDirectMediaToFile({ mediaUrl, outputPath, requestId }) {
+  const mediaUrlHost = new URL(mediaUrl).host;
   return runLoggedStep({
     requestId,
     step: "direct-media-download",
     details: {
       maxBytes: DIRECT_MEDIA_DOWNLOAD_MAX_BYTES,
-      mediaUrlHost: new URL(mediaUrl).host,
+      mediaUrlHost,
       timeoutMs: DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS,
     },
     successDetails: (downloadedBytes) => ({ downloadedBytes }),
-    operation: async () => {
-      const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => {
-        controller.abort(
-          createTimeoutError(
-            `Direct media download timed out after ${DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS}ms`,
-          ),
-        );
-      }, DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS);
-      let downloadedBytes = 0;
-      try {
-        const { response } = await fetchPublicRemoteUrl(mediaUrl, {
-          signal: controller.signal,
-        });
-        if (!response.ok || !response.body) {
-          throw new Error(`Direct media download failed (${response.status})`);
-        }
-
-        await pipeline(
-          Readable.fromWeb(response.body),
-          async function* (source) {
-            for await (const chunk of source) {
-              downloadedBytes += chunk.length;
-              if (downloadedBytes > DIRECT_MEDIA_DOWNLOAD_MAX_BYTES) {
-                throw new Error(
-                  `Direct media download exceeded ${DIRECT_MEDIA_DOWNLOAD_MAX_BYTES} bytes`,
-                );
-              }
-              yield chunk;
-            }
-          },
-          createWriteStream(outputPath),
-        );
-      } catch (error) {
-        throw createStageError("direct-media-download", error, {
-          downloadedBytes,
-          mediaUrlHost: new URL(mediaUrl).host,
-        });
-      } finally {
-        clearTimeout(timeoutHandle);
-      }
-
-      return downloadedBytes;
-    },
+    operation: () =>
+      withTimeLimit(
+        Effect.gen(function* () {
+          const { response } = yield* fetchPublicRemoteUrl(mediaUrl);
+          if (!response.ok || !response.body) {
+            return yield* Effect.fail(
+              new Error(`Direct media download failed (${response.status})`),
+            );
+          }
+          return yield* saveResponseBody({
+            body: response.body,
+            createSizeError: () =>
+              new Error(
+                `Direct media download exceeded ${DIRECT_MEDIA_DOWNLOAD_MAX_BYTES} bytes`,
+              ),
+            maxBytes: DIRECT_MEDIA_DOWNLOAD_MAX_BYTES,
+            outputPath,
+          });
+        }).pipe(Effect.scoped),
+        {
+          message: "Direct media download timed out",
+          milliseconds: DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS,
+        },
+      ).pipe(
+        Effect.mapError((error) =>
+          createStageError("direct-media-download", error, { mediaUrlHost }),
+        ),
+      ),
   });
 }
 
-async function transcribeLocalMediaFileWithGroq({
+function transcribeLocalMediaFileWithGroq({
   chunkStrategy: rawChunkStrategy = null,
   groqApiKey,
   logger = null,
@@ -230,82 +199,86 @@ async function transcribeLocalMediaFileWithGroq({
   sourceType,
   writeSourceMedia,
 }) {
-  const chunkStrategy = normalizeChunkStrategy(rawChunkStrategy);
-  const chunkMaxAttempts =
-    chunkStrategy.maxTranscriptionAttempts ?? maxAttempts;
-  const chunkFetchTimeoutMs =
-    chunkStrategy.providerFetchTimeoutMs ?? GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS;
-  const groqSections = createHedgedGroqSections(
-    ({
-      audioBuffer,
-      chunkIndex,
-      contentType,
-      fileName,
-      includeWordTimestamps,
-      onBackpressure,
-      onRetry,
-      preserveSourceEncoding,
-    }) =>
-      transcribeChunkBufferWithGroqRetry({
+  return Effect.gen(function* () {
+    const chunkStrategy = normalizeChunkStrategy(rawChunkStrategy);
+    const chunkMaxAttempts =
+      chunkStrategy.maxTranscriptionAttempts ?? maxAttempts;
+    const chunkFetchTimeoutMs =
+      chunkStrategy.providerFetchTimeoutMs ??
+      GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS;
+    const groqSections = createHedgedGroqSections({
+      scope: yield* Effect.scope,
+      transcribeSectionAudio: ({
         audioBuffer,
         chunkIndex,
         contentType,
         fileName,
-        groqApiKey,
         includeWordTimestamps,
-        maxAttempts: chunkMaxAttempts,
         onBackpressure,
         onRetry,
         preserveSourceEncoding,
-        requestId,
-        timeoutMs: chunkFetchTimeoutMs,
-      }),
-  );
+      }) =>
+        transcribeChunkBufferWithGroqRetry({
+          audioBuffer,
+          chunkIndex,
+          contentType,
+          fileName,
+          groqApiKey,
+          includeWordTimestamps,
+          maxAttempts: chunkMaxAttempts,
+          onBackpressure,
+          onRetry,
+          preserveSourceEncoding,
+          requestId,
+          timeoutMs: chunkFetchTimeoutMs,
+        }),
+    });
 
-  return runLoggedStep({
-    requestId,
-    step: "groq-local-media-transcription",
-    details: {
-      chunkStrategy,
-      maxAttempts,
-      minConcurrency,
-      sourceType,
-    },
-    successDetails: (transcription) => ({
-      hasText: Boolean(transcription.text?.trim()),
-      segmentCount: transcription.segments?.length ?? 0,
-    }),
-    operation: () =>
-      transcribeLocalMediaWithGroq({
-        createStageError,
-        localMediaInputArgs: LOCAL_MEDIA_INPUT_ARGS,
-        logStage,
-        logSummary: (summary) =>
-          emitTranscriptionSummary(logger, {
-            ...summary,
-            ...groqSections.getStats(),
-          }),
-        normalizeMissingAudioStreamError,
-        offsetSegments,
-        onChunkPlan,
-        onChunkTranscription,
-        remuxMaxConcurrency: HLS_CHUNK_REMUX_MAX_CONCURRENCY,
-        requestId,
-        runFfmpegCommandWithTimeout,
-        silenceMinDurationSeconds: SILENCE_MIN_DURATION_SECONDS,
-        silenceThresholdDb: SILENCE_THRESHOLD_DB,
+    return yield* runLoggedStep({
+      requestId,
+      step: "groq-local-media-transcription",
+      details: {
+        chunkStrategy,
+        maxAttempts,
+        minConcurrency,
         sourceType,
-        transcribeSectionAudio: groqSections.transcribe,
-        // Every ready section goes to Groq at once; the pool narrows
-        // only after Groq answers 429 or 503.
-        uploadMaxConcurrency: Number.POSITIVE_INFINITY,
-        uploadMinConcurrency: minConcurrency,
-        writeSourceMedia,
+      },
+      successDetails: (transcription) => ({
+        hasText: Boolean(transcription.text?.trim()),
+        segmentCount: transcription.segments?.length ?? 0,
       }),
-  });
+      operation: () =>
+        transcribeLocalMediaWithGroq({
+          createStageError,
+          localMediaInputArgs: LOCAL_MEDIA_INPUT_ARGS,
+          logStage,
+          logSummary: (summary) =>
+            emitTranscriptionSummary(logger, {
+              ...summary,
+              ...groqSections.getStats(),
+            }),
+          normalizeMissingAudioStreamError,
+          offsetSegments,
+          onChunkPlan,
+          onChunkTranscription,
+          remuxMaxConcurrency: HLS_CHUNK_REMUX_MAX_CONCURRENCY,
+          requestId,
+          runFfmpegCommandWithTimeout,
+          silenceMinDurationSeconds: SILENCE_MIN_DURATION_SECONDS,
+          silenceThresholdDb: SILENCE_THRESHOLD_DB,
+          sourceType,
+          transcribeSectionAudio: groqSections.transcribe,
+          // Every ready section goes to Groq at once; the pool narrows
+          // only after Groq answers 429 or 503.
+          uploadMaxConcurrency: Number.POSITIVE_INFINITY,
+          uploadMinConcurrency: minConcurrency,
+          writeSourceMedia,
+        }),
+    });
+  }).pipe(Effect.scoped);
 }
 
-async function transcribeMediaUrlWithGroq({
+function transcribeMediaUrlWithGroq({
   chunkStrategy = null,
   fixtureChunkResponsesByIndex = null,
   forceTranscode = false,
@@ -324,8 +297,6 @@ async function transcribeMediaUrlWithGroq({
     ENABLE_HLS_DIRECT_SEGMENT_PIPELINE && isLikelyHlsUrl(mediaUrl);
   const shouldForceTranscode = forceTranscode && !hlsDirectMode;
   const sourceType = inferSourceTypeFromMediaUrl(mediaUrl);
-  let session = null;
-
   return runLoggedStep({
     requestId,
     step: "groq-direct-url-transcription",
@@ -343,80 +314,72 @@ async function transcribeMediaUrlWithGroq({
       hasText: Boolean(transcription.text?.trim()),
       segmentCount: transcription.segments?.length ?? 0,
     }),
-    operation: async () => {
-      if (
-        !hlsDirectMode &&
-        (await shouldDownloadDirectMediaOnce({ mediaUrl, requestId }))
-      ) {
-        return transcribeLocalMediaFileWithGroq({
-          chunkStrategy,
-          groqApiKey,
-          logger,
-          maxAttempts,
-          maxConcurrency,
-          minConcurrency,
-          onChunkPlan,
-          onChunkTranscription,
-          requestId,
-          sourceType,
-          writeSourceMedia: async (tempDir) => {
-            const mediaPath = join(tempDir, "source-media");
-            await downloadDirectMediaToFile({
-              mediaUrl,
-              outputPath: mediaPath,
-              requestId,
-            });
-            return mediaPath;
+    operation: () =>
+      Effect.gen(function* () {
+        if (
+          !hlsDirectMode &&
+          (yield* shouldDownloadDirectMediaOnce({ mediaUrl, requestId }))
+        ) {
+          return yield* transcribeLocalMediaFileWithGroq({
+            chunkStrategy,
+            groqApiKey,
+            logger,
+            maxAttempts,
+            minConcurrency,
+            onChunkPlan,
+            onChunkTranscription,
+            requestId,
+            sourceType,
+            writeSourceMedia: (tempDir) => {
+              const mediaPath = join(tempDir, "source-media");
+              return downloadDirectMediaToFile({
+                mediaUrl,
+                outputPath: mediaPath,
+                requestId,
+              }).pipe(Effect.as(mediaPath));
+            },
+          });
+        }
+
+        return yield* withAudioSession(
+          {
+            chunkStrategy,
+            forceTranscode: shouldForceTranscode,
+            mediaUrl,
+            requestId,
+            deferProducer: hlsDirectMode,
+            hlsDirectMode,
+            sourceType,
           },
-        });
-      }
-
-      try {
-        session = await createAudioSession({
-          chunkStrategy,
-          forceTranscode: shouldForceTranscode,
-          mediaUrl,
-          requestId,
-          deferProducer: hlsDirectMode,
-          hlsDirectMode,
-          sourceType,
-        });
-
-        const transcription = hlsDirectMode
-          ? await transcribeHlsSessionWithGroq({
-              fixtureChunkResponsesByIndex,
-              groqApiKey,
-              logger,
-              maxConcurrency,
-              minConcurrency,
-              maxAttempts,
-              onChunkPlan,
-              onChunkTranscription,
-              requestId,
-              session,
-            })
-          : await transcribeSessionWithGroq({
-              groqApiKey,
-              maxConcurrency,
-              minConcurrency,
-              maxAttempts,
-              onChunkPlan,
-              onChunkTranscription,
-              requestId,
-              session,
-            });
-
-        await closeSession(session, "completed");
-        return transcription;
-      } catch (error) {
-        await closeSession(session, "failed");
-        throw error;
-      }
-    },
+          (session) =>
+            hlsDirectMode
+              ? transcribeHlsSessionWithGroq({
+                  fixtureChunkResponsesByIndex,
+                  groqApiKey,
+                  logger,
+                  minConcurrency,
+                  maxAttempts,
+                  onChunkPlan,
+                  onChunkTranscription,
+                  requestId,
+                  session,
+                })
+              : transcribeSessionWithGroq({
+                  groqApiKey,
+                  maxConcurrency,
+                  minConcurrency,
+                  maxAttempts,
+                  onChunkPlan,
+                  onChunkTranscription,
+                  requestId,
+                  session,
+                }),
+        );
+      }),
   });
 }
 
-export async function transcribeUploadedMediaBytesWithGroq({
+export function transcribeUploadedMediaBytesWithGroq({
   bytes,
   chunkStrategy = null,
   groqApiKey,
@@ -427,8 +390,6 @@ export async function transcribeUploadedMediaBytesWithGroq({
   mimeType,
   requestId,
 }) {
-  let session = null;
-
   return runLoggedStep({
     requestId,
     step: "groq-uploaded-bytes-transcription",
@@ -444,42 +405,38 @@ export async function transcribeUploadedMediaBytesWithGroq({
       hasText: Boolean(transcription.text?.trim()),
       segmentCount: transcription.segments?.length ?? 0,
     }),
-    operation: async () => {
-      try {
-        session = await createAudioSession({
+    operation: () =>
+      withAudioSession(
+        {
           chunkStrategy,
           requestId,
           deferProducer: true,
           forceTranscode: true,
           sourceType: "uploaded_media_bytes",
           inputFormatHint,
-        });
-
-        startSessionProducer(session, Readable.from(bytes), {
-          inputFormatHint,
-        });
-
-        const transcription = await transcribeSessionWithGroq({
-          groqApiKey,
-          maxConcurrency,
-          minConcurrency,
-          maxAttempts,
-          requestId,
-          session,
-        });
-
-        await session.sourceUploadPromise;
-        await closeSession(session, "completed");
-        return transcription;
-      } catch (error) {
-        await closeSession(session, "failed");
-        throw error;
-      }
-    },
+        },
+        (session) =>
+          Effect.gen(function* () {
+            yield* startSessionUpload(session, {
+              inputFormatHint,
+              inputStream: Readable.from(bytes),
+            });
+            const transcription = yield* transcribeSessionWithGroq({
+              groqApiKey,
+              maxConcurrency,
+              minConcurrency,
+              maxAttempts,
+              requestId,
+              session,
+            });
+            yield* waitForSessionWork(session.sourceUpload);
+            return transcription;
+          }),
+      ),
   });
 }
 
-export async function transcribeMediaUrlDirect({
+export function transcribeMediaUrlDirect({
   chunkStrategy = null,
   deepinfraApiKey = null,
   fixtureChunkResponsesByIndex = null,
@@ -517,79 +474,81 @@ export async function transcribeMediaUrlDirect({
       hasText: Boolean(transcription.text?.trim()),
       segmentCount: transcription.segments?.length ?? 0,
     }),
-    operation: async () => {
-      if (
-        ENABLE_DEEPINFRA_PRIMARY_TRANSCRIPTION &&
-        deepinfraApiKey?.trim() &&
-        !fixtureChunkResponsesByIndex
-      ) {
-        try {
-          const deepinfraTranscription = await transcribeMediaUrlWithDeepInfra({
-            chunkStrategy,
-            deepinfraApiKey,
-            maxAttempts,
-            maxConcurrency,
-            mediaUrl,
-            requestId,
-          });
-
-          if (
-            groqApiKey?.trim() &&
-            isSuspiciousLowCoverageTranscription(deepinfraTranscription)
+    operation: () =>
+      Effect.gen(function* () {
+        if (
+          ENABLE_DEEPINFRA_PRIMARY_TRANSCRIPTION &&
+          deepinfraApiKey?.trim() &&
+          !fixtureChunkResponsesByIndex
+        ) {
+          const outcome = yield* Effect.result(
+            transcribeMediaUrlWithDeepInfra({
+              chunkStrategy,
+              deepinfraApiKey,
+              maxAttempts,
+              maxConcurrency,
+              mediaUrl,
+              requestId,
+            }),
+          );
+          const hasGroqFallback = Boolean(groqApiKey?.trim());
+          if (Result.isFailure(outcome)) {
+            logStage(
+              requestId,
+              "DeepInfra primary transcription failed; falling back to Groq",
+              {
+                errorDetails: serializeErrorDetails(outcome.failure),
+                mediaUrlHost: new URL(mediaUrl).host,
+                hasGroqFallback,
+              },
+            );
+            if (!hasGroqFallback) {
+              return yield* Effect.fail(outcome.failure);
+            }
+          } else if (
+            !hasGroqFallback ||
+            !isSuspiciousLowCoverageTranscription(outcome.success)
           ) {
+            return outcome.success;
+          } else {
             logStage(
               requestId,
               "DeepInfra primary transcription had suspiciously low coverage; falling back to Groq",
               {
                 coverageSeconds: getTranscriptionSegmentCoverageSeconds(
-                  deepinfraTranscription,
+                  outcome.success,
                 ),
                 mediaDurationSeconds: getTranscriptionMediaDurationSeconds(
-                  deepinfraTranscription,
+                  outcome.success,
                 ),
-                segmentCount: deepinfraTranscription.segments?.length ?? 0,
-                textLength: deepinfraTranscription.text?.length ?? 0,
+                segmentCount: outcome.success.segments?.length ?? 0,
+                textLength: outcome.success.text?.length ?? 0,
               },
             );
-          } else {
-            return deepinfraTranscription;
-          }
-        } catch (error) {
-          logStage(
-            requestId,
-            "DeepInfra primary transcription failed; falling back to Groq",
-            {
-              errorDetails: serializeErrorDetails(error),
-              mediaUrlHost: new URL(mediaUrl).host,
-              hasGroqFallback: Boolean(groqApiKey?.trim()),
-            },
-          );
-
-          if (!groqApiKey?.trim()) {
-            throw error;
           }
         }
-      }
 
-      if (!groqApiKey?.trim()) {
-        throw new Error("Missing GROQ_API_KEY configuration");
-      }
+        if (!groqApiKey?.trim()) {
+          return yield* Effect.fail(
+            new Error("Missing GROQ_API_KEY configuration"),
+          );
+        }
 
-      return transcribeMediaUrlWithGroq({
-        chunkStrategy,
-        fixtureChunkResponsesByIndex,
-        forceTranscode,
-        groqApiKey,
-        logger,
-        maxAttempts,
-        maxConcurrency,
-        mediaMimeType,
-        mediaUrl,
-        minConcurrency,
-        onChunkPlan,
-        onChunkTranscription,
-        requestId,
-      });
-    },
+        return yield* transcribeMediaUrlWithGroq({
+          chunkStrategy,
+          fixtureChunkResponsesByIndex,
+          forceTranscode,
+          groqApiKey,
+          logger,
+          maxAttempts,
+          maxConcurrency,
+          mediaMimeType,
+          mediaUrl,
+          minConcurrency,
+          onChunkPlan,
+          onChunkTranscription,
+          requestId,
+        });
+      }),
   });
 }

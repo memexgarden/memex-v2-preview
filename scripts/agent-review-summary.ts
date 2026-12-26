@@ -71,8 +71,8 @@ export function summaryBody({
 }): string {
   const openFindings = issues.filter(isOpenFinding).length;
   const openNotes = issues.filter(isOpen).length - openFindings;
-  const where = (issue: Issue, commit = issue.commit) =>
-    `${view.issueLink(issue)} ${issue.rule ?? "other issue"} in ${view.link({ file: issue.file, line: issue.line, commit })}`;
+  const where = (issue: Issue) =>
+    `${view.issueLink(issue)} ${issue.rule ?? "other issue"} in ${view.link({ file: issue.file, line: issue.line, commit: issue.commit ?? issue.head })}`;
   const lines: string[] = [
     `${SUMMARY_MARKER}head=${head} review=${review} -->`,
     `### Agent review ${review}, of ${head.slice(0, 7)}: the check ${blockers === 0 ? "passes" : "fails"}`,
@@ -84,7 +84,7 @@ export function summaryBody({
       : `The models looked for new problems only in [the changes after ${scope.from.slice(0, 7)}](${view.repositoryUrl}/compare/${scope.from}...${head})${scope.files ? `, in each change of ${scope.files.join(", ")}` : ""}${scope.documents ? `, in each change against the documents ${scope.documents.join(", ")}` : ""}${scope.rules ? `, and in each change against the changed rules ${scope.rules.join(", ")}` : ""}. Each model read the changes before them in an earlier review.`,
     "",
     ...section("Addressed", changes.fixed, (issue) => [
-      `- ${where(issue, issue.commit ?? issue.head)}: ${escapeOutsideCode(flatten(issue.reason ?? "").slice(0, 300))}`,
+      `- ${where(issue)}: ${escapeOutsideCode(flatten(issue.reason ?? "").slice(0, 300))}`,
     ]),
     ...section("Accepted by a maintainer", changes.accepted, (issue) => [
       `- ${where(issue)}: accepted by ${issue.acceptedBy}.`,

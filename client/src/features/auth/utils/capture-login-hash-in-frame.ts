@@ -1,33 +1,37 @@
+import { Effect } from "effect";
+
 const POLL_INTERVAL_MS = 50;
 const TIMEOUT_MS = 30_000;
 
 /**
  * Runs a subscription login's authorize redirects in a hidden frame and
  * returns the `#<provider>_login=…` hash that the provider runtime sends back
- * to this origin. The outer page stays in place. The poller removes the frame
- * when it detects the callback hash.
+ * to this origin. The outer page stays in place. The frame goes with the end of
+ * the Effect.
  */
 export function captureLoginHashInFrame(params: {
   url: string;
   hashKey: string;
-  signal?: AbortSignal;
-}): Promise<string> {
-  return new Promise((resolve, reject) => {
+  signal: AbortSignal;
+}): Effect.Effect<string, Error> {
+  return Effect.callback<string, Error>((resume) => {
+    const cancelled = () => Effect.fail(new Error("Sign-in was cancelled"));
+    if (params.signal.aborted) return resume(cancelled());
     const frame = document.createElement("iframe");
     frame.setAttribute("aria-hidden", "true");
     frame.tabIndex = -1;
     frame.style.display = "none";
-    let pollTimer: ReturnType<typeof setInterval> | undefined;
-    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
-    const finish = (error: Error | null, hash?: string) => {
+    const onAbort = () => finish(cancelled());
+    const cleanup = () => {
       clearInterval(pollTimer);
       clearTimeout(timeoutTimer);
-      params.signal?.removeEventListener("abort", onAbort);
+      params.signal.removeEventListener("abort", onAbort);
       frame.remove();
-      if (error) reject(error);
-      else resolve(hash!);
     };
-    const onAbort = () => finish(new Error("Sign-in was cancelled"));
+    const finish = (result: Effect.Effect<string, Error>) => {
+      cleanup();
+      resume(result);
+    };
     /** The hash once the frame is back on this origin, or the error it landed with. */
     const readFrame = (): { hash: string } | { error: string } | null => {
       let location: Location | undefined;
@@ -50,23 +54,27 @@ export function captureLoginHashInFrame(params: {
         hash.get("error");
       return error ? { error } : null;
     };
-    if (params.signal?.aborted) {
-      reject(new Error("Sign-in was cancelled"));
-      return;
-    }
-    params.signal?.addEventListener("abort", onAbort);
-    pollTimer = setInterval(() => {
+    params.signal.addEventListener("abort", onAbort);
+    const pollTimer = setInterval(() => {
       const result = readFrame();
       if (!result) return;
-      if ("hash" in result) finish(null, result.hash);
-      else finish(new Error(result.error));
+      finish(
+        "hash" in result
+          ? Effect.succeed(result.hash)
+          : Effect.fail(new Error(result.error)),
+      );
     }, POLL_INTERVAL_MS);
-    timeoutTimer = setTimeout(
+    const timeoutTimer = setTimeout(
       () =>
-        finish(new Error("Sign-in took too long to start. Please try again.")),
+        finish(
+          Effect.fail(
+            new Error("Sign-in took too long to start. Please try again."),
+          ),
+        ),
       TIMEOUT_MS,
     );
     frame.src = params.url;
     document.body.appendChild(frame);
+    return Effect.sync(cleanup);
   });
 }

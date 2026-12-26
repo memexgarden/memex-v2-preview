@@ -380,4 +380,40 @@ describe("YouTubeInjectionLogic playback", () => {
     expect(pageSyncs()).toEqual([[2], [2]]);
     await logic.cleanup();
   });
+
+  it("stops the search for a player when the injection stops", async () => {
+    vi.useFakeTimers();
+    try {
+      const { logic, video } = createInjection({ player: null });
+      await logic.initialize();
+      await vi.advanceTimersByTimeAsync(400);
+      expect(video.findFirstVideoPlayer).toHaveBeenCalledTimes(2);
+
+      await logic.cleanup();
+
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps one search for a player when the user jumps again", async () => {
+    vi.useFakeTimers();
+    try {
+      const { logic, video } = createInjection({ player: null });
+      await logic.initialize();
+      await vi.advanceTimersByTimeAsync(0);
+      logic.jumpToTime(30);
+      logic.jumpToTime(50);
+      await vi.advanceTimersByTimeAsync(0);
+      video.findFirstVideoPlayer.mockClear();
+
+      await vi.advanceTimersByTimeAsync(400);
+
+      expect(video.findFirstVideoPlayer).toHaveBeenCalledOnce();
+      await logic.cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

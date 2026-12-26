@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   ClaudeLoginServiceInterface,
   ClaudeLoginStatus,
@@ -38,25 +40,36 @@ export class ClaudeLoginService implements ClaudeLoginServiceInterface {
     };
     return true;
   }
-  start = () => this.request<ClaudeLoginStatus>("start");
+  start = () => this.request<ClaudeLoginStatus>({ action: "start" });
   getStatus = () => this.request<ClaudeLoginStatus>();
   submitCode = (code: string) =>
-    this.request<ClaudeLoginStatus>("submit_code", {
-      code,
+    this.request<ClaudeLoginStatus>({
+      action: "submit_code",
+      params: { code },
     });
-  async complete(): Promise<void> {
-    const result = await this.request<{
-      redirect: string;
-    }>("continue");
-    window.location.assign(result.redirect);
-  }
-  async cancel(): Promise<void> {
-    try {
-      if (this.login) await this.request("cancel");
-    } finally {
-      this.login = null;
-    }
-  }
+  complete = () =>
+    Effect.gen({ self: this }, function* () {
+      const { redirect } = yield* this.request<{ redirect: string }>({
+        action: "continue",
+      });
+      yield* Effect.try({
+        try: () => window.location.assign(redirect),
+        catch: (error) => error,
+      });
+    });
+  cancel = () =>
+    Effect.suspend(() => {
+      const login = this.login;
+      if (!login) return Effect.void;
+      return this.request({ action: "cancel" }).pipe(
+        Effect.asVoid,
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.login === login) this.login = null;
+          }),
+        ),
+      );
+    });
   open(url: string): void {
     const destination = new URL(url).origin;
     if (
@@ -70,38 +83,58 @@ export class ClaudeLoginService implements ClaudeLoginServiceInterface {
     }
     window.open(url, "_blank", "noopener,noreferrer");
   }
-  private async request<T>(
-    action?: string,
-    params: Record<string, string> = {},
-  ): Promise<T> {
-    if (!this.login) throw new Error("Start Claude sign-in again.");
-    const response = await fetch(
-      `${this.deps.origin}/identity/claude/login?id=${encodeURIComponent(this.login.id)}`,
-      {
-        method: action ? "POST" : "GET",
-        headers: {
-          Authorization: `Bearer ${this.login.secret}`,
-          ...(action
-            ? {
-                "Content-Type": "application/x-www-form-urlencoded",
-              }
-            : {}),
-        },
-        body: action
-          ? new URLSearchParams({
-              action,
-              ...params,
-            })
-          : undefined,
-        cache: "no-store",
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    const data = await response.json();
-    if (!response.ok)
-      throw new Error(
-        data.error_description || "Claude sign-in failed. Please start again.",
+  /** A request with an action changes the login, so interruption never stops it. */
+  private request<T>({
+    action,
+    params,
+  }: {
+    action?: string;
+    params?: Record<string, string>;
+  } = {}): Effect.Effect<T, unknown> {
+    const send = Effect.gen({ self: this }, function* () {
+      const login = this.login;
+      if (!login) {
+        return yield* Effect.fail(new Error("Start Claude sign-in again."));
+      }
+      const signal = combineSignals(
+        yield* Effect.abortSignal,
+        AbortSignal.timeout(15_000),
       );
-    return data;
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          fetch(
+            `${this.deps.origin}/identity/claude/login?id=${encodeURIComponent(login.id)}`,
+            {
+              method: action ? "POST" : "GET",
+              headers: {
+                Authorization: `Bearer ${login.secret}`,
+                ...(action
+                  ? { "Content-Type": "application/x-www-form-urlencoded" }
+                  : {}),
+              },
+              body: action
+                ? new URLSearchParams({ action, ...params })
+                : undefined,
+              cache: "no-store",
+              signal,
+            },
+          ),
+        catch: (error) => error,
+      });
+      const data = yield* Effect.tryPromise({
+        try: () => response.json(),
+        catch: (error) => error,
+      });
+      if (!response.ok || !data) {
+        return yield* Effect.fail(
+          new Error(
+            data?.error_description ||
+              "Claude sign-in failed. Please start again.",
+          ),
+        );
+      }
+      return data as T;
+    }).pipe(Effect.scoped);
+    return action ? Effect.uninterruptible(send) : send;
   }
 }

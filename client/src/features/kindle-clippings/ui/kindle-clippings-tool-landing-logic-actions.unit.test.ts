@@ -23,9 +23,10 @@ describe("KindleClippingsToolLandingLogic view settings", () => {
     logic.selectFormat("json");
     expect(logic.state.format).toBe("json");
     logic.setFormat("csv");
-    await settled();
 
-    expect(saved.map((state) => state.format)).toEqual(["csv", "json", "csv"]);
+    await expect
+      .poll(() => saved.map((state) => state.format))
+      .toEqual(["csv", "json", "csv"]);
   });
 
   it("does not save the format before a parse", async () => {
@@ -48,12 +49,12 @@ describe("KindleClippingsToolLandingLogic view settings", () => {
     expect(logic.state.visibleBooks.map((book) => book.clientBookKey)).toEqual([
       THINKING_KEY,
     ]);
-    expect(
-      logic.state.visibleClippingEntities.map(({ entity }) => entity.text),
-    ).toEqual(["Focusing illusion"]);
+    expect(logic.state.visibleClippings.map(({ content }) => content)).toEqual([
+      "Focusing illusion",
+    ]);
 
     logic.setQuery("kahneman");
-    expect(logic.state.visibleClippingEntities).toHaveLength(2);
+    expect(logic.state.visibleClippings).toHaveLength(2);
 
     logic.setSelectedBookKey(ATOMIC_KEY);
     expect(logic.state.selectedBookKey).toBe(THINKING_KEY);
@@ -61,8 +62,8 @@ describe("KindleClippingsToolLandingLogic view settings", () => {
     logic.setQuery("");
     logic.setSelectedBookKey(ATOMIC_KEY);
     expect(logic.state.selectedBook?.title).toBe("Atomic Habits");
-    await settled();
 
+    await expect.poll(() => saved).toHaveLength(5);
     expect(
       saved.map(({ query, selectedBookKey }) => [query, selectedBookKey]),
     ).toEqual([
@@ -179,10 +180,7 @@ describe("KindleClippingsToolLandingLogic actions", () => {
   });
 
   it("saves the import with its start time and opens the dashboard", async () => {
-    const previous = new Date(2026, 0, 2).getTime();
-    const { persistence, saved } = createPersistence({
-      lastManualImportStartedAt: previous,
-    });
+    const { persistence, saved } = createPersistence();
     const { logic, redirectTo } = createLandingLogic({ persistence });
     await logic.processText(CLIPPINGS_TEXT);
     saved.length = 0;
@@ -190,10 +188,7 @@ describe("KindleClippingsToolLandingLogic actions", () => {
     await logic.onSaveAndSearchClick();
 
     expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({
-      manualImportStartedAt: NOW_MS,
-      previousManualImportStartedAt: previous,
-    });
+    expect(saved[0]).toMatchObject({ manualImportStartedAt: NOW_MS });
     expect(redirectTo).toHaveBeenCalledWith("/dashboard?kindleImport=auth");
     expect(logic.state.saveAndSearchState).toBe("success");
   });
@@ -243,15 +238,15 @@ describe("KindleClippingsToolLandingLogic actions", () => {
 
   it("does not start over during a save and search", async () => {
     const { persistence } = createPersistence();
-    const read = deferred<number | null>();
-    persistence.getLastManualImportStartedAt.mockReturnValueOnce(read.promise);
+    const stored = deferred<void>();
     const { logic } = createLandingLogic({ persistence });
     await logic.processText(CLIPPINGS_TEXT);
+    persistence.saveLastImportState.mockReturnValueOnce(stored.promise);
 
     const saving = logic.onSaveAndSearchClick();
     logic.onNewClick();
     expect(logic.state.sourceText).toBe(CLIPPINGS_TEXT);
-    read.resolve(null);
+    stored.resolve();
     await saving;
 
     expect(persistence.deleteLastImportState).not.toHaveBeenCalled();
@@ -268,8 +263,7 @@ describe("KindleClippingsToolLandingLogic actions", () => {
 
     logic.setFormat("csv");
     logic.setQuery("habits");
-    await settled();
-    await settled();
+    await expect.poll(() => saved).toHaveLength(1);
 
     expect(capturedErrors).toEqual([
       {

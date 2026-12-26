@@ -7,6 +7,7 @@ import type {
   TextSelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { HighlightElement } from "../utils/highlighter";
 import { AnnotationHighlightingTestService } from "../services/annotation-highlighting-test-service";
@@ -81,16 +82,18 @@ class FakePageAnnotations extends AnnotationHighlightingTestService {
       return Effect.succeed(rendered);
     });
   override createHighlightSelector: Dependencies["annotations"]["createHighlightSelector"] =
-    async (selection, contentId, externalId, userId, color) =>
-      selection.toString()
-        ? (createTestSelector("new", {
-            target_id: contentId,
-            external_id: externalId,
-            user_id: userId,
-            color,
-            quote: selection.toString(),
-          }) as TextSelectorEntity)
-        : null;
+    (selection, contentId, externalId, userId, color) =>
+      Effect.sync(() =>
+        selection.toString()
+          ? (createTestSelector("new", {
+              target_id: contentId,
+              external_id: externalId,
+              user_id: userId,
+              color,
+              quote: selection.toString(),
+            }) as TextSelectorEntity)
+          : null,
+      );
   override findHighlightsByContentId = (id: string): HighlightElement[] => [
     ...document.querySelectorAll<HighlightElement>(`[data-content-id="${id}"]`),
   ];
@@ -150,7 +153,10 @@ export function createHighlightAnchoringFixture(
   const events: Parameters<Dependencies["events"]["emitDetached"]>[0][] = [];
   const reports: unknown[] = [];
   const incoming = new EventEmitter<
-    Extract<ExtUIEvent, { type: "annotationVisibilityModeChanged" }>
+    Extract<
+      ExtUIEvent,
+      { type: "annotationVisibilityModeChanged" | "scrollToHighlight" }
+    >
   >();
   const contentEntities = Object.fromEntries(
     [PAGE, ...(params.entities ?? [])].map((entity) => [entity.id, entity]),
@@ -173,6 +179,10 @@ export function createHighlightAnchoringFixture(
         openPageAndScrollToSelector: async () => undefined as never,
         getContentEntities: async () => [],
       },
+      writeApp: {
+        state: { user: { id: "me" } as never },
+        plugins: { highlightSaves: new KeyedSavesPlugin() },
+      },
       webExtension: {
         isCommandBridgeReady: () => true,
         sendCommandBridgeMessage: () => Effect.succeed({ status: "success" }),
@@ -189,8 +199,8 @@ export function createHighlightAnchoringFixture(
         emitDetached: (event) => void events.push(event),
       },
       updateContentEntity: () => undefined,
-      deleteAnnotation: async () => undefined,
       isExtensionContextInvalid: () => false,
+      hasReaderDocument: () => false,
       ...params.overrides,
     });
   return {

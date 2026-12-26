@@ -11,6 +11,7 @@ export function cleanUpGlobalUIParts({
   parts: GlobalUIParts;
   cleanupRpcServer: () => void;
 }): void {
+  parts.globalLoad.cleanUp();
   parts.boot.cleanUp();
   parts.overlays.cleanUp();
   parts.saveNotification.cleanUp();

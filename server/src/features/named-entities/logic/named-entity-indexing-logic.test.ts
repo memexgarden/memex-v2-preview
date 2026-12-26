@@ -1,5 +1,7 @@
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
+import { describe, expect, it } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import type { OpenRouterChatOptions } from "../../open-router/types";
 import type {
@@ -16,8 +18,12 @@ import type {
 } from "../types";
 import { NamedEntityIndexingLogic } from "./named-entity-indexing-logic";
 
-const NOW = "2026-10-12T08:00:00.000Z";
-const AFTER_FIRST_BACKOFF = "2026-10-12T08:00:30.000Z";
+const UNFINISHED = [
+  "pending_extraction",
+  "extracting",
+  "pending_resolution",
+  "resolving",
+];
 const CONTENT_ID = "content-1";
 const GENERATION = "generation-1";
 
@@ -64,7 +70,6 @@ function answerWithNamesInText(options: OpenRouterChatOptions) {
 type IndexingJobState = NamedEntityIndexingJob & Record<string, unknown>;
 type BatchState = ExtractionBatchJobRecord & {
   id: string;
-  next_retry_at?: string | null;
 } & Record<string, unknown>;
 
 class InMemoryIndexingStorage implements StorageInterface {
@@ -84,8 +89,8 @@ class InMemoryIndexingStorage implements StorageInterface {
     this.contentEntity!.metadata = params.metadata;
     this.statusHistory.push(`content:${params.metadata.named_entity_status}`);
   }
-  async loadSearchChunks() {
-    return this.chunks;
+  loadSearchChunks() {
+    return Effect.sync(() => this.chunks);
   }
   async hasExtractionBatchJobs(jobId: string) {
     return this.batches.some((batch) => batch.parentJobId === jobId);
@@ -98,15 +103,32 @@ class InMemoryIndexingStorage implements StorageInterface {
       })),
     );
   }
-  async updateIndexingJob(
-    jobId: string,
-    update: Parameters<StorageInterface["updateIndexingJob"]>[1],
-  ) {
-    Object.assign(
-      this.jobs.find(({ id }) => id === jobId)!,
-      update,
+  loadUnfinishedIndexingJob(jobId: string) {
+    return Effect.sync(() => {
+      const job = this.jobs.find(
+        ({ id, status }) => id === jobId && UNFINISHED.includes(status),
+      );
+      return job ? { ...job } : null;
+    });
+  }
+  listUnfinishedIndexingJobIds() {
+    return Effect.sync(() =>
+      this.jobs
+        .filter(({ status }) => UNFINISHED.includes(status))
+        .map(({ id }) => id),
     );
-    this.statusHistory.push(`job:${update.status}`);
+  }
+  updateUnfinishedIndexingJob(
+    jobId: string,
+    update: Parameters<StorageInterface["updateUnfinishedIndexingJob"]>[1],
+  ) {
+    return Effect.sync(() => {
+      const job = this.jobs.find(({ id }) => id === jobId)!;
+      if (!UNFINISHED.includes(job.status)) return false;
+      Object.assign(job, update);
+      if (update.status) this.statusHistory.push(`job:${update.status}`);
+      return true;
+    });
   }
   async updateExtractionBatchJob(
     batchId: string,
@@ -126,66 +148,36 @@ class InMemoryIndexingStorage implements StorageInterface {
   async insertStagedMentions(records: StagedMentionWrite[]) {
     this.stagedMentions.push(...records);
   }
-  async loadPendingExtractionBatches(jobId: string) {
-    return this.batches.filter(
-      (batch) =>
-        batch.parentJobId === jobId &&
-        batch.status === "pending" &&
-        (!batch.next_retry_at ||
-          batch.next_retry_at <= new Date().toISOString()),
-    );
-  }
-  async loadNextPendingExtractionBatchRetryAt(
-    jobId: string,
-    { nullsFirst = true }: { nullsFirst?: boolean } = {},
-  ) {
-    const pending = this.batches.filter(
-      (batch) => batch.parentJobId === jobId && batch.status === "pending",
-    );
-    const times = pending
-      .flatMap((batch) => (batch.next_retry_at ? [batch.next_retry_at] : []))
-      .sort();
-    return nullsFirst && times.length < pending.length
-      ? null
-      : (times[0] ?? null);
-  }
-  async resetRunningExtractionBatches(jobId: string) {
-    for (const batch of this.batches) {
-      if (batch.parentJobId === jobId && batch.status === "running") {
-        batch.status = "pending";
-      }
-    }
-  }
-  async loadExtractionBatchStatusCounts(jobId: string) {
-    const counts = new Map<string, number>();
-    for (const batch of this.batches) {
-      if (batch.parentJobId === jobId) {
-        counts.set(batch.status, (counts.get(batch.status) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }
-  async claimExtractionJobs(limit: number) {
-    return this.jobs
-      .filter(({ status }) => status === "pending_extraction")
-      .slice(0, limit);
-  }
-  async claimResolutionJob() {
-    return (
-      this.jobs.find(({ status }) => status === "pending_resolution") ?? null
+  loadUnfinishedExtractionBatches(jobId: string) {
+    return Effect.sync(() =>
+      this.batches
+        .filter(
+          (batch) =>
+            batch.parentJobId === jobId && batch.status !== "completed",
+        )
+        .map((batch) => ({ ...batch })),
     );
   }
   async loadStagedMentions() {
     return this.stagedMentions;
   }
-  async loadExtractionBatchUnits(jobId: string) {
-    return this.batches
-      .filter((batch) => batch.parentJobId === jobId)
-      .map(({ units }) => units);
+  loadExtractionBatchUnits(jobId: string) {
+    return Effect.sync(() =>
+      this.batches
+        .filter((batch) => batch.parentJobId === jobId)
+        .map(({ units }) => units),
+    );
   }
 }
 
-function setupTest(options: { verbose?: boolean; maxAttempts?: number } = {}) {
+function setupTest(
+  options: {
+    verbose?: boolean;
+    maxAttempts?: number;
+    attempts?: number;
+    extractionRequestConcurrency?: number;
+  } = {},
+) {
   const storage = new InMemoryIndexingStorage();
   storage.contentEntity = {
     id: CONTENT_ID,
@@ -202,7 +194,7 @@ function setupTest(options: { verbose?: boolean; maxAttempts?: number } = {}) {
       userId: "user-1",
       indexingGenerationId: GENERATION,
       status: "pending_extraction",
-      attempts: 0,
+      attempts: options.attempts ?? 0,
       maxAttempts: options.maxAttempts ?? 3,
     },
   ];
@@ -227,20 +219,24 @@ function setupTest(options: { verbose?: boolean; maxAttempts?: number } = {}) {
     received: [] as ResolveNamedEntityMentionsParams[],
     persisted: [] as PersistNamedEntityResolutionParams[],
     beforeResult: async () => {},
-    async resolveMentions(params: ResolveNamedEntityMentionsParams) {
-      this.received.push(params);
-      await this.beforeResult();
-      return {
-        resolvedMentions: params.mentions.map((mention) => ({
-          ...mention,
-          namedEntityId: `entity:${mention.canonicalNameGuess}`,
-          canonicalName: mention.canonicalNameGuess,
-        })),
-        skippedMentions: [],
-      };
+    resolveMentions(params: ResolveNamedEntityMentionsParams) {
+      return attempt(async () => {
+        this.received.push(params);
+        await this.beforeResult();
+        return {
+          resolvedMentions: params.mentions.map((mention) => ({
+            ...mention,
+            namedEntityId: `entity:${mention.canonicalNameGuess}`,
+            canonicalName: mention.canonicalNameGuess,
+          })),
+          skippedMentions: [],
+        };
+      });
     },
-    async persistResolution(params: PersistNamedEntityResolutionParams) {
-      this.persisted.push(params);
+    persistResolution(params: PersistNamedEntityResolutionParams) {
+      return Effect.sync(() => {
+        this.persisted.push(params);
+      });
     },
   };
   const logic = new NamedEntityIndexingLogic({
@@ -254,33 +250,23 @@ function setupTest(options: { verbose?: boolean; maxAttempts?: number } = {}) {
     },
     // One unit in each batch: the author metadata, then the three paragraphs.
     batchLimits: { maxBatchUnits: 1 },
+    extractionRequestConcurrency: options.extractionRequestConcurrency ?? 20,
+    retryBaseDelayMs: 1,
     batchLogging: { isVitest: false, verbose: options.verbose ?? false },
     resolution,
   });
-  return { storage, openRouter, logs, resolution, logic };
+  const index = () => Effect.runPromise(logic.indexJob("job-1"));
+  return { storage, openRouter, logs, resolution, logic, index };
 }
 
 describe("NamedEntityIndexingLogic", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("stages the mentions of each batch and queues the job for resolution", async () => {
-    const { storage, logic, logs } = setupTest({ verbose: true });
-
-    await expect(logic.drainExtractionJobs({ limit: 1 })).resolves.toEqual({
-      claimed: 1,
-      completed: 1,
-      failed: 0,
+  it("extracts each batch, then resolves the mentions in the same run", async () => {
+    const { storage, openRouter, resolution, index, logs } = setupTest({
+      verbose: true,
     });
 
-    expect(storage.jobs[0]).toMatchObject({
-      status: "pending_resolution",
-      extraction_finished_at: NOW,
-    });
+    expect(await index()).toBe("completed");
+
     expect(storage.batches.map(({ status }) => status)).toEqual(
       Array(4).fill("completed"),
     );
@@ -296,56 +282,95 @@ describe("NamedEntityIndexingLogic", () => {
     expect(
       storage.stagedMentions.map((mention) => [
         mention.batchJobId,
-        mention.unitId,
         mention.searchChunkId,
         mention.selectorContentEntityId,
-        mention.mentionText,
         mention.normalizedMention,
       ]),
     ).toEqual([
-      ["batch-1", "chunk-0", "chunk-0", "selector-0", "Claude", "claude"],
-      ["batch-2", "chunk-1", "chunk-1", "selector-1", "Reddit", "reddit"],
-      ["batch-2", "chunk-1", "chunk-1", "selector-1", "Amazon", "amazon"],
-      [
-        "batch-3",
-        "chunk-2",
-        "chunk-2",
-        "selector-2",
-        COMPANY,
-        "quest nutrition",
-      ],
+      ["batch-1", "chunk-0", "selector-0", "claude"],
+      ["batch-2", "chunk-1", "selector-1", "reddit"],
+      ["batch-2", "chunk-1", "selector-1", "amazon"],
+      ["batch-3", "chunk-2", "selector-2", "quest nutrition"],
     ]);
-    expect(storage.statusHistory.slice(-2)).toEqual([
-      "job:pending_resolution",
-      "content:pending_resolution",
+    expect(resolution.received[0].contentRow).toMatchObject({
+      id: CONTENT_ID,
+      author_name: post.authorName,
+    });
+    expect(resolution.received[0].unitsById.get("chunk-2")?.text).toBe(
+      COMPANY_TEXT,
+    );
+    expect(
+      resolution.persisted[0].resolvedMentions.map(
+        ({ mentionText }) => mentionText,
+      ),
+    ).toEqual(["Claude", "Reddit", "Amazon", COMPANY]);
+    expect(
+      storage.statusHistory.filter((entry) => !entry.startsWith("batch")),
+    ).toEqual([
+      "job:extracting",
+      "content:extracting",
+      "job:resolving",
+      "content:resolving",
+      "job:completed",
+      "content:completed",
     ]);
+    expect(storage.jobs[0]).toMatchObject({ attempts: 1, last_error: null });
     expect(
       logs.flatMap(({ fields }) => (fields?.batchJobId ? fields.status : [])),
     ).toEqual([...Array(4).fill("started"), ...Array(4).fill("completed")]);
+
+    // A repeated call must not pay for the item again.
+    expect(await index()).toBe("already_ended");
+    expect(openRouter.chatCalls).toHaveLength(4);
+    expect(resolution.persisted).toHaveLength(1);
   });
 
-  it("replaces the staged mentions of a batch and drops mentions of unknown units", async () => {
-    const { storage, openRouter, logic } = setupTest();
-    storage.chunks = storage.chunks.slice(0, 1);
-    await logic.drainExtractionJobs({});
-    expect(storage.stagedMentions).toHaveLength(1);
-    storage.jobs[0].status = "pending_extraction";
-    storage.batches[1].status = "running";
-    openRouter.setMockResponse("chat", {
-      content: JSON.stringify({
-        mentions: [{ unitId: "other-unit", mentionText: "Claude" }],
-      }),
+  it("resumes with only the batches that did not finish", async () => {
+    // One request at a time, so the last batch does not start.
+    const { storage, openRouter, index, resolution, logic } = setupTest({
+      extractionRequestConcurrency: 1,
     });
+    const controller = new AbortController();
+    openRouter.setMockResponse("chat", async (request) => {
+      if (readUnits(request)[0].unitId === "chunk-1") {
+        controller.abort();
+        return new Promise<never>(() => {});
+      }
+      return answerWithNamesInText(request);
+    });
+    await expect(
+      Effect.runPromise(logic.indexJob("job-1"), { signal: controller.signal }),
+    ).rejects.toThrow();
 
-    await logic.drainExtractionJobs({});
+    // The stop is no failure and does not use up an attempt.
+    expect(storage.jobs[0]).toMatchObject({
+      status: "extracting",
+      attempts: 0,
+    });
+    const unfinished = storage.batches.filter(
+      ({ status }) => status !== "completed",
+    );
+    expect(unfinished.map(({ id }) => id)).toEqual(["batch-2", "batch-3"]);
 
-    expect(storage.stagedMentions).toEqual([]);
-    expect(storage.batches[1].status).toBe("completed");
-    expect(storage.jobs[0].status).toBe("pending_resolution");
+    const requested: string[] = [];
+    openRouter.setMockResponse("chat", async (request) => {
+      requested.push(readUnits(request)[0].unitId);
+      return answerWithNamesInText(request);
+    });
+    expect(await index()).toBe("completed");
+    expect(requested).toEqual(["chunk-1", "chunk-2"]);
+    expect(
+      resolution.persisted[0].resolvedMentions
+        .map(({ mentionText }) => mentionText)
+        .sort(),
+    ).toEqual(["Amazon", "Claude", COMPANY, "Reddit"]);
   });
 
-  it("shares the batch concurrency of unclaimed jobs with the claimed job", async () => {
-    const { openRouter, logic } = setupTest();
+  it("keeps the extraction requests of all items within the limit", async () => {
+    const { storage, openRouter, logic } = setupTest({
+      extractionRequestConcurrency: 3,
+    });
+    storage.jobs.push({ ...storage.jobs[0], id: "job-2" });
     let running = 0;
     let highest = 0;
     openRouter.setMockResponse("chat", async (request) => {
@@ -356,119 +381,117 @@ describe("NamedEntityIndexingLogic", () => {
       return answerWithNamesInText(request);
     });
 
-    await logic.drainExtractionJobs({ limit: 3, batchConcurrency: 1 });
+    await Promise.all(
+      ["job-1", "job-2"].map((id) => Effect.runPromise(logic.indexJob(id))),
+    );
 
     expect(highest).toBe(3);
   });
 
-  it("waits for the backoff of a failed batch, then finishes the job", async () => {
-    const { storage, openRouter, logic, logs } = setupTest();
+  it("resolves one item at a time", async () => {
+    const { storage, resolution, logic } = setupTest();
+    storage.jobs.push({ ...storage.jobs[0], id: "job-2" });
+    let running = 0;
+    let highest = 0;
+    resolution.beforeResult = async () => {
+      running += 1;
+      highest = Math.max(highest, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+    };
+
+    await Promise.all(
+      ["job-1", "job-2"].map((id) => Effect.runPromise(logic.indexJob(id))),
+    );
+
+    expect(resolution.received).toHaveLength(2);
+    expect(highest).toBe(1);
+  });
+
+  it("repeats only a batch that timed out", async () => {
+    const { storage, openRouter, index, logs } = setupTest();
+    const requested: string[] = [];
     openRouter.setMockResponse("chat", async (request) => {
-      if (readUnits(request)[0].unitId === "chunk-1") {
+      const { unitId } = readUnits(request)[0];
+      requested.push(unitId);
+      if (
+        unitId === "chunk-1" &&
+        requested.filter((id) => id === unitId).length === 1
+      ) {
         throw new DOMException("Signal timed out.", "TimeoutError");
       }
       return answerWithNamesInText(request);
     });
 
-    await expect(
-      logic.drainExtractionJobs({ limit: 1, batchConcurrency: 3 }),
-    ).resolves.toEqual({ claimed: 1, completed: 0, failed: 0 });
+    expect(await index()).toBe("completed");
 
-    // The first group of three has the failure. The last batch did not start.
-    expect(storage.batches.map(({ status }) => status)).toEqual([
-      "completed",
-      "completed",
-      "pending",
-      "pending",
-    ]);
+    expect(requested.filter((id) => id === "chunk-1")).toHaveLength(2);
+    expect(requested).toHaveLength(5);
+    expect(storage.jobs[0]).toMatchObject({ status: "completed", attempts: 2 });
     expect(storage.batches[2]).toMatchObject({
+      status: "completed",
       attempts: 1,
-      last_error: "Signal timed out.",
-      next_retry_at: AFTER_FIRST_BACKOFF,
-      finished_at: null,
-    });
-    expect(storage.jobs[0]).toMatchObject({
-      status: "pending_extraction",
-      attempts: 0,
-      last_error: "Signal timed out.",
-      next_retry_at: AFTER_FIRST_BACKOFF,
     });
     expect(
       logs.find(({ message }) => message.endsWith("batch timed out"))?.fields,
-    ).toEqual({
+    ).toMatchObject({
       contentEntityId: CONTENT_ID,
-      parentJobId: "job-1",
-      indexingGenerationId: GENERATION,
       batchJobId: "batch-2",
-      batchIndex: 2,
-      contentType: "facebook-post",
       attempt: 1,
-      maxAttempts: 3,
       unitCount: 1,
       charCount: RESEARCH_TEXT.length,
-      units: [
-        {
-          unitId: "chunk-1",
-          searchChunkId: "chunk-1",
-          selectorContentEntityId: "selector-1",
-          chars: RESEARCH_TEXT.length,
-        },
-      ],
     });
-    expect(
-      logs.filter(({ message }) => message.endsWith("batch timing")),
-    ).toEqual([
-      expect.objectContaining({
-        fields: expect.objectContaining({
-          status: "failed",
-          batchJobId: "batch-2",
-        }),
-      }),
-    ]);
-
-    // Before the backoff ends only the batch that did not start can run.
-    await logic.drainExtractionJobs({});
-    expect(storage.jobs[0]).toMatchObject({
-      status: "pending_extraction",
-      next_retry_at: AFTER_FIRST_BACKOFF,
-    });
-
-    vi.setSystemTime(new Date(AFTER_FIRST_BACKOFF));
-    openRouter.setMockResponse("chat", async (request) =>
-      answerWithNamesInText(request),
-    );
-    await expect(logic.drainExtractionJobs({})).resolves.toMatchObject({
-      completed: 1,
-    });
-    expect(storage.jobs[0].status).toBe("pending_resolution");
   });
 
-  it("fails the job when a batch has no attempts left", async () => {
-    const { storage, openRouter, logic } = setupTest({ maxAttempts: 1 });
+  it("fails the job with its error after the last attempt", async () => {
+    const { storage, openRouter, index } = setupTest({ maxAttempts: 2 });
     openRouter.setMockResponse("chat", { content: "not JSON" });
 
-    await expect(logic.drainExtractionJobs({})).resolves.toMatchObject({
-      completed: 0,
-    });
+    expect(await index()).toBe("failed");
 
     const lastError = "Named entity extraction response is invalid JSON";
+    expect(openRouter.chatCalls).toHaveLength(8);
     expect(storage.batches[0]).toMatchObject({
       status: "failed",
-      attempts: 1,
-      next_retry_at: null,
-      finished_at: NOW,
+      attempts: 2,
+      last_error: lastError,
     });
     expect(storage.jobs[0]).toMatchObject({
       status: "failed",
-      attempts: 1,
+      attempts: 2,
       last_error: lastError,
-      next_retry_at: null,
-      finished_at: NOW,
+      finished_at: expect.any(String),
     });
     expect(storage.contentEntity?.metadata).toMatchObject({
       author_name: post.authorName,
       named_entity_status: "failed",
       named_entity_error: lastError,
+    });
+  });
+
+  it("repeats a failed resolution without new extraction requests", async () => {
+    const { storage, openRouter, resolution, index } = setupTest();
+    resolution.beforeResult = async () => {
+      if (resolution.received.length === 1) throw new Error("Unavailable");
+    };
+
+    expect(await index()).toBe("completed");
+
+    expect(openRouter.chatCalls).toHaveLength(4);
+    expect(storage.jobs[0].attempts).toBe(2);
+    expect(resolution.persisted).toHaveLength(1);
+  });
+
+  it("fails a job whose last attempt ended with the process", async () => {
+    const { storage, openRouter, index } = setupTest({ attempts: 3 });
+    storage.jobs[0].status = "extracting";
+
+    expect(await index()).toBe("failed");
+
+    expect(openRouter.chatCalls).toEqual([]);
+    expect(storage.jobs[0]).toMatchObject({
+      status: "failed",
+      last_error: "The process stopped during the last attempt",
     });
   });
 
@@ -480,13 +503,12 @@ describe("NamedEntityIndexingLogic", () => {
     const deleted = setupTest();
     deleted.storage.contentEntity = null;
 
-    await stale.logic.drainExtractionJobs({});
-    await deleted.logic.drainExtractionJobs({});
+    expect(await stale.index()).toBe("cancelled");
+    expect(await deleted.index()).toBe("cancelled");
 
     expect(stale.storage.jobs[0]).toMatchObject({
       status: "cancelled",
       last_error: "Named entity indexing generation is stale",
-      finished_at: NOW,
     });
     expect(deleted.storage.jobs[0]).toMatchObject({
       status: "cancelled",
@@ -496,96 +518,25 @@ describe("NamedEntityIndexingLogic", () => {
     expect(deleted.openRouter.chatCalls).toEqual([]);
   });
 
-  it("resolves the staged mentions once and completes the job", async () => {
-    const { storage, resolution, logic } = setupTest();
-    await logic.drainExtractionJobs({});
-    storage.stagedMentions.push(
-      { ...storage.stagedMentions[0] },
-      { ...storage.stagedMentions[0], extractionCertainty: "not-a-certainty" },
-    );
-
-    await expect(logic.drainResolutionJobs()).resolves.toEqual({
-      claimed: 1,
-      completed: 1,
-      failed: 0,
-    });
-
-    expect(
-      resolution.received[0].mentions.map(({ mentionText }) => mentionText),
-    ).toEqual(["Claude", "Reddit", "Amazon", COMPANY]);
-    expect(resolution.received[0].contentRow).toMatchObject({
-      id: CONTENT_ID,
-      author_name: post.authorName,
-    });
-    expect(resolution.received[0].unitsById.get("chunk-2")).toEqual({
-      unitId: "chunk-2",
-      text: COMPANY_TEXT,
-      searchChunkId: "chunk-2",
-      selectorContentEntityId: "selector-2",
-      metadata: { anchor_selector_content_id: "selector-2" },
-    });
-    expect(resolution.persisted).toHaveLength(1);
-    expect(storage.jobs[0]).toMatchObject({
-      status: "completed",
-      resolution_finished_at: NOW,
-      finished_at: NOW,
-    });
-    expect(storage.contentEntity?.metadata).toMatchObject({
-      named_entity_status: "completed",
-      named_entity_completed_at: NOW,
-    });
-    await expect(logic.drainResolutionJobs()).resolves.toEqual({
-      claimed: 0,
-      completed: 0,
-      failed: 0,
-    });
-  });
-
   it("does not persist a resolution when a newer generation started", async () => {
-    const { storage, resolution, logic } = setupTest();
-    await logic.drainExtractionJobs({});
+    const { storage, resolution, index } = setupTest();
     resolution.beforeResult = async () => {
+      storage.jobs[0].status = "cancelled";
+      storage.jobs[0].last_error = "Superseded";
       storage.contentEntity!.metadata = {
         named_entity_generation_id: "generation-2",
       };
     };
 
-    await expect(logic.drainResolutionJobs()).resolves.toEqual({
-      claimed: 1,
-      completed: 0,
-      failed: 0,
-    });
+    expect(await index()).toBe("cancelled");
 
     expect(resolution.persisted).toEqual([]);
     expect(storage.jobs[0]).toMatchObject({
       status: "cancelled",
-      last_error: "Named entity indexing generation became stale",
+      last_error: "Superseded",
     });
-  });
-
-  it("queues the job again after a resolution failure", async () => {
-    const { storage, resolution, logic } = setupTest();
-    await logic.drainExtractionJobs({});
-    resolution.beforeResult = async () => {
-      throw new Error("Unavailable");
-    };
-
-    await expect(logic.drainResolutionJobs()).resolves.toEqual({
-      claimed: 1,
-      completed: 0,
-      failed: 1,
-    });
-
-    expect(storage.jobs[0]).toMatchObject({
-      status: "pending_extraction",
-      attempts: 1,
-      last_error: "Unavailable",
-      next_retry_at: AFTER_FIRST_BACKOFF,
-      finished_at: null,
-    });
-    expect(storage.contentEntity?.metadata).toMatchObject({
-      named_entity_status: "queued",
-      named_entity_error: "Unavailable",
+    expect(storage.contentEntity?.metadata).toEqual({
+      named_entity_generation_id: "generation-2",
     });
   });
 });

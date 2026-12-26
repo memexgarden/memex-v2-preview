@@ -15,8 +15,7 @@ function dashboardClosed(signal: AbortSignal): Effect.Effect<never, Error> {
 }
 
 /**
- * Runs a page tool for browser agents, whose API needs a Promise. A dashboard
- * that closes stops the load. A tool that started finishes, because it can
+ * Runs a page tool for browser agents. A dashboard that closes stops the load. A tool that started finishes, because it can
  * close the dashboard itself.
  */
 export function runPageTool<Target, Output>({
@@ -27,11 +26,9 @@ export function runPageTool<Target, Output>({
   signal: AbortSignal;
   load: Effect.Effect<Target, unknown>;
   execute: (target: Target) => Effect.Effect<Output, unknown>;
-}): Promise<Output> {
+}): Effect.Effect<Output, unknown> {
   const closed = dashboardClosed(signal);
-  return Effect.runPromise(
-    Effect.raceFirst(closed, load).pipe(
-      Effect.flatMap((target) => (signal.aborted ? closed : execute(target))),
-    ),
+  return Effect.raceFirst(closed, load).pipe(
+    Effect.flatMap((target) => (signal.aborted ? closed : execute(target))),
   );
 }

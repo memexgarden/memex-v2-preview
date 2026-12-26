@@ -396,4 +396,24 @@ describe("ResolvedImageCandidateLogic", () => {
       ]);
     }
   });
+
+  it.each(["close", "new source"] as const)(
+    "ends its background request on %s",
+    async (trigger) => {
+      const ctx = setupCandidate({ src: thumbnailAsset.url });
+      const initP = ctx.logic.initialize();
+      await ctx.waitForFetch(0);
+      const [, options] = vi.mocked(ctx.imageSupport.fetchImage).mock.calls[0];
+      expect(options?.signal?.aborted).toBe(false);
+
+      if (trigger === "close") {
+        await cancelInit(ctx.logic, initP);
+      } else {
+        ctx.update({ src: avatarAsset.url });
+        await initP;
+      }
+
+      expect(options?.signal?.aborted).toBe(true);
+    },
+  );
 });

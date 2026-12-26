@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type {
   AvatarMediaEntry,
@@ -6,7 +7,10 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { getRumbleChannelExternalIdFromUrl } from "@app/common/features/social-media/utils/rumble-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { EnrichmentStopOptions } from "../../core/utils/deferred-enrichment";
 import {
   getRumbleChannelAvatarAssetPath,
   getRumbleVideoThumbnailAssetPath,
@@ -26,49 +30,51 @@ function getChannelAvatarUrl(
     ?.original_url?.trim();
 }
 
+function hasStoredAsset(
+  deps: FunctionHandlerDeps,
+  assetPath: string,
+): Effect.Effect<boolean, unknown> {
+  return deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
+    deps,
+    assetPath,
+  });
+}
+
 /**
  * Stores a channel avatar in our image storage under the channel entity id.
  * Returns whether it uploaded one.
  */
-async function storeRumbleChannelAvatar(params: {
+function storeRumbleChannelAvatar(params: {
   deps: FunctionHandlerDeps;
   channelContentId: string;
   avatarUrl: string | undefined;
-}): Promise<boolean> {
+}): Effect.Effect<boolean> {
+  const { channelContentId, deps } = params;
   const avatarUrl = params.avatarUrl?.trim();
-  if (!avatarUrl) {
-    return false;
-  }
-  const assetPath = getRumbleChannelAvatarAssetPath(params.channelContentId);
-  if (
-    await params.deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-      deps: params.deps,
-      assetPath,
-    })
-  ) {
-    return false;
-  }
-  try {
-    await params.deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-      {
-        deps: params.deps,
-        sourceUrls: [avatarUrl],
-        assetPath,
-      },
+  if (!avatarUrl) return Effect.succeed(false);
+  const assetPath = getRumbleChannelAvatarAssetPath(channelContentId);
+  return Effect.gen(function* () {
+    if (yield* hasStoredAsset(deps, assetPath)) return false;
+    yield* deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
+      { deps, sourceUrls: [avatarUrl], assetPath },
     );
     return true;
-  } catch (error) {
-    reportAsyncEnrichmentIssue({
-      backendSentry: params.deps.services.backendSentry,
-      error,
-      contentType: "rumbleChannel",
-      stage: "download-rumble-channel-avatar",
-      entityId: params.channelContentId,
-      userId: params.deps.userId,
-      extras: { originalUrl: avatarUrl, assetPath },
-    });
-    return false;
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        reportAsyncEnrichmentIssue({
+          backendSentry: deps.services.backendSentry,
+          error,
+          contentType: "rumbleChannel",
+          stage: "download-rumble-channel-avatar",
+          entityId: channelContentId,
+          userId: deps.userId,
+          extras: { originalUrl: avatarUrl, assetPath },
+        });
+        return false;
+      }),
+    ),
+  );
 }
 
 /**
@@ -76,63 +82,58 @@ async function storeRumbleChannelAvatar(params: {
  * entity id and records it in `thumbnail.asset_id`. Returns the media to
  * persist when it changed.
  */
-async function storeRumbleVideoThumbnail(params: {
+function storeRumbleVideoThumbnail(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   metadata: Partial<RumbleContentEntity>;
-}): Promise<RumbleContentEntity["media"] | undefined> {
-  const media = Array.isArray(params.metadata.media)
-    ? params.metadata.media
-    : [];
+}): Effect.Effect<RumbleContentEntity["media"] | undefined> {
+  const { deps, entityId, metadata } = params;
+  const media = Array.isArray(metadata.media) ? metadata.media : [];
   const videoIndex = media.findIndex((entry) => entry.type === "video");
   const video = videoIndex >= 0 ? media[videoIndex] : undefined;
   const thumbnail = video?.type === "video" ? video.thumbnail : undefined;
   const thumbnailUrl = thumbnail?.original_url?.trim();
-  if (!video || !thumbnail || !thumbnailUrl) {
-    return undefined;
-  }
+  if (!video || !thumbnail || !thumbnailUrl) return Effect.succeed(undefined);
 
-  const assetId = params.entityId;
-  const assetPath = getRumbleVideoThumbnailAssetPath(assetId);
+  const assetPath = getRumbleVideoThumbnailAssetPath(entityId);
   const nextMedia = media.map((entry, index) =>
     index === videoIndex
-      ? { ...video, thumbnail: { ...thumbnail, asset_id: assetId } }
+      ? { ...video, thumbnail: { ...thumbnail, asset_id: entityId } }
       : entry,
   );
-  if (
-    await params.deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-      deps: params.deps,
-      assetPath,
-    })
-  ) {
-    return thumbnail.asset_id === assetId ? undefined : nextMedia;
-  }
-  try {
-    await params.deps.mediaEnrichmentWorkflow.uploadRemoteImageWithRailwayFallback(
-      {
-        deps: params.deps,
+  return Effect.gen(function* () {
+    if (yield* hasStoredAsset(deps, assetPath)) {
+      return thumbnail.asset_id === entityId ? undefined : nextMedia;
+    }
+    yield* attemptWrite(async () =>
+      deps.mediaEnrichmentWorkflow.uploadRemoteImageWithRailwayFallback({
+        deps,
         sourceUrl: thumbnailUrl,
         storagePath: `images/${assetPath}`,
         contentType: "rumble",
-        entityId: params.entityId,
-        userId: params.deps.userId ?? undefined,
+        entityId,
+        userId: deps.userId ?? undefined,
         optimizeStage: "optimize-rumble-thumbnail",
         fetchFailureMessage: "Rumble thumbnail fetch failed",
-      },
+      }),
     );
     return nextMedia;
-  } catch (error) {
-    reportAsyncEnrichmentIssue({
-      backendSentry: params.deps.services.backendSentry,
-      error,
-      contentType: "rumble",
-      stage: "download-rumble-thumbnail",
-      entityId: params.entityId,
-      userId: params.deps.userId,
-      extras: { originalUrl: thumbnailUrl, assetPath },
-    });
-    return undefined;
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        reportAsyncEnrichmentIssue({
+          backendSentry: deps.services.backendSentry,
+          error,
+          contentType: "rumble",
+          stage: "download-rumble-thumbnail",
+          entityId,
+          userId: deps.userId,
+          extras: { originalUrl: thumbnailUrl, assetPath },
+        });
+        return undefined;
+      }),
+    ),
+  );
 }
 
 /**
@@ -140,159 +141,174 @@ async function storeRumbleVideoThumbnail(params: {
  * back through `channel_content_id`. An existing channel entity is reused
  * without fetching the channel page again.
  */
-async function ensureRumbleChannelSaved(params: {
-  deps: FunctionHandlerDeps;
-  authorUrl: string;
-}): Promise<{ channelContentId?: string; avatarUrl?: string }> {
-  const externalId = getRumbleChannelExternalIdFromUrl(params.authorUrl);
-  if (!externalId) {
-    return {};
-  }
+function ensureRumbleChannelSaved(
+  deps: FunctionHandlerDeps,
+  authorUrl: string,
+): Effect.Effect<{ channelContentId?: string; avatarUrl?: string }, unknown> {
+  const externalId = getRumbleChannelExternalIdFromUrl(authorUrl);
+  if (!externalId) return Effect.succeed({});
 
-  const existingChannel =
-    await params.deps.storage.pageInteractions.getContentEntityByExternalId(
-      externalId,
-      params.deps.userId ?? "",
+  return Effect.gen(function* () {
+    const existingChannel = yield* attempt(async () =>
+      deps.storage.pageInteractions.getContentEntityByExternalId(
+        externalId,
+        deps.userId ?? "",
+      ),
     );
-  if (existingChannel?.type === "rumbleChannel") {
+    if (existingChannel?.type === "rumbleChannel") {
+      return {
+        channelContentId: existingChannel.id,
+        avatarUrl: getChannelAvatarUrl(existingChannel),
+      };
+    }
+
+    const channel = toRumbleChannelEntity(
+      yield* deps.services.rumble.fetchChannel(authorUrl),
+    );
+    const saved = yield* Effect.uninterruptible(
+      attempt(async () =>
+        deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+          { data: channel, skipUserLibrary: true, skipBilling: true },
+          deps,
+        ),
+      ),
+    );
     return {
-      channelContentId: existingChannel.id,
-      avatarUrl: getChannelAvatarUrl(existingChannel),
+      channelContentId: (saved.entity as { id?: string }).id,
+      avatarUrl: getChannelAvatarUrl(channel),
     };
-  }
-
-  const channel = toRumbleChannelEntity(
-    await params.deps.services.rumble.fetchChannel(params.authorUrl),
-  );
-  const saveResult =
-    await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
-      {
-        data: channel,
-        skipUserLibrary: true,
-        skipBilling: true,
-      },
-      params.deps,
-    );
-  return {
-    channelContentId: (saveResult.entity as { id?: string }).id,
-    avatarUrl: getChannelAvatarUrl(channel),
-  };
+  });
 }
 
-export async function enrichRumbleContent(
+function getRumbleRow(deps: FunctionHandlerDeps, entityId: string) {
+  return attempt(async () =>
+    deps.storage.contentEnrichment.getContentEntity(entityId),
+  );
+}
+
+function enrichRumbleContentEffect(
   payload: EnrichRumbleContentInput,
   deps: FunctionHandlerDeps,
-): Promise<EnrichContentOutput> {
-  const row = await deps.storage.contentEnrichment.getContentEntity(
-    payload.entity_id,
-  );
-  if (!row || row.type !== "rumble") {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: Rumble video not found",
-    };
-  }
+): Effect.Effect<EnrichContentOutput, unknown> {
+  return Effect.gen(function* () {
+    const row = yield* getRumbleRow(deps, payload.entity_id);
+    if (!row || row.type !== "rumble") {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: Rumble video not found",
+      };
+    }
 
-  const metadata = (row.metadata ?? {}) as Partial<RumbleContentEntity>;
-  const storedThumbnailMedia = await storeRumbleVideoThumbnail({
-    deps,
-    entityId: row.id,
-    metadata,
-  });
-  let patch: Partial<RumbleContentEntity> = storedThumbnailMedia
-    ? { media: storedThumbnailMedia }
-    : {};
-  let message: string | undefined;
-
-  const authorUrl = metadata.author_url?.trim();
-  if (metadata.channel_content_id) {
-    await storeRumbleChannelAvatar({
+    const metadata = (row.metadata ?? {}) as Partial<RumbleContentEntity>;
+    const media = yield* storeRumbleVideoThumbnail({
       deps,
-      channelContentId: metadata.channel_content_id,
-      avatarUrl: metadata.channel_avatar_url,
+      entityId: row.id,
+      metadata,
     });
-  } else if (authorUrl) {
-    try {
-      const { channelContentId, avatarUrl } = await ensureRumbleChannelSaved({
+    let patch: Partial<RumbleContentEntity> = media ? { media } : {};
+    let message: string | undefined;
+
+    const authorUrl = metadata.author_url?.trim();
+    if (metadata.channel_content_id) {
+      yield* storeRumbleChannelAvatar({
+        deps,
+        channelContentId: metadata.channel_content_id,
+        avatarUrl: metadata.channel_avatar_url,
+      });
+    } else if (authorUrl) {
+      const { channelContentId, avatarUrl } = yield* ensureRumbleChannelSaved(
         deps,
         authorUrl,
-      });
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              contentType: "rumble",
+              stage: "save-rumble-channel",
+              entityId: row.id,
+              userId: deps.userId,
+              extras: { authorUrl },
+            });
+            message = "Rumble channel could not be saved";
+            return { channelContentId: undefined, avatarUrl: undefined };
+          }),
+        ),
+      );
       if (channelContentId) {
         patch = {
           ...patch,
           channel_content_id: channelContentId,
           ...(avatarUrl ? { channel_avatar_url: avatarUrl } : {}),
         };
-        await storeRumbleChannelAvatar({
-          deps,
-          channelContentId,
-          avatarUrl,
-        });
+        yield* storeRumbleChannelAvatar({ deps, channelContentId, avatarUrl });
       }
-    } catch (error) {
-      reportAsyncEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
-        error,
-        contentType: "rumble",
-        stage: "save-rumble-channel",
-        entityId: row.id,
-        userId: deps.userId,
-        extras: { authorUrl },
-      });
-      message = "Rumble channel could not be saved";
     }
-  }
 
-  if (Object.keys(patch).length === 0) {
+    const updated = Object.keys(patch).length > 0;
+    if (updated) {
+      yield* Effect.uninterruptible(
+        attempt(async () =>
+          deps.storage.pageInteractions.patchContentEntityMetadata({
+            contentEntityId: row.id,
+            patch,
+          }),
+        ),
+      );
+    }
     return {
       success: true,
-      updated: false,
+      updated,
       ...(message ? { message } : {}),
+      ...(updated && payload.waitForEnrichment
+        ? {
+            entity: {
+              ...metadata,
+              ...patch,
+              id: row.id,
+              type: "rumble",
+            } as RumbleContentEntity,
+          }
+        : {}),
     };
-  }
-  await deps.storage.pageInteractions.patchContentEntityMetadata({
-    contentEntityId: row.id,
-    patch,
   });
-  return {
-    success: true,
-    updated: true,
-    ...(message ? { message } : {}),
-    ...(payload.waitForEnrichment
-      ? {
-          entity: {
-            ...metadata,
-            ...patch,
-            id: row.id,
-            type: "rumble",
-          } as RumbleContentEntity,
-        }
-      : {}),
-  };
+}
+
+export function enrichRumbleContent(
+  payload: EnrichRumbleContentInput,
+  deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
+): Promise<EnrichContentOutput> {
+  return runBoundaryEffect(enrichRumbleContentEffect(payload, deps), options);
 }
 
 /** Stores the avatar of a Rumble channel saved on its own. */
-export async function enrichRumbleChannelContent(
+export function enrichRumbleChannelContent(
   payload: EnrichRumbleContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput> {
-  const row = await deps.storage.contentEnrichment.getContentEntity(
-    payload.entity_id,
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const row = yield* getRumbleRow(deps, payload.entity_id);
+      if (!row || row.type !== "rumbleChannel") {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: Rumble channel not found",
+        };
+      }
+      const updated = yield* storeRumbleChannelAvatar({
+        deps,
+        channelContentId: row.id,
+        avatarUrl: getChannelAvatarUrl(
+          row.metadata as Partial<RumbleChannelContentEntity> | null,
+        ),
+      });
+      return { success: true, updated };
+    }),
+    options,
   );
-  if (!row || row.type !== "rumbleChannel") {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: Rumble channel not found",
-    };
-  }
-  const updated = await storeRumbleChannelAvatar({
-    deps,
-    channelContentId: row.id,
-    avatarUrl: getChannelAvatarUrl(
-      row.metadata as Partial<RumbleChannelContentEntity> | null,
-    ),
-  });
-  return { success: true, updated };
 }

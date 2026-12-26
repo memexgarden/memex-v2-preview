@@ -18,7 +18,7 @@ import {
 } from "./live-editor";
 
 /** Adds a reference at the cursor, or at the end when there is no cursor. */
-export async function addEditorMention(
+export function addEditorMention(
   context: Pick<
     EditorContext,
     | "deps"
@@ -73,7 +73,7 @@ export async function addEditorMention(
     return;
   }
 
-  await insertReferenceContent(context, mention, resolvedEditorRole, {
+  insertReferenceContent(context, mention, resolvedEditorRole, {
     rangeToDelete: emptyParagraphReplacementRange ?? undefined,
     insertionTarget,
     insertWithNewParagraph: true,

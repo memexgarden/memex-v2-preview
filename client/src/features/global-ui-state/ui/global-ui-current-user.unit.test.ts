@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { describe, expect, it, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import {
@@ -18,6 +19,45 @@ describe("global UI current user", () => {
     globalLogic.setCurrentUser(null);
     expect(globalLogic.state.user).toBeNull();
     expect(globalLogic.state.hasAuthSession).toBe(true);
+  });
+
+  it("keeps the accepted account when an older refresh rejects", async () => {
+    const read = Promise.withResolvers<null>();
+    const started = Promise.withResolvers<void>();
+    const { globalLogic } = await setupGlobalUILogicTest({
+      remote: {
+        auth: {
+          refreshCurrentUser: () => {
+            started.resolve();
+            return read.promise;
+          },
+        },
+      },
+    });
+    const refreshing = globalLogic.getCurrentUser();
+    await started.promise;
+    const user = buildTestUser({ id: LOCAL_LANDING_DEMO_OWNER_USER_ID });
+    globalLogic.acceptAuthenticatedUser(user);
+    read.reject(new Error("Previous account"));
+    await refreshing;
+    expect(globalLogic.state.user?.id).toBe(user.id);
+  });
+
+  it("stops waiting when a newer refresh starts", async () => {
+    const read = Promise.withResolvers<null>();
+    const refreshCurrentUser = vi
+      .fn(async () => null)
+      .mockReturnValueOnce(read.promise);
+    const { globalLogic } = await setupGlobalUILogicTest({
+      remote: { auth: { refreshCurrentUser } },
+    });
+    const first = globalLogic.getCurrentUser();
+    await vi.waitFor(() => expect(refreshCurrentUser).toHaveBeenCalledOnce());
+    await globalLogic.getCurrentUser();
+    await first;
+    read.reject(new Error("Superseded refresh"));
+    await Promise.allSettled([read.promise]);
+    expect(globalLogic.state.hasAuthSession).toBe(false);
   });
 
   it("marks the auth state as loaded", async () => {

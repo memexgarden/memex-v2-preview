@@ -1,15 +1,13 @@
-import {
-  goBackFromViewerHeader,
-  openOriginalSourceUrl,
-} from "./viewer-back-navigation";
+import { goBackFromViewerHeader } from "./viewer-back-navigation";
 import { createViewerInitialState } from "./viewer-initial-state";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ViewerFileRequest } from "../types";
-import { downloadViewerPdf } from "./pdf-download";
+import { downloadViewerPdfEffect } from "./pdf-download";
 import { buildViewerSidebarOpenEvent } from "../utils/viewer-sidebar-adapter";
 import {
   getCanonicalViewerContentEntityId,
@@ -21,8 +19,9 @@ import {
   type SharedReaderInviteClaim,
 } from "./shared-reader-invite-claim";
 import { autoSaveViewerDocument } from "./viewer-auto-save";
+import { compareViewerInputs } from "./viewer-input-changes";
 import { applyViewerEntityUpdate } from "./viewer-resolution-updates";
-import { loadViewerDocument } from "./viewer-document-load";
+import { loadViewerDocumentEffect } from "./viewer-document-load";
 import {
   PDF_ZOOM_DEFAULT_PERCENT,
   getViewerNotesSource,
@@ -66,6 +65,8 @@ export class ContentViewerPageLogic extends Logic<
   viewerAuthSessionPromiseRef = createRef<Promise<{
     id: string;
   } | null> | null>(null);
+  /** Undefined when the user was still loading. */
+  private documentUserId: string | undefined;
   sharedReaderInviteClaimPromiseRef = createRef<SharedReaderInviteClaim | null>(
     null,
   );
@@ -112,6 +113,7 @@ export class ContentViewerPageLogic extends Logic<
 
   protected async onCleanup(): Promise<void> {
     this.isStarted = false;
+    this.rememberViewerAuthSession(null);
     this.rememberLoadedDocument(null);
     this.currentInputs.context.globalLogic.setViewerStorageReady(false);
     this.syncBrowserDocumentTitle(null);
@@ -125,12 +127,17 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     const next = this.currentInputs;
-    const documentChanged =
-      previous.contentId !== next.contentId || previous.url !== next.url;
-    const notesSourceChanged =
-      previous.viewerPublicToken !== next.viewerPublicToken ||
-      previous.viewerPublicNoteId !== next.viewerPublicNoteId ||
-      previous.viewerSharedResourceId !== next.viewerSharedResourceId;
+    const ownerChanged =
+      previous.context.bgModules !== next.context.bgModules ||
+      previous.context.globalLogic !== next.context.globalLogic;
+    if (ownerChanged) {
+      this.rememberViewerAuthSession(null);
+      this.rememberSharedReaderInviteClaim(null);
+      this.rememberLoadedDocument(null);
+      this.viewerAutoSaveRequestKeysRef.current.clear();
+    }
+    const { documentChanged, notesSourceChanged, routeChanged } =
+      compareViewerInputs({ previous, next, ownerChanged });
     if (notesSourceChanged) {
       this.rememberLoadedDocument(null);
     }
@@ -143,13 +150,12 @@ export class ContentViewerPageLogic extends Logic<
     if (documentChanged || previous.selectorId !== next.selectorId) {
       this.resetSelectorNavigation();
     }
+    // A running load reads the changed route values when it ends.
     if (
       documentChanged ||
       previous.demoId !== next.demoId ||
-      previous.searchParams !== next.searchParams ||
-      previous.setSearchParams !== next.setSearchParams ||
-      previous.onSavedContentEntityId !== next.onSavedContentEntityId ||
-      notesSourceChanged
+      notesSourceChanged ||
+      (routeChanged && this.state.loadState !== "running")
     ) {
       this.syncDocumentLoad();
     }
@@ -236,7 +242,6 @@ export class ContentViewerPageLogic extends Logic<
 
   /** Loads the document of the current route unless it is already shown. */
   private syncDocumentLoad(): void {
-    this.documentLoadRequest.cancel();
     const { contentId, url } = this.currentInputs;
     const alreadyLoadedDocument = this.lastLoadedDocumentRef.current;
     const isSameContentId =
@@ -250,6 +255,11 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     this.rememberLoadedDocument(null);
+    const userId = this.currentInputs.context.globalLogic.state.user?.id;
+    if (userId !== this.documentUserId) {
+      this.rememberViewerAuthSession(null);
+    }
+    this.documentUserId = userId;
     void this.loadViewerDocument(this.documentLoadRequest.start());
   }
 
@@ -264,6 +274,7 @@ export class ContentViewerPageLogic extends Logic<
           this.rememberLoadedDocument(document),
         setResolution: this.setResolution,
       },
+      documentUserId: this.documentUserId,
       inputs: this.currentInputs,
       requestKeys: this.viewerAutoSaveRequestKeysRef.current,
       resolution: this.state.resolution,
@@ -352,17 +363,27 @@ export class ContentViewerPageLogic extends Logic<
     });
   }
 
-  private loadViewerDocument = (loadSignal: AbortSignal): Promise<void> =>
-    loadViewerDocument(
-      {
-        viewer: this,
-        inputs: this.currentInputs,
-        selectedLocalFile: this.state.selectedLocalFile,
-        startSharedReaderInviteClaim: (token) =>
-          this.startSharedReaderInviteClaim(token),
-      },
-      loadSignal,
-    );
+  private loadViewerDocument = async (
+    loadSignal: AbortSignal,
+  ): Promise<void> => {
+    await runTask({
+      name: "loadViewerDocument",
+      signal: loadSignal,
+      deps: { services: this.currentInputs.context.services },
+      task: () =>
+        loadViewerDocumentEffect(
+          {
+            viewer: this,
+            inputs: this.currentInputs,
+            getLatestInputs: () => this.currentInputs,
+            selectedLocalFile: this.state.selectedLocalFile,
+            startSharedReaderInviteClaim: (token) =>
+              this.startSharedReaderInviteClaim(token),
+          },
+          loadSignal,
+        ),
+    });
+  };
 
   async downloadOriginalPdfFromViewer(): Promise<void> {
     const { resolution, pdfDownloadState } = this.state;
@@ -371,10 +392,12 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     await this.executeTask("pdfDownload", () =>
-      downloadViewerPdf({
+      downloadViewerPdfEffect({
         context: this.currentInputs.context,
-        onDownloaded: () =>
-          this.plugins.pdfToolbar.setIsPdfDownloadMenuOpen(false),
+        onDownloaded: () => {
+          if (this.state.resolution === resolution)
+            this.plugins.pdfToolbar.setIsPdfDownloadMenuOpen(false);
+        },
         resolvedDocument: resolution.resolvedDocument,
         signal: this.signal,
       }),
@@ -402,10 +425,6 @@ export class ContentViewerPageLogic extends Logic<
       notesContentEntityId: contentEntityId,
       sourceContext,
     });
-  }
-
-  openOriginalSourceUrl(sourceUrl: string): void {
-    openOriginalSourceUrl(sourceUrl);
   }
 
   goBackFromHeader(isTwitterDocument: boolean, isMobilePhone: boolean): void {

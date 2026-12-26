@@ -1,0 +1,82 @@
+{
+  "capturedAt": "2026-12-25",
+  "note": "Codex CLI 0.178.0 app-server (the version pinned in package.json), driven on Linux through Memex's own protocol session and MCP proxy. No account was used: a local model provider asked for one call of the Memex read tool. toolCall: the connection to the Memex server closed while its answer arrived. startup: the MCP proxy did not answer when the thread started. Only the frames about the lost connection are kept, unchanged.",
+  "toolCall": [
+    {
+      "method": "item/started",
+      "params": {
+        "item": {
+          "type": "mcpToolCall",
+          "id": "call_1",
+          "server": "memex",
+          "environmentId": null,
+          "tool": "read",
+          "status": "inProgress",
+          "arguments": {
+            "action": "content.search",
+            "input": {
+              "query": "x"
+            }
+          },
+          "appContext": null,
+          "mcpAppUi": null,
+          "pluginId": null,
+          "readOnlyHint": true,
+          "result": null,
+          "error": null,
+          "durationMs": null,
+          "startedAtMs": 1798197072737,
+          "completedAtMs": null
+        },
+        "threadId": "01a2ace5-d2c0-7c30-8033-03a83a34f4f7",
+        "turnId": "01a2ace5-d2ff-7b80-a56c-1f7e67a90812",
+        "startedAtMs": 1798197072737
+      },
+      "emittedAtMs": 1798197072737
+    },
+    {
+      "method": "item/completed",
+      "params": {
+        "item": {
+          "type": "mcpToolCall",
+          "id": "call_1",
+          "server": "memex",
+          "environmentId": null,
+          "tool": "read",
+          "status": "failed",
+          "arguments": {
+            "action": "content.search",
+            "input": {
+              "query": "x"
+            }
+          },
+          "appContext": null,
+          "mcpAppUi": null,
+          "pluginId": null,
+          "readOnlyHint": true,
+          "result": null,
+          "error": {
+            "message": "tool call error: tool call failed for `memex/read`\n\nCaused by:\n    Transport closed"
+          },
+          "durationMs": 273,
+          "startedAtMs": 1798197072737,
+          "completedAtMs": 1798197073011
+        },
+        "threadId": "01a2ace5-d2c0-7c30-8033-03a83a34f4f7",
+        "turnId": "01a2ace5-d2ff-7b80-a56c-1f7e67a90812",
+        "contentTokenCount": null,
+        "completedAtMs": 1798197073011
+      },
+      "emittedAtMs": 1798197073013
+    }
+  ],
+  "startup": [
+    {
+      "error": {
+        "code": -32603,
+        "message": "error creating thread: Fatal error: Failed to initialize session: required MCP servers failed to initialize: memex: handshaking with MCP server failed: Send message error Transport [codex_rmcp_client::tool_list_changes::ToolListChanges<codex_rmcp_client::rmcp_client::session_expiry_transport::SessionExpiryTransport<codex_rmcp_client::event_notification_transport::EventNotificationTransport<rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>>>] error: Client error: HTTP request failed: http/request failed: error sending request for url (http://127.0.0.1:42203/mcp), when send initialize request: Send message error Transport [codex_rmcp_client::tool_list_changes::ToolListChanges<codex_rmcp_client::rmcp_client::session_expiry_transport::SessionExpiryTransport<codex_rmcp_client::event_notification_transport::EventNotificationTransport<rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<codex_rmcp_client::http_client_adapter::StreamableHttpClientAdapter>>>>>] error: Client error: HTTP request failed: http/request failed: error sending request for url (http://127.0.0.1:42203/mcp), when send initialize request"
+      },
+      "id": "thread"
+    }
+  ]
+}

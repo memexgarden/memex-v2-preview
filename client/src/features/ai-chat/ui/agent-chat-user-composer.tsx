@@ -11,6 +11,7 @@ import { AIChatMessageComposer } from "./ai-chat-message-composer";
 import { AgentChatPromptTemplates } from "./agent-chat-prompt-templates";
 import {
   AgentChatSendMessageError,
+  AgentChatStopError,
   AgentChatThreadLoadError,
 } from "./agent-chat-thread-notices";
 import type { AgentChatViewModel } from "./agent-chat-view-model";
@@ -91,7 +92,13 @@ export const AgentChatUserComposer = ({
     props.readOnly !== true;
 
   const composer = (
-    <div className={"w-full"}>
+    <div className={"flex w-full flex-col gap-2"}>
+      {isRunningComposer && state.hasStopFailed && (
+        // The composer can float over the timeline.
+        <div className="rounded-xl bg-background">
+          <AgentChatStopError onDismiss={logic.dismissStopError} />
+        </div>
+      )}
       <AIChatMessageComposer
         key={`${logic.getEditorCacheId(msg.id.toString())}:${
           state.draftEditorGeneration

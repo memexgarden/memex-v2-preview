@@ -4,6 +4,10 @@ import type {
   ExecuteMemexActionOutput,
 } from "@app/common/features/agent-actions/types";
 import type {
+  AgentSource,
+  AgentSourceAnnotation,
+} from "@app/common/features/page-interactions/handlers/types";
+import type {
   ChatThreadEntity,
   ContentEntity,
   TagEntity,
@@ -56,15 +60,33 @@ export interface AgentActionsLogicInterface {
 
 /** The chat thread actions of the user of one request. */
 export interface AgentRuntimeActionsLogicInterface {
-  listThreads(options?: AgentThreadListOptions): Promise<ChatThreadEntity[]>;
-  getThread(threadId: string): Promise<ChatThreadEntity | null>;
-  listThreadReferences(threadId: string): Promise<ContentEntity[]>;
-  deleteThread(threadId: string): Promise<{ deleted: boolean }>;
+  listThreads(
+    options?: AgentThreadListOptions,
+  ): Effect.Effect<ChatThreadEntity[], unknown>;
+  getThread(threadId: string): Effect.Effect<ChatThreadEntity | null, unknown>;
+  listThreadReferences(
+    threadId: string,
+  ): Effect.Effect<ContentEntity[], unknown>;
+}
+
+export type SavedContentByUrl =
+  | { found: false; sources: []; annotations: [] }
+  | {
+      found: true;
+      sources: [AgentSource];
+      annotations: AgentSourceAnnotation[];
+    };
+
+export interface SavedContentByUrlLogicInterface {
+  find(params: {
+    url: string;
+    userId: string;
+  }): Effect.Effect<SavedContentByUrl, unknown>;
 }
 
 export type AgentTagOperations = {
   listAvailableTags: (
     input: Record<string, unknown>,
     deps: FunctionHandlerDeps,
-  ) => Promise<{ tags: TagEntity[]; tagNames: string[] }>;
+  ) => Effect.Effect<{ tags: TagEntity[]; tagNames: string[] }, unknown>;
 };

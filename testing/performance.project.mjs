@@ -11,7 +11,7 @@ const frame = '[role="article"]';
 // The files that build the demo library: preview-pages.ts and the files it
 // loads data from. A change to one is a new dataset. Rendering files, such as
 // card-preview.ts, stay out, so their changes are compared with the baseline.
-const demo = "client/touchpoints/web/website/features/landing-page";
+const demo = "client/src/features/landing-page/utils";
 const demoData = [
   "demo-content.ts",
   "preview-assets.ts",
@@ -82,6 +82,123 @@ function installDashboardLayout(row) {
   };
 }
 
+// The cards change state on each image load, and the browser decodes images in
+// another order and at another speed each time. This function delivers one load
+// or error event at a time, in a frame after one without a commit. So the state
+// changes do not merge with each other or with other work.
+function installImagePacing() {
+  const held = [];
+  const hold = (event) => {
+    // The browser clears `event.target` after the dispatch.
+    const [target] = event.composedPath();
+    if (!event.isTrusted || target.tagName !== "IMG") return;
+    event.stopImmediatePropagation();
+    held.push({ target, type: event.type });
+  };
+  const types = ["load", "error"];
+  for (const type of types) globalThis.addEventListener(type, hold, true);
+  // Events of an image outside the document do not reach the window.
+  const NativeImage = globalThis.Image;
+  globalThis.Image = class extends NativeImage {
+    constructor(...size) {
+      super(...size);
+      for (const type of types) this.addEventListener(type, hold, true);
+    }
+  };
+  // An avatar skips the load event when `complete` is already true, and that
+  // depends on the image cache of the browser.
+  const delivered = new WeakSet();
+  const image = globalThis.HTMLImageElement.prototype;
+  const { get } = Object.getOwnPropertyDescriptor(image, "complete");
+  Object.defineProperty(image, "complete", {
+    configurable: true,
+    get() {
+      return get.call(this) && (delivered.has(this) || !this.src);
+    },
+  });
+  let last;
+  const deliver = () => {
+    const { commits } = globalThis.performanceProbe.read();
+    if (commits === last && !globalThis.reactIsRendering()) {
+      const next = held.shift();
+      if (next) {
+        delivered.add(next.target);
+        next.target.dispatchEvent(new Event(next.type));
+      }
+    }
+    last = commits;
+    globalThis.requestAnimationFrame(deliver);
+  };
+  globalThis.requestAnimationFrame(deliver);
+}
+
+// The next page of results renders at a low priority. That render makes no
+// commit until it ends, which can take longer than the quiet time below.
+// `pendingLanes` is the work that React still has to do for a root.
+function installRenderCheck() {
+  const roots = new Set();
+  const hook = globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+  const { onCommitFiberRoot } = hook;
+  hook.onCommitFiberRoot = (id, root, ...rest) => {
+    roots.add(root);
+    onCommitFiberRoot(id, root, ...rest);
+  };
+  globalThis.reactIsRendering = () =>
+    [...roots].some((root) => root.pendingLanes !== 0);
+}
+
+// A step has settled when no request is open, React has no work left and the
+// page made no commit and measured no row for 250 ms and 10 frames. The frames
+// keep the wait valid on a slow machine. The virtual list ends a scroll 150 ms
+// after the last scroll event, and that commit belongs to the step.
+function trackSettled(page) {
+  const open = new Set();
+  let requests = 0;
+  page.on("request", (request) => {
+    requests++;
+    open.add(request);
+  });
+  for (const event of ["requestfinished", "requestfailed"]) {
+    page.on(event, (request) => open.delete(request));
+  }
+  return async () => {
+    const deadline = Date.now() + 60000;
+    for (;;) {
+      const before = requests;
+      await page.evaluate(async (end) => {
+        await globalThis.document.fonts.ready;
+        const frame = () =>
+          new Promise((resolve) => globalThis.requestAnimationFrame(resolve));
+        const work = () => {
+          const { commits, rowMeasurements } =
+            globalThis.performanceProbe.read();
+          return globalThis.reactIsRendering()
+            ? null
+            : commits + "/" + rowMeasurements;
+        };
+        let last = work();
+        let since = globalThis.performance.now();
+        for (let frames = 0; ;) {
+          await frame();
+          if (Date.now() > end) throw new Error("page-did-not-settle");
+          const current = work();
+          if (current == null || current !== last) {
+            last = current;
+            since = globalThis.performance.now();
+            frames = 0;
+          } else if (
+            ++frames >= 10 &&
+            globalThis.performance.now() - since >= 250
+          ) {
+            return;
+          }
+        }
+      }, deadline);
+      if (!open.size && requests === before) return;
+    }
+  };
+}
+
 function checkColumn(before, after, expanded) {
   if (
     expanded
@@ -139,8 +256,11 @@ async function start() {
   }
 }
 
-async function journey({ page, origin, phase, afterPaint }) {
+async function journey({ page, origin, phase }) {
   await page.addInitScript(installDashboardLayout, rows);
+  await page.addInitScript(installRenderCheck);
+  await page.addInitScript(installImagePacing);
+  const settled = trackSettled(page);
   await phase("open", async () => {
     await page.goto(origin + "/dashboard?demo=hero-preview", {
       waitUntil: "domcontentloaded",
@@ -149,10 +269,10 @@ async function journey({ page, origin, phase, afterPaint }) {
       .locator(rows + " " + frame)
       .first()
       .waitFor();
-    await afterPaint();
-    await page.evaluate(() =>
-      globalThis.document.fonts.ready.then(() => undefined),
-    );
+    // The save prompt of the dashboard renders again 3 seconds after it mounts,
+    // which is before the first row. That commit belongs to this phase.
+    await page.waitForTimeout(3000);
+    await settled();
   });
   const target = page
     .locator(rows + ":not([data-measure-result-height])")
@@ -172,9 +292,9 @@ async function journey({ page, origin, phase, afterPaint }) {
       })
       .first();
     await control.scrollIntoViewIfNeeded();
-    await afterPaint();
-    await phase(expand ? "expand" : "collapse", () =>
-      control.evaluate(async (button, open) => {
+    await settled();
+    await phase(expand ? "expand" : "collapse", async () => {
+      await control.evaluate(async (button, open) => {
         const article = button.closest('[role="article"]');
         button.click();
         for (let i = 0; i < 120; i++) {
@@ -182,12 +302,13 @@ async function journey({ page, origin, phase, afterPaint }) {
             globalThis.requestAnimationFrame(resolve),
           );
           if ((article.dataset.resultCardExpanded === "true") === open) {
-            return globalThis.performanceProbe.afterPaint();
+            return;
           }
         }
         throw new Error("card-toggle-timeout");
-      }, expand),
-    );
+      }, expand);
+      await settled();
+    });
     return layout();
   };
   const before = await layout();
@@ -199,18 +320,18 @@ async function journey({ page, origin, phase, afterPaint }) {
     .first()
     .evaluate((button) => button.click());
   await card.locator('[data-result-card-expanded="true"]').first().waitFor();
-  await afterPaint();
+  await settled();
   await phase("scroll", async () => {
-    await page.evaluate(async () => {
-      const list = globalThis.dashboardLayout.scroller();
-      for (let step = 0; step < 30; step++) {
-        list.scrollTop += list.clientHeight / 3;
-        await new Promise((resolve) =>
-          globalThis.requestAnimationFrame(resolve),
-        );
-      }
-      return globalThis.performanceProbe.afterPaint();
-    });
+    // Each step settles, so the list loads its next page at the same step on
+    // each machine. More steps make a frame trace that a slow machine cannot
+    // send in the 10 seconds that the runner allows.
+    for (let step = 0; step < 15; step++) {
+      await page.evaluate(() => {
+        const list = globalThis.dashboardLayout.scroller();
+        list.scrollTop += (list.clientHeight * 2) / 3;
+      });
+      await settled();
+    }
     await card.waitFor({ state: "detached" });
   });
   await phase("return", async () => {
@@ -218,6 +339,7 @@ async function journey({ page, origin, phase, afterPaint }) {
       globalThis.dashboardLayout.scroller().scrollTop = 0;
     });
     await card.waitFor();
+    await settled();
   });
   checkColumn(before, await layout(), false);
   return { target: index };
@@ -227,7 +349,7 @@ export default {
   // The dataset follows the captured demo library. Change `journeyVersion`
   // when the journey changes. Either change needs `pnpm run benchmark:update`.
   dataset: "hero-preview-" + demoHash(),
-  journeyVersion: "result-card-toggle-v1",
+  journeyVersion: "result-card-toggle-v2",
   // Hosted runs are notes for each ready pull request. docs/agents/testing.md
   // gives the reason.
   automatic: { local: true, hosted: true },

@@ -5290,25 +5290,6 @@ export type Database = {
           credential_version: number;
         }[];
       };
-      claim_auto_tagging_backfill_requests: {
-        Args: { p_limit?: number; p_stale_after_minutes?: number };
-        Returns: {
-          content_entity_id: string;
-          content_type: string;
-          request_id: string;
-          rule_id: string;
-          user_id: string;
-        }[];
-      };
-      claim_chat_thread_indexing_jobs: {
-        Args: { p_lease_duration?: string; p_limit?: number };
-        Returns: {
-          attempts: number;
-          claim_id: string;
-          claim_revision: number;
-          thread_id: string;
-        }[];
-      };
       claim_due_x_sync_connections: {
         Args: { p_batch_size?: number; p_lease_duration?: string };
         Returns: {
@@ -5348,53 +5329,6 @@ export type Database = {
           isSetofReturn: true;
         };
       };
-      claim_handoff_preparation_jobs: {
-        Args: { p_lease_seconds?: number; p_limit?: number };
-        Returns: {
-          attempt_count: number;
-          handoff_id: string;
-          user_id: string;
-        }[];
-      };
-      claim_named_entity_extraction_jobs: {
-        Args: { p_limit?: number; p_stale_after?: string };
-        Returns: {
-          attempts: number;
-          entity_id: string;
-          indexing_generation_id: string;
-          job_id: string;
-          max_attempts: number;
-          user_id: string;
-        }[];
-      };
-      claim_named_entity_resolution_job: {
-        Args: { p_stale_after?: string };
-        Returns: {
-          attempts: number;
-          entity_id: string;
-          indexing_generation_id: string;
-          job_id: string;
-          max_attempts: number;
-          user_id: string;
-        }[];
-      };
-      claim_pdf_embedding_jobs: {
-        Args: { p_limit?: number; p_stale_after?: string };
-        Returns: {
-          batch_limit: number;
-          chunk_index_start: number;
-          entity_id: string;
-          job_id: string;
-        }[];
-      };
-      claim_pdf_ingestion_jobs: {
-        Args: { p_limit?: number; p_stale_after?: string };
-        Returns: {
-          claimed_from_status: string;
-          content_entity_id: string;
-          job_id: string;
-        }[];
-      };
       claim_pdf_ingestion_page_jobs: {
         Args: {
           p_ingestion_job_id?: string;
@@ -5429,83 +5363,8 @@ export type Database = {
           path: string;
         }[];
       };
-      claim_user_data_migration_runs: {
-        Args: {
-          p_lease_owner: string;
-          p_lease_seconds?: number;
-          p_limit?: number;
-        };
-        Returns: {
-          completed_at: string | null;
-          consecutive_failures: number;
-          created_at: string;
-          destination_user_id: string;
-          dismissed_at: string | null;
-          failed_at: string | null;
-          failure_code: string | null;
-          failure_metadata: Json;
-          final_delta_cutoff_at: string | null;
-          id: string;
-          initial_cutoff_at: string;
-          lease_expires_at: string | null;
-          lease_owner: string | null;
-          legacy_firebase_uid: string;
-          next_attempt_at: string;
-          queued_at: string;
-          stage: string;
-          started_at: string | null;
-          status: string;
-          support_reference: string;
-          updated_at: string;
-        }[];
-        SetofOptions: {
-          from: "*";
-          to: "user_data_migration_runs";
-          isOneToOne: false;
-          isSetofReturn: true;
-        };
-      };
       claim_x_sync_connection: {
         Args: { p_lease_duration?: string; p_user_id: string };
-        Returns: {
-          auth_mode: string;
-          baseline_ids: Json;
-          connected_at: string;
-          created_at: string;
-          enabled: boolean;
-          import_lease_expires_at: string | null;
-          import_state: Json;
-          last_active_at: string;
-          last_attempt_at: string | null;
-          last_daily_check_on: string | null;
-          last_error_message: string | null;
-          last_folder_sync_at: string | null;
-          last_memex_active_at: string;
-          last_success_at: string | null;
-          lease_expires_at: string | null;
-          like_subscription_id: string | null;
-          own_webhook_id: string | null;
-          own_webhook_key: string | null;
-          paused_at: string | null;
-          posts_since_id: string | null;
-          refresh_token_ciphertext: string | null;
-          refresh_token_iv: string | null;
-          resync_requested: boolean;
-          status: string;
-          updated_at: string;
-          user_id: string;
-          x_user_id: string;
-          x_username: string | null;
-        }[];
-        SetofOptions: {
-          from: "*";
-          to: "x_sync_connections";
-          isOneToOne: false;
-          isSetofReturn: true;
-        };
-      };
-      claim_x_sync_imports: {
-        Args: { p_batch_size?: number; p_lease_duration?: string };
         Returns: {
           auth_mode: string;
           baseline_ids: Json;
@@ -5885,10 +5744,6 @@ export type Database = {
           isSetofReturn: false;
         };
       };
-      enqueue_chat_thread_indexing: {
-        Args: { p_thread_id: string };
-        Returns: undefined;
-      };
       enqueue_named_entity_indexing_job: {
         Args: {
           p_entity_id: string;
@@ -5997,16 +5852,6 @@ export type Database = {
         Returns: {
           user_id: string;
         }[];
-      };
-      finish_chat_thread_indexing_job: {
-        Args: {
-          p_claim_id: string;
-          p_error?: string;
-          p_retry_delay?: string;
-          p_succeeded: boolean;
-          p_thread_id: string;
-        };
-        Returns: boolean;
       };
       finish_qdrant_search_sync: {
         Args: {
@@ -7821,6 +7666,14 @@ export type Database = {
       };
       remove_openrouter_credential: {
         Args: { p_user_id: string };
+        Returns: undefined;
+      };
+      replace_chat_thread_relationships: {
+        Args: {
+          p_reference_ids: string[];
+          p_selector_id?: string;
+          p_thread_id: string;
+        };
         Returns: undefined;
       };
       replace_user_prompt_templates: {

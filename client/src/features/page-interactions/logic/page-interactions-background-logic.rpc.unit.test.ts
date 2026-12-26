@@ -1,126 +1,20 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import {
   json,
   setUpCloudFunctionsService,
 } from "@/features/cloud-functions/services/test-fixtures/cloud-functions-service-setup";
-import type { CommonClientServices } from "@/features/core/live/services/types";
-import { createOutbox } from "./test-save-outbox";
+import {
+  CONTENT_ID,
+  makePageInteractionsRpc as make,
+} from "./test-page-interactions-rpc";
 import type { PageInteractionsEvent } from "./types";
-import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
 import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { createWebExtensionRpcServerListener } from "@/features/web-extension-rpc/utils/transports/web-extension-server";
 import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
 
-const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
-
-function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
-  const getTab = vi.fn(async (id: number) => ({
-    id,
-    url: "https://x.com/a/status/12345",
-  }));
-  const preview = vi.fn(async (_tab?: number) => ({
-    supportedTabs: [],
-    unsupportedTabs: [],
-  }));
-  const callFunction = vi.fn<(...args: unknown[]) => Promise<unknown>>(
-    async () => {
-      throw new Error("offline");
-    },
-  );
-  const user = { uid: "u" };
-  const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
-  const session = { accessToken: "t" };
-  const getCurrentSession = vi.fn(
-    async (): Promise<typeof session | null> => session,
-  );
-  const captureError = vi.fn();
-  const outbox = createOutbox();
-  const upsert = vi.fn(async (..._a: any[]) => undefined);
-  const stop = vi.fn();
-  const start = vi.fn();
-  let tabRemoved: any;
-  const on = () => () => () => undefined;
-  let found = 0;
-  const existing = {
-    id: CONTENT_ID,
-    type: "twitter",
-    tag_ids: [],
-    external_id: "12345",
-  };
-  const deps: any = {
-    services: {
-      auth: {
-        getCurrentUser,
-        getCurrentSession,
-        getCurrentUserWithAccessToken: async () => ({
-          user: { uid: "u" },
-          accessToken: "t",
-        }),
-      },
-      cloudFunctions: cloudFunctions ?? { callFunction, call: callFunction },
-      errorHandling: { captureError },
-      runtimeConfig: { publicOrigin: "o" },
-      contentChangesRealtime: { start, stop },
-      contentProcessingRealtime: {},
-      pageInteractions: { getCurrentWindowTabImportPreview: preview },
-      logger: { error: vi.fn() },
-    },
-    storage: {
-      pageInteractions: {
-        findContentEntityId: async () => null,
-        findPageEntityByExternalId: async (_id: string, o: any) =>
-          "includeFullText" in o ? existing : (found++, null),
-        findContentInUserLibraryByExternalId: async () => existing,
-        upsertFailedUrlInboxEntry: upsert,
-      },
-      failedUrlInbox: new Proxy({}, { get: () => upsert }),
-      saveOutbox: outbox.storage,
-    },
-    contentScriptRpcClient: () => ({
-      lifecycle: {
-        checkLoaded: async () => {
-          throw new Error("closed");
-        },
-      },
-    }),
-    browser: {
-      getTab,
-      onHistoryStateUpdated: on(),
-      onTabUpdated: on(),
-      onNavigationCommitted: on(),
-      onRuntimeMessage: on(),
-      onTabRemoved: (cb: any) => {
-        tabRemoved = cb;
-        return () => undefined;
-      },
-      onRepeatingAlarm: () => () => undefined,
-      createRepeatingAlarm: vi.fn(),
-      getRuntimeId: () => "r",
-    },
-    recentlyUsedTagsStorage: {
-      getTagIds: async () => [],
-      setTagIds: async () => undefined,
-    },
-  };
-  return {
-    logic: new PageInteractionsBackgroundLogic(deps),
-    callFunction,
-    getCurrentUser,
-    user,
-    getCurrentSession,
-    session,
-    captureError,
-    outbox,
-    getTab,
-    preview,
-    upsert,
-    start,
-    stop,
-    closeTab: (id: number) => tabRemoved(id),
-  };
-}
 function viaPort(module: any, disconnect?: AbortSignal) {
   const t = new DirectRpcTransport();
   createRpcServer(t, { pageInteractions: module } as any);
@@ -272,7 +166,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
     callFunction.mockResolvedValueOnce({ results: [] });
     await logic.saveContentEntityBatch({ items: [] });
-    expect(await outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toMatchObject([{ payload: input }]);
     await logic.cleanup();
     getCurrentUser.mockResolvedValue(null);
     reject(failure);
@@ -286,6 +180,52 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
         attemptCount: 0,
       },
     ]);
+  });
+
+  it("discards the queued saves of one page, not its annotations, retries or other pages", async () => {
+    const { logic, callFunction, outbox, user } = make();
+    callFunction.mockRejectedValue(new Error("offline"));
+    const page = { data: { url: "https://www.example.com/a" } };
+    const other = { data: { url: "https://example.com/b" } };
+    const annotation = {
+      data: { type: "annotation" as const, url: "https://example.com/a" },
+    };
+    await expect(logic.saveContentEntity(page)).rejects.toThrow("offline");
+    await expect(logic.saveContentEntity(annotation)).rejects.toThrow(
+      "offline",
+    );
+    await expect(
+      logic.saveContentEntityBatch({ items: [page, other] }),
+    ).rejects.toThrow("offline");
+    const retry = {
+      action: "retryFailedSaveContentProcessingRequest" as const,
+      processingRequestId: "request-1",
+    };
+    await Effect.runPromise(
+      outbox.storage.enqueueSaveRequest({
+        userId: user.uid,
+        functionName: "save-content-entity",
+        publicOrigin: "o",
+        payload: retry,
+        now: 0,
+        attemptCount: 0,
+        nextRetryAt: 0,
+      }),
+    );
+    expect(await outbox.rows()).toHaveLength(4);
+
+    await logic.discardQueuedPageSaves({ normalizedUrl: "example.com/a" });
+
+    const payloads = (await outbox.rows()).map((row) => row.payload);
+    expect(payloads).toHaveLength(3);
+    expect(payloads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining(annotation),
+        expect.objectContaining({ items: [other] }),
+        retry,
+      ]),
+    );
+    await logic.cleanup();
   });
 
   it("settles a claimed batch once without publishing into a restarted run", async () => {
@@ -307,9 +247,10 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
       payload,
       attemptCount: 0,
     });
+    callFunction.mockRejectedValueOnce(new Error("refused"));
     await logic.replayQueuedSaveRequests();
     expect(await outbox.rows()).toMatchObject([
-      { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "offline" },
+      { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "refused" },
     ]);
     let finish!: () => void;
     callFunction.mockReturnValueOnce(
@@ -353,6 +294,62 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     expect(captureError).toHaveBeenCalledTimes(2);
     expect(events).toEqual([]);
     await logic.cleanup();
+  });
+
+  it("sends the waiting saves of the next account after the save that runs", async () => {
+    const { logic, outbox, callFunction, getCurrentUser, getCurrentSession } =
+      make();
+    const payload = (path: string) => ({
+      data: { url: `https://example.com/${path}` },
+      responseMode: "receipt" as const,
+    });
+    const queue = (userId: string, path: string) =>
+      Effect.runPromise(
+        outbox.storage.enqueueSaveRequest({
+          functionName: "save-content-entity",
+          publicOrigin: "o",
+          payload: payload(path),
+          userId,
+          source: "direct-save",
+          now: Date.now(),
+          attemptCount: 0,
+          nextRetryAt: 0,
+        }),
+      );
+    await queue("first", "a1");
+    await queue("first", "a2");
+    await queue("second", "b1");
+    const signIn = (uid: string) => {
+      getCurrentUser.mockResolvedValue({ uid });
+      getCurrentSession.mockImplementation(async (account) =>
+        account?.userId === uid ? { accessToken: `token of ${uid}` } : null,
+      );
+    };
+    const reply = Promise.withResolvers<unknown>();
+    const saved = { ok: true, processingRequestId: CONTENT_ID };
+    callFunction.mockReturnValueOnce(reply.promise).mockResolvedValue(saved);
+
+    signIn("first");
+    const running = logic.replayQueuedSaveRequests();
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
+    const joined = logic.replayQueuedSaveRequests();
+    signIn("second");
+    const next = logic.replayQueuedSaveRequests();
+    reply.resolve(saved);
+    await Promise.all([running, joined, next]);
+
+    const sent = callFunction.mock.calls.map(([, input, options]) => [
+      (input as ReturnType<typeof payload>).data.url.at(-2),
+      (options as { accessToken: string }).accessToken,
+    ]);
+    expect(sent).toEqual([
+      ["a", "token of first"],
+      ["b", "token of second"],
+    ]);
+    expect(outbox.reads).toEqual(["first", "second"]);
+    expect(await outbox.rows()).toMatchObject([
+      { userId: "first", attemptCount: 0 },
+    ]);
   });
 
   it("reports a session failure after cleanup while the claim stays leased", async () => {
@@ -425,7 +422,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
 });
 
 describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
-  it("refuses to retry an account-scoped save after the account changes", async () => {
+  it("keeps a failed save queued for its account after the account changes", async () => {
     const { logic, callFunction, getCurrentUser, user, outbox } = make();
     callFunction.mockImplementationOnce(async () => {
       getCurrentUser.mockResolvedValue({ uid: "another-account" });
@@ -441,8 +438,29 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
       ],
       42,
     );
-    expect(reply.error.errorCode).toBe("ACCOUNT_CHANGED");
-    expect(await outbox.rows()).toEqual([]);
+    expect(reply.error.message).toBe("offline");
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload: { data: { url: "https://example.com/a" } } },
+    ]);
+    await logic.cleanup();
+  });
+
+  it("keeps a failed batch queued for its account after the account changes", async () => {
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
+    const failure = new Error("offline");
+    callFunction.mockImplementationOnce(async () => {
+      getCurrentUser.mockResolvedValue({ uid: "another-account" });
+      throw failure;
+    });
+    const items = [{ data: { url: "https://example.com/a" } }];
+
+    await expect(
+      logic.saveContentEntityBatch({ items, expectedUserId: user.uid }),
+    ).rejects.toBe(failure);
+
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload: { items } },
+    ]);
     await logic.cleanup();
   });
 
@@ -525,5 +543,14 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     );
     await new Promise((r) => setTimeout(r, 30));
     expect(f.getTab).toHaveBeenCalledWith(42);
+  });
+  it("a failed page save is not queued for a later retry", async () => {
+    const f = make();
+    await expect(
+      f.logic.createPageFromData({
+        data: { url: "https://en.wikipedia.org/wiki/Memex" },
+      }),
+    ).rejects.toThrow("offline");
+    expect(await f.outbox.rows()).toEqual([]);
   });
 });

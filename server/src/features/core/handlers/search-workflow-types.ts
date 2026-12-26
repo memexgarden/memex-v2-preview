@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
 import type { ViewKeywordOperations } from "../../search/types";
@@ -7,10 +8,11 @@ import type { FunctionHandlerDeps } from "./types";
 import type {
   JevNamedEntityAmbiguityLogicInterface,
   JevSearchQueryClassificationLogicInterface,
+  JevSearchMatchLogicInterface,
   JevSearchRerankLogicInterface,
   QdrantChunkIndexingLogicPluginInterface,
   SearchRerankLogicInterface,
-  SearchRetrievalLogicInterface,
+  SearchRetrievalInput,
   SearchContentApiLogicInterface,
 } from "../../search/logic/types";
 import type {
@@ -61,22 +63,24 @@ export type SearchWorkflow = {
     "getOrLoadRewrite" | "setRewrite" | "getOrLoadEmbedding" | "setEmbedding"
   >;
   directQdrantUserScopeEnabled: boolean;
-  retrieve: SearchRetrievalLogicInterface["execute"];
+  retrieve: (input: SearchRetrievalInput) => Promise<unknown>;
   classifyJev: JevSearchQueryClassificationLogicInterface["classify"];
   resolveNamedEntityAmbiguityJev: JevNamedEntityAmbiguityLogicInterface["resolve"];
   rerankJev: JevSearchRerankLogicInterface["rerank"];
+  findGoodMatchesJev: JevSearchMatchLogicInterface["findGoodMatches"];
   rerankCandidates: SearchRerankLogicInterface["rerankCandidates"];
   resolveSearchFilterViewKeywords: <T extends SearchEntitiesFilters>(input: {
     userId: string;
     filters: T;
+    signal?: AbortSignal;
   }) => Promise<T>;
   resolveViewExpressionContentEntityIds: (
     input: Omit<
       Parameters<
         ViewKeywordOperations["resolveViewExpressionContentEntityIds"]
       >[0],
-      "viewStorage" | "qdrant"
-    >,
+      "viewStorage" | "qdrant" | "ownerLibraryIds"
+    > & { signal?: AbortSignal },
   ) => Promise<string[]>;
   collectUserSearchIndexTargets: SearchContentIndexingOperation<"collectUserSearchIndexTargets">;
   deleteSearchContentPoints: SearchContentIndexingOperation<"deleteSearchContentPoints">;
@@ -102,11 +106,15 @@ export type SearchRuntimeWorkflow = {
   assertViewsAccessible: (
     deps: FunctionHandlerDeps,
     viewIds: string[],
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
+  readsViewAsVisitor: (
+    deps: FunctionHandlerDeps,
+    viewId: string,
+  ) => Effect.Effect<boolean, unknown>;
   executeViewSearch: (
     deps: FunctionHandlerDeps,
     input: ExecuteViewSearchInput,
-  ) => Promise<ExecuteViewSearchOutput>;
+  ) => Effect.Effect<ExecuteViewSearchOutput, unknown>;
   createJevEvaluator: (
     deps: JevEvaluationLogicDeps,
   ) => Pick<

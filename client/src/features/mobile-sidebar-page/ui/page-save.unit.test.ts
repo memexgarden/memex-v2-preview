@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { createPageScope } from "../utils/page-bridge/page-scope";
@@ -17,19 +18,21 @@ it("does not ask the page for a save when it is in the library", async () => {
     saveUnsavedContentEntity,
   } as unknown as Parameters<typeof savePageWithHelper>[0]["globalLogic"];
   await expect(
-    savePageWithHelper({
-      globalLogic,
-      pageHelper: { getCurrentPageSaveRequest },
-      scope: {
-        ...createPageScope({
-          documentKey: "document-1",
-          pageUrl,
-          title: "Story",
-        }),
-        pageId: "page-1",
-      },
-      isCurrentScope: () => true,
-    }),
+    Effect.runPromise(
+      savePageWithHelper({
+        globalLogic,
+        pageHelper: { getCurrentPageSaveRequest },
+        scope: {
+          ...createPageScope({
+            documentKey: "document-1",
+            pageUrl,
+            title: "Story",
+          }),
+          pageId: "page-1",
+        },
+        isCurrentScope: () => true,
+      }),
+    ),
   ).resolves.toBeUndefined();
   expect(getCurrentPageSaveRequest).not.toHaveBeenCalled();
   expect(saveUnsavedContentEntity).not.toHaveBeenCalled();

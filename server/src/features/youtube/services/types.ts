@@ -1,5 +1,7 @@
+import type { Effect } from "effect";
+
 export interface YoutubeServiceInterface {
   fetchChannelAvatar(
     avatarUrl: string,
-  ): Promise<{ bytes: Uint8Array; contentType: string }>;
+  ): Effect.Effect<{ bytes: Uint8Array; contentType: string }, unknown>;
 }

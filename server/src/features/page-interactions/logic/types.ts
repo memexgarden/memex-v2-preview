@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   PageContentRetrieval,
   FetchedPublicUrlContent,
@@ -7,6 +8,10 @@ import type {
   PageInteractionsRuntimeWorkflow,
   TranscribeSavedContentMedia,
 } from "../../core/handlers/page-interactions-workflow-types";
+import type {
+  SaveContentBulkImportItemResult,
+  SaveContentBulkImportItemRun,
+} from "../utils/run-save-content-bulk-import-item";
 import type { ContentProcessingWorkflow } from "../../core/handlers/content-processing-workflow";
 import type {
   SaveContentInput,
@@ -62,7 +67,9 @@ export type UrlSaveOperations = {
     >,
   ) => ReturnType<ContentProcessingWorkflow["patchContentProcessingResult"]>;
   readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
-  save: (input: SaveContentInputInternal) => Promise<CoreSaveContentOutput>;
+  save: (
+    input: SaveContentInputInternal,
+  ) => Effect.Effect<CoreSaveContentOutput, unknown>;
 };
 
 export type SaveContentInputInternal = SaveContentInput & {
@@ -109,19 +116,22 @@ export type FetchPublicUrlContentOperation = (params: {
   service: PageInteractionsServiceInterface;
   logger: LoggerServiceInterface;
   ignoreConfiguredPrivateHosts?: boolean;
-}) => Promise<FetchedPublicUrlContent>;
+}) => Effect.Effect<FetchedPublicUrlContent, unknown>;
 
 export type FetchPublicWebPageContentOperation = (params: {
   url: string;
   service: PageInteractionsServiceInterface;
   logger: LoggerServiceInterface;
-}) => Promise<{
-  html: string;
-  title?: string;
-  description?: string;
-  image_url?: string;
-  published_at?: number;
-}>;
+}) => Effect.Effect<
+  {
+    html: string;
+    title?: string;
+    description?: string;
+    image_url?: string;
+    published_at?: number;
+  },
+  unknown
+>;
 
 export type SaveContentOperations = {
   saveContentBatch: (params: {
@@ -170,6 +180,8 @@ export type SaveContentOperations = {
 
 export type SaveContentEntityOptions = {
   source?: string;
+  /** The save that contains this one checked its share and its targets. */
+  isAuthorized?: boolean;
 };
 
 export interface AnnotationSaveLogicInterface {
@@ -181,11 +193,16 @@ export interface AnnotationSaveLogicInterface {
       AnnotationSaveOperations["resolveReferences"]
     >[0]["saveContentEntity"];
     operations: AnnotationSaveOperations;
-  }): Promise<SaveContentOutput>;
+  }): Effect.Effect<SaveContentOutput, unknown>;
 }
 
 export type AnnotationSaveOperations = {
   resolveReferences: PageInteractionsRuntimeWorkflow["resolveUnsavedReferencesForSave"];
+  listClosedSegmentPages: (params: {
+    payload: SaveContentInputInternal;
+    userId: string;
+    noteReferenceIds: string[];
+  }) => Effect.Effect<string[], unknown>;
   completeStage: WithoutHandlerDeps<
     ContentProcessingWorkflow["markContentProcessingStageCompleted"]
   >;
@@ -218,36 +235,38 @@ export interface FetchPdfProxyLogicInterface {
   execute(input: {
     sourceUrl: URL;
     rangeHeader: string | null;
-  }): Promise<{ response: Response; sourceUrl: URL }>;
+  }): Effect.Effect<{ response: Response; sourceUrl: URL }, unknown>;
 }
 
 export interface GetContentEntitiesLogicInterface {
   execute(params: {
     input: GetContentEntitiesInput;
     userId: string | null;
-  }): Promise<GetContentEntitiesOutput>;
+  }): Effect.Effect<GetContentEntitiesOutput, unknown>;
 }
 
 export interface GetContentReferencesLogicInterface {
   getReferences(params: {
     input: GetContentReferencesInput;
     userId: string | null;
-  }): Promise<GetContentReferencesOutput>;
+  }): Effect.Effect<GetContentReferencesOutput, unknown>;
   getReferencedContent(params: {
     input: GetContentReferencesInput;
     userId: string | null;
-  }): Promise<GetContentReferencesOutput>;
+  }): Effect.Effect<GetContentReferencesOutput, unknown>;
 }
 
 export interface GetPdfSearchSnippetsLogicInterface {
   execute(params: {
     input: GetPdfSearchSnippetsInput;
     userId: string | null;
-  }): Promise<GetPdfSearchSnippetsOutput>;
+  }): Effect.Effect<GetPdfSearchSnippetsOutput, unknown>;
 }
 
 export interface GetPdfViewerSourceLogicInterface {
-  execute(params: PdfViewerSourceOperation): Promise<GetPdfViewerSourceOutput>;
+  execute(
+    params: PdfViewerSourceOperation,
+  ): Effect.Effect<GetPdfViewerSourceOutput, unknown>;
 }
 
 export type PdfViewerSourceOperation = {
@@ -256,7 +275,7 @@ export type PdfViewerSourceOperation = {
   resolvePublicSharedAccessContext: (
     publicToken: string,
   ) => ReturnType<
-    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContext"]
+    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContextEffect"]
   >;
   isContentIdWithinSharedLibraryEntryReadScope: (
     input: Omit<
@@ -265,7 +284,7 @@ export type PdfViewerSourceOperation = {
       >[0],
       "deps"
     >,
-  ) => Promise<boolean>;
+  ) => Effect.Effect<boolean, unknown>;
   getPublicStorageUrl: (signedUrl: string) => string | null;
 };
 
@@ -275,14 +294,19 @@ export interface MemexV1WebHtmlFallbackLogicInterface {
     processingRequestId?: string;
     url: string;
     error: unknown;
-  }): Promise<{ html: string; sourceId: string; fetchError: string } | null>;
+  }): Effect.Effect<
+    { html: string; sourceId: string; fetchError: string } | null,
+    unknown
+  >;
 }
 
 export interface PatchContentEntityMetadataLogicInterface {
   execute(params: {
     input: PatchContentEntityMetadataInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Promise<PatchContentEntityMetadataOutput>;
 }
 
@@ -343,25 +367,17 @@ export interface SaveContentBatchLogicInterface {
     payload: SaveContentBatchInput,
     runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
-  ): Promise<SaveContentBatchOutput>;
-  processQueuedSaveContentBulkImportItem(params: {
-    failStage: SaveBatchProcessingOperations["failStage"];
-    itemRequestId: string;
-    claimUserId?: string;
-    staleAfterMs: number;
-    saveContentEntityWithProcessingRequest: SaveQueuedItem;
-  }): Promise<{
-    claimed: boolean;
-    failed: boolean;
-    parentRequestId?: string;
-  }>;
+  ): Effect.Effect<SaveContentBatchOutput, unknown>;
+  processQueuedSaveContentBulkImportItem(
+    params: SaveContentBulkImportItemRun,
+  ): Effect.Effect<SaveContentBulkImportItemResult, unknown>;
   refreshSaveContentBulkImportParent(params: {
     operations: Pick<
       SaveBatchProcessingOperations,
       "completePipeline" | "patchResult"
     >;
     parentRequestId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   saveContentEntityReceipt(
     payload: SaveContentItemInput,
     runtime: {
@@ -372,12 +388,12 @@ export interface SaveContentBatchLogicInterface {
         processingRequestId: string;
       }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
     },
-  ): Promise<SaveContentReceiptOutput>;
+  ): Effect.Effect<SaveContentReceiptOutput, unknown>;
 }
 
 export type SaveBatchQueueRuntime = Pick<
   SaveBatchProcessingOperations,
-  "createRequest" | "createQueuedChild" | "patchResult"
+  "createRequest" | "createQueuedChild" | "failStage" | "patchResult"
 > & {
   userId: FunctionHandlerDeps["userId"];
 };
@@ -460,6 +476,11 @@ export type SaveEnrichmentRuntime = SaveIndexingRuntime & {
 export type SaveIndexingRuntime = {
   userId: FunctionHandlerDeps["userId"];
   backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
+  /** Marks the request as live in every process while the work runs. */
+  holdRequest: <A, E>(
+    requestId: string | undefined,
+    work: Effect.Effect<A, E>,
+  ) => Effect.Effect<A, E>;
   indexContent: (
     payload: Parameters<PageInteractionsRuntimeWorkflow["indexContent"]>[0],
   ) => ReturnType<PageInteractionsRuntimeWorkflow["indexContent"]>;
@@ -469,21 +490,43 @@ export interface SaveTagsLogicInterface {
   resolveRequestedSaveTags(params: {
     userId: string;
     payload: Pick<SaveContentInputInternal, "tags" | "tag_ids">;
-  }): Promise<TagEntity[]>;
+  }): Effect.Effect<TagEntity[], unknown>;
 }
+
+export type LibraryEntrySaveInput = SaveUserLibraryEntryInput & {
+  sharedResourceId?: string;
+  publicToken?: string;
+};
 
 export interface SaveUserLibraryEntryLogicInterface {
   execute(params: {
-    input: SaveUserLibraryEntryInput;
+    input: LibraryEntrySaveInput;
+    isOpenThroughShare: (
+      userId: string,
+      contentId: string,
+    ) => Effect.Effect<boolean, unknown>;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
     syncSocialTargets: (
       postId: string,
       libraryId: string,
       tweet?: Record<string, unknown>,
     ) => Promise<void>;
-  }): Promise<SaveUserLibraryEntryOutput>;
+  }): Effect.Effect<SaveUserLibraryEntryOutput, unknown>;
 }
+
+export type SavedContentMediaTranscription =
+  | {
+      status: "completed" | "already-completed" | "empty";
+      transcriptTextLength: number;
+      segmentCount: number;
+      usedUrl?: string;
+      language?: string | null;
+      duration?: number | null;
+    }
+  | { status: "superseded"; reason: string };
 
 export interface SavedContentMediaLogicInterface {
   transcribeAndPersistContentMedia(params: {
@@ -495,24 +538,16 @@ export interface SavedContentMediaLogicInterface {
     urls: string[];
     skipBilling?: boolean;
     processingRequestId?: string;
-  }): Promise<
-    | {
-        status: "completed" | "already-completed" | "empty";
-        transcriptTextLength: number;
-        segmentCount: number;
-        usedUrl?: string;
-        language?: string | null;
-        duration?: number | null;
-      }
-    | { status: "superseded"; reason: string }
-  >;
+  }): Effect.Effect<SavedContentMediaTranscription, unknown>;
 }
 
 export interface SetAnnotationPrivateLogicInterface {
   execute(params: {
     input: SetAnnotationPrivateInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Promise<SetAnnotationPrivateOutput>;
 }
 
@@ -522,5 +557,5 @@ export interface UrlSaveLogicInterface {
     userId: string | null;
     processingRequestId?: string;
     operations: UrlSaveOperations;
-  }): Promise<SaveContentUrlOutput>;
+  }): Effect.Effect<SaveContentUrlOutput, unknown>;
 }

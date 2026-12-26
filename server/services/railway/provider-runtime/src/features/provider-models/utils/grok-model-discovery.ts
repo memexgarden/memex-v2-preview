@@ -3,10 +3,10 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
+import { readProcessOutput } from "../../core/utils/process-output";
 import {
   asString,
   discoverWithProcess,
-  readProcessOutput,
   stripAnsi,
 } from "./model-discovery-process";
 import { asRecord } from "./provider-model-catalog-helpers";

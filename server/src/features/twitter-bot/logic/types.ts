@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   StructuredVideoChapters,
   StructuredVideoSummary,
@@ -69,21 +70,21 @@ export type TranslateTranscriptBlockGroupsInput = {
 export interface TwitterBotMentionWorkflows {
   buildChapterReplies(
     params: ChapterReplyInput,
-  ): Promise<BuildChapterRepliesResult>;
+  ): Effect.Effect<BuildChapterRepliesResult, unknown>;
   buildSummaryReplies(
     params: SummaryReplyInput,
-  ): Promise<BuildSummaryRepliesResult>;
+  ): Effect.Effect<BuildSummaryRepliesResult, unknown>;
   detectCommand(params: {
     text: string;
     billingContext: OpenRouterBillingContext;
-  }): Promise<DetectedMentionCommand>;
+  }): Effect.Effect<DetectedMentionCommand, unknown>;
   translateTranscriptBlockGroups(
     params: TranslateTranscriptBlockGroupsInput,
-  ): Promise<TranscriptReplyBlockGroup[]>;
-  getOrCreateUser(params: TwitterBotUserInput): Promise<UserDoc>;
+  ): Effect.Effect<TranscriptReplyBlockGroup[], unknown>;
+  getOrCreateUser(params: TwitterBotUserInput): Effect.Effect<UserDoc, unknown>;
   resolveExistingUser(
     params: Pick<TwitterBotUserInput, "twitterUserId" | "twitterHandle">,
-  ): Promise<UserDoc | null>;
+  ): Effect.Effect<UserDoc | null, unknown>;
 }
 
 type MentionContentOperation<TInput, TOutput> = (
@@ -120,7 +121,7 @@ export type TwitterBotMentionLogicDeps = {
   bindContentWorkflows(
     context: TwitterBotMentionRequestContext,
   ): TwitterBotMentionContentWorkflows;
-  syncSearchContentUserIds(contentId: string): Promise<void>;
+  syncSearchContentUserIds(contentId: string): Effect.Effect<void, unknown>;
   mentionConfig: {
     botHandle: string;
     replyAuthorName: string;

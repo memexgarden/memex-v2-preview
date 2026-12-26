@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { requestWorkerRun } from "../../core/utils/request-worker-run";
 import type {
   AutoTaggingBackfillRunnerServiceInterface,
   AutoTaggingBackfillRunnerTriggerInput,
@@ -8,31 +10,14 @@ export class AutoTaggingBackfillRunnerService implements AutoTaggingBackfillRunn
     private readonly deps: { serviceUrl?: string; authToken?: string },
   ) {}
 
-  async trigger(
-    input: AutoTaggingBackfillRunnerTriggerInput = {},
-  ): Promise<void> {
-    const serviceUrl = this.deps.serviceUrl?.trim();
-    if (!serviceUrl) {
-      throw new Error("Auto-tagging backfill worker URL is not configured");
-    }
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-    const authToken = this.deps.authToken?.trim();
-    if (authToken) headers.Authorization = `Bearer ${authToken}`;
-    const response = await fetch(
-      `${serviceUrl.replace(/\/+$/g, "")}/run/auto-tagging-backfill`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify(input),
-      },
-    );
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Failed to trigger auto-tagging backfill worker (status ${response.status}): ${body}`,
-      );
-    }
+  trigger(
+    input: AutoTaggingBackfillRunnerTriggerInput,
+  ): Effect.Effect<void, unknown> {
+    return requestWorkerRun({
+      serviceUrl: this.deps.serviceUrl,
+      authToken: this.deps.authToken,
+      runnerName: "auto-tagging-backfill",
+      payload: input,
+    });
   }
 }

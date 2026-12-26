@@ -1,6 +1,5 @@
 import { Cause, Effect, Exit } from "effect";
 import {
-  CHAPTER_SUMMARIZE_CONTAINER_ID,
   MOBILE_SPEED_CONTROL_CONTAINER_ID,
   PLAYER_BUTTON_CONTAINER_ID,
   PLAYER_BUTTON_WRAPPER_ID,
@@ -20,7 +19,6 @@ function isInjectedNode(node: Node) {
     node.id === MOBILE_SPEED_CONTROL_CONTAINER_ID ||
     node.id === PLAYER_BUTTON_CONTAINER_ID ||
     node.id === PLAYER_BUTTON_WRAPPER_ID ||
-    node.id === CHAPTER_SUMMARIZE_CONTAINER_ID ||
     node.closest?.(MAIN_ROOT_SELECTOR) ||
     node.closest?.(SPEED_ANCHOR_SELECTOR)
   );

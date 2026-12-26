@@ -1,0 +1,91 @@
+name: Compute CI plan
+description: Computes input keys, checks build and backend program caches, plans changed distributions, and looks up pass markers.
+outputs:
+  key:
+    description: Input key for app tests.
+    value: ${{ steps.key.outputs.key }}
+  passed:
+    description: '"true" when app tests already passed for this key.'
+    value: ${{ steps.markers.outputs.app }}
+  scripts-key:
+    description: Input key for script tests.
+    value: ${{ steps.key.outputs.scripts-key }}
+  scripts-passed:
+    description: '"true" when script tests already passed for this key.'
+    value: ${{ steps.markers.outputs.scripts }}
+  browser-key:
+    description: Input key for browser tests.
+    value: ${{ steps.key.outputs.browser-key }}
+  browser-passed:
+    description: '"true" when browser tests already passed for this key.'
+    value: ${{ steps.markers.outputs.browser }}
+  build-key:
+    description: Cache key for the test backend build.
+    value: ${{ steps.build-key.outputs.key }}
+  build-found:
+    description: '"true" when the test backend build exists in cache.'
+    value: ${{ steps.lookup-build.outputs.cache-hit == 'true' }}
+  distributions:
+    description: '"true" when changed distributions need building.'
+    value: ${{ steps.distributions.outputs.needed != 'false' && steps.markers.outputs.distributions != 'true' }}
+  distributions-key:
+    description: Marker key for changed distribution builds.
+    value: ${{ steps.distributions.outputs.key }}
+  distributions-names:
+    description: Comma-separated changed distribution target names.
+    value: ${{ steps.distributions.outputs.names }}
+  programs-found:
+    description: '"true" when native backend programs exist in cache on push.'
+    value: ${{ steps.lookup-programs.outputs.cache-hit == 'true' }}
+  live-start-key:
+    description: Input key for live start.
+    value: ${{ steps.key.outputs.live-start-key }}
+  live-start-passed:
+    description: '"true" when live start already passed for this key.'
+    value: ${{ steps.markers.outputs.live-start }}
+runs:
+  using: composite
+  steps:
+    - name: Make keys from the files
+      id: key
+      shell: bash
+      run: node scripts/ci-inputs.ts --github-output
+
+    - name: Make the key of the test build
+      id: build-key
+      shell: bash
+      run: |
+        key=$(node testing/e2e/scripts/backend-namespace.mjs build-key)
+        echo "key=e2e-build-$RUNNER_OS-$RUNNER_ARCH-$key" >> "$GITHUB_OUTPUT"
+
+    - name: Look for the test build
+      id: lookup-build
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/e2e/_build
+        key: ${{ steps.build-key.outputs.key }}
+        lookup-only: true
+
+    - name: Look for the backend programs of main
+      id: lookup-programs
+      if: ${{ github.event_name == 'push' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/native-backend/programs
+        key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+        lookup-only: true
+
+    - name: Find the distributions that changed
+      id: distributions
+      shell: bash
+      run: node scripts/ci/build-distributions.mjs --base HEAD^1 --plan
+
+    - name: Look for the markers of earlier passed jobs
+      id: markers
+      uses: ./.github/actions/find-markers
+      with:
+        app-key: ${{ steps.key.outputs.key }}
+        scripts-key: ${{ steps.key.outputs.scripts-key }}
+        browser-key: ${{ steps.key.outputs.browser-key }}
+        live-start-key: ${{ steps.key.outputs.live-start-key }}
+        distributions-key: ${{ steps.distributions.outputs.key }}

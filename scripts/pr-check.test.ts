@@ -1,135 +1,25 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   GITLEAKS_SHA256,
   GITLEAKS_VERSION,
   gitleaksAsset,
 } from "./pr-check.ts";
+import {
+  check,
+  commit,
+  executable,
+  fixture,
+  type Fixture,
+  git,
+  read,
+  RECEPTOR_CHECK,
+  SCENARIO,
+  SCRIPT,
+} from "./pr-check-fixture.ts";
 import { localCiCommands } from "./pr-ready-checks.ts";
-
-// Each case runs `pnpm run pr:check` as a contributor does, in a clone of a
-// fork with an `upstream` remote. Fake `pnpm`, `gitleaks` and `curl` write
-// their arguments to a log.
-// Only the fast checks read a scenario of the full browser suite.
-const SCENARIO = "testing/e2e/scenarios/a.e2e.ts";
-const SCRIPT = fileURLToPath(new URL("./pr-check.ts", import.meta.url));
-const read = (file: string) =>
-  readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
-
-function git(repo: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
-}
-
-function commit(repo: string, files: Record<string, string>, message: string) {
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
-    writeFileSync(path.join(repo, file), text);
-  }
-  git(repo, "add", "--all");
-  git(repo, "commit", "--quiet", "-m", message);
-  return git(repo, "rev-parse", "HEAD");
-}
-
-function executable(file: string, text: string) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `#!/bin/sh\n${text}\n`);
-  chmodSync(file, 0o755);
-}
-
-interface Fixture {
-  dir: string;
-  work: string;
-  log: string;
-  /** The newer `main` of upstream, which the fork does not have. */
-  upstreamMain: string;
-  forkMain: string;
-}
-
-function fixture(
-  context: TestContext,
-  {
-    branch = "main",
-    files = {},
-  }: { branch?: string; files?: Record<string, string> } = {},
-): Fixture {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pr-check-")));
-  context.after(() => rmSync(dir, { recursive: true, force: true }));
-  const source = path.join(dir, "source");
-  mkdirSync(source);
-  git(source, "init", "--quiet", "--initial-branch", branch);
-  git(source, "config", "user.email", "test@example.test");
-  git(source, "config", "user.name", "Test");
-  const forkMain = commit(
-    source,
-    {
-      ".gitignore": "node_modules\n.cache\n",
-      "package.json": JSON.stringify({
-        scripts: { "ci:local:project": "true" },
-      }),
-      "docs/guide.md": "Guide\n",
-      ...files,
-    },
-    "base",
-  );
-  git(dir, "clone", "--quiet", "--bare", source, "upstream.git");
-  git(dir, "clone", "--quiet", "--bare", source, "fork.git");
-  const upstreamMain = commit(source, { "docs/news.md": "News\n" }, "newer");
-  git(source, "push", "--quiet", path.join(dir, "upstream.git"), branch);
-  const work = path.join(dir, "work");
-  git(dir, "clone", "--quiet", path.join(dir, "fork.git"), work);
-  git(work, "config", "user.email", "test@example.test");
-  git(work, "config", "user.name", "Test");
-  git(work, "remote", "add", "upstream", path.join(dir, "upstream.git"));
-  git(work, "fetch", "--quiet", "upstream");
-  git(work, "switch", "--quiet", "-c", "feature", `upstream/${branch}`);
-  mkdirSync(path.join(work, "node_modules"));
-  const log = path.join(dir, "log");
-  writeFileSync(log, "");
-  executable(
-    path.join(dir, "bin/pnpm"),
-    `echo "pnpm $* base=$MEMEX_PUBLISH_BASE" >> "${log}"\n[ "$*" = "$PNPM_FAIL" ] && exit 3\nexit 0`,
-  );
-  executable(
-    path.join(dir, "bin/curl"),
-    `echo "curl $*" >> "${log}"\nwhile [ "$1" != "--output" ]; do shift; done\necho broken > "$2"`,
-  );
-  executable(
-    path.join(work, `.cache/tools/gitleaks-${GITLEAKS_VERSION}/gitleaks`),
-    `[ "$1" = version ] && echo ${GITLEAKS_VERSION} && exit 0\necho "gitleaks $*" >> "${log}"`,
-  );
-  return { dir, work, log, upstreamMain, forkMain };
-}
-
-function check(fixture: Fixture, env: Record<string, string> = {}) {
-  const result = spawnSync(process.execPath, [SCRIPT], {
-    cwd: fixture.work,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${path.join(fixture.dir, "bin")}:${process.env.PATH}`,
-      ...env,
-    },
-  });
-  return {
-    status: result.status,
-    output: result.stdout + result.stderr,
-    log: readFileSync(fixture.log, "utf8").trim().split("\n").filter(Boolean),
-  };
-}
 
 test("a fork compares with the newer main of upstream, not its own main", (context) => {
   const setup = fixture(context);
@@ -140,7 +30,7 @@ test("a fork compares with the newer main of upstream, not its own main", (conte
   assert.deepEqual(result.log, [
     `pnpm run ci:checks:fast base=${setup.upstreamMain}`,
     `gitleaks git --redact --verbose --no-banner --log-opts=${setup.upstreamMain}..HEAD .`,
-    `pnpm run ci:local:project base=${setup.upstreamMain}`,
+    `${RECEPTOR_CHECK} base=${setup.upstreamMain}`,
   ]);
   assert.match(result.output, /against upstream\/main \(merge base /);
   assert.match(result.output, /All applicable checks passed at /);
@@ -157,6 +47,8 @@ test("each job that does not run says why", (context) => {
     "- Browser tests: not needed, no browser test input changed",
     "- Live start: not needed, no live start input changed",
     "- Rendering benchmark: not needed, no rendering input changed",
+    "- Distribution builds: not needed, no distribution input changed",
+    "- Native mobile review: not needed, no mobile app input changed",
   ]) {
     assert.ok(output.includes(line), `${line}\n${output}`);
   }
@@ -245,36 +137,59 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
   assert.deepEqual(result.log, [
     `pnpm run ci:checks ${base}`,
     `gitleaks git --redact --verbose --no-banner --log-opts=${setup.upstreamMain}..HEAD .`,
+    `pnpm exec playwright install --only-shell chromium ${base}`,
     `pnpm run test:app ${base}`,
     `pnpm run test:browser:install ${base}`,
     `pnpm run test:browser --forbid-only ${base}`,
     `pnpm run test:live-start ${base}`,
-    `pnpm exec playwright install --only-shell chromium ${base}`,
-    `pnpm run ci:local:project ${base}`,
+    `pnpm exec node scripts/dev/publication-performance.mjs ${base}`,
+    `${RECEPTOR_CHECK} ${base}`,
+    `pnpm exec node scripts/ci/build-distributions.mjs --targets extension,mobile,obsidian,provider-runtime,sdk,agent-plugins ${base}`,
   ]);
 });
 
-test("the selection is the one of local shipping without hosted-only jobs", (context) => {
-  for (const files of [
+test("the selection is the one of local shipping, without the maintainer's project checks", (context) => {
+  const changes: Record<string, string>[] = [
     { "docs/change.md": "Change\n" },
     { "scripts/tool.ts": "export {};\n" },
     { "client/src/app.ts": "export {};\n" },
     { "testing/e2e/scenarios/a.e2e.ts": "export {};\n" },
-    { "package.json": "{}\n" },
-  ]) {
+    { "package.json": '{"scripts":{"ci:local:project":"echo"}}\n' },
+  ];
+  for (const files of changes) {
     const setup = fixture(context);
     commit(setup.work, files, "change");
     const result = check(setup);
     assert.equal(result.status, 0, result.output);
-    const expected = localCiCommands({
+    const shipping = localCiCommands({
       root: setup.work,
       changedFiles: Object.keys(files),
     }).map((args) => `pnpm ${args.join(" ")}`);
+    // It ends in the native mobile review, which only a maintainer runs.
+    assert.equal(shipping.pop(), "pnpm run ci:local:project");
+    // `pr:ship` leaves the distribution builds to hosted CI.
     const ran = result.log
-      .filter((line) => line.startsWith("pnpm ") && !line.includes("install"))
+      .filter(
+        (line) =>
+          line.startsWith("pnpm ") &&
+          !line.includes("install") &&
+          !line.includes("build-distributions"),
+      )
       .map((line) => line.replace(/ base=\w+$/, ""));
-    assert.deepEqual(ran, expected, Object.keys(files).join());
+    assert.deepEqual(ran, [...shipping, RECEPTOR_CHECK], Object.keys(files)[0]);
   }
+});
+
+test("an instance also runs its customization checks", (context) => {
+  const setup = fixture(context, { files: { "memex-version.json": "{}\n" } });
+  commit(setup.work, { "docs/change.md": "Change\n" }, "change");
+  const result = check(setup);
+  assert.equal(result.status, 0, result.output);
+  assert.ok(
+    result.log.includes(
+      `pnpm run memex:sync check-publish base=${setup.upstreamMain}`,
+    ),
+  );
 });
 
 test("a failed check fails the command and stops the later checks", (context) => {
@@ -312,7 +227,7 @@ test("missing prerequisites stop the command before any check", async (context) 
       "no install",
       (setup) =>
         rmSync(path.join(setup.work, "node_modules"), { recursive: true }),
-      /Run pnpm install first/,
+      /Run pnpm install --frozen-lockfile first/,
     ],
     [
       "no remote",
@@ -344,6 +259,20 @@ test("missing prerequisites stop the command before any check", async (context) 
       (setup) =>
         rmSync(path.join(setup.work, ".cache/tools"), { recursive: true }),
       /has the checksum [0-9a-f]{64}, not /,
+    ],
+    [
+      "a shallow clone",
+      (setup) => {
+        git(setup.work, "push", "--quiet", "origin", "HEAD:refs/heads/feature");
+        rmSync(setup.work, { recursive: true });
+        const fork = `file://${path.join(setup.dir, "fork.git")}`;
+        const options = "--quiet --depth=1 --branch=feature --no-single-branch";
+        git(setup.dir, "clone", ...options.split(" "), fork, "work");
+        const upstream = path.join(setup.dir, "upstream.git");
+        git(setup.work, "remote", "add", "upstream", upstream);
+        mkdirSync(path.join(setup.work, "node_modules"));
+      },
+      /shallow clone\. Get the full history: git fetch --unshallow/,
     ],
     [
       "another Gitleaks version",
@@ -419,18 +348,40 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
       /^\s+run: (pnpm (?:run|exec) [^\n]+)$/gm,
     ),
   ].map((match) => match[1]!.replace(/ --shard=.*$/, ""));
-  assert.equal(hosted.length, 7);
+  assert.equal(hosted.length, 8);
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
-  // Locally the benchmark runs through `ci:local:project`, which compares
-  // with the same baseline as `check.mjs --hosted`.
+  // When `checks` skips lint via MEMEX_SKIP_LINT_IN_FAST_CHECKS, `lint` runs
+  // both disjoint halves in parallel.
+  if (workflow.includes("MEMEX_SKIP_LINT_IN_FAST_CHECKS")) {
+    assert.match(workflow, /shard:\s*\[ci-client,\s*ci-workspace\]/);
+    assert.match(
+      workflow,
+      /bash scripts\/checks\/lint\.sh \$\{\{ matrix\.shard \}\}/,
+    );
+  }
+  // The pattern above finds only `run: pnpm` lines, and this job runs `node`.
+  assert.match(
+    read("../.github/actions/distribution-builds/action.yml"),
+    /run: node scripts\/ci\/build-distributions\.mjs --targets /,
+  );
+  assert.ok(
+    ran.some((line) =>
+      line.includes("scripts/ci/build-distributions.mjs --targets"),
+    ),
+    ran.join("\n"),
+  );
+  // `check.mjs --hosted` compares with the same baseline as the local command.
   assert.match(
     benchmark,
     /run: node testing\/performance\/check\.mjs --hosted\n/,
   );
-  assert.match(
-    scripts["ci:local:project"]!,
-    /scripts\/dev\/publication-performance\.mjs/,
-  );
+  // The contributor check runs or names each part of the maintainer's project
+  // checks. Handle a new part in `planChecks` before you add it here.
+  assert.deepEqual(scripts["ci:local:project"]!.split(" && "), [
+    "node scripts/dev/publication-performance.mjs",
+    "if [ -f memex-version.json ]; then pnpm run memex:sync check-publish; fi",
+    "node scripts/dev/local-mobile-review.mjs",
+  ]);
 });

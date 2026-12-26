@@ -1,16 +1,18 @@
+import { Effect } from "effect";
 import type {
   LinkedInContentEntity,
-  PdfContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import type {
   ContentEntityRow,
   StoredEntityWithStatus,
   StoredQuotedEntity,
 } from "../types";
 import { toMetadataObject } from "../utils/to-metadata-object";
-import type { StoredContentEntityRow } from "./types";
+import type { ContentEntityLookupRow, StoredContentEntityRow } from "./types";
 
 export async function getStoredContentEntity(
   db: BackendDatabaseClient,
@@ -37,32 +39,6 @@ export async function getStoredContentEntity(
   const { data, error } = await query.maybeSingle();
   if (error) throw error;
   return data;
-}
-
-export async function loadPdfContentEntity(
-  db: BackendDatabaseClient,
-  contentEntityId: string,
-): Promise<StoredEntityWithStatus<PdfContentEntity> | null> {
-  const data = await getStoredContentEntity(db, {
-    contentEntityId,
-    type: "pdf",
-  });
-  if (!data) return null;
-
-  const metadata = toMetadataObject(data.metadata) as Omit<
-    PdfContentEntity,
-    "id" | "type" | "external_id" | "user_id" | "created_at" | "updated_at"
-  >;
-  return {
-    ...metadata,
-    status: data.lifecycle_status ?? undefined,
-    id: data.id,
-    type: "pdf",
-    external_id: data.external_id ?? undefined,
-    user_id: data.user_id ?? undefined,
-    created_at: Date.parse(data.created_at),
-    updated_at: Date.parse(data.updated_at),
-  };
 }
 
 export async function loadSharedTwitterContentEntity(
@@ -137,4 +113,46 @@ export async function loadStoredQuotedTweet(
     external_id: data.external_id,
     type: "twitter",
   };
+}
+
+export function listOwnedContentRows(
+  db: BackendDatabaseClient,
+  params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  },
+): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("content_entities")
+      .select("id, user_content_entities(user_id)")
+      .eq("type", params.type)
+      .eq("external_id", params.externalId)
+      .eq("user_id", params.userId)
+      .eq("user_content_entities.user_id", params.userId)
+      .order("created_at")
+      .order("id")
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        id: row.id,
+        isInLibrary: row.user_content_entities.length > 0,
+      })),
+    ),
+  );
+}
+
+export function listContentEntityLookupRows(
+  db: BackendDatabaseClient,
+  contentEntityIds: string[],
+): Effect.Effect<ContentEntityLookupRow[], unknown> {
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id, type, user_id, external_id")
+      .in("id", batch)
+      .abortSignal(signal),
+  );
 }

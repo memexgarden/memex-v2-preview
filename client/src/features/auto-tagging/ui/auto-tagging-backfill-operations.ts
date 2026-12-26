@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import { withRpcSignal } from "../utils/with-rpc-signal";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import { normalizeErrorMessage } from "./auto-tagging-manager-helpers";
 import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
 
@@ -79,6 +79,8 @@ export function enqueueFullLibraryBackfill(
   deps: BackfillDeps<"enqueueAutoTaggingBackfill">,
   params: {
     ruleId: string;
+    /** The account that saved the rule. */
+    expectedUserId: string | undefined;
     applyPatch: (
       patch: Partial<
         Pick<
@@ -92,7 +94,7 @@ export function enqueueFullLibraryBackfill(
     ) => void;
   },
 ): Effect.Effect<void, unknown> {
-  const { ruleId, applyPatch } = params;
+  const { ruleId, expectedUserId, applyPatch } = params;
   return Effect.uninterruptible(
     Effect.gen(function* () {
       yield* Effect.tryPromise({
@@ -100,6 +102,7 @@ export function enqueueFullLibraryBackfill(
           deps.bgModules.pageInteractions.enqueueAutoTaggingBackfill({
             rule_id: ruleId,
             target: { type: "library" },
+            expectedUserId,
           }),
         catch: (error) => error,
       });

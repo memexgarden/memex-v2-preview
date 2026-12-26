@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
@@ -199,24 +201,35 @@ export class ResultTemplateEditorLogic extends Logic<
 
   save = async (): Promise<void> => {
     if (
-      this.state.mode === "custom" &&
-      this.state.template.trim().length === 0
+      this.state.saveState === "running" ||
+      (this.state.mode === "custom" && this.state.template.trim().length === 0)
     ) {
       return;
     }
 
     const signal = this.signal;
-    const save = (async () => {
-      await this.currentInputs.onSave(this.state.draftSettings);
-      if (!signal.aborted) {
-        this.currentInputs.onClose();
-      }
-    })();
-    await this.executeTask("save", async () => {
-      await save;
-    });
-    await save;
+    let failure: { error: unknown } | undefined;
+    // The save finishes after the editor closes.
+    await this.executeTask("save", () =>
+      this.saveEffect(signal).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
+    if (failure) throw failure.error;
   };
+
+  private saveEffect(signal: AbortSignal): Effect.Effect<void, unknown> {
+    const { draftSettings } = this.state;
+    return Effect.gen({ self: this }, function* () {
+      yield* cacheRead(() => this.currentInputs.onSave(draftSettings));
+      if (!signal.aborted) this.currentInputs.onClose();
+    });
+  }
 
   private setCurrentSetting(setting: ResultTemplateSetting): void {
     this.setState({

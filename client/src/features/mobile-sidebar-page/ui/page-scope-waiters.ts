@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { PAGE_SCOPE_WAIT_MS } from "./logic-constants";
 import type {
   MobileSidebarPageScope,
@@ -15,25 +16,26 @@ export interface PageScopeWaiter {
 export function waitForPageScope(
   waiters: PageScopeWaiter[],
   scope: MobileSidebarPageScope,
-): Promise<ResolvedMobileSidebarPageScope> {
-  return new Promise((resolve, reject) => {
+): Effect.Effect<ResolvedMobileSidebarPageScope, Error> {
+  return Effect.callback<ResolvedMobileSidebarPageScope, Error>((resume) => {
     const waiter: PageScopeWaiter = {
       scope,
-      settle: () => {
-        clearTimeout(timeout);
-        resolve(scope as ResolvedMobileSidebarPageScope);
-      },
-      cancel: () => {
-        clearTimeout(timeout);
-        reject(new Error("The page changed"));
-      },
+      settle: () =>
+        resume(Effect.succeed(scope as ResolvedMobileSidebarPageScope)),
+      cancel: () => resume(Effect.fail(new Error("The page changed"))),
     };
-    const timeout = setTimeout(() => {
-      waiters.splice(waiters.indexOf(waiter), 1);
-      reject(new Error("The page is not ready for Memex yet"));
-    }, PAGE_SCOPE_WAIT_MS);
     waiters.push(waiter);
-  });
+    return Effect.sync(() => {
+      const index = waiters.indexOf(waiter);
+      if (index >= 0) waiters.splice(index, 1);
+    });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: PAGE_SCOPE_WAIT_MS,
+      orElse: () =>
+        Effect.fail(new Error("The page is not ready for Memex yet")),
+    }),
+  );
 }
 
 /** Answers the calls that wait for this scope; it has its page id now. */

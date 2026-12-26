@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -7,30 +8,27 @@ import {
   getResultTemplateSetting,
   type ResultTemplateSettings,
 } from "@app/common/features/result-templates/types";
-import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { buildAnnotationCopyText } from "@/features/core/utils/annotation-export";
 import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
 import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { ResultCardCopyActionContext } from "./logic-state";
 
-export async function buildResultCardNotesClipboardText(params: {
+const loadNotes = (context: ResultCardCopyActionContext) =>
+  cacheRead(async () =>
+    context.globalLogic?.loadNotesForContentId(context.notesReferenceCacheKey),
+  );
+
+/** Makes the text of the notes of a card. Null means that it has no notes. */
+export const buildResultCardNotesClipboardText = Effect.fn(
+  "ResultCardCopy.buildNotesText",
+)(function* (params: {
   entity: SearchResultEntity;
   context: ResultCardCopyActionContext;
-  currentResultTemplateSettings: ResultTemplateSettings;
-  signal: AbortSignal;
-  loadNotesForCopy: (loadParams: {
-    globalLogic: ExtUIContextType["globalLogic"] | undefined;
-    contentId: string;
-  }) => Promise<void>;
-}): Promise<string | null> {
-  const {
-    entity,
-    context,
-    currentResultTemplateSettings,
-    signal,
-    loadNotesForCopy,
-  } = params;
+  resultTemplateSettings: ResultTemplateSettings;
+}) {
+  const { entity, context, resultTemplateSettings } = params;
   const {
     services,
     globalLogic: resultCardGlobalLogic,
@@ -43,11 +41,7 @@ export async function buildResultCardNotesClipboardText(params: {
   if (entity.type === "annotation" || services == null) {
     return null;
   }
-  await loadNotesForCopy({
-    globalLogic: resultCardGlobalLogic,
-    contentId: notesReferenceCacheKey,
-  });
-  if (signal.aborted) return null;
+  yield* loadNotes(context);
   const latestGlobalState = resultCardGlobalLogic?.state;
   const noteContentEntitiesById = {
     ...contentEntitiesById,
@@ -80,7 +74,7 @@ export async function buildResultCardNotesClipboardText(params: {
     return null;
   }
   const annotationTemplateSetting = getResultTemplateSetting(
-    currentResultTemplateSettings,
+    resultTemplateSettings,
     "annotation",
   );
   const useAnnotationTemplate =
@@ -88,42 +82,46 @@ export async function buildResultCardNotesClipboardText(params: {
     (annotationTemplateSetting.mode === "custom" &&
       annotationTemplateSetting.template.trim().length > 0);
   const transferModule = useAnnotationTemplate
-    ? await lazyResultCardTransfer.load()
+    ? yield* cacheRead(() => lazyResultCardTransfer.load())
     : null;
-  if (signal.aborted) return null;
-  const renderedNotes = notes
-    .map((note) => {
-      if (useAnnotationTemplate && transferModule != null) {
-        return transferModule.buildObsidianResultCardTransferData(
-          {
+  return yield* Effect.try({
+    try: () => {
+      const renderedNotes = notes
+        .map((note) => {
+          if (useAnnotationTemplate && transferModule != null) {
+            return transferModule.buildObsidianResultCardTransferData(
+              {
+                entity: note,
+                userId: currentUserId,
+                tagEntitiesById: noteTagEntitiesById,
+                contentEntitiesById: noteContentEntitiesById,
+                referencesByContentEntityId: noteReferencesByContentEntityId,
+                resultTemplateSettings,
+              },
+              services?.runtimeConfig,
+            ).markdown;
+          }
+          return buildAnnotationCopyText({
             entity: note,
-            userId: currentUserId,
-            tagEntitiesById: noteTagEntitiesById,
+            runtimeConfig: services.runtimeConfig,
             contentEntitiesById: noteContentEntitiesById,
-            referencesByContentEntityId: noteReferencesByContentEntityId,
-            resultTemplateSettings: currentResultTemplateSettings,
-          },
-          services?.runtimeConfig,
-        ).markdown;
-      }
-      return buildAnnotationCopyText({
-        entity: note,
-        runtimeConfig: services.runtimeConfig,
-        contentEntitiesById: noteContentEntitiesById,
-        relatedContentIds: getContentEntityReferenceIds(
-          noteReferencesByContentEntityId[note.id]?.contentEntityIds,
-        ),
-        userId: currentUserId,
-        getParentEntity: (id) =>
-          noteContentEntitiesById[id] as ContentEntity | undefined,
-        getRelatedContentIds: (id) =>
-          getContentEntityReferenceIds(
-            noteReferencesByContentEntityId[id]?.contentEntityIds,
-          ),
-      });
-    })
-    .filter((note): note is string => note != null)
-    .map((note) => note.trim())
-    .filter((note) => note.length > 0);
-  return renderedNotes.length > 0 ? renderedNotes.join("\n\n") : null;
-}
+            relatedContentIds: getContentEntityReferenceIds(
+              noteReferencesByContentEntityId[note.id]?.contentEntityIds,
+            ),
+            userId: currentUserId,
+            getParentEntity: (id) =>
+              noteContentEntitiesById[id] as ContentEntity | undefined,
+            getRelatedContentIds: (id) =>
+              getContentEntityReferenceIds(
+                noteReferencesByContentEntityId[id]?.contentEntityIds,
+              ),
+          });
+        })
+        .filter((note): note is string => note != null)
+        .map((note) => note.trim())
+        .filter((note) => note.length > 0);
+      return renderedNotes.length > 0 ? renderedNotes.join("\n\n") : null;
+    },
+    catch: (error) => error,
+  });
+});
