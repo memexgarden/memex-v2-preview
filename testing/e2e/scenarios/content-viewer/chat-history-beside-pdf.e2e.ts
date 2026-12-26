@@ -83,8 +83,15 @@ describe("the chat history beside a PDF", () => {
           isPhone,
         });
 
-        // The message field is beside the history, not under it.
-        await chat.messageField.click();
+        // On a phone, only the right end of the field is beside the list.
+        const field = await chat.messageField.boundingBox();
+        if (!field) throw new Error("The message field is not on screen.");
+        await browser.mouse.move(
+          field.x + field.width - 8,
+          field.y + field.height / 2,
+        );
+        await browser.mouse.down();
+        await browser.mouse.up();
 
         await evidence.capture("pressed-beside", undefined, { layout: true });
         await expect(chat.historySearchField).toBeHidden();

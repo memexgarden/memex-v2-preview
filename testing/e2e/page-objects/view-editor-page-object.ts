@@ -12,8 +12,8 @@ export class ViewEditorPageObject {
     { isPhone = false }: { isPhone?: boolean } = {},
   ) {
     this.#screen = screen;
-    // The bottom sheet of the phone has a name of its own.
-    this.#name = isPhone ? "Add View" : "Details";
+    // The bottom sheet of the phone names the open View's editor.
+    this.#name = isPhone ? "Edit View" : "Details";
   }
 
   get dialog(): Locator {

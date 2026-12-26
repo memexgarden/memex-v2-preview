@@ -24,12 +24,13 @@ describe("the model choices while the AI service is unreachable", () => {
       await signIn(app, browser, account);
       const settings = new SettingsPageObject(app, screen);
       if (isPhone) await browser.setViewport(PHONE_VIEWPORT);
-      await new AppShellPageObject(app, screen).goto();
+      // The page can ask for the accounts while it loads.
       let refused = 0;
       await browser.route(AI_SERVICE, (route) => {
         refused++;
         return route.abort();
       });
+      await new AppShellPageObject(app, screen).goto();
       if (isPhone) await settings.openFromPhoneAccountSheet();
       else await settings.openFromAccountMenu();
       await settings.openPage("AI Models");
