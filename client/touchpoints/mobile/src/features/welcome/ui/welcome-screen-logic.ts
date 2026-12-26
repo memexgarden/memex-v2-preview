@@ -43,16 +43,13 @@ import {
 } from "./welcome-screen-reactions";
 import { cleanupTransientRequests } from "./save-url-requests";
 import {
-  retireSharedFiles,
+  syncShareAccount,
   runNativeShareIntentHandling,
 } from "./native-share-intent";
 import { connectSaveQueue } from "./link-save-queue-connection";
 import { subscribeMobileBackHandler } from "./back-navigation";
 import { subscribeIncomingOAuthCallbacks } from "./native-oauth-callbacks";
-import {
-  getForwardedSharePayload,
-  getImageShareAccountId,
-} from "./forwarded-share-payload";
+import { getForwardedSharePayload } from "./forwarded-share-payload";
 import { sidebarViewUrl } from "./sidebar-view";
 import { logInitialLaunchDiagnostic } from "./share-launch-values";
 import { loadMobileActionSidebarVisibility } from "./action-sidebar-visibility";
@@ -112,20 +109,10 @@ export class WelcomeScreenLogic extends Logic<
     this.registerCleanup(loadMobileActionSidebarVisibility(this.ctx));
     this.registerCleanup(() => cancelChildWebViewMountFrame(this.ctx));
     this.registerCleanup(this.subscribe(this.scheduleStateReactions));
-    this.ctx.share.shareAccountId = getImageShareAccountId(this.ctx);
+    syncShareAccount(this.ctx);
     this.registerCleanup(
       this.deps.globalLogic.plugins.auth.subscribe(() => {
-        const accountId = getImageShareAccountId(this.ctx);
-        if (accountId !== this.ctx.share.shareAccountId) {
-          const hadAccount = this.ctx.share.shareAccountId != null;
-          this.ctx.share.shareAccountId = accountId;
-          // A share made before the stored session loads, or before a sign-in,
-          // has no other owner. It goes to the account that comes.
-          if (hadAccount) {
-            this.ctx.share.shareAccountGeneration++;
-            retireSharedFiles(this.ctx);
-          }
-        }
+        syncShareAccount(this.ctx);
         this.scheduleStateReactions();
       }),
     );
