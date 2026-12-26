@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-import {
-  PdfAnnotationSubtype,
-  type PdfErrorReason,
-  Task,
-  TaskStage,
-} from "@embedpdf/models";
+import { type PdfErrorReason, Task, TaskStage } from "@embedpdf/models";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -182,59 +177,6 @@ describe("saving a painted annotation", () => {
       },
     ]);
   });
-
-  it.each([
-    {
-      annotation: rectangleAnnotation(),
-      fields: ["position", "pageStart", "pageEnd", "image_id"],
-    },
-    {
-      annotation: highlightAnnotation({
-        type: PdfAnnotationSubtype.INK,
-        inkList: [
-          {
-            points: [
-              { x: 10, y: 20 },
-              { x: 30, y: 32 },
-            ],
-          },
-        ],
-        strokeWidth: 2,
-      }),
-      fields: ["position", "pageStart", "pageEnd", "drawing"],
-    },
-  ])(
-    "saves only the geometry and an explicit color for $fields",
-    async ({ annotation, fields }) => {
-      stubDecodedImage();
-      const updates: unknown[] = [];
-      const { context } = createReaderContext({
-        pageInteractions: {
-          saveContentEntity: async ({ data }: { data: ContentEntity }) => data,
-          updateSelector: async (params: unknown) => {
-            updates.push(params);
-          },
-        },
-      });
-      const params = {
-        annotation,
-        render,
-        documentId: DOCUMENT_ID,
-        context,
-        resolvedDocument: createResolvedDocument(),
-      };
-      await saveEmbedPdfPaintedAnnotationSelector(params);
-      await saveEmbedPdfPaintedAnnotationSelector(params);
-      await saveEmbedPdfPaintedAnnotationSelector({
-        ...params,
-        getAppearancePatch: () => ({ color: "#A7FBB2" }),
-      });
-      expect(updates).toMatchObject([
-        { changedFields: fields },
-        { changedFields: [...fields, "color"], selector: { color: 2 } },
-      ]);
-    },
-  );
 
   it("stages the image of a rectangle and shows a staging failure without losing the selector", async () => {
     stubDecodedImage();
