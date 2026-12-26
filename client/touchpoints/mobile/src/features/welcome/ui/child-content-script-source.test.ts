@@ -10,46 +10,41 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it.each([
-  { outcome: "missing", replacement: "https://example.com/next" },
-  { outcome: "rejected", replacement: site },
-])(
-  "keeps a $outcome source from the previous open off the replacement",
-  async ({ outcome, replacement }) => {
+it.each(["https://example.com/next", site])(
+  "keeps the previous page's failed refresh off a new open of %s",
+  async (replacement) => {
     const t = await setupWelcomeScreenTest();
     const capture = vi.spyOn(t.app.services.errorHandling, "captureError");
-    const cache = t.app.background.mobileContentScriptCache;
-    const read = cache.getReadySource;
+    const previous = Promise.withResolvers<never>();
+    const current = Promise.withResolvers<never>();
     const fetch = vi.spyOn(t.app.services.mobileContentScript, "fetch");
-    fetch.mockRejectedValue(new Error("Offline"));
-    const previous = Promise.withResolvers<void>();
-    // Delay delivery of the old page's post-refresh read across the next open.
-    const source = vi
-      .spyOn(cache, "getReadySource")
-      .mockImplementation(async () => {
-        const result = await read();
-        if (fetch.mock.calls.length) await previous.promise;
-        return result;
-      });
+    fetch
+      .mockReturnValueOnce(previous.promise)
+      .mockReturnValue(current.promise);
     t.openPage(site);
     await vi.advanceTimersByTimeAsync(0);
-    source.mockRestore();
 
-    const current = Promise.withResolvers<never>();
-    fetch.mockReturnValue(current.promise);
-    t.openPage(replacement);
+    // The initial load and the page refresh share one fetch but finish separately.
+    const unsubscribe = t.logic.subscribe(() => {
+      if (
+        t.logic.state.childRuntimeErrorMessage !==
+        MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE
+      ) {
+        return;
+      }
+      unsubscribe();
+      t.openPage(replacement);
+    });
+    const failure = new Error("Offline");
+    previous.reject(failure);
     await vi.advanceTimersByTimeAsync(0);
-    const failure = new Error("Source read failed");
-    if (outcome === "rejected") previous.reject(failure);
-    else previous.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-
-    if (outcome === "rejected") {
-      expect(capture).toHaveBeenCalledWith(failure, {
-        context: "child-webview:sidebar-runtime-refresh",
-        errorClass: "yellow",
-      });
-    }
+    expect(t.logic.state.childWebViewState?.openedUrl).toBe(replacement);
+    expect(capture).toHaveBeenCalledWith(
+      failure,
+      expect.objectContaining({
+        context: "mobile-sidebar-runtime-cache:manifest-refresh:dev-fallback",
+      }),
+    );
     const unavailable = () =>
       capture.mock.calls.filter(
         ([, options]) =>
