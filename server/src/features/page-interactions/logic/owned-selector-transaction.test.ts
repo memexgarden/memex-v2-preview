@@ -5,6 +5,7 @@ import {
   addNoteWithSharedHighlights,
   addPage,
   backend,
+  createPages,
   owner,
   reader,
   useDeleteBackend,
@@ -36,6 +37,11 @@ it("moves and then clears only the page link of an owned highlight", async () =>
      values ($1, $2, 'reference')`,
     [ownHighlight, page],
   );
+  const pages = createPages({ user: owner });
+  await backend.db.query(
+    "update public.content_entities set external_id = $1 where id = $2",
+    [ownHighlight, ownHighlight],
+  );
   const before = await readSource(ownHighlight);
   const move = await owner.client.rpc("update_owned_selector", {
     p_selector_id: ownHighlight,
@@ -50,6 +56,14 @@ it("moves and then clears only the page link of an owned highlight", async () =>
     links: [`reference:${page}`, `selector:${destination}`],
   });
 
+  const moved = await pages.getSelectorsByEntityIds([page], owner.id);
+  expect(moved[page]?.[ownHighlight]).toBeUndefined();
+  const current = await pages.getSelectorsByEntityIds([destination], owner.id);
+  expect(current[destination]?.[ownHighlight]?.target_id).toBe(destination);
+  expect(
+    await pages.getGlobalSelectorsForExternalId(ownHighlight, owner.id),
+  ).toMatchObject([{ id: ownHighlight, target_id: destination }]);
+
   const clear = await owner.client.rpc("update_owned_selector", {
     p_selector_id: ownHighlight,
     p_metadata: {},
@@ -60,6 +74,15 @@ it("moves and then clears only the page link of an owned highlight", async () =>
     metadata,
     links: [`reference:${page}`],
   });
+  const cleared = await pages.getSelectorsByEntityIds(
+    [page, destination],
+    owner.id,
+  );
+  expect(cleared[page]?.[ownHighlight]).toBeUndefined();
+  expect(cleared[destination]?.[ownHighlight]).toBeUndefined();
+  expect(
+    await pages.getGlobalSelectorsForExternalId(ownHighlight, owner.id),
+  ).toEqual([]);
 });
 
 it("rolls back the edit when the new target is private to another user", async () => {
