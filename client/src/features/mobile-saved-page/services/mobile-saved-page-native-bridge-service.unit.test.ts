@@ -81,6 +81,201 @@ it("cancels the page and tag reads on cleanup and ignores late replies after res
   expect(messages).toHaveLength(5);
 });
 
+async function loadedPage() {
+  const rpc = setup();
+  const logic = new SavedPageLogic({
+    bridge: rpc.bridge,
+    initialInputs: { processingRequestId: crypto.randomUUID() },
+  });
+  onTestFinished(() => logic.cleanup());
+  await logic.initialize();
+  const contentId = crypto.randomUUID();
+  const tagId = crypto.randomUUID();
+  rpc.reply(rpc.requestAt(0).id, { contentId, tagIds: [tagId] });
+  await vi.waitFor(() => expect(logic.state.contentId).toBe(contentId));
+  return { ...rpc, logic, contentId, tagId };
+}
+
+it("remembers the saved tags after restart without closing the new view", async () => {
+  const { logic, contentId, tagId, reply, requestAt } = await loadedPage();
+  logic.openTags();
+  reply(requestAt(1).id, []);
+  logic.toggleTag(tagId);
+  const save = logic.saveTags();
+  const write = requestAt(2);
+  expect(write.args).toEqual([
+    { contentId, addedTagIds: [], removedTagIds: [tagId] },
+  ]);
+  await logic.cleanup();
+  await logic.initialize();
+  reply(write.id, undefined);
+  await save;
+  expect(logic.state.view).toBe("tags");
+  expect(logic.state.saveTagsState).toBe("pristine");
+  await logic.back();
+  logic.openTags();
+  reply(requestAt(3).id, []);
+  expect(logic.state.selectedTagIds).toEqual([]);
+  logic.toggleTag(tagId);
+  const reselect = logic.saveTags();
+  expect(requestAt(4).args).toEqual([
+    { contentId, addedTagIds: [tagId], removedTagIds: [] },
+  ]);
+  reply(requestAt(4).id, undefined);
+  await reselect;
+  expect(logic.state.savedTagIds).toEqual([tagId]);
+});
+
+it("keeps the tag picker busy across restarts until native acknowledges the removal", async () => {
+  const { logic, tagId, reply, requestAt, messages } = await loadedPage();
+  logic.openTags();
+  reply(requestAt(1).id, []);
+  logic.toggleTag(tagId);
+  const save = logic.saveTags();
+  await logic.cleanup();
+  await logic.initialize();
+  expect(logic.state.saveTagsState).toBe("running");
+  await logic.back();
+  expect(logic.state.view).toBe("tags");
+  logic.openTags();
+  logic.toggleTag(tagId);
+  await logic.saveCurrentView();
+  expect(messages).toHaveLength(3);
+  expect(logic.state.selectedTagIds).toEqual([]);
+  await logic.cleanup();
+  reply(requestAt(2).id, undefined);
+  await save;
+  await logic.initialize();
+  expect(logic.state.saveTagsState).toBe("pristine");
+  expect(logic.state.savedTagIds).toEqual([]);
+  expect(logic.state.selectedTagIds).toEqual([]);
+  expect(messages).toHaveLength(3);
+});
+
+it.each(["closed", "restarted"])(
+  "remembers a note saved while %s and preserves later typing",
+  async (phase) => {
+    const { logic, reply, requestAt, messages } = await loadedPage();
+    const note = crypto.randomUUID();
+    logic.setNote(note);
+    const save = logic.saveNote();
+    const write = requestAt(1);
+    const [input] = write.args;
+    if (!input || typeof input !== "object" || !("annotationId" in input)) {
+      throw new Error("Expected the submitted annotation ID");
+    }
+    const annotation = {
+      type: "annotation",
+      text: note,
+      id: input.annotationId,
+    };
+    await logic.cleanup();
+    if (phase !== "closed") {
+      await logic.initialize();
+      expect(logic.state.saveNoteState).toBe("running");
+      logic.setNote(note + "!");
+      await logic.saveCurrentView();
+      expect(messages).toHaveLength(2);
+    }
+    reply(write.id, annotation);
+    await save;
+    if (phase === "closed") await logic.initialize();
+    expect(logic.state.annotation).toEqual(annotation);
+    expect(logic.state.savedNote).toBe(note);
+    if (phase !== "closed") {
+      expect(logic.state.note).toBe(note + "!");
+      expect(logic.hasNoteChanges(logic.state)).toBe(true);
+      logic.setNote(note);
+    }
+    expect(messages).toHaveLength(2);
+    expect(logic.state.saveNoteState).toBe("pristine");
+    expect(logic.hasNoteChanges(logic.state)).toBe(false);
+  },
+);
+
+it("keeps typing during initial load and clears only the previous page's edits on replacement", async () => {
+  const { bridge, reply, requestAt } = setup();
+  const logic = new SavedPageLogic({
+    bridge,
+    initialInputs: { processingRequestId: null },
+  });
+  onTestFinished(() => logic.cleanup());
+  await logic.initialize();
+  const draft = crypto.randomUUID();
+  logic.setNote(draft);
+  logic.receiveInputs({ processingRequestId: crypto.randomUUID() });
+  reply(requestAt(0).id, {
+    contentId: crypto.randomUUID(),
+    tagIds: [crypto.randomUUID()],
+  });
+  await vi.waitFor(() => expect(logic.state.loadPageState).toBe("success"));
+  expect(logic.state.note).toBe(draft);
+  logic.toggleTag(crypto.randomUUID());
+
+  logic.receiveInputs({ processingRequestId: crypto.randomUUID() });
+  expect(logic.state.note).toBe("");
+  expect(logic.state.savedTagIds).toEqual([]);
+  expect(logic.state.selectedTagIds).toEqual([]);
+  expect(logic.hasNoteChanges(logic.state)).toBe(false);
+  const nextTag = crypto.randomUUID();
+  logic.setNote(draft + "!");
+  reply(requestAt(1).id, { contentId: crypto.randomUUID(), tagIds: [nextTag] });
+  await vi.waitFor(() => expect(logic.state.loadPageState).toBe("success"));
+  expect(logic.state.note).toBe(draft + "!");
+  expect(logic.state.selectedTagIds).toEqual([nextTag]);
+});
+
+it("does not publish a late save on a replacement page", async () => {
+  const { logic, tagId, reply, requestAt } = await loadedPage();
+  logic.toggleTag(tagId);
+  const save = logic.saveTags();
+  await logic.cleanup();
+  await logic.initialize();
+  const otherTag = crypto.randomUUID();
+  const otherPage = logic.loadPage(crypto.randomUUID());
+  reply(requestAt(2).id, {
+    contentId: crypto.randomUUID(),
+    tagIds: [otherTag],
+  });
+  await otherPage;
+  reply(requestAt(1).id, undefined);
+  await save;
+  expect(logic.state.savedTagIds).toEqual([otherTag]);
+});
+
+it("reports a submitted note failure after restart without changing the new screen", async () => {
+  const { logic, target, reply, requestAt } = await loadedPage();
+  logic.setNote(crypto.randomUUID());
+  const save = logic.saveNote();
+  const write = requestAt(1);
+  expect(write.methodName).toBe("savePageNote");
+  await logic.cleanup();
+  await logic.initialize();
+  const restarted = logic.state;
+  target.dispatchEvent(
+    new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
+      detail: {
+        type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
+        response: {
+          type: "RPC_RESPONSE",
+          id: write.id,
+          error: "Note save failed",
+        },
+      },
+    }),
+  );
+  await save;
+  const report = requestAt(2);
+  expect(report.methodName).toBe("reportError");
+  expect(report.args).toEqual([
+    "Note save failed",
+    "mobile-saved-page:note-save",
+  ]);
+  reply(report.id, undefined);
+  expect(logic.state).toEqual({ ...restarted, saveNoteState: "pristine" });
+  expect(logic.state.saveNoteError).toBeNull();
+});
+
 it("keeps request IDs distinct across bridges created in the same tick", async () => {
   vi.useFakeTimers();
   onTestFinished(() => {

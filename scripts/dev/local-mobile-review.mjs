@@ -56,6 +56,7 @@ import {
   preferredIosUdid,
   runMobileE2e,
 } from "./local-mobile-review-runner.mjs";
+import { withMachineLock } from "./machine-lock.mjs";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const cacheDir = path.join(repoRoot, CACHE_REL_DIR);
@@ -178,6 +179,20 @@ async function main() {
     log(notesResult.message);
   }
 
+  const review = () =>
+    runReview({ decision, nativeComparison, bundlePathspecs, base, values });
+  return values["dry-run"]
+    ? review()
+    : withMachineLock("ci-local-project", review);
+}
+
+async function runReview({
+  decision,
+  nativeComparison,
+  bundlePathspecs,
+  base,
+  values,
+}) {
   const androidAvd = detectAndroidAvd();
   const platforms = androidAvd ? ["ios", "android"] : ["ios"];
   if (!androidAvd) {
@@ -266,7 +281,8 @@ async function main() {
       `Local mobile review (${decision.mode}: ${decision.reason}) cannot start:\n\n` +
         prereqErrors.map((err) => `- ${err}`).join("\n\n"),
     );
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const publishableKeyHash = sha256(namespaceKeyStatus.publishableKey).slice(
@@ -302,7 +318,8 @@ async function main() {
       console.error(
         `[local-mobile-review] ${platform} ${decision.mode} mobile E2E failed (exit ${code}).`,
       );
-      process.exit(code);
+      process.exitCode = code;
+      return;
     }
   }
 

@@ -43,7 +43,7 @@ import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
 import { useFullScreenOverlayState } from "@/features/core/ui/components/full-screen-overlay/state";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { InPageUiRootLogic } from "./in-page-ui-root-logic";
-import type { Tab } from "../types";
+import type { StandbyTriggerHandoff, Tab } from "../types";
 import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
 
 export type LinkedInPostTagPickerBridgeComponent = ComponentType<
@@ -63,6 +63,8 @@ export interface Props extends Omit<CSContextType, "globalState"> {
   forceDesktopSidebarLayout?: boolean;
   onMobileUiReady?: () => void;
   onSidebarReady?: () => void;
+  /** The corner button that shows until the button of the sidebar does. */
+  standbyTrigger?: StandbyTriggerHandoff;
   /** The signal aborts when the page shows no more errors. */
   onErrorListenerReady?: (signal: AbortSignal) => void;
   renderLinkedInPostTagPickerBridge?: LinkedInPostTagPickerBridgeComponent;

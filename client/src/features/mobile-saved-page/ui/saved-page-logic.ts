@@ -51,7 +51,12 @@ export class SavedPageLogic extends Logic<
   never,
   { confirmation: ConfirmationDialogPlugin }
 > {
-  private readonly annotationId = generateUUID();
+  // A submitted save can finish while setState ignores updates during cleanup.
+  private page?: {
+    saved: Pick<State, "savedNote" | "annotation" | "savedTagIds">;
+    annotationId: string;
+    pending?: "saveNote" | "saveTags";
+  };
   private processingRequestId: string | null = null;
   private pageLoadRequest = new LatestRequest(this.signal);
   private pageLoadSignal?: AbortSignal;
@@ -99,6 +104,17 @@ export class SavedPageLogic extends Logic<
       this.deps.bridge.subscribeToBack(() => void this.back()),
     );
     const { processingRequestId } = this.currentInputs;
+    if (this.page && processingRequestId === this.processingRequestId) {
+      const { pending, saved } = this.page;
+      this.setState({
+        ...saved,
+        loadPageState: "success",
+        loadPageError: null,
+        saveNoteState: pending === "saveNote" ? "running" : "pristine",
+        saveTagsState: pending === "saveTags" ? "running" : "pristine",
+      });
+      return;
+    }
     if (processingRequestId) void this.loadPage(processingRequestId);
   }
 
@@ -140,28 +156,59 @@ export class SavedPageLogic extends Logic<
     const signal = this.pageLoadRequest.start();
     this.pageLoadSignal = signal;
     this.processingRequestId = processingRequestId;
-    this.setState({ loadPageState: "running", loadPageError: null });
-    try {
-      const page = await this.deps.bridge.loadSavedPage(
-        processingRequestId,
-        signal,
-      );
-      if (signal.aborted) return;
+    if (this.page) {
+      this.page = undefined;
       this.setState({
-        loadPageState: "success",
-        contentId: page.contentId,
-        savedTagIds: page.tagIds,
-        selectedTagIds: [
-          ...new Set([...page.tagIds, ...this.state.selectedTagIds]),
-        ],
+        contentId: null,
+        note: "",
+        savedNote: "",
+        annotation: null,
+        selectedTagIds: [],
+        savedTagIds: [],
+        saveNoteState: "pristine",
+        saveNoteError: null,
+        saveTagsState: "pristine",
+        saveTagsError: null,
+        tagsError: null,
       });
-    } catch (error) {
-      if (!signal.aborted)
-        this.setState({
-          loadPageState: "error",
-          loadPageError: this.report(error, "mobile-saved-page:load"),
-        });
     }
+    // A replacement read must start before the cancelled one settles.
+    if (this.state.loadPageState === "running") {
+      this.setState({ loadPageState: "pristine" });
+    }
+    await this.executeTask("loadPage", () =>
+      Effect.tryPromise({
+        try: () => this.deps.bridge.loadSavedPage(processingRequestId, signal),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((page) => {
+          if (signal.aborted) return;
+          this.page = {
+            saved: {
+              savedNote: "",
+              annotation: null,
+              savedTagIds: page.tagIds,
+            },
+            annotationId: generateUUID(),
+          };
+          this.setState({
+            contentId: page.contentId,
+            ...this.page.saved,
+            selectedTagIds: page.tagIds,
+          });
+        }),
+        Effect.catchCause((cause) => {
+          if (signal.aborted || Cause.hasInterruptsOnly(cause))
+            return Effect.void;
+          const error = Cause.squash(cause);
+          return Effect.fail(
+            new Error(this.report(error, "mobile-saved-page:load"), {
+              cause: error,
+            }),
+          );
+        }),
+      ),
+    );
   };
 
   retryPage = () => {
@@ -212,6 +259,7 @@ export class SavedPageLogic extends Logic<
   };
 
   openTags = () => {
+    if (this.page?.pending) return;
     this.setState({
       view: "tags",
       search: "",
@@ -253,24 +301,60 @@ export class SavedPageLogic extends Logic<
     );
   }
 
-  saveNote = async () => {
-    const { contentId, note, annotation } = this.state;
-    if (!contentId || !this.hasNoteChanges(this.state)) return;
-    await this.executeTask("saveNote", async () => {
-      try {
-        const saved = await this.deps.bridge.savePageNote({
-          contentId,
-          note,
-          annotation,
-          annotationId: this.annotationId,
-        });
-        this.setState({ savedNote: note, annotation: saved });
-      } catch (error) {
-        throw new Error(this.report(error, "mobile-saved-page:note-save"), {
-          cause: error,
-        });
-      }
+  // Never queue a write in the WebView. Native must receive it while the
+  // initiating account and presentation still own the bridge.
+  private submit(
+    name: "saveNote" | "saveTags",
+    work: Effect.Effect<void, unknown>,
+  ) {
+    const { page, signal } = this;
+    if (!page || page.pending) return Promise.resolve();
+    return this.executeTask(name, () => {
+      page.pending = name;
+      return work.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            page.pending = undefined;
+            if (signal.aborted && this.page === page) {
+              this.setState(
+                name === "saveNote"
+                  ? { saveNoteState: "pristine" }
+                  : { saveTagsState: "pristine" },
+              );
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+      );
     });
+  }
+
+  saveNote = async () => {
+    const { contentId, note } = this.state;
+    const { page } = this;
+    if (!page || !contentId || !this.hasNoteChanges(this.state)) return;
+    await this.submit(
+      "saveNote",
+      Effect.tryPromise({
+        try: () =>
+          this.deps.bridge.savePageNote({
+            contentId,
+            note,
+            annotation: page.saved.annotation,
+            annotationId: page.annotationId,
+          }),
+        catch: (error) =>
+          new Error(this.report(error, "mobile-saved-page:note-save"), {
+            cause: error,
+          }),
+      }).pipe(
+        Effect.map((annotation) => {
+          page.saved.savedNote = note;
+          page.saved.annotation = annotation;
+          if (this.page === page) this.setState(page.saved);
+        }),
+      ),
+    );
   };
 
   /** The confirm button saves tags in the tags view and the note otherwise. */
@@ -278,27 +362,43 @@ export class SavedPageLogic extends Logic<
     this.state.view === "tags" ? this.saveTags() : this.saveNote();
 
   saveTags = async () => {
-    const { contentId, selectedTagIds, savedTagIds } = this.state;
-    if (!contentId) return;
-    await this.executeTask("saveTags", async () => {
-      this.setState({ tagsError: null });
-      try {
-        await this.deps.bridge.savePageTags({
-          contentId,
-          addedTagIds: selectedTagIds.filter((id) => !savedTagIds.includes(id)),
-          removedTagIds: savedTagIds.filter(
-            (id) => !selectedTagIds.includes(id),
-          ),
-        });
-        this.setState({ savedTagIds: selectedTagIds, view: "saved" });
-      } catch (error) {
-        const message = this.report(error, "mobile-saved-page:tags-save");
-        this.setState({ tagsError: message });
-        throw new Error(message, {
-          cause: error,
-        });
-      }
-    });
+    const { contentId, selectedTagIds } = this.state;
+    const { page, signal } = this;
+    if (!page || !contentId) return;
+    this.setState({ tagsError: null });
+    await this.submit(
+      "saveTags",
+      Effect.tryPromise({
+        try: () => {
+          const { savedTagIds } = page.saved;
+          return this.deps.bridge.savePageTags({
+            contentId,
+            addedTagIds: selectedTagIds.filter(
+              (id) => !savedTagIds.includes(id),
+            ),
+            removedTagIds: savedTagIds.filter(
+              (id) => !selectedTagIds.includes(id),
+            ),
+          });
+        },
+        catch: (error) => {
+          const message = this.report(error, "mobile-saved-page:tags-save");
+          if (!signal.aborted && this.page === page) {
+            this.setState({ tagsError: message });
+          }
+          return new Error(message, { cause: error });
+        },
+      }).pipe(
+        Effect.map(() => {
+          page.saved.savedTagIds = selectedTagIds;
+          if (this.page !== page) return;
+          this.setState({
+            savedTagIds: selectedTagIds,
+            ...(!signal.aborted && { view: "saved" as const }),
+          });
+        }),
+      ),
+    );
   };
 
   /** Each press runs, also while an earlier one still waits for its answer. */

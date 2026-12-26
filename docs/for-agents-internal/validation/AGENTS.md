@@ -23,7 +23,9 @@ Use this file before handoff after agent-made changes.
 pnpm run validate:touched client/src/changed-file.tsx common/changed-file.ts
 ```
 
+- It checks that each changed JavaScript or TypeScript file over 20,000 bytes got smaller than at the branch point. The check reads the named working files. The pre-commit hook checks the staged versions and also rejects new oversized files.
 - It lints the files and runs React Compiler on the touched `.ts`/`.tsx` files. A component the compiler newly skips fails the run: it would lose its memoization without any other error. The components in `scripts/checks/react-compiler-required.json` must always compile; never add their skip to the baseline. The pre-commit hook runs the same compiler check on staged files.
+- Add `--ship-gates` or set `VALIDATE_TOUCHED_SHIP_GATES=1` to check instructions in the index, Effect operations in the working tree, and secrets and protected paths in branch commits. These checks can report changes outside the files you named.
 - Add `--typecheck` only when the change affects public types, cross-workspace contracts, `tsconfig` or package wiring, generated types, or another broad TypeScript surface.
 - Do not run package-wide typechecks repeatedly while work is still in progress. Use focused lint/touched validation during iteration, then run one affected-area source typecheck before handoff when the implementation is complete.
 - The regular typecheck commands of the client, server, mobile and common workspaces exclude test files. Run a test file typecheck when the change adds or changes tests, and in CI:
@@ -38,6 +40,12 @@ pnpm run validate:touched client/src/changed-file.tsx common/changed-file.ts
 ```sh
 pnpm run lint:files client/src/changed-file.tsx common/changed-file.ts
 ```
+
+## Before review
+
+After you commit, run `pnpm run validate:pre-review` before `pnpm run review:local` or `pnpm run pr:ship`. It compares the branch with the merge base of `origin/main` and `HEAD`. Use `pnpm run validate:pre-review --base <ref>` for another target.
+
+Fix failures in the instruction, file size, Effect, secret and protected file checks. The local check uses the ownership rules at the branch point. Only the pull request workflow can verify maintainer approval. Check each warning at the reported file and line for comments that repeat the code, `console.log` calls and `debugger` statements. Warnings do not fail the check. This command does not start model review.
 
 ## Cosmetic-Only Changes
 
