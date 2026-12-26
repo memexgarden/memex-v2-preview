@@ -193,8 +193,6 @@ async function isLockStale(lockDir: string): Promise<boolean> {
   return age > STALE_NO_OWNER_MS;
 }
 
-// Synchronize stale-lock removal with a per-slot reclaim directory so two
-// waiters that read the same dead owner cannot delete a replacement live lock.
 async function removeStaleLock(lockDir: string): Promise<boolean> {
   if (!(await isLockStale(lockDir))) {
     return false;
@@ -210,12 +208,17 @@ async function removeStaleLock(lockDir: string): Promise<boolean> {
       .then((details) => Date.now() - details.mtimeMs)
       .catch(() => 0);
     if (reclaimAge > STALE_RECLAIM_MS) {
-      await rm(reclaimDir, { recursive: true, force: true });
+      const expired = `${reclaimDir}.expired.${process.pid}.${Math.random().toString(36).slice(2)}`;
+      try {
+        await rename(reclaimDir, expired);
+        await rm(expired, { recursive: true, force: true });
+      } catch {
+        // Another contender already moved or removed it.
+      }
     }
     return false;
   }
   try {
-    // Re-verify staleness after acquiring the reclaim lock.
     if (!(await isLockStale(lockDir))) {
       return false;
     }
@@ -540,7 +543,7 @@ async function showStatus(env: NodeJS.ProcessEnv = process.env): Promise<void> {
     );
     const active: string[] = [];
     for (const slot of slots) {
-      if (!slot.isDirectory() || slot.name.endsWith(".reclaim")) {
+      if (!slot.isDirectory() || slot.name.includes(".reclaim")) {
         continue;
       }
       const slotDir = path.join(poolDir, slot.name);
