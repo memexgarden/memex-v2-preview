@@ -97,9 +97,7 @@ export class ProviderCredentialLogic
     const signal = this.signal;
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
-        const stored = yield* Effect.promise((requestSignal) =>
-          this.deps.storage.getCredential(userId, requestSignal),
-        );
+        const stored = yield* this.deps.storage.getCredential(userId);
         if (!stored) {
           return { status: emptyCredentialStatus(), credential: null };
         }
@@ -125,9 +123,7 @@ export class ProviderCredentialLogic
     const signal = this.signal;
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
-        const stored = yield* Effect.promise((requestSignal) =>
-          this.deps.storage.getCredential(userId, requestSignal),
-        );
+        const stored = yield* this.deps.storage.getCredential(userId);
         return stored?.status ?? emptyCredentialStatus();
       }),
       { signal },
