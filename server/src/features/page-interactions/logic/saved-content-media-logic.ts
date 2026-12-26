@@ -138,7 +138,7 @@ function getTranscriptionDurationMs(
 
 type SavedContentMediaLogicDeps = {
   storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
+  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodiesEffect"];
   selfHosted: boolean;
 };
 
@@ -216,11 +216,9 @@ export class SavedContentMediaLogic extends Logic<
       }
 
       if (mediaEntryHasStoredTranscript(targetMedia)) {
-        const storedMedia = yield* attempt(() =>
-          this.deps.hydrateBodies(
-            { media: [targetMedia] },
-            { transcripts: true },
-          ),
+        const storedMedia = yield* this.deps.hydrateBodies(
+          { media: [targetMedia] },
+          { transcripts: true },
         );
         const transcript = getRecord(storedMedia.media[0]?.transcript) ?? {};
         return {

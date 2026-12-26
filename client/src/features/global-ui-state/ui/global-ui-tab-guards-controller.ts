@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { INVALIDATED_EXTENSION_MESSAGE } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUITabGuardsControllerDeps = Pick<
@@ -104,38 +105,46 @@ export class GlobalUITabGuardsController {
       this.deps.emitSharedEvent({
         type: "showError",
         errorCategory: "yellow",
-        message: "Extension context invalidated. Please reload the page.",
+        message: INVALIDATED_EXTENSION_MESSAGE,
       });
       return false;
     }
     return true;
   }
 
-  beginTabBlocking(): void {
+  /** The returned function lets the tab close again. */
+  holdTab(): () => void {
     if (this.activeBlockingProcesses === 0) {
       this.deps.services.globalUIBrowser.addBeforeUnloadListener(
         this.handleBeforeUnload,
       );
     }
     this.activeBlockingProcesses++;
-  }
-
-  endTabBlocking(): void {
-    this.activeBlockingProcesses--;
-    if (this.activeBlockingProcesses === 0) {
-      this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
-        this.handleBeforeUnload,
-      );
-    }
+    let isHeld = true;
+    return () => {
+      if (!isHeld) return;
+      isHeld = false;
+      this.activeBlockingProcesses--;
+      if (this.activeBlockingProcesses === 0) {
+        this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
+          this.handleBeforeUnload,
+        );
+      }
+    };
   }
 
   withTabBlockingEffect = <A, E>(
     work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E> => this.withReleasableTab(() => work);
+
+  /** The work can let the tab close before it ends. */
+  withReleasableTab = <A, E>(
+    work: (release: () => void) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E> =>
     Effect.acquireUseRelease(
-      Effect.sync(() => this.beginTabBlocking()),
-      () => work,
-      () => Effect.sync(() => this.endTabBlocking()),
+      Effect.sync(() => this.holdTab()),
+      work,
+      (release) => Effect.sync(release),
     );
 
   /** The Promise form for the plugins and pages that use the global Logic. */

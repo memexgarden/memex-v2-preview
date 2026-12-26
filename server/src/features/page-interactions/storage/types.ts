@@ -6,6 +6,7 @@ import type {
   StoredQuotedEntity,
 } from "../types";
 import type {
+  TagEntity,
   TweetContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
@@ -42,7 +43,6 @@ export type CommonPageOperations = Pick<
   | "deleteSelectorByContentId"
   | "saveContentEntity"
   | "patchContentEntityMetadata"
-  | "findOrdinaryTagsByNames"
   | "getUserLibraryEntryIdForContentId"
   | "setUserSelectorColor"
   | "updateContentEntity"
@@ -57,7 +57,6 @@ export type CommonPageOperations = Pick<
   | "getSearchChunkMatchContexts"
   | "getPdfSearchSnippets"
   | "findContentInUserLibraryByExternalId"
-  | "createTagEntity"
   | "upsertExternalTagEntity"
   | "deleteTagEntity"
   | "updateTagEntity"
@@ -91,7 +90,24 @@ export type CommonPageOperations = Pick<
   | "hybridSearch"
 >;
 
+/** The operations that the backend Storage offers as Effects. */
+export type CommonPageLookups = Pick<
+  CommonPageInteractionsStorage,
+  "createTagEntity" | "lookupContentEntityIdForSave"
+>;
+
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
+  lookupContentEntityIdForSave(
+    ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
+  ): Effect.Effect<string | null, unknown>;
+  findOrdinaryTagsByNames(
+    userId: string,
+    names: string[],
+  ): Effect.Effect<Map<string, TagEntity>, unknown>;
+  createTagEntity(
+    tag: TagEntity,
+    userId: string,
+  ): Effect.Effect<{ id: string }, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];
@@ -108,6 +124,12 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   listContentEntityLookupRows(
     contentEntityIds: string[],
   ): Effect.Effect<ContentEntityLookupRow[], unknown>;
+  /** The rows that a user owns for one item, the oldest first. */
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown>;
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];
@@ -181,7 +203,23 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     threadId: string;
   }): Effect.Effect<string[], unknown>;
+  saveSelectorTarget(params: {
+    selectorId: string;
+    targetId: string;
+  }): Effect.Effect<void, unknown>;
+  listSelectorTargets(
+    selectorId: string,
+  ): Effect.Effect<SelectorTargetLink[], unknown>;
+  isInSeveralLibraries(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
+  deleteSelectorTargets(params: {
+    linkIds: string[];
+    savedBefore: string;
+  }): Effect.Effect<void, unknown>;
 }
+
+type SelectorTargetLink = { id: string; created_at: string };
 
 export type ContentEntityLookupRow = Pick<
   ContentEntityRow,

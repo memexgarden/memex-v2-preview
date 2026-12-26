@@ -297,7 +297,9 @@ export interface PatchContentEntityMetadataLogicInterface {
   execute(params: {
     input: PatchContentEntityMetadataInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Promise<PatchContentEntityMetadataOutput>;
 }
 
@@ -379,7 +381,7 @@ export interface SaveContentBatchLogicInterface {
         processingRequestId: string;
       }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
     },
-  ): Promise<SaveContentReceiptOutput>;
+  ): Effect.Effect<SaveContentReceiptOutput, unknown>;
 }
 
 export type SaveBatchQueueRuntime = Pick<
@@ -488,7 +490,9 @@ export interface SaveUserLibraryEntryLogicInterface {
   execute(params: {
     input: SaveUserLibraryEntryInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
     syncSocialTargets: (
       postId: string,
       libraryId: string,
@@ -525,7 +529,9 @@ export interface SetAnnotationPrivateLogicInterface {
   execute(params: {
     input: SetAnnotationPrivateInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Promise<SetAnnotationPrivateOutput>;
 }
 

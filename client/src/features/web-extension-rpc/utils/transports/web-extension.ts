@@ -24,8 +24,9 @@ import {
 import { createWebExtensionRpcServerListener } from "./web-extension-server";
 
 const DEFAULT_TIMEOUT_MS = 30000;
+const INVALIDATED_CONTEXT_MESSAGE = "extension context invalidated";
 const FATAL_RUNTIME_CHANNEL_ERROR_PATTERNS = [
-  "extension context invalidated",
+  INVALIDATED_CONTEXT_MESSAGE,
   "receiving end does not exist",
   MISSING_RECEIVER_MESSAGE,
   "message port closed",
@@ -236,7 +237,14 @@ export class WebExtensionRpcTransport implements RpcTransport {
         // Only a connection failure proves non-delivery after postMessage returns.
         const undelivered =
           !current?.sent || err instanceof RpcReceiverUnavailableError;
-        if (!undelivered || !transient || attempt >= maxRetries) {
+        const repeatable =
+          options?.repeatable === true &&
+          !isRpcResponseError(err) &&
+          !message.toLowerCase().includes(INVALIDATED_CONTEXT_MESSAGE);
+        if (
+          (!repeatable && (!undelivered || !transient)) ||
+          attempt >= maxRetries
+        ) {
           report(err);
           return yield* Effect.fail(err);
         }

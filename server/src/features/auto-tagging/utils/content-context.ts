@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { extractTwitterImageAnalysisDescriptions } from "@app/common/features/core/utils/social-media/twitter-image-analysis";
 import { extractHtmlText } from "../../core/utils/extract-html-text";
 import {
@@ -54,6 +55,19 @@ function collectScalarStrings(value: unknown, output: string[]): void {
   }
   for (const item of Object.values(value as Record<string, unknown>)) {
     collectScalarStrings(item, output);
+  }
+}
+
+/** The words of a note, without the node names and addresses of its editor JSON. */
+function collectNoteTexts(content: unknown, output: string[]): void {
+  if (Array.isArray(content)) {
+    for (const node of content) collectNoteTexts(node, output);
+  } else if (content && typeof content === "object") {
+    const node = content as JSONContent;
+    if (typeof node.text === "string") output.push(node.text);
+    collectNoteTexts(node.content, output);
+  } else if (typeof content === "string") {
+    output.push(content);
   }
 }
 
@@ -212,7 +226,7 @@ function getReadyContextTexts(params: {
 
     if (params.entity.type === "annotation") {
       collectScalarStrings(params.entity.metadata.text, texts);
-      collectScalarStrings(params.entity.metadata.content, texts);
+      collectNoteTexts(params.entity.metadata.content, texts);
       return [...texts, ...mediaTexts];
     }
 

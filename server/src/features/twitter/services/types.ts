@@ -25,10 +25,6 @@ export interface DirectTwitterServiceInterface {
     tweetId: string,
     params?: { bearerToken?: string; provider?: SaveContentProvider },
   ): Effect.Effect<unknown, unknown>;
-  fetchUserProfileByUsernameEffect(
-    username: string,
-    params?: { provider?: SaveContentProvider },
-  ): Effect.Effect<unknown, unknown>;
   resolveTcoUrlEffect(url: string): Effect.Effect<string, unknown>;
   fetchPublicXUserProfileByUsernameEffect(
     username: string,

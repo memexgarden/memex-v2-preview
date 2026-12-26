@@ -369,7 +369,27 @@ describe("a YouTube channel", () => {
   }, 60_000);
 });
 
+it.each([{}, { hearsNoSpeech: true }])(
+  "completes a LinkedIn video whose thumbnail has no description with %j",
+  async (faults) => {
+    const item = await save(await savedContent.linkedInVideo(), faults);
+
+    expect(await item.enrich()).toMatchObject({ status: "fulfilled" });
+
+    expect(await item.readRow()).toMatchObject({ status: "enrichment-done" });
+  },
+  60_000,
+);
+
 describe("a Rumble video", () => {
+  it("is complete without captions and without a thumbnail description", async () => {
+    const item = await save(await savedContent.rumble());
+
+    expect(await item.enrich()).toMatchObject({ status: "fulfilled" });
+
+    expect(await item.readRow()).toMatchObject({ status: "enrichment-done" });
+  }, 60_000);
+
   it("links its saved channel when no stored image can be read", async () => {
     const item = await save(await savedContent.rumble(), {
       breaksImageReads: true,

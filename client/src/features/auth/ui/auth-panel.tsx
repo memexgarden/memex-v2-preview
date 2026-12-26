@@ -19,6 +19,7 @@ export function AuthPanel(props: {
   title: string;
   description: string | null;
   footer?: ReactNode;
+  isHeaderOnly?: boolean;
   children: ReactNode;
 }) {
   const { icon, logoSrc } = props;
@@ -53,7 +54,7 @@ export function AuthPanel(props: {
       </div>
     </CardFrameHeader>
   );
-  const content = (
+  const content = !props.isHeaderOnly && (
     <CardPanel>
       <div className="flex flex-col gap-4">{props.children}</div>
     </CardPanel>
@@ -69,7 +70,7 @@ export function AuthPanel(props: {
   return (
     <CardFrame className="relative z-1 w-full max-w-sm">
       {header}
-      <Card>{content}</Card>
+      {content && <Card>{content}</Card>}
       {props.footer}
     </CardFrame>
   );

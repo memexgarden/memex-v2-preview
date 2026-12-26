@@ -81,8 +81,8 @@ export function runEditorCommand(
     }
     if (request.requireReady === true) {
       yield* waitForEditor(context, request.timeoutMs ?? 5000);
-      if (context.getEditor() == null) return false;
     }
+    if (context.getEditor() == null) return false;
     const result = yield* executeEditorCommandRequest({
       logger: context.deps.services.logger,
       request,

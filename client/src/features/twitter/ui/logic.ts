@@ -3,6 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import { trackAccount } from "@/features/core/utils/track-account";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { TwitterSaveType } from "@app/common/features/content-tags/types";
@@ -34,6 +35,8 @@ interface TweetInteraction {
   url: string;
   saveType: TwitterSaveType;
   xSyncStatus?: XSyncSettingsStatus;
+  /** The account that saved the post on X. */
+  userId?: string;
 }
 
 export class TwitterInteractionLogic extends Logic<
@@ -135,6 +138,7 @@ export class TwitterInteractionLogic extends Logic<
             bgModules.pageInteractions.saveTweetFromFeed({
               url: params.url,
               saveType,
+              expectedUserId: params.userId,
             }),
           catch: (error) => error,
         });
@@ -167,7 +171,8 @@ export class TwitterInteractionLogic extends Logic<
               status: "error",
               saveRequest,
             });
-            if (!isSameAccount()) return;
+            // The next account does not see a failure of this one.
+            if (isAccountChangedError(error) || !isSameAccount()) return;
             this.notificationEvents?.emitDetached({
               type: "showError",
               errorCategory: "red",

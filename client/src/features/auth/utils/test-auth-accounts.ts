@@ -17,7 +17,7 @@ import {
 } from "./test-auth-background";
 
 export const ORIGIN = "http://127.0.0.1:54321";
-const SESSION_KEY = "session";
+export const SESSION_KEY = "session";
 export const PASSWORD = "password";
 
 type Requests =
@@ -94,9 +94,14 @@ export async function setupAuthAccounts(
     hasLink: options.hasLink === true,
     /** An expired token cannot be renewed. */
     isOffline: false,
+    /** Replaces the answer to a read of the session. */
+    answerSessionRead: null as (() => Response | Promise<Response>) | null,
+    sessionReads: 0,
   };
   /** Each account update that the auth server got, with the account of its token. */
   const accountUpdates: { accountId?: string; email?: string }[] = [];
+  /** Each other change of an account's sign-in, with the account of its token. */
+  const securityRequests: { path: string; accountId?: string }[] = [];
   const openSession = async (account: Session) => {
     await app.switchTo(account);
     accountsByToken.set(account.access_token, account);
@@ -119,6 +124,8 @@ export async function setupAuthAccounts(
         await answer("update");
         return Response.json({ ...caller!.user, is_anonymous: false });
       }
+      server.sessionReads += 1;
+      if (server.answerSessionRead) return server.answerSessionRead();
       await app.switchTo(caller!);
       return Response.json(caller!.user);
     }
@@ -137,9 +144,25 @@ export async function setupAuthAccounts(
       await answer("link-session");
       return Response.json(first);
     }
-    if (url.pathname.includes("/mfa/")) {
+    if (path === "settings") {
+      return Response.json({ memex_auth_provider: "better-auth" });
+    }
+    if (url.pathname.includes("/mfa/") || path === "authorize") {
+      securityRequests.push({ path: path!, accountId: caller?.user.id });
       await answer("factor-change");
-      return Response.json(caller);
+      return Response.json({
+        ...caller,
+        ...(path === "authorize" && { url: "https://provider.example/" }),
+        ...(path === "status" && {
+          available: true,
+          enabled: false,
+          requiresPassword: true,
+        }),
+        ...(path === "enable" && {
+          totpURI: "otpauth://totp/test",
+          backupCodes: ["code"],
+        }),
+      });
     }
     if (url.searchParams.get("grant_type") === "refresh_token") {
       if (server.isOffline) throw new TypeError("Failed to fetch");
@@ -268,6 +291,7 @@ export async function setupAuthAccounts(
     authService,
     server,
     accountUpdates,
+    securityRequests,
     logic,
     events,
     pageStorage,

@@ -159,14 +159,14 @@ export type YoutubeSaveEnrichmentWorkflow = {
   getYoutubeChannelData: (
     channelId: string,
     deps: FunctionHandlerDeps,
-  ) => Promise<YoutubeChannelContentEntity>;
+  ) => Effect.Effect<YoutubeChannelContentEntity, unknown>;
   getYoutubeMetadataAndTranscriptForSave: (params: {
     deps: FunctionHandlerDeps;
     youtubeId: string;
     contentEntityId: string;
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
     language?: string;
-  }) => Promise<Partial<YoutubeContentEntity>>;
+  }) => Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
 };
 
 export type EnrichYoutubeContentPorts = {

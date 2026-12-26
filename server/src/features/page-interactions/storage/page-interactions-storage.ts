@@ -7,7 +7,9 @@ import { isRecord } from "@app/common/features/page-interactions/utils/is-record
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { attempt } from "../../core/utils/attempt";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 import {
   offloadContentBodies,
   type PageBodyStorage,
@@ -15,12 +17,13 @@ import {
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
+import * as tags from "./ordinary-tag-storage";
 import * as storedEntities from "./stored-content-entity-storage";
 import type { ContentEntityRow } from "../types";
 import type {
+  CommonPageLookups,
   CommonPageOperations,
   PageInteractionsStorageInterface,
-  ContentEntityLookupRow,
   ContentEntityInsert,
   FailedUrlInboxInsert,
 } from "./types";
@@ -35,7 +38,7 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   constructor(
     private readonly deps: {
       db: BackendDatabaseClient;
-      common: CommonPageOperations;
+      common: CommonPageOperations & CommonPageLookups;
       contentBodies: PageBodyStorage;
     },
   ) {}
@@ -63,12 +66,15 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   saveContentEntity: CommonPageOperations["saveContentEntity"] = (...args) =>
     this.deps.common.saveContentEntity(...args);
 
+  lookupContentEntityIdForSave: PageInteractionsStorageInterface["lookupContentEntityIdForSave"] =
+    (...args) =>
+      attempt(() => this.deps.common.lookupContentEntityIdForSave(...args));
+
   patchContentEntityMetadata: CommonPageOperations["patchContentEntityMetadata"] =
     (...args) => this.deps.common.patchContentEntityMetadata(...args);
 
-  findOrdinaryTagsByNames: CommonPageOperations["findOrdinaryTagsByNames"] = (
-    ...args
-  ) => this.deps.common.findOrdinaryTagsByNames(...args);
+  findOrdinaryTagsByNames = (userId: string, names: string[]) =>
+    tags.findOrdinaryTagsByNames(this.deps.db, userId, names);
 
   getUserLibraryEntryIdForContentId: CommonPageOperations["getUserLibraryEntryIdForContentId"] =
     (...args) => this.deps.common.getUserLibraryEntryIdForContentId(...args);
@@ -116,8 +122,9 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   findContentInUserLibraryByExternalId: CommonPageOperations["findContentInUserLibraryByExternalId"] =
     (...args) => this.deps.common.findContentInUserLibraryByExternalId(...args);
 
-  createTagEntity: CommonPageOperations["createTagEntity"] = (...args) =>
-    this.deps.common.createTagEntity(...args);
+  createTagEntity: PageInteractionsStorageInterface["createTagEntity"] = (
+    ...args
+  ) => tags.createTagEntity(this.deps, ...args);
 
   upsertExternalTagEntity: CommonPageOperations["upsertExternalTagEntity"] = (
     ...args
@@ -278,16 +285,19 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return Boolean(data?.id);
   }
 
-  listContentEntityLookupRows(
-    contentEntityIds: string[],
-  ): Effect.Effect<ContentEntityLookupRow[], unknown> {
-    return readByIdsEffect(contentEntityIds, (batch, signal) =>
-      this.deps.db
-        .from("content_entities")
-        .select("id, type, user_id, external_id")
-        .in("id", batch)
-        .abortSignal(signal),
+  listContentEntityLookupRows(contentEntityIds: string[]) {
+    return storedEntities.listContentEntityLookupRows(
+      this.deps.db,
+      contentEntityIds,
     );
+  }
+
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }) {
+    return storedEntities.listOwnedContentRows(this.deps.db, params);
   }
 
   getStoredContentEntity(params: {
@@ -490,5 +500,56 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
         )
         .map((row) => row.id);
     });
+  }
+
+  /** Adds the link, or gives an existing one the time of this save. */
+  saveSelectorTarget(params: { selectorId: string; targetId: string }) {
+    return writePostgrestEffect(() =>
+      this.deps.db.from("content_entities_relationships").upsert(
+        {
+          source_id: params.selectorId,
+          target_id: params.targetId,
+          relationship_type: "selector",
+          // PostgreSQL reads "now" as its own time, so all links use one clock.
+          created_at: "now",
+        },
+        { onConflict: "source_id,target_id,relationship_type" },
+      ),
+    );
+  }
+
+  /** The links of a selector to its pages, the last saved one first. */
+  listSelectorTargets(selectorId: string) {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities_relationships")
+        .select("id, created_at")
+        .eq("source_id", selectorId)
+        .eq("relationship_type", "selector")
+        .order("created_at", { ascending: false })
+        .abortSignal(signal),
+    );
+  }
+
+  isInSeveralLibraries(contentEntityId: string) {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("user_content_entities")
+        .select("user_id")
+        .eq("content_id", contentEntityId)
+        .limit(2)
+        .abortSignal(signal),
+    ).pipe(Effect.map((entries) => entries.length > 1));
+  }
+
+  /** Deletes the given links that nobody saved again since `savedBefore`. */
+  deleteSelectorTargets(params: { linkIds: string[]; savedBefore: string }) {
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("content_entities_relationships")
+        .delete()
+        .in("id", params.linkIds)
+        .lt("created_at", params.savedBefore),
+    );
   }
 }

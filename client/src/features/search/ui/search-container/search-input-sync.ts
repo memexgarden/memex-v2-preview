@@ -4,6 +4,7 @@ import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchLoadTriggers } from "./search-load-triggers";
+import type { SearchFailedUrlInbox } from "./search-failed-url-inbox";
 import type { SearchFilterOptions } from "./search-filter-options";
 import type { SearchDashboardViews } from "./search-dashboard-views";
 import type { SearchQuerySubmission } from "./search-query-submission";
@@ -53,6 +54,10 @@ export interface SearchInputSyncContext extends Pick<
   readonly filterOptions: () => Pick<
     SearchFilterOptions,
     "loadNamedEntityFilterOptionsWhenVisible" | "reloadFilterOptionsForAccount"
+  >;
+  readonly inbox: () => Pick<
+    SearchFailedUrlInbox,
+    "reloadFailedUrlInboxForAccount"
   >;
   readonly views: () => Pick<SearchDashboardViews, "syncAvailableViews">;
   readonly query: () => Pick<
@@ -150,12 +155,14 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
           (previousHasAuthSession === false &&
             (nextHasAuthSession === true ||
               (previousUserId === null && nextUserId !== null)));
+        const isOtherUser = nextUserId !== previousUserId;
         previousUserId = nextUserId;
         previousHasAuthSession = nextHasAuthSession;
         if (userChanged) {
           ctx.clearSummarySelection();
           ctx.filterOptions().reloadFilterOptionsForAccount();
         }
+        if (isOtherUser) ctx.inbox().reloadFailedUrlInboxForAccount();
         // The notes view title comes from the cached entity, so a cache
         // write that replaces that entity notifies the observers again.
         const contentEntityId = ctx.getState().notesContentViewId;

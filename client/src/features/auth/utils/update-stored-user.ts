@@ -16,9 +16,12 @@ export function updateStoredUserSettings(
   params: {
     userId: string;
     settings: UserSettings;
+    /** Settings that a save stored, not ones that a read gave. */
+    isSave: boolean;
   },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
+    if (params.isSave) currentUser.latestSettingsSave = params;
     const cachedUser =
       currentUser.user == null
         ? yield* call(() => currentUser.readStoredUser())

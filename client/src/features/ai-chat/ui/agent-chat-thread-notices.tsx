@@ -54,6 +54,29 @@ export const AgentChatSendMessageError = ({
   </Alert>
 );
 
+/** Stands above the composer, so its Stop button stays free. */
+export const AgentChatStopError = ({
+  onDismiss,
+}: {
+  onDismiss: () => void;
+}) => (
+  <Alert data-testid={"ai-chat-stop-error-banner"} variant={"error"}>
+    <CircleAlertIcon />
+    <AlertTitle>Could not stop the AI reply</AlertTitle>
+    <AlertDescription>The reply is still running. Try again.</AlertDescription>
+    <AlertAction>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Dismiss error"
+        onClick={onDismiss}
+      >
+        <XIcon />
+      </Button>
+    </AlertAction>
+  </Alert>
+);
+
 /** Shown when a chat that used an older AI runtime can only be read. */
 export const AgentChatHistoryOnlyNotice = ({
   canStartNewChat,

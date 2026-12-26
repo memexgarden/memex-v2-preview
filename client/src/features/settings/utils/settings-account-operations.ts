@@ -4,7 +4,6 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
-  showToSameAccount,
   type PurchaseRestore,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -57,14 +56,9 @@ function readInstanceAdminAccess(
         bgModules.auth.refreshIdToken(),
       );
       if (signal.aborted) return;
-      const status = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          services.adminUpdate.status({
-            publicOrigin,
-            accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const status = yield* services.adminUpdate.status({
+        publicOrigin,
+        accessToken,
       });
       if (signal.aborted) return;
       if (isSameAccount()) setState({ instanceAdminAccess: status != null });
@@ -341,6 +335,8 @@ export function manualSyncKindleImport(
 ): Promise<void> {
   return runKindleTask(ctx, {
     fallbackError: "Failed to sync Kindle highlights",
+    showResult: (notice) =>
+      ctx.setState({ kindleManualSyncNotice: notice ?? null }),
     run: () =>
       ctx.getInputs().uiCapabilities.kindleImport.forceSync({
         bgModules: ctx.deps.bgModules,
@@ -357,6 +353,7 @@ export function setUpKindleImport(
 ): Promise<void> {
   return runKindleTask(ctx, {
     fallbackError: "Failed to start Kindle setup",
+    showResult: () => undefined,
     run: () => {
       const { config } = getCurrentRouteSettings(ctx).kindleImport;
       return ctx.getInputs().uiCapabilities.kindleImport.startLoginFlow({
@@ -369,16 +366,33 @@ export function setUpKindleImport(
   });
 }
 
-function runKindleTask(
+function runKindleTask<Result>(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   {
     run,
     fallbackError,
-  }: { run: () => Promise<unknown>; fallbackError: string },
+    showResult,
+  }: {
+    run: () => Promise<Result>;
+    fallbackError: string;
+    showResult: (result: Result) => void;
+  },
 ): Promise<void> {
+  const { globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = () => globalLogic.state.user?.id === userId;
+  ctx.setState({ kindleManualSyncNotice: null });
   return ctx
     .runSettingsWrite("kindleManualSync", () =>
-      showToSameAccount(ctx, request(run), () => undefined),
+      request(run).pipe(
+        Effect.map((result) => {
+          if (isSameAccount()) showResult(result);
+        }),
+        // The Kindle import has already reported the failure.
+        Effect.catch((error) =>
+          isSameAccount() ? Effect.fail(error) : Effect.void,
+        ),
+      ),
     )
     .catch((error) => {
       ctx.setState({

@@ -400,6 +400,18 @@ it("shows no failed image upload to the next account", async () => {
   expect(app.messages).toEqual([]);
 });
 
+it("stores no image in an account that the page does not show yet", async () => {
+  const app = await setup();
+  const requests = app.hold("upload-image");
+  await app.switchTo(app.second);
+
+  const upload = app.globalLogic.uploadImage(image).catch(() => "refused");
+
+  await expect.poll(app.reports).toEqual(["upload-image"]);
+  await expect(upload).resolves.toBe("refused");
+  expect(requests.calls).toEqual([]);
+});
+
 it("stores a tag that was chosen before the user finished loading", async () => {
   const app = await setupFeedSave({ signedOut: true });
   app.globalLogic.acceptAuthenticatedUser(app.firstUser);

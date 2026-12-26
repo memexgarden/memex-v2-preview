@@ -200,6 +200,7 @@ export class GlobalUIPageSaveController {
       return undefined;
     }
 
+    const expectedUserId = this.state.user?.id;
     const saveData = getUnsavedContentEntitySaveData(entity);
     const optimisticEntity = {
       ...saveData,
@@ -215,6 +216,7 @@ export class GlobalUIPageSaveController {
         this.deps.bgModules.pageInteractions.saveContentEntity({
           data: saveData,
           ...(options.waitForFetch ? { waitForFetch: true } : {}),
+          expectedUserId,
         }),
     });
   };
@@ -335,6 +337,7 @@ export class GlobalUIPageSaveController {
       }
 
       const accountIsSame = trackAccount(() => this.state);
+      const expectedUserId = this.state.user?.id;
       this.deps.setSharedState({ deletePageState: "running" });
       const pageIds = new Set([pageId]);
       for (const [key, entity] of Object.entries(this.state.contentEntities)) {
@@ -344,7 +347,10 @@ export class GlobalUIPageSaveController {
       }
 
       const result = yield* attempt(() =>
-        this.deps.bgModules.pageInteractions.deletePage({ pageId }),
+        this.deps.bgModules.pageInteractions.deletePage({
+          pageId,
+          expectedUserId,
+        }),
       ).pipe(Effect.result);
       const isDeleted = Result.isSuccess(result);
       if (Result.isFailure(result)) {

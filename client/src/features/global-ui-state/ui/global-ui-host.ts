@@ -2,6 +2,7 @@ import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import type { DeletedContent } from "../utils/deleted-content";
 import type { ExtGlobalUIState } from "../types";
 import type { BaseGlobalUILogic } from "./base-global-ui-logic";
 import type {
@@ -84,7 +85,6 @@ export type GlobalUILinks = {
   applyQueuedAnnotationSaveOptimisticState: GlobalUIOptimisticNotesController["applyQueuedAnnotationSaveOptimisticState"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   applySavedUnsavedReferenceEntities: GlobalUINoteReferencesController["applySavedUnsavedReferenceEntities"];
-  beginTabBlocking: GlobalUITabGuardsController["beginTabBlocking"];
   bootstrapCurrentUserState: GlobalUIBootController["bootstrapCurrentUserState"];
   buildOptimisticNoteEntity: GlobalUIOptimisticNotesController["buildOptimisticNoteEntity"];
   buildReferencedContentUnsavedReferences: GlobalUINoteReferencesController["buildReferencedContentUnsavedReferences"];
@@ -97,7 +97,6 @@ export type GlobalUILinks = {
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   createSaveContentBulkImportJobId: GlobalUIBulkImportProgressController["createSaveContentBulkImportJobId"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
-  endTabBlocking: GlobalUITabGuardsController["endTabBlocking"];
   ensureCreditsOrPromptUpgrade: GlobalUIEntitlementsController["ensureCreditsOrPromptUpgrade"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   ensureValidContext: GlobalUITabGuardsController["ensureValidContext"];
@@ -115,6 +114,8 @@ export type GlobalUILinks = {
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
   hideUpgradeStatusOverlay: GlobalUIOverlayController["hideUpgradeStatusOverlay"];
   hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
+  holdTab: GlobalUITabGuardsController["holdTab"];
+  keepDraftOfSlowSave: GlobalUIAnnotationSaveQueueController["keepDraftOfSlowSave"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   isAskAiDebugEnabled: GlobalUIPreferencesController["isAskAiDebugEnabled"];
   isDeferredBootBundleReleased: GlobalUIBootController["isDeferredBootBundleReleased"];
@@ -171,6 +172,7 @@ export type GlobalUILinks = {
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
   upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
+  withReleasableTab: GlobalUITabGuardsController["withReleasableTab"];
   withTabBlockingEffect: GlobalUITabGuardsController["withTabBlockingEffect"];
 };
 
@@ -179,4 +181,5 @@ export type GlobalUIPartDeps = GlobalUIHost &
   GlobalUILinks & {
     /** For the result of a write that can end while the Logic is closed. */
     closedViewUpdates: ClosedViewUpdates;
+    deletedContent: DeletedContent;
   };

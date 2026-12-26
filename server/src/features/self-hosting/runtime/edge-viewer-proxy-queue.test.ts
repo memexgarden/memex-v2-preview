@@ -1,7 +1,7 @@
 /**
- * The origin queue and the shared fetches of the hosted viewer proxy. The edge
- * router package has no test runner, so its tests run here. Only `fetch`, the
- * network of the Worker, is replaced.
+ * The origin queue of the hosted viewer proxy. The edge router package has no
+ * test runner, so its tests run here. Only `fetch`, the network of the Worker,
+ * is replaced.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fetchPublicGatewayRequest } from "memex-edge-router/worker";
@@ -127,38 +127,20 @@ it("times out a request that is still in the queue after 20 seconds", async () =
   expect(fetched).not.toHaveBeenCalledWith("/queued");
 }, 2_000);
 
-it("keeps a shared fetch for its other client", async () => {
-  const first = open("/shared");
-  const second = open("/shared");
-  await settle();
-
-  first.disconnect();
-  await settle();
-  expect(calls.get("/shared")).toHaveLength(1);
-  expect(calls.get("/shared")![0]!.signal.aborted).toBe(false);
-  answer("/shared");
-
-  expect(await (await second.response).text()).toBe("/shared");
-});
-
-it("stops a shared fetch when its last client disconnects", async () => {
+it("stops only the fetch of the client that disconnects", async () => {
   const active = await fillOrigin();
   const twin = open("/active-0");
-  const next = open("/next");
   await settle();
 
   active[0]!.disconnect();
-  twin.disconnect();
   await settle();
 
-  expect(calls.get("/active-0")![0]!.signal.aborted).toBe(true);
-  answer("/next");
-  expect((await next.response).status).toBe(200);
-
-  const again = open("/active-0");
-  await settle();
+  const [stopped, running] = calls.get("/active-0")!;
+  expect(stopped!.signal.aborted).toBe(true);
+  expect(running!.signal.aborted).toBe(false);
   answer("/active-0");
-  expect((await again.response).status).toBe(200);
+  expect((await active[0]!.response).status).toBe(499);
+  expect(await (await twin.response).text()).toBe("/active-0");
 });
 
 it("keeps the limit when a request arrives as a place becomes free", async () => {

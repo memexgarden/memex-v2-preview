@@ -50,6 +50,10 @@ const scenarios = [
     name: "sharing/claim-invite-link",
     reason: "an invite without a valid key opens nothing",
   },
+  {
+    name: "sharing/keyless-view-access",
+    reason: "a visitor without an account reads a view that is open to all",
+  },
   { name: "help/account-menu", reason: "the account menu opens" },
   { name: "settings/appearance", reason: "a changed setting is kept" },
   { name: "ui-theme/theme-switch", reason: "the theme changes" },

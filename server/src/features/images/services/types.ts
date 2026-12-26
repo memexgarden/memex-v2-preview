@@ -5,15 +5,24 @@ export type ImagesFetchedAsset = {
   contentType: string;
 };
 
-/** Fetches a provider or page image. The type comes from the bytes and not from the response headers. */
-export type FetchRasterImage = (
+type FetchRasterImageInput = [
   sourceUrl: string,
   params: {
     failureMessage: string;
     headers?: Record<string, string>;
     signal?: AbortSignal;
   },
+];
+
+/** Fetches a provider or page image. The type comes from the bytes and not from the response headers. */
+export type FetchRasterImage = (
+  ...input: FetchRasterImageInput
 ) => Promise<ImagesFetchedAsset>;
+
+/** A stop of the Effect also stops the request. */
+export type FetchRasterImageEffect = (
+  ...input: FetchRasterImageInput
+) => Effect.Effect<ImagesFetchedAsset, unknown>;
 
 export type ImagesFetchedBase64Asset = {
   bytesBase64: string;

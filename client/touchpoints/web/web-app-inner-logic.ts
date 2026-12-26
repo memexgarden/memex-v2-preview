@@ -1,10 +1,7 @@
 import { Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popup";
-import {
-  buildXLinkAuthRelayUrl,
-  X_LINK_START_QUERY_PARAM,
-} from "@/features/auth/types";
+import { readXLinkRequest } from "@/features/auth/utils/x-link-request";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -17,6 +14,7 @@ import { websiteSessionBackground } from "./website-session";
 import { takeTwitterClaimNoticeEffect } from "@/features/auth/utils/take-twitter-claim-notice";
 import { openPricingLinkEffect } from "@/features/entitlements/utils/open-pricing-link";
 import { runReportedTask } from "./run-reported-task";
+import { startXLink } from "./start-x-link";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
@@ -461,11 +459,11 @@ export class WebAppInnerLogic extends Logic<
     if (typeof window !== "undefined") {
       this.clearStoredDashboardAuthRedirect();
     }
-    const xLinkRequestId = new URLSearchParams(search).get(
-      X_LINK_START_QUERY_PARAM,
-    );
-    if (xLinkRequestId && hasAuthSession === true) {
-      this.startXLink(xLinkRequestId);
+    const xLink = hasAuthSession === true && readXLinkRequest(search, user.id);
+    if (xLink) {
+      // The settings page of the other account refuses the session it gets.
+      if (xLink.isForOtherAccount) window.location.replace(xLink.relayUrl);
+      else this.startXLink(xLink.relayUrl, user.id);
       return;
     }
     const authSyncConfig = getDashboardAuthSyncConfig({
@@ -484,31 +482,27 @@ export class WebAppInnerLogic extends Logic<
       work: relaySessionToOpenerEffect({
         auth,
         browserWindow: window,
+        errorHandling: bgModules.errorHandling,
         requestId: authSyncConfig.requestId!,
+        navigate: this.currentInputs.navigate,
       }),
     });
   }
 
-  /**
-   * Settings opens this page to link X (also from the extension). Starting
-   * the link here lets this page's auth client take the callback; the relay
-   * page it returns to sends the session to the opener.
-   */
-  private startXLink(requestId: string): void {
+  /** Settings opens this page to link X (also from the extension). */
+  private startXLink(redirectTo: string, userId: string): void {
     if (this.hasStartedXLink || typeof window === "undefined") {
       return;
     }
     this.hasStartedXLink = true;
-    void this.currentInputs.auth
-      .linkOAuthIdentity("twitter", {
-        redirectTo: buildXLinkAuthRelayUrl(
-          new URL("/dashboard", window.location.origin).href,
-          requestId,
-        ),
-      })
-      .catch((error) => {
-        console.error("Starting the X link failed", error);
-      });
+    const { auth, bgModules } = this.currentInputs;
+    void runReportedTask({
+      deps: this.deps,
+      errorHandling: bgModules.errorHandling,
+      name: "startXLink",
+      signal: this.signal,
+      work: startXLink({ auth, redirectTo, userId }),
+    });
   }
 
   private routeDashboardUserToOnboarding(): void {

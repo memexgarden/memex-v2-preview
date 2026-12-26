@@ -70,35 +70,41 @@ async function createKeywordView() {
     .from("user_content_entity_tags")
     .insert({ user_id: user.id, content_entity_id: tagged, tag_id: tagId });
   if (tagging.error) throw tagging.error;
-  const { view } = await depsOf().viewsWorkflow.createView(
-    {
-      title: "Food and papers",
-      scope: {
-        version: 1,
-        expression: {
-          type: "group",
-          operator: "OR",
-          children: [
-            { type: "query", text: "quest nutrition" },
-            { type: "tag", tagId },
-          ],
+  const { view } = await runBoundaryEffect(
+    depsOf().viewsWorkflow.createView(
+      {
+        title: "Food and papers",
+        scope: {
+          version: 1,
+          expression: {
+            type: "group",
+            operator: "OR",
+            children: [
+              { type: "query", text: "quest nutrition" },
+              { type: "tag", tagId },
+            ],
+          },
         },
       },
-    },
-    user.id,
+      user.id,
+    ),
   );
 
   const { searchQdrant } = depsOf().storage;
   if (!searchQdrant) throw new Error("Qdrant is not configured");
-  await searchQdrant.ensureCollection();
-  onTestFinished(() => searchQdrant.deleteContentPoints(post));
-  await searchQdrant.upsertPoints([
-    {
-      id: crypto.randomUUID(),
-      text: postText,
-      payload: { content_id: post, revision: 1, user_ids: [user.id] },
-    },
-  ]);
+  await runBoundaryEffect(searchQdrant.ensureCollection());
+  onTestFinished(() =>
+    runBoundaryEffect(searchQdrant.deleteContentPoints(post)),
+  );
+  await runBoundaryEffect(
+    searchQdrant.upsertPoints([
+      {
+        id: crypto.randomUUID(),
+        text: postText,
+        payload: { content_id: post, revision: 1, user_ids: [user.id] },
+      },
+    ]),
+  );
   proxy.requests.length = 0;
 
   const search = async (searchMode: "lexical" | "hybrid", reader?: Reader) => {

@@ -108,6 +108,7 @@ export class SidebarLogic extends Logic<
   private resizeFrame = createSidebarResizeFrame();
   private dashboardQueue = createSidebarDashboardQueue();
   private actionRibbonReorder = createActionRibbonReorder();
+  private askAiDisplaySaves = { running: 0, savedFloating: false };
   private shouldReinitializeAfterLoad = false;
   private lastNotifiedMobileActionSidebarHidden: boolean | null = null;
   private configuredSidebarMode: {
@@ -147,6 +148,7 @@ export class SidebarLogic extends Logic<
       | "openDashboard"
       | "saveDraggedImage"
       | "savePage"
+      | "setAskAiDisplay"
       | "toggleTheme",
     write: Effect.Effect<A, unknown>,
   ): Promise<A> {
@@ -266,13 +268,18 @@ export class SidebarLogic extends Logic<
 
   /** Moves the open sidebar to the chosen display and remembers it on this device. */
   setAskAiDisplay = (display: "floating" | "sidebar"): Promise<void> =>
-    this.executeTask("setAskAiDisplay", () => {
-      const wasFloating = this.state.isFloating;
-      this.setState({ isFloating: display === "floating" });
-      return saveAskAiDisplayEffect(this.deps, display, () =>
-        this.setState({ isFloating: wasFloating }),
-      );
-    });
+    this.trackWrite(
+      "setAskAiDisplay",
+      saveAskAiDisplayEffect(
+        {
+          ...this.access,
+          ...this.deps,
+          saves: this.askAiDisplaySaves,
+          signal: this.signal,
+        },
+        display,
+      ),
+    ).catch(() => undefined);
 
   connect = ({ resetState = false }: { resetState?: boolean } = {}): void => {
     if (this.signal.aborted || this.connected) {

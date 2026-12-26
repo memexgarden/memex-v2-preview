@@ -98,6 +98,7 @@
         "./features/core/utils/content/clean-html-document": "./src/features/core/utils/content/clean-html-document.ts",
         "./features/core/utils/content/compact-tag": "./src/features/core/utils/content/compact-tag.ts",
         "./features/core/utils/content/compile-annotation-with-references": "./src/features/core/utils/content/compile-annotation-with-references.ts",
+        "./features/core/utils/content/content-entity-missing-error": "./src/features/core/utils/content/content-entity-missing-error.ts",
         "./features/core/utils/content/content-entity-origin-date": "./src/features/core/utils/content/content-entity-origin-date.ts",
         "./features/core/utils/content/content-entity-row-normalization": "./src/features/core/utils/content/content-entity-row-normalization.ts",
         "./features/core/utils/content/content-entity-utils": "./src/features/core/utils/content/content-entity-utils.ts",

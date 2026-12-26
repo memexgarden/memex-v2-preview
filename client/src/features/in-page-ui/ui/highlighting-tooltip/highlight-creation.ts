@@ -2,6 +2,8 @@ import { Cause, Effect } from "effect";
 import type { JSONContent } from "@tiptap/core";
 import type { TextSelectorEntity } from "@app/common/features/page-interactions/types";
 import { postMobileHotkeyDiagnostic } from "@/features/core/utils/mobile-hotkey-diagnostics";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import { resolveCurrentContentEntity } from "./contracts";
 import type { HighlightHistoryItem } from "./floating-style-types";
@@ -15,6 +17,7 @@ import {
   maybeCompleteOnboardingWebHighlight,
   requestSelectorReferenceAdd,
 } from "./tooltip-requests";
+import { closeUsedSelection, copySelectedRange } from "./tooltip-visibility";
 
 export type CreateHighlightProps = {
   color?: number;
@@ -126,6 +129,8 @@ function createSelectorEffect(
   return Effect.uninterruptible(
     Effect.gen(function* () {
       const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const isSameAccount = trackAccount(() => globalLogic.state);
       if (globalLogic.state.pageReadyForStorageOps !== true) {
         postMobileHotkeyDiagnostic({
           stage: "highlight-create-rejected",
@@ -215,6 +220,7 @@ function createSelectorEffect(
         addToActiveEditor = false,
       } = props;
       const selection = ctx.getOwnerWindow().getSelection();
+      const usedRange = copySelectedRange(selection);
       const range =
         props.range ??
         (selection && selection.rangeCount > 0 && !selection.isCollapsed
@@ -262,31 +268,31 @@ function createSelectorEffect(
         traceId: props.diagnosticTraceId,
       });
 
-      yield* processFormattedHighlightContentEffect(ctx, formattedContent);
+      yield* processFormattedHighlightContentEffect(
+        { ...ctx, userId, isSameAccount },
+        formattedContent,
+      );
+      if (!isSameAccount())
+        return yield* Effect.fail(new AccountChangedError());
 
       yield* Effect.tryPromise({
         try: async () => globalLogic.addContentEntitiesToCache([selector]),
         catch: (error) => error,
       });
 
-      if (selection) {
-        selection.removeAllRanges();
-      }
+      closeUsedSelection(ctx, usedRange);
 
       maybeCompleteOnboardingWebHighlight(ctx);
 
       const selectorId = selector.id;
 
       if (addToActiveEditor) {
-        ctx.setState({ isOpen: false, clickedSelectorId: null });
         requestSelectorReferenceAdd(ctx, {
           selectorId,
           routing: "last-active-editor",
         });
         return null;
       }
-
-      ctx.setState({ isOpen: false, clickedSelectorId: null });
 
       if (openEditor) {
         requestSelectorReferenceAdd(ctx, {
@@ -312,6 +318,8 @@ function createSelectorEffect(
         try: () => globalLogic.generateContentId("annotation"),
         catch: (error) => error,
       });
+      if (!isSameAccount())
+        return yield* Effect.fail(new AccountChangedError());
       if (!noteId) {
         return null;
       }

@@ -119,20 +119,20 @@ export function persistFacebookMediaAssets(params: {
     const { asset_id: assetId, original_url: sourceUrl } = image;
     if (!assetId?.trim() || !sourceUrl?.trim()) return Effect.succeed([]);
     const assetPath = getFacebookMediaAssetPath(assetId);
-    return attempt(async () =>
-      deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
+    return deps.socialProfileAssetsWorkflow
+      .hasStoredImageAssetPath({
         deps,
         assetPath,
-      }),
-    ).pipe(
-      Effect.flatMap((isStored) =>
-        isStored
-          ? Effect.void
-          : uploadRemoteAsset({ deps, sourceUrl, assetPath }),
-      ),
-      Effect.as([]),
-      Effect.catch((error) => Effect.succeed([{ assetId, error }])),
-    );
+      })
+      .pipe(
+        Effect.flatMap((isStored) =>
+          isStored
+            ? Effect.void
+            : uploadRemoteAsset({ deps, sourceUrl, assetPath }),
+        ),
+        Effect.as([]),
+        Effect.catch((error) => Effect.succeed([{ assetId, error }])),
+      );
   };
   return Effect.map(
     Effect.forEach(images, store, { concurrency: "unbounded" }),

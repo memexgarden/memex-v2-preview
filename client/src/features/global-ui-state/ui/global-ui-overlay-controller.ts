@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   getAIProviderConnectionRequiredErrorProvider,
   isAIProviderConnectionRequiredError,
@@ -73,6 +74,24 @@ export class GlobalUIOverlayController {
 
   private cleanUpEscapeListeners: (() => void) | null = null;
   private unsubscribeMobileDashboardBackListener: (() => void) | null = null;
+
+  /** Ends the wait of the purchase whose result is on the screen. */
+  private finishUpgradeResult: (() => void) | null = null;
+
+  /**
+   * A dialog can show data of the account that ends, such as its credits. The
+   * video player shows none, so it goes on.
+   */
+  closeDialogOfEarlierAccount(): void {
+    if (this.deps.fullScreenOverlayStore.getSnapshot()?.isClickThrough) return;
+    this.clearFullScreenOverlayCloseTimer();
+    this.deps.fullScreenOverlayStore.setState(null);
+  }
+
+  endUpgradeResultWait(): void {
+    this.finishUpgradeResult?.();
+    this.finishUpgradeResult = null;
+  }
 
   /** Closes the full-screen overlay and stops the listeners on cleanup. */
   cleanUp(): void {
@@ -272,25 +291,29 @@ export class GlobalUIOverlayController {
     }
   }
 
-  showUpgradeSuccessOverlay(usageBalanceMicrosTotal: number): Promise<void> {
-    return new Promise((resolve) => {
-      this.showUpgradeStatusOverlay("success", {
-        usageBalanceMicrosTotal,
-        onClose: () => {
-          this.hideUpgradeStatusOverlay();
-          resolve();
-        },
-      });
-    });
+  /** Ends when the user closes the result, or when the account changes. */
+  showUpgradeSuccessOverlay(
+    usageBalanceMicrosTotal: number,
+  ): Effect.Effect<void> {
+    return this.showUpgradeResult("success", { usageBalanceMicrosTotal });
   }
 
-  showUpgradeErrorOverlay(message: string): Promise<void> {
-    return new Promise((resolve) => {
-      this.showUpgradeStatusOverlay("error", {
-        message,
+  showUpgradeErrorOverlay(message: string): Effect.Effect<void> {
+    return this.showUpgradeResult("error", { message });
+  }
+
+  private showUpgradeResult(
+    mode: "success" | "error",
+    props: Record<string, unknown>,
+  ): Effect.Effect<void> {
+    return Effect.callback((resume) => {
+      const finish = () => resume(Effect.void);
+      this.finishUpgradeResult = finish;
+      this.showUpgradeStatusOverlay(mode, {
+        ...props,
         onClose: () => {
           this.hideUpgradeStatusOverlay();
-          resolve();
+          finish();
         },
       });
     });

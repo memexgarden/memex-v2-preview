@@ -256,14 +256,12 @@ export class InstagramEnrichmentLogic extends Logic<
         new Error(`Unable to resolve Instagram post URL for entity ${row.id}`),
       );
     }
-    return attempt(() =>
-      this.deps.getInstagramPostData({
-        shortcode,
-        kind: legacyPost?.kind ?? metadata.instagram_kind ?? undefined,
-        sourceUrl: metadata.url ?? legacyPost?.sourceUrl,
-        existingEntity: metadata,
-      }),
-    );
+    return this.deps.getInstagramPostData({
+      shortcode,
+      kind: legacyPost?.kind ?? metadata.instagram_kind ?? undefined,
+      sourceUrl: metadata.url ?? legacyPost?.sourceUrl,
+      existingEntity: metadata,
+    });
   }
 
   private enrichInstagramPost(
@@ -432,12 +430,10 @@ export class InstagramEnrichmentLogic extends Logic<
         metadata.media.length === 0;
       const profile =
         handle && needsCoreData
-          ? yield* attempt(() =>
-              this.deps.getInstagramProfileData({
-                handle,
-                existingEntity: metadata,
-              }),
-            )
+          ? yield* this.deps.getInstagramProfileData({
+              handle,
+              existingEntity: metadata,
+            })
           : ({
               ...metadata,
               id: row.id,

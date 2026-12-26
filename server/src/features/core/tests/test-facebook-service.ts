@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type { FacebookServiceInterface } from "../../facebook/types";
 import {
   loadFacebookPostFixture,
@@ -44,7 +46,11 @@ export class TestFacebookService implements FacebookServiceInterface {
     }
   }
 
-  async fetchPost(url: string): Promise<unknown> {
+  fetchPost(url: string): Effect.Effect<unknown, unknown> {
+    return attempt(() => this.readPost(url));
+  }
+
+  private async readPost(url: string): Promise<unknown> {
     if (this.options.fetchPost) {
       return this.options.fetchPost(url);
     }
@@ -52,7 +58,13 @@ export class TestFacebookService implements FacebookServiceInterface {
     return this.postsByUrl.get(url) ?? { url };
   }
 
-  async fetchRemoteAsset(
+  fetchRemoteAsset(
+    sourceUrl: string,
+  ): Effect.Effect<{ bytes: Uint8Array; contentType: string }, unknown> {
+    return attempt(() => this.readRemoteAsset(sourceUrl));
+  }
+
+  private async readRemoteAsset(
     sourceUrl: string,
   ): Promise<{ bytes: Uint8Array; contentType: string }> {
     if (this.options.fetchRemoteAsset) {

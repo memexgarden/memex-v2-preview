@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
+import type { SafeOutboundBytesResponse } from "../../core/utils/outbound-request-safety";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type { PdfRenderingSession, PdfOpenedJobDocument } from "../types";
 import { normalizeError } from "./pdf-ingestion-errors";
@@ -41,24 +42,21 @@ function fetchPdfSourceBytes(
   deps: PdfSourceOpeningDeps,
   sourceUrl: string,
 ): Effect.Effect<Uint8Array, unknown> {
-  return attempt((signal) =>
-    deps.safeOutboundRequests.fetchBytes(sourceUrl, {
+  return deps.safeOutboundRequests
+    .fetchBytesEffect(sourceUrl, {
       allowedProtocols: ["http:", "https:"],
       maxResponseBytes: PDF_SOURCE_MAX_BYTES,
       timeoutMs: deps.sourceFetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
-      signal,
-    }),
-  ).pipe(
-    Effect.flatMap((response) =>
-      attemptSync(() => readPdfResponse(response, sourceUrl)),
-    ),
-  );
+    })
+    .pipe(
+      Effect.flatMap((response) =>
+        attemptSync(() => readPdfResponse(response, sourceUrl)),
+      ),
+    );
 }
 
 function readPdfResponse(
-  response: Awaited<
-    ReturnType<PdfSourceOpeningDeps["safeOutboundRequests"]["fetchBytes"]>
-  >,
+  response: SafeOutboundBytesResponse,
   sourceUrl: string,
 ): Uint8Array {
   if (response.status < 200 || response.status >= 300) {
@@ -99,9 +97,7 @@ function loadStoredPdfSource(
   const storagePath = sourceStorage.storagePath.trim();
   const processingRequestId = payload.processingRequestId?.trim();
   const download = (path: string) =>
-    attempt(() =>
-      downloadPdfSourceStorageBytes(deps, { bucket, storagePath: path }),
-    );
+    downloadPdfSourceStorageBytes(deps, { bucket, storagePath: path });
   return download(storagePath).pipe(
     Effect.map((sourceBytes): PdfLoadedSource => ({
       sourceKind: "storage",
@@ -206,13 +202,11 @@ function restorePdfSource(
       { jobId: jobRow.id },
     );
     const bytes = yield* fetchPdfSourceBytes(deps, sourceUrl);
-    yield* attemptWrite(() =>
-      uploadPdfSourceBytes(deps, {
-        userId: jobRow.user_id,
-        sourceStoragePath: jobRow.source_storage_path,
-        bytes,
-      }),
-    );
+    yield* uploadPdfSourceBytes(deps, {
+      userId: jobRow.user_id,
+      sourceStoragePath: jobRow.source_storage_path,
+      bytes,
+    });
     return bytes;
   });
 }
@@ -240,16 +234,14 @@ function takeUploadOfJob(
     const { data } = uploaded;
     if (!data) return uploaded;
     const bytes = new Uint8Array(yield* attempt(() => data.arrayBuffer()));
-    yield* attemptWrite(() =>
-      canonicalizePdfSourceObjectBestEffort(deps, {
-        userId: jobRow.user_id,
-        fromPath: storagePath,
-        toPath: jobRow.source_storage_path,
-        bytes,
-        bucket,
-        jobId: jobRow.id,
-      }),
-    );
+    yield* canonicalizePdfSourceObjectBestEffort(deps, {
+      userId: jobRow.user_id,
+      fromPath: storagePath,
+      toPath: jobRow.source_storage_path,
+      bytes,
+      bucket,
+      jobId: jobRow.id,
+    });
     return uploaded;
   });
 }

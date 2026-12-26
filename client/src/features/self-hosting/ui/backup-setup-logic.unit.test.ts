@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
+import { attempt } from "../utils/attempt";
 import { BackupSetupLogic } from "./backup-setup-logic";
 import { FeatureSettingsGlobalPlugin } from "./feature-settings-global-plugin";
 
@@ -17,7 +18,7 @@ async function setup() {
     region: "",
   };
   const errorHandling = { events: { emitDetached: captureError } };
-  const saveBackups = vi.fn((_input: unknown) => write.promise);
+  const saveBackups = vi.fn((_input: unknown) => attempt(() => write.promise));
   const plugin = new FeatureSettingsGlobalPlugin({
     services: {
       adminUpdate: { saveBackups },

@@ -11,8 +11,10 @@ import type {
   MemexUpdateState,
 } from "@app/common/features/self-hosting/utils/releases";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
+import { waitForAbort } from "@/features/core/utils/cache-read";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminActionMessage, FeatureSettingsReader } from "../types";
+import { readOptionalJson, requestInstance } from "../utils/request-instance";
 import {
   cachedBackups,
   isBackupOperation,
@@ -52,6 +54,8 @@ export type AdminStatus = {
     lastBackup: Record<string, unknown> | null;
     lastUpdate: Record<string, unknown> | null;
     lastRestore: Record<string, unknown> | null;
+    /** Null when the last cleanup of old backups worked. */
+    backupCleanupFailure: { failedAt: string; error: string } | null;
     pending: string[];
     failures: Array<{
       operation: string;
@@ -309,42 +313,35 @@ export class SelfHostingAdminLogic extends Logic<
         try: () => auth.refreshIdToken(),
         catch: (error) => error,
       });
-      const response = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          fetch(`${runtime.publicOrigin}${pathname}`, {
-            ...init,
-            signal: readSignal && combineSignals(readSignal, requestSignal),
-            headers: {
-              accept: "application/json",
-              Authorization: `Bearer ${session.accessToken}`,
-              ...(init?.body ? { "Content-Type": "application/json" } : {}),
-              ...init?.headers,
-            },
-          }),
-        catch: (error) => error,
-      });
-      const body = (yield* Effect.tryPromise({
-        try: () => response.json() as Promise<unknown>,
-        catch: (error) => error,
-      }).pipe(
-        Effect.catch((error) =>
-          readSignal?.aborted ? Effect.fail(error) : Effect.succeed(null),
-        ),
-      )) as { message?: string } | null;
-      if (!response.ok) {
-        return yield* Effect.fail(
-          new Error(
-            body?.message ?? `The server returned HTTP ${response.status}`,
+      return yield* requestInstance({
+        url: `${runtime.publicOrigin}${pathname}`,
+        init: {
+          ...init,
+          headers: {
+            accept: "application/json",
+            Authorization: `Bearer ${session.accessToken}`,
+            ...(init?.body ? { "Content-Type": "application/json" } : {}),
+            ...init?.headers,
+          },
+        },
+        read: (response) =>
+          readOptionalJson(response).pipe(
+            Effect.flatMap((answer) => {
+              if (response.ok) return Effect.succeed(answer as T);
+              const { message } = (answer ?? {}) as { message?: string };
+              return Effect.fail(
+                new Error(
+                  message ?? `The server returned HTTP ${response.status}`,
+                ),
+              );
+            }),
           ),
-        );
-      }
-      return body as T;
+      });
     });
     return readSignal
-      ? effect.pipe(
-          Effect.catch((error) =>
-            readSignal.aborted ? Effect.interrupt : Effect.fail(error),
-          ),
+      ? Effect.raceFirst(
+          effect,
+          Effect.andThen(waitForAbort(readSignal), Effect.interrupt),
         )
       : Effect.uninterruptible(effect);
   }

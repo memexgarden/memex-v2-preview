@@ -10,11 +10,11 @@ function site(
   answers: Partial<FaviconDiscoveryServiceInterface>,
 ): FaviconDiscoveryServiceInterface {
   return {
-    fetchDuckDuckGoIconUrl: async () => null,
-    fetchPageHtml: async () => null,
-    fetchManifest: async () => null,
-    fetchFaviconData: async () => PNG,
-    verifyFaviconUrl: async () => false,
+    fetchDuckDuckGoIconUrl: () => Effect.succeed(null),
+    fetchPageHtml: () => Effect.succeed(null),
+    fetchManifest: () => Effect.succeed(null),
+    fetchFaviconData: () => Effect.succeed(PNG),
+    verifyFaviconUrl: () => Effect.succeed(false),
     ...answers,
   };
 }
@@ -22,14 +22,18 @@ function site(
 it("gives the icon of the page while a slower lookup still runs", async () => {
   let guessStopped = false;
   const discovery = site({
-    fetchPageHtml: async () => '<link rel="icon" href="/logo.png">',
-    verifyFaviconUrl: (_url, signal) =>
-      new Promise((resolve) => {
-        signal?.addEventListener("abort", () => {
+    // The page comes after the start of the other lookups.
+    fetchPageHtml: () =>
+      Effect.delay(
+        Effect.succeed('<link rel="icon" href="/logo.png">'),
+        "10 millis",
+      ),
+    verifyFaviconUrl: () =>
+      Effect.onInterrupt(Effect.never, () =>
+        Effect.sync(() => {
           guessStopped = true;
-          resolve(false);
-        });
-      }),
+        }),
+      ),
   });
 
   const result = await Effect.runPromise(
@@ -51,11 +55,9 @@ it("gives the best icon that it has when the time is over", async () => {
     vi.useRealTimers();
   });
   const discovery = site({
-    fetchPageHtml: (_url, signal) =>
-      new Promise((resolve) => {
-        signal?.addEventListener("abort", () => resolve(null));
-      }),
-    fetchManifest: async () => ({ icons: [{ src: "/manifest-icon.png" }] }),
+    fetchPageHtml: () => Effect.never,
+    fetchManifest: () =>
+      Effect.succeed({ icons: [{ src: "/manifest-icon.png" }] }),
   });
 
   const result = Effect.runPromise(
@@ -74,8 +76,9 @@ it("gives the best icon that it has when the time is over", async () => {
 
 it("ignores a manifest that is not valid", async () => {
   const discovery = site({
-    fetchManifest: async () => ({ icons: [null, { src: 1 }] }) as never,
-    fetchDuckDuckGoIconUrl: async () => "https://icons.example.com/icon.png",
+    fetchManifest: () => Effect.succeed({ icons: [null, { src: 1 }] } as never),
+    fetchDuckDuckGoIconUrl: () =>
+      Effect.succeed("https://icons.example.com/icon.png"),
   });
 
   expect(

@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "./save-content-entity-shared";
 
 interface TriggerMediaTranscriptionParams {
@@ -8,23 +7,21 @@ interface TriggerMediaTranscriptionParams {
   requestIds: string[];
 }
 
-export async function triggerMediaTranscriptionWorker(
+/**
+ * Hands the requests to the worker. When it stays unreachable, they end as
+ * failed. A caller that leaves does not stop this.
+ */
+export function triggerMediaTranscriptionWorker(
   params: TriggerMediaTranscriptionParams,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const requestIds = [...new Set(params.requestIds.filter(Boolean))];
   if (requestIds.length === 0) {
-    return;
+    return Effect.void;
   }
   const { mediaTranscriptionRunner, backendSentry } = params.deps.services;
-  await runBoundaryEffect(
-    Effect.tryPromise({
-      try: () =>
-        mediaTranscriptionRunner.trigger({
-          contentEntityId: params.contentEntityId,
-          requestIds,
-        }),
-      catch: (error) => error,
-    }).pipe(
+  return mediaTranscriptionRunner
+    .trigger({ contentEntityId: params.contentEntityId, requestIds })
+    .pipe(
       Effect.tapError((error) => {
         backendSentry.captureException(error, {
           context: "media-transcription-worker-trigger",
@@ -40,8 +37,8 @@ export async function triggerMediaTranscriptionWorker(
           { concurrency: 5, discard: true },
         );
       }),
-    ),
-  );
+      Effect.uninterruptible,
+    );
 }
 
 /** A request that the worker already runs reports its own outcome. */

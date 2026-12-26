@@ -21,6 +21,7 @@ import {
   type LinkedInPostTagPickerBridgeComponent,
 } from "@/features/in-page-ui/ui/root";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { setupContentScriptServicesWithLazySiteLogic } from "@/features/core/live/services/content-script/lazy-site-services";
 
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
@@ -81,6 +82,8 @@ function setupPageTools(options: PageToolsOptions) {
   const mockChrome = setupMockChrome({
     tabId: options.tabId,
     baseUrl: options.baseUrl,
+    // A website's content policy can block files of the Memex origin.
+    resolveRuntimeUrl: (path) => options.inlineIcons?.[path] ?? null,
   });
   globalThis.chrome = mockChrome;
   const bgModules = createPageHelperBackground({
@@ -88,20 +91,55 @@ function setupPageTools(options: PageToolsOptions) {
     errorHandling: options.errorHandling,
     window,
   });
-  const services = setupContentScriptServicesWithLazySiteLogic({
-    window,
-    webExtAPIs: mockChrome,
-    document,
-    bgModules,
-    runtimeConfig: createAppRuntimeConfig(),
-    inlineIcons: options.inlineIcons,
-  });
-  return { bgModules, services };
+  // The site scripts start before the page state exists.
+  const pageState: {
+    globalLogic?: ContentScriptGlobalUILogic;
+    errorListener?: AbortSignal;
+  } = {};
+  const attachSiteEvents = () => {
+    const { globalLogic, errorListener } = pageState;
+    if (!globalLogic) return;
+    const { events } = globalLogic;
+    services.facebook.attachEvents(events);
+    services.youtubeShorts.attachEvents(events);
+    services.tiktok?.attachEvents(events);
+    services.linkedin?.attachEvents(events);
+    services.xVideoSummary?.attachEvents(events, {
+      getUserId: () => globalLogic.state.user?.id,
+      getHighlightColor: () =>
+        globalLogic.plugins.settings.state.settings?.highlightColors
+          ?.localConfig?.defaultColor,
+      cacheEntities: (entities) =>
+        globalLogic.addContentEntitiesToCache(entities),
+    });
+    if (errorListener)
+      services.xVideoSummary?.onErrorListenerReady(errorListener);
+  };
+  const services = setupContentScriptServicesWithLazySiteLogic(
+    {
+      window,
+      webExtAPIs: mockChrome,
+      document,
+      bgModules,
+      runtimeConfig: createAppRuntimeConfig(),
+      inlineIcons: options.inlineIcons,
+      readSaveAccount: createPageStateAccountReader(
+        () => pageState.globalLogic?.state.user,
+      ),
+    },
+    attachSiteEvents,
+  );
+  return { bgModules, services, pageState, attachSiteEvents };
 }
 
 function mountPageTools(
   options: PageToolsOptions,
-  { bgModules, services }: ReturnType<typeof setupPageTools>,
+  {
+    bgModules,
+    services,
+    pageState,
+    attachSiteEvents,
+  }: ReturnType<typeof setupPageTools>,
 ) {
   // Without UI capabilities, shared highlights show static avatars instead
   // of profile cards, which need the user's account.
@@ -115,7 +153,8 @@ function mountPageTools(
       unmountContentScript: options.unmountContentScript,
     },
   });
-  services.youtubeShorts.attachEvents(globalLogic.events);
+  pageState.globalLogic = globalLogic;
+  attachSiteEvents();
   const mount = options.createMount();
   globalLogic.attachShadowRoot(mount.shadow);
   const reportRuntimeError = (error: unknown) =>
@@ -140,6 +179,10 @@ function mountPageTools(
           renderMode={options.renderMode}
           renderLinkedInPostTagPickerBridge={options.linkedInBridge}
           mobilePageHelper={options.sidebar}
+          onErrorListenerReady={(signal) => {
+            pageState.errorListener = signal;
+            services.xVideoSummary?.onErrorListenerReady(signal);
+          }}
         />
       </UIFrontendAppProvider>
     </PageToolsErrorBoundary>,
@@ -210,6 +253,7 @@ function startPageTools(
           if (cleanupPromise) return;
           detachBridge = options.pageHelperHost.attachPageTools({
             globalLogic,
+            pageHost: mount.host,
           });
         }),
       ),

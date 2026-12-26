@@ -77,7 +77,8 @@ export type SearchResultsPaneProps = {
   errorMessage?: string | null;
   searchQualityWarning: SearchLogicState["searchQualityWarning"];
   searchPaginationWarning: SearchLogicState["searchPaginationWarning"];
-  onSetUpAiSearch: () => void;
+  /** Not given to a signed-out visitor, who cannot set up the server. */
+  onSetUpAiSearch?: () => void;
   query: string;
   filteredResultsCount: number;
   canLoadMore: boolean;

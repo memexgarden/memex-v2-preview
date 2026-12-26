@@ -19,8 +19,8 @@ export const PAGE_URL = "https://en.wikipedia.org/wiki/Memex";
 const DOCUMENT_KEY = "document-1";
 
 /** The app's relay between its sidebar view and the website view. */
-function openRelay(sidebarView: Window) {
-  const websiteView = new TestWindow({ url: PAGE_URL }) as unknown as Window;
+function openRelay(sidebarView: Window, pageUrl: string) {
+  const websiteView = new TestWindow({ url: pageUrl }) as unknown as Window;
   onTestFinished(() => (websiteView as unknown as TestWindow).happyDOM.close());
   let heldForPage: (() => void)[] | null = null;
   const connect = (from: Window, to: Window, isToPage: boolean) => {
@@ -55,7 +55,7 @@ function openRelay(sidebarView: Window) {
 }
 
 /** The page helper of a page, and the app that serves its permitted calls. */
-export async function openPageHelper() {
+export async function openPageHelper({ pageUrl = PAGE_URL } = {}) {
   const app = await setupSharedReadApp({
     entitlements: buildTestEntitlements(),
   });
@@ -64,14 +64,14 @@ export async function openPageHelper() {
   const scope: ResolvedMobileSidebarPageScope = {
     ...createPageScope({
       documentKey: DOCUMENT_KEY,
-      pageUrl: PAGE_URL,
+      pageUrl,
       title: "Memex",
     }),
     pageId: crypto.randomUUID(),
   };
   const failures: unknown[] = [];
   let scopeReady = Promise.resolve();
-  const relay = openRelay(window);
+  const relay = openRelay(window, pageUrl);
   const runtime = createMobileSidebarPageRuntime(window);
   runtime.startTransport(() => DOCUMENT_KEY);
   const bridge = new MobileSidebarPageBridge({
@@ -113,7 +113,10 @@ export async function openPageHelper() {
     initialInputs: { unmountContentScript: () => {} },
   });
   await helper.initialize();
-  const detachPageTools = host.attachPageTools({ globalLogic: helper });
+  const detachPageTools = host.attachPageTools({
+    globalLogic: helper,
+    pageHost: document.createElement("div"),
+  });
   onTestFinished(async () => {
     await helper.cleanup();
     detachPageTools();
@@ -138,6 +141,8 @@ export async function openPageHelper() {
     background,
     bridge,
     helper,
+    host,
+    pageTransport,
     scope,
     failures,
     relay,

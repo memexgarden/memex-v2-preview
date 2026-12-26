@@ -40,6 +40,7 @@ function parseText(
     parsed: parseKindleClippingsText(text),
     fromTimestamp: ctx.getState().dateFilterFromTimestamp,
     toTimestamp: ctx.getState().dateFilterToTimestamp,
+    wholeBookKeys: ctx.inputs.wholeBookKeys,
   });
   if (parsed.highlights.length === 0) {
     throw new Error("No Kindle clippings were found for this date filter.");

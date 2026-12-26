@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import type {
   AiExecution,
@@ -15,6 +16,7 @@ import type {
   ProviderOwnedChatSourcePreparationOutput,
 } from "@app/common/features/ai-chat/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { AIChatLogicProps } from "../ai-chat-logic-types";
@@ -41,7 +43,12 @@ import { setupContentScriptTestServices } from "@/features/core/live/services/co
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import type { AgentChatBackgroundEvent } from "../../logic/types";
+import type {
+  AgentChatBackgroundEvent,
+  ProviderRuntimeChatStart,
+} from "../../logic/types";
+import { ProviderRuntimeChatStartPlugin } from "../../logic/provider-runtime-chat-start-plugin";
+import { requireCurrentAccount } from "@/features/core/utils/require-current-account";
 import { AIChatLogic } from "../ai-chat-logic";
 import {
   CAPTURED_EXECUTION_IDS,
@@ -70,7 +77,6 @@ export type PendingStartExecution = {
   request: AiExecutionStartRequest;
   actualExecutionId: string;
   argCount: number;
-  rpcOptions: RpcCallOptions | undefined;
 } & Deferred<AiExecution>;
 
 export type PendingPreparation = {
@@ -140,6 +146,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   });
 
   const startRequests: AiExecutionStartRequest[] = [];
+  const startFailures: unknown[] = [];
   const taskSelections: Array<
     { modelId?: string; connectionId?: string } | undefined
   > = [];
@@ -162,6 +169,33 @@ export async function setupChatStreamLifecycleTest(options?: {
       latestRpcOptions = undefined;
     }
   };
+
+  const account = { id: DEMO_USER.id };
+  const chatStarts = new ProviderRuntimeChatStartPlugin({
+    requireAccount: (userId) =>
+      requireCurrentAccount(
+        { getCurrentUser: async () => ({ uid: account.id }) },
+        userId,
+      ),
+    startExecution(request, ...rest: unknown[]) {
+      startRequests.push(request);
+      executionCounter += 1;
+      const actualExecutionId =
+        CAPTURED_EXECUTION_IDS[executionCounter - 1] ?? crypto.randomUUID();
+      const deferred = Promise.withResolvers<AiExecution>();
+      pendingStarts.push({
+        request,
+        actualExecutionId,
+        argCount: 1 + rest.length,
+        ...deferred,
+      });
+      if (!options?.deferStartExecution) {
+        deferred.resolve(buildExecution(request, actualExecutionId));
+      }
+      return deferred.promise;
+    },
+    onFailure: (error) => startFailures.push(error),
+  });
 
   let storedSettings: UserSettings | null = null;
   const settingsSaves: UserSettings[] = [];
@@ -260,23 +294,38 @@ export async function setupChatStreamLifecycleTest(options?: {
           deletedThreadIds.push(threadId);
           await options?.deleteThread?.(threadId);
         },
-        prepareProviderRuntimeReferences(
+        startProviderRuntimeChat(
           this: { rpcContext?: RpcContext },
-          input: ProviderOwnedChatSourcePreparationInput,
-        ): Promise<ProviderOwnedChatSourcePreparationOutput> {
-          const deferred =
-            Promise.withResolvers<ProviderOwnedChatSourcePreparationOutput>();
-          pendingPreparations.push({
-            input,
+          input: ProviderRuntimeChatStart,
+        ) {
+          const call = {
             rpcOptions: latestRpcOptions,
             rpcContextSignal: this.rpcContext?.signal,
-            ...deferred,
-          });
-          if (!options?.deferPrepareReferences) {
-            deferred.resolve(defaultPreparationOutput);
-          }
-          return deferred.promise;
+          };
+          return runBoundaryEffect(
+            chatStarts.start({
+              execution: input.execution,
+              prepareReferences: Effect.tryPromise({
+                try: () => {
+                  const deferred =
+                    Promise.withResolvers<ProviderOwnedChatSourcePreparationOutput>();
+                  pendingPreparations.push({
+                    input: input.references,
+                    ...call,
+                    ...deferred,
+                  });
+                  if (!options?.deferPrepareReferences) {
+                    deferred.resolve(defaultPreparationOutput);
+                  }
+                  return deferred.promise;
+                },
+                catch: (error) => error,
+              }),
+            }),
+          );
         },
+        stopProviderRuntimeChat: async (executionId: string) =>
+          chatStarts.stop(executionId),
       },
     },
     aiExecutions: {
@@ -304,28 +353,6 @@ export async function setupChatStreamLifecycleTest(options?: {
           options?.refreshConnectionModels
             ? options.refreshConnectionModels(connectionId)
             : [PROVIDER_MODEL],
-        startExecution(
-          request: AiExecutionStartRequest,
-          ...rest: unknown[]
-        ): Promise<AiExecution> {
-          const callOptions = latestRpcOptions;
-          startRequests.push(request);
-          executionCounter += 1;
-          const actualExecutionId =
-            CAPTURED_EXECUTION_IDS[executionCounter - 1] ?? crypto.randomUUID();
-          const deferred = Promise.withResolvers<AiExecution>();
-          pendingStarts.push({
-            request,
-            actualExecutionId,
-            argCount: 1 + rest.length,
-            rpcOptions: callOptions,
-            ...deferred,
-          });
-          if (!options?.deferStartExecution) {
-            deferred.resolve(buildExecution(request, actualExecutionId));
-          }
-          return deferred.promise;
-        },
         streamExecution(
           this: { rpcContext?: RpcContext },
           executionId: string,
@@ -445,7 +472,9 @@ export async function setupChatStreamLifecycleTest(options?: {
     capturedErrors,
     logger,
     uiErrors,
+    account,
     startRequests,
+    startFailures,
     taskSelections,
     pendingStarts,
     pendingPreparations,

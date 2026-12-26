@@ -3,6 +3,7 @@ import type {
   AuthUser,
 } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { AuthBackgroundLogic } from "../logic/auth-background-logic";
 import type {
@@ -100,6 +101,8 @@ export type AuthBackgroundTestOptions = {
   /** The sign-in link of web app and extension is off by default. */
   sessionLink?: boolean;
   linkedSessionId?: string;
+  /** The storage and the locks that the tabs of one browser share. */
+  sharedBrowser?: { storage: Map<string, unknown>; locks: LockManager };
   hasSessionStorage?: boolean;
   tabs?: TestTab[];
   getActiveBackendProfile?: Deps["getActiveBackendProfile"];
@@ -131,6 +134,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     signInAs: null as TestAuthUser | null,
     session: session(),
     sessionId: "session-1" as string | null,
+    /** The auth server no longer knows the session. */
+    isSessionGone: false,
     completedProviderId: null as string | null,
     /** How many profile reads miss the row of a user that is still new. */
     missingProfileReads: 0,
@@ -169,6 +174,14 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       return server.authUser;
     },
     onAuthStateChanged: authListeners.add,
+    authStateReady: async () => {
+      const checked = server.authUser;
+      await call("auth.authStateReady");
+      // As the service, it ends only the session that it asked about.
+      if (server.isSessionGone && server.authUser === checked) {
+        server.authUser = null;
+      }
+    },
     refreshIdToken: async () => {
       await call("auth.refreshIdToken");
       return server.session;
@@ -190,12 +203,9 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       await call("auth.getTwoFactorStatus");
       return { available: true, enabled: false, requiresPassword: true };
     },
-    enableTwoFactor: (password?: string) =>
-      call("auth.enableTwoFactor", password),
-    verifyTwoFactorEnrollment: (code: string) =>
-      call("auth.verifyTwoFactorEnrollment", code),
-    disableTwoFactor: (password?: string) =>
-      call("auth.disableTwoFactor", password),
+    enableTwoFactor: () => call("auth.enableTwoFactor"),
+    verifyTwoFactorEnrollment: () => call("auth.verifyTwoFactorEnrollment"),
+    disableTwoFactor: () => call("auth.disableTwoFactor"),
     resetPasswordWithToken: (token: string, password: string) =>
       call("auth.resetPasswordWithToken", `${token} ${password}`),
     convertAnonymousUserWithEmailAndPassword: (email: string) =>
@@ -214,7 +224,11 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       await call("auth.signInWithOAuth", provider);
       return { url: `https://sign-in.example/${provider}` };
     },
-    linkOAuthIdentity: async (provider: string) => {
+    linkOAuthIdentity: async (
+      provider: string,
+      { userId }: { userId: string },
+    ) => {
+      if (server.authUser?.uid !== userId) throw new AccountChangedError();
       await call("auth.linkOAuthIdentity", provider);
       return { url: `https://link.example/${provider}` };
     },
@@ -251,7 +265,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     return server.functionResults[name];
   };
 
-  const extensionStorage = new Map<string, unknown>();
+  const extensionStorage =
+    options.sharedBrowser?.storage ?? new Map<string, unknown>();
   const cacheKey = "memex-auth-current-user-cache-v1";
   if (options.cachedUser !== undefined) {
     extensionStorage.set(cacheKey, { user: options.cachedUser });
@@ -349,6 +364,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
         localStorage: null,
       }),
       user: options.userStorage ?? {
+        clearUserCache: () => {},
         getUser: async (userId: string) => {
           await call("user.get", userId);
           return readUser(userId);
@@ -408,6 +424,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     extensionBrowser,
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: storageArea,
+      locks: options.sharedBrowser?.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: storageArea,

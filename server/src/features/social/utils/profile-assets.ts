@@ -7,7 +7,7 @@ import {
   uploadRemoteImageAssetFromSources,
   type RemoteImageAssetDeps,
 } from "./remote-image-assets";
-import type { SocialImageAssetProcessing } from "../types";
+import type { SocialProfileAssetOperations } from "../types";
 
 export function buildUnavatarUrl(params: {
   network: SocialAvatarNetwork;
@@ -30,26 +30,9 @@ function remoteImageAssetDeps(
   return { service: deps.services.social, storage: deps.storage.social };
 }
 
-export async function hasStoredImageAssetPath(params: {
-  deps: Pick<FunctionHandlerDeps, "services" | "storage">;
-  assetPath: string;
-  contentType?: string;
-}): Promise<boolean> {
-  return params.deps.storage.social.hasImageAsset(params);
-}
+export const hasStoredImageAssetPath: SocialProfileAssetOperations["hasStoredImageAssetPath"] =
+  ({ deps, ...params }) => deps.storage.social.hasImageAsset(params);
 
-export async function uploadRemoteProfileImageAssetFromSources(params: {
-  deps: Pick<FunctionHandlerDeps, "services" | "storage">;
-  sourceUrls: Array<string | undefined>;
-  assetPath: string;
-  processing?: SocialImageAssetProcessing;
-}): Promise<{
-  bytes: Uint8Array;
-  contentType: string;
-  sourceUrl: string;
-}> {
-  return uploadRemoteImageAssetFromSources(
-    remoteImageAssetDeps(params.deps),
-    params,
-  );
-}
+export const uploadRemoteProfileImageAssetFromSources: SocialProfileAssetOperations["uploadRemoteProfileImageAssetFromSources"] =
+  ({ deps, ...params }) =>
+    uploadRemoteImageAssetFromSources(remoteImageAssetDeps(deps), params);

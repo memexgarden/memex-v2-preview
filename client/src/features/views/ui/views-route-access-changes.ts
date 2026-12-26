@@ -3,8 +3,10 @@ import type { ViewSharingLinkListItem } from "@app/common/features/views/types";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
-import { normalizeErrorMessage } from "../utils/views-route-format";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
+
+const REMOVAL_FAILED =
+  "Could not remove the link of your View. The link may still work.";
 
 type AccessChangeCore = Pick<
   ViewsRouteOperationCore,
@@ -31,7 +33,7 @@ function trackShareModal(core: AccessChangeCore) {
 
 /**
  * The write of an access change with one report of its failure. The open
- * modal shows the failure itself. After it closed, the user gets a message,
+ * modal shows the message itself. After it closed, the user still gets it,
  * because the earlier access can still apply. The next account gets nothing,
  * and a change that still waits in the queue does not run for it.
  */
@@ -48,7 +50,7 @@ function accessChange({
   context: string;
   message: string;
   write: () => Promise<unknown>;
-  showFailure: (error: unknown) => void;
+  showFailure: () => void;
 }): Effect.Effect<void, unknown> {
   return Effect.suspend(() =>
     modal.isSameAccount()
@@ -65,7 +67,7 @@ function accessChange({
         });
         if (!modal.isSameAccount()) return Effect.void;
         if (modal.isOpen()) {
-          showFailure(error);
+          showFailure();
         } else {
           core.deps.events.emitDetached({
             type: "showError",
@@ -73,7 +75,7 @@ function accessChange({
             message,
           });
         }
-        return Effect.fail(new Error(normalizeErrorMessage(error)));
+        return Effect.fail(new Error(message));
       }),
     ),
   );
@@ -144,16 +146,13 @@ export function deleteViewsRouteShareLink(
             core,
             modal,
             context: "View link deletion failed",
-            message:
-              "Could not remove the link of your View. The link may still work.",
+            message: REMOVAL_FAILED,
             write: () =>
               core.deps.bgModules.search.deleteSharedViewLink({
                 sharedResourceId: link.sharedResourceId,
               }),
-            showFailure: (error) =>
-              core.setState({
-                shareCreationError: normalizeErrorMessage(error),
-              }),
+            showFailure: () =>
+              core.setState({ shareCreationError: REMOVAL_FAILED }),
           }),
         ),
       );

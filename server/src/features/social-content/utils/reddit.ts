@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   Reddit3PostResponse,
   DirectRedditServiceInterface,
@@ -21,8 +22,11 @@ import {
   normalizeMediaEntries,
   normalizeEpochSeconds,
 } from "./payload-helpers";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import type { AcquireSocialContent, ProviderResponseTape } from "../types";
+import { attemptSync } from "../../core/utils/attempt";
+import type {
+  AcquireSocialContentEffect,
+  ProviderResponseTape,
+} from "../types";
 
 type NormalizedRedditComment =
   Reddit3PostResponse["body"]["post_comments"][number];
@@ -324,7 +328,7 @@ function normalizeRedditPostUrlForReddit3(url: string): string {
 
 export function wrapRedditService(params: {
   config: SocialContentProviderConfig;
-  acquire: AcquireSocialContent;
+  acquire: AcquireSocialContentEffect;
   currentProviderMode: ProviderResponseTape["currentProviderMode"];
   direct: DirectRedditServiceInterface;
   mapReddit3PostToEntity: (
@@ -335,73 +339,52 @@ export function wrapRedditService(params: {
     options: { subredditName: string },
   ) => UnsavedSubredditContentEntity;
 }): RedditServiceInterface {
-  const fetchPostByUrl: RedditServiceInterface["fetchPostByUrl"] = async (
-    url,
-  ) => {
-    const normalizedUrl = normalizeRedditPostUrlForReddit3(url);
-    const postPayload = await params.acquire("reddit-post", {
-      url: normalizedUrl,
-    });
-    const commentsPayload =
-      params.currentProviderMode(params.config.mode) === "memex"
-        ? postPayload
-        : await params.acquire("reddit-comments", {
-            url: normalizedUrl,
-          });
-    const body = toReddit3PostResponse({
-      postPayload,
-      commentsPayload,
-      sourceUrl: normalizedUrl,
-    });
-    return {
-      body,
-      entity: params.mapReddit3PostToEntity(body),
-      rateLimit: {},
-    };
-  };
   return {
-    fetchPostByUrl,
-    fetchRedditPost: async (permalink) => {
-      const result = await fetchPostByUrl(
-        new URL(permalink, "https://www.reddit.com").toString(),
-      );
-      const now = Date.now();
-      return {
-        data: {
-          children: [
-            {
-              data: {
-                ...result.entity,
-                created_at: now,
-                updated_at: now,
-              },
-            },
-          ],
-        },
-      };
-    },
-    fetchSubredditByName: async (name) => {
-      const subredditName = name.trim().replace(/^r\//i, "");
-      if (!subredditName) {
-        throw new Error("Subreddit name is required");
-      }
-      const body = toSubredditResponse(
-        await params.acquire("reddit-subreddit", {
+    fetchPostByUrl: (url) =>
+      Effect.gen(function* () {
+        const normalizedUrl = yield* attemptSync(() =>
+          normalizeRedditPostUrlForReddit3(url),
+        );
+        const postPayload = yield* params.acquire("reddit-post", {
+          url: normalizedUrl,
+        });
+        const commentsPayload =
+          params.currentProviderMode(params.config.mode) === "memex"
+            ? postPayload
+            : yield* params.acquire("reddit-comments", { url: normalizedUrl });
+        return yield* attemptSync(() => {
+          const body = toReddit3PostResponse({
+            postPayload,
+            commentsPayload,
+            sourceUrl: normalizedUrl,
+          });
+          return {
+            body,
+            entity: params.mapReddit3PostToEntity(body),
+            rateLimit: {},
+          };
+        });
+      }),
+    fetchSubredditByName: (name) =>
+      Effect.gen(function* () {
+        const subredditName = name.trim().replace(/^r\//i, "");
+        if (!subredditName) {
+          return yield* Effect.fail(new Error("Subreddit name is required"));
+        }
+        const payload = yield* params.acquire("reddit-subreddit", {
           subreddit: subredditName,
-        }),
-        subredditName,
-      );
-      return {
-        body,
-        entity: params.mapSubredditAboutToEntity(body, {
-          subredditName,
-        }),
-      };
-    },
-    fetchRemoteAsset: (sourceUrl) =>
-      runBoundaryEffect(params.direct.fetchRemoteAssetEffect(sourceUrl)),
+        });
+        return yield* attemptSync(() => {
+          const body = toSubredditResponse(payload, subredditName);
+          return {
+            body,
+            entity: params.mapSubredditAboutToEntity(body, { subredditName }),
+          };
+        });
+      }),
+    fetchRemoteAsset: (sourceUrl) => params.direct.fetchRemoteAsset(sourceUrl),
     resolveVideoAudioFileUrl: (videoUrl) =>
-      runBoundaryEffect(params.direct.resolveVideoAudioFileUrlEffect(videoUrl)),
+      params.direct.resolveVideoAudioFileUrl(videoUrl),
     resolveShareUrl: (url) => params.direct.resolveShareUrl(url),
   };
 }

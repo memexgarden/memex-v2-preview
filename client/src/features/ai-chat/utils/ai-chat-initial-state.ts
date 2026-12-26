@@ -54,6 +54,7 @@ export function createInitialAIChatState(
     debugAskAIEnabled: isAskAIGlobalDebugOverrideEnabled(),
     loadState: "pristine",
     sendMessageError: null,
+    hasStopFailed: false,
     threadLoadState: "pristine",
     threadLoadError: null,
     streamingStage: null,

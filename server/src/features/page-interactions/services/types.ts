@@ -40,9 +40,13 @@ export type MediaTranscriptionRunnerTriggerInput = {
 };
 
 export interface SaveContentBulkImportRunnerServiceInterface {
-  trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void>;
+  trigger(
+    input: SaveContentBulkImportRunnerTriggerInput,
+  ): Effect.Effect<void, unknown>;
 }
 
 export interface MediaTranscriptionRunnerServiceInterface {
-  trigger(input: MediaTranscriptionRunnerTriggerInput): Promise<void>;
+  trigger(
+    input: MediaTranscriptionRunnerTriggerInput,
+  ): Effect.Effect<void, unknown>;
 }

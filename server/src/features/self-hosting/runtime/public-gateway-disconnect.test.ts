@@ -136,6 +136,19 @@ it("closes the upstream of a function read when the client leaves before the ans
   await expect(proxied).resolves.toBe(true);
 });
 
+it("passes the headers of a function stream before its first event", async () => {
+  const { post, received } = await startGateway();
+  const client = post(STREAM, { query: "effect" });
+  const [, response] = await received;
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  response.flushHeaders();
+
+  const [answer] = (await once(client, "response")) as [IncomingMessage];
+
+  expect(answer.headers["content-type"]).toBe("text/event-stream");
+  client.destroy();
+});
+
 it("passes a complete function answer to a client that stays", async () => {
   const { post, received, proxied } = await startGateway();
   const client = post(STREAM, { query: "effect" });

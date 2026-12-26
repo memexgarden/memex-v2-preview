@@ -1,4 +1,5 @@
 import type { ContentScriptServices, ContentScriptServicesDeps } from "./types";
+import { createSessionAccountReader } from "@/features/core/utils/save-account";
 import { VideoService } from "@/features/video/services/video-service";
 import { setupSharedServices } from "../shared";
 import { AnnotationBrowserService } from "@/features/annotations/services/annotation-browser-service";
@@ -34,9 +35,11 @@ import { VoiceCaptureService } from "@/features/voice-input/services/voice-captu
 
 /** A test that needs the listeners of the site logic calls `siteLogics`. */
 export function setupContentScriptTestServices(
-  _deps: Omit<ContentScriptServicesDeps, "getServices">,
+  _deps: Omit<ContentScriptServicesDeps, "getServices" | "readSaveAccount"> &
+    Partial<Pick<ContentScriptServicesDeps, "readSaveAccount">>,
 ): ContentScriptServices & { siteLogics: SiteLogicLifecycle } {
   const deps: ContentScriptServicesDeps = {
+    readSaveAccount: createSessionAccountReader(_deps.bgModules.auth),
     ..._deps,
     getServices: () => services,
   };
@@ -52,12 +55,14 @@ export function setupContentScriptTestServices(
     twitter: new TwitterContentScriptLogic(deps),
     xVideoSummary: new XVideoSummaryContentScriptLogic({
       ...deps,
+      services: { webExtension: sharedServices.webExtension },
       assetService: new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
       supportsCss: (condition) => CSS.supports(condition),
     }),
     reddit: new RedditContentScriptLogic({
       document: deps.document,
       bgModules: deps.bgModules,
+      readSaveAccount: deps.readSaveAccount,
       redditHttp: new RedditHttpService({ fetch: fetchImpl }),
     }),
     pdfSource: new PdfSourceService({

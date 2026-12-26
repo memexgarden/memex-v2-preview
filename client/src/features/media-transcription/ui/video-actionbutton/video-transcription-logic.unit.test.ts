@@ -17,6 +17,7 @@ import { setupStorage } from "@/features/core/live/storage";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import {
@@ -125,7 +126,7 @@ async function setup() {
   const cached = () => Object.values(globalLogic.state.contentEntities);
   const button = document.querySelector<HTMLElement>(".memex-video-overlay");
   if (!button) throw new Error("The video has no Memex button");
-  const request = (action: "ask" | "note") => {
+  const request = (action: "ask" | "note" | "transcript") => {
     shown.length = 0;
     events.emitDetached({
       type: "videoActionRequested",
@@ -140,12 +141,14 @@ async function setup() {
     answers,
     noRows,
     cached,
+    events,
     globalLogic,
     logic,
     lookups,
     others,
     reports: capturedErrors,
     request,
+    services,
   };
 }
 
@@ -172,8 +175,16 @@ describe("VideoTranscriptionLogic", () => {
   });
 
   it.each([
-    { action: "ask", context: "video-transcription:ask" },
-    { action: "note", context: "video-transcription:addTimestampNote" },
+    {
+      action: "ask",
+      context: "video-transcription:ask",
+      shown: "Could not open the video in the chat. Try again.",
+    },
+    {
+      action: "note",
+      context: "video-transcription:addTimestampNote",
+      shown: "Could not add the video timestamp. Try again.",
+    },
   ] as const)("shows and reports a failed $action once", async (testCase) => {
     const { answers, others, reports, request } = await setup();
     const message = "The database is offline.";
@@ -197,9 +208,61 @@ describe("VideoTranscriptionLogic", () => {
     expect(others()).toEqual([
       expect.objectContaining({
         type: "showError",
-        message: expect.stringContaining(message),
+        message: testCase.shown,
       }),
     ]);
+  });
+
+  it.each(["ask", "note"] as const)(
+    "asks for a reload when a failed %s runs in a tab without its extension",
+    async (action) => {
+      const { answers, others, reports, request, services } = await setup();
+      const message = "Extension context invalidated.";
+      vi.spyOn(
+        services.webExtension,
+        "isRuntimeContextInvalidated",
+      ).mockReturnValue(true);
+      answers.post = async () => Response.json({ message }, { status: 400 });
+      await withExpectedConsoleCalls({
+        expectations: [{ method: "error", messageIncludes: message }],
+        run: async () => {
+          request(action);
+          await vi.waitFor(() => expect(reports).toHaveLength(1));
+        },
+      });
+      expect(others()).toEqual([
+        expect.objectContaining({
+          type: "showError",
+          message:
+            "Memex was updated or removed. Reload the page and try again.",
+        }),
+      ]);
+    },
+  );
+
+  it("shows an error for each action on a video that it cannot find", async () => {
+    const { events, request } = await setup();
+    window.location.href = "https://www.tiktok.com/foryou";
+    for (const action of ["ask", "note", "transcript"] as const) {
+      const shown = await openErrorBox(events);
+      request(action);
+      await vi.waitFor(() =>
+        expect(shown()).toEqual([
+          "Could not find the post for this video. Open the post and try again.",
+        ]),
+      );
+    }
+
+    const shown = await openErrorBox(events);
+    events.emitDetached({
+      type: "videoTimestampReferenceRequested",
+      routing: "new-note",
+    });
+    await vi.waitFor(() =>
+      expect(shown()).toEqual([
+        "Could not find a video on this page. Open a video and try again.",
+      ]),
+    );
   });
 
   it("opens no sidebar when the page closes the action first", async () => {

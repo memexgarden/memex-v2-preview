@@ -25,6 +25,9 @@ export function mountBundledInPageUi(
         shadowRoot={context.shadowRoot}
         renderLinkedInPostTagPickerBridge={LinkedInPostTagPickerBridge}
         SidebarComponent={Sidebar}
+        onErrorListenerReady={
+          context.services.xVideoSummary?.onErrorListenerReady
+        }
       />
     </UIFrontendAppProvider>,
     getUIFrontendRuntime(context).app,

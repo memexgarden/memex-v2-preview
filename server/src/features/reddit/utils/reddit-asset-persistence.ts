@@ -35,7 +35,7 @@ export function persistRedditAssets(params: {
       type: "image" | "video-thumbnail" | "video";
       index: number;
       getPath: (assetId: string) => string;
-      upload: (assetId: string) => Promise<unknown>;
+      upload: (assetId: string) => Effect.Effect<unknown, unknown>;
     }): Effect.Effect<string | null, unknown> =>
       Effect.gen(function* () {
         const kind = asset.type === "video" ? "video" : "image";
@@ -52,7 +52,7 @@ export function persistRedditAssets(params: {
           const isStored = yield* attempt(async () =>
             hasStoredRedditAsset({ deps, assetPath: asset.getPath(assetId) }),
           );
-          if (!isStored) yield* attempt(async () => asset.upload(assetId));
+          if (!isStored) yield* asset.upload(assetId);
           if (!asset.existingId) updated = true;
           return assetId;
         }).pipe(
