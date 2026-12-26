@@ -18,7 +18,7 @@ import { reportChatError } from "./ai-chat-error-report";
 import { trackAccount } from "./ai-chat-read-scope";
 import { getLiveGlobalState, selectedModelSource } from "./ai-chat-view-source";
 import {
-  loadModelsForCurrentRuntime,
+  loadModelsForCurrentRuntimeEffect,
   loadProviderRuntimeModels,
   type AIChatProviderModelsContext,
 } from "./ai-chat-provider-models";
@@ -28,7 +28,7 @@ export type AIChatOpenRouterModelsContext = Pick<
   "deps"
 >;
 
-export async function setModelPickerOpen(
+export function setModelPickerOpen(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -46,7 +46,7 @@ export async function setModelPickerOpen(
     | "setState"
   >,
   isOpen: boolean,
-) {
+): Promise<void> {
   ctx.setState({
     isModelPickerOpen: isOpen,
     openRouterKeyDraft: "",
@@ -57,27 +57,29 @@ export async function setModelPickerOpen(
       : null,
   });
 
-  if (isOpen && ctx.getState().availableModelsLoadState !== "running") {
-    if (ctx.hasValidOpenRouterApiKey()) {
-      await loadAvailableModels(ctx);
-      if (!selectedModelSource(ctx)) {
-        await loadModelsForCurrentRuntime(ctx, {
-          connectionsFromSettings: true,
-        });
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      if (!isOpen || ctx.getState().availableModelsLoadState === "running")
+        return;
+      if (!ctx.hasValidOpenRouterApiKey()) {
+        yield* loadModelsForCurrentRuntimeEffect(ctx);
+        return;
       }
-    } else {
-      await loadModelsForCurrentRuntime(ctx);
-    }
-  }
+      yield* loadAvailableModelsEffect(ctx);
+      if (selectedModelSource(ctx)) return;
+      yield* loadModelsForCurrentRuntimeEffect(ctx, {
+        connectionsFromSettings: true,
+      });
+    }),
+  );
 }
 
-export async function saveOpenRouterKeyAndLoadModels(
+export function saveOpenRouterKeyAndLoadModels(
   ctx: AIChatProviderModelsContext &
     Pick<AIChatOperationContext, "executeTask">,
-) {
+): Promise<void> {
   if (!AI_CHAT_CAN_USE_CUSTOM_AI_MODELS) {
-    await requestUpgradeForModelSelection(ctx);
-    return;
+    return requestUpgradeForModelSelection(ctx);
   }
 
   const nextKey = ctx.getState().openRouterKeyDraft.trim();
@@ -86,27 +88,38 @@ export async function saveOpenRouterKeyAndLoadModels(
       availableModelsLoadError:
         "Enter an OpenRouter API key to save a personal key.",
     });
-    return;
+    return Promise.resolve();
   }
 
   const accountChanged = trackAccount(ctx);
   const expectedUserId = getLiveGlobalState(ctx).user?.id;
-  await ctx.executeTask("openRouterKeySave", () =>
-    saveOpenRouterKey(ctx, { key: nextKey, accountChanged, expectedUserId }),
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      yield* Effect.tryPromise({
+        try: () =>
+          ctx.executeTask("openRouterKeySave", () =>
+            saveOpenRouterKey(ctx, {
+              key: nextKey,
+              accountChanged,
+              expectedUserId,
+            }),
+          ),
+        catch: (error) => error,
+      });
+      if (
+        ctx.getSignal().aborted ||
+        accountChanged() ||
+        ctx.getState().openRouterKeySaveState !== "success"
+      )
+        return;
+      yield* loadAvailableModelsEffect(ctx);
+      const { settings } = ctx.deps.globalLogic.plugins;
+      if (settings.state.aiProviderConnectionsLoadState === "success") return;
+      yield* loadModelsForCurrentRuntimeEffect(ctx, {
+        connectionsFromSettings: true,
+      });
+    }),
   );
-  if (
-    !ctx.getSignal().aborted &&
-    !accountChanged() &&
-    ctx.getState().openRouterKeySaveState === "success"
-  ) {
-    await loadAvailableModels(ctx);
-    if (
-      ctx.deps.globalLogic.plugins.settings.state
-        .aiProviderConnectionsLoadState !== "success"
-    ) {
-      await loadModelsForCurrentRuntime(ctx, { connectionsFromSettings: true });
-    }
-  }
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -228,11 +241,11 @@ function mergeAvailableModels(
   });
 }
 
-function loadAvailableModels(
+function loadAvailableModelsEffect(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
   options: { refresh?: boolean } = {},
-): Promise<void> {
-  return runBoundaryEffect(
+): Effect.Effect<void> {
+  return Effect.suspend(() =>
     readAvailableModels(ctx, {
       ...options,
       signal: ctx.fields.availableModelsRequest.start(),
@@ -350,7 +363,7 @@ export function readSelectedModelMetadata(
       ctx.getState().availableModelsLoadState === "pristine" ||
       ctx.getState().availableModelsLoadState === "error"
     ) {
-      void loadAvailableModels(ctx);
+      void runBoundaryEffect(loadAvailableModelsEffect(ctx));
     }
     return loadProviderRuntimeModels(ctx, undefined, { signal });
   });
@@ -395,7 +408,7 @@ function refreshModelLists(
     }
     const refreshesAll = railId === AI_CHAT_MODEL_PICKER_FAVORITES_ID;
     if (refreshesAll || railId === "openrouter") {
-      void loadAvailableModels(ctx, { refresh: true });
+      void runBoundaryEffect(loadAvailableModelsEffect(ctx, { refresh: true }));
       if (!refreshesAll) return Effect.void;
     }
     if (ctx.getState().providerRuntimeModelsLoadState === "running") {

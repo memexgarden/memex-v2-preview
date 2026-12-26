@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { expect, it, onTestFinished } from "vitest";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { ProviderConnectionGateLogic } from "./provider-connection-gate/provider-connection-gate-logic";
@@ -6,56 +6,26 @@ import { getModelListErrorFor } from "../utils/ai-chat-model-access";
 import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import { getSelectedModelSourceFor } from "../utils/ai-chat-model-source";
 import { setupChatAccounts } from "./test-fixtures/ai-chat-accounts-app";
-import { PROVIDER_CONNECTION } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
+import {
+  connectOpenRouterKeys,
+  runOnProviderRuntime,
+} from "./test-fixtures/ai-chat-provider-run";
+import { FAKE_OPENROUTER_KEY as KEY } from "../../../../../testing/e2e/fake-openrouter/key";
 
-const KEY = "key-of-this-test";
-const OPENROUTER_CONNECTION = {
-  ...PROVIDER_CONNECTION,
-  id: "openrouter-connection",
-  provider: "openrouter",
-  authMode: "api_key",
-};
+runOnProviderRuntime();
 
 /**
  * Ask of an account without an AI connection. The server stores the OpenRouter
- * key, and the list of connections works only while `isOnline`.
+ * key, and the provider runtime answers only while `network.isOnline`.
  */
 async function openAskWithoutConnection() {
   const app = await setupChatAccounts();
-  const network = { isOnline: true };
-  const { aiRuntime } = app.services;
-  const { listConnections, listConnectionsEffect } = aiRuntime!;
-  const failOffline = () => {
-    if (!network.isOnline) throw new TypeError("Failed to fetch");
-  };
-  aiRuntime!.listConnections = async (...args) => {
-    failOffline();
-    return listConnections.apply(aiRuntime, args);
-  };
-  aiRuntime!.listConnectionsEffect = (...args) =>
-    Effect.try({ try: failOffline, catch: (error) => error }).pipe(
-      Effect.andThen(listConnectionsEffect.apply(aiRuntime, args)),
-    ) as ReturnType<typeof listConnectionsEffect>;
-  app.server.answers.connections = { connections: [] };
+  const network = connectOpenRouterKeys(app);
+  await app.sql.query(
+    "insert into public.openrouter_models(id,provider,name,supports_tools) values ($1,'deepseek','DeepSeek V4 Flash',true) on conflict (id) do nothing",
+    [AGENT_CHAT_DEFAULT_MODEL_ID],
+  );
   await app.bgModules.settings.updateSettings(structuredClone(SETTINGS_CONFIG));
-  const savedKeys: unknown[] = [];
-  app.cloud.setMockResponse("manage-openrouter-key", (async (input: {
-    openRouterApiKey: string;
-  }) => {
-    savedKeys.push(input.openRouterApiKey);
-    app.server.answers.connections = { connections: [OPENROUTER_CONNECTION] };
-    app.server.answers.selection = {
-      selection: { connection: OPENROUTER_CONNECTION, modelId: null },
-    };
-    const settings = await app.storage.user.getCurrentUserSettings(
-      app.firstUser.id,
-    );
-    settings!.aiChat.config.openRouterApiKeyStatus = {
-      valid: true,
-      maskedKey: "sk-or-…test",
-    };
-    return { settings };
-  }) as never);
   const logic = await app.openChat();
   const { settings } = app.globalLogic.plugins;
   await settings.refreshDeferredSettings();
@@ -65,11 +35,20 @@ async function openAskWithoutConnection() {
       storedAiChatSettings: settings.state.settings?.aiChat,
       userEntitlements: app.globalLogic.state.user?.entitlements,
     });
+  const readRows = async (sql: string) =>
+    (await app.sql.query(sql, [app.first.user.id])).rows;
   return {
     ...app,
     logic,
     network,
-    savedKeys,
+    savedKeys: () =>
+      readRows(
+        "select status from public.model_provider_credentials where user_id = $1 and provider = 'openrouter'",
+      ),
+    connections: () =>
+      readRows(
+        "select id, status from public.ai_runtime_connections where user_id = $1 and provider = 'openrouter'",
+      ) as Promise<{ id: string; status: string }[]>,
     modelListError: () => getModelListErrorFor(source()),
     modelSource: () => getSelectedModelSourceFor(source()),
   };
@@ -121,7 +100,7 @@ it.each(SAVES)(
 
     await save(ask);
 
-    expect(ask.savedKeys).toEqual([KEY]);
+    expect(await ask.savedKeys()).toEqual([{ status: "valid" }]);
     expect(ask.modelSource()).toBeNull();
     expect(ask.modelListError()).toBe(
       "Your OpenRouter key is saved, but Memex could not load its connection. Close this list and open it again.",
@@ -130,9 +109,11 @@ it.each(SAVES)(
     ask.network.isOnline = true;
     await ask.logic.modelSelection.setModelPickerOpen(true);
 
+    const [connection] = await ask.connections();
+    expect(connection.status).toBe("connected");
     expect(ask.modelSource()).toEqual({
       type: "provider_runtime",
-      connectionId: OPENROUTER_CONNECTION.id,
+      connectionId: connection.id,
     });
     expect(ask.modelListError()).toBeNull();
   },
@@ -142,19 +123,19 @@ it.each(SAVES)(
 it.each([
   [
     "the OpenRouter connection expired",
-    [{ ...OPENROUTER_CONNECTION, status: "reauthentication_required" }],
+    "reauthentication_required",
     null,
-    "Connect an AI provider or OpenRouter before sending a message.",
+    "Connect an AI provider subscription or API key before using this feature",
   ],
   [
     "the chosen Claude account is not connected",
-    [OPENROUTER_CONNECTION],
+    "connected",
     createProviderRuntimeModelSelectionValue("claude", "claude-opus-5"),
     "The account for the selected model is no longer connected. Reconnect it or choose another model.",
   ],
 ])(
   "does not blame the connection of a saved key when %s",
-  async (_, connections, selectedModelId, message) => {
+  async (_, connectionStatus, selectedModelId, message) => {
     const ask = await openAskWithoutConnection();
     ask.logic.modelSelection.setOpenRouterKeyDraft(KEY);
     await ask.logic.modelSelection.saveOpenRouterKeyAndLoadModels();
@@ -166,7 +147,10 @@ it.each([
         config: { ...settings!.aiChat.config, selectedModelId },
       },
     });
-    ask.server.answers.connections = { connections };
+    await ask.sql.query(
+      "update public.ai_runtime_connections set status = $2 where user_id = $1 and provider = 'openrouter'",
+      [ask.first.user.id, connectionStatus],
+    );
     await ask.globalLogic.plugins.settings.loadSettings();
 
     await ask.logic.modelSelection.setModelPickerOpen(true);

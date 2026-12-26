@@ -6,6 +6,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { getFreePort } from "./free-port";
 import { REPO_ROOT, type TestServerAccess } from "./test-server";
 import { testPublishableKey } from "./project";
@@ -18,8 +19,8 @@ type Frame = Record<string, unknown> & { id?: unknown; method?: string };
 export type ProviderTurn = ReturnType<typeof createTurn>;
 
 /**
- * Runs in the service before its own code. OpenAI accepts each key, and no
- * other address outside this machine answers. The test database takes each table
+ * Runs in the service before its own code. OpenAI accepts each key, OpenRouter
+ * gives its recorded answers, and no other address outside this machine answers. The test database takes each table
  * with both keys as a join table, so the name of the key selects the right one.
  */
 const OUTSIDE_WORLD = `
@@ -27,6 +28,12 @@ const send = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.hostname === "api.openai.com") return Response.json({ data: [] });
+  if (url.hostname === "openrouter.ai") {
+    const { answerOpenRouter } = await import(${JSON.stringify(
+      pathToFileURL(`${REPO_ROOT}testing/e2e/fake-openrouter/answer.ts`),
+    )});
+    return answerOpenRouter(new Request(input, init));
+  }
   if (url.hostname !== "127.0.0.1") throw new Error("Outside request: " + url.origin);
   const select = url.searchParams.get("select");
   if (select)
@@ -143,6 +150,7 @@ export async function startProviderRuntime({
   const command = join(directory, "codex.cjs");
   await writeFile(command, codexCommand(codex.port), { mode: 0o755 });
   const port = await getFreePort();
+  const internalToken = crypto.randomUUID();
   const child = spawn(
     process.execPath,
     [
@@ -166,7 +174,7 @@ export async function startProviderRuntime({
         PROVIDER_RUNTIME_AUTH_ROOT: join(directory, "auth"),
         PROVIDER_RUNTIME_CODEX_COMMAND: command,
         PROVIDER_RUNTIME_ENCRYPTION_KEY: crypto.randomUUID(),
-        PROVIDER_RUNTIME_INTERNAL_TOKEN: crypto.randomUUID(),
+        PROVIDER_RUNTIME_INTERNAL_TOKEN: internalToken,
         PROVIDER_RUNTIME_MEMEX_MCP_URL: `${apiOrigin}/mcp-server`,
         PROVIDER_RUNTIME_STATE_ROOT: join(directory, "state"),
         PROVIDER_RUNTIME_WORKSPACE_ROOT: join(directory, "workspaces"),
@@ -192,6 +200,7 @@ export async function startProviderRuntime({
   }
   return {
     origin,
+    internalToken,
     fetch: service.fetch,
     nextTurn: codex.nextTurn,
     readOutput: service.readOutput,
