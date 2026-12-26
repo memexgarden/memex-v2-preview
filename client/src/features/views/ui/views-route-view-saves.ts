@@ -74,7 +74,9 @@ export async function saveViewsRouteEditor(
     | "getSignal"
     | "executeTask"
     | "handleOpenViewActionRequest"
-  >,
+  > & {
+    getCreateModalGeneration: () => number;
+  },
 ): Promise<void> {
   const state = core.getState();
   const title = state.titleDraft.trim();
@@ -93,7 +95,10 @@ export async function saveViewsRouteEditor(
   const rules = rulesToViewExpression(state.rulesExpression);
 
   const signal = core.getSignal();
-  const userId = core.deps.globalReader.state.user?.id;
+  const generation = core.getCreateModalGeneration();
+  const isSameAccount = trackAccount(() => core.deps.globalReader.state);
+  const isCurrentEditor = () =>
+    !signal.aborted && generation === core.getCreateModalGeneration();
   const viewId = state.editingViewId;
   await core.executeTask("create", () =>
     Effect.uninterruptible(
@@ -113,26 +118,14 @@ export async function saveViewsRouteEditor(
               : search.createView(input);
           },
           catch: (error) => error,
-        }).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
-              core.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: { context: "View save failed", errorClass: "red" },
-              });
-            }),
-          ),
-          Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-        );
-        if (core.deps.globalReader.state.user?.id === userId) {
+        });
+        if (isSameAccount()) {
           syncSavedViewToLists(core, output.view, {
             placement: viewId ? "preserve" : "top",
             signal,
           });
         }
-        if (signal.aborted) return;
+        if (!isSameAccount() || !isCurrentEditor()) return;
         core.setState({
           isCreateModalOpen: false,
           createError: null,
@@ -145,7 +138,30 @@ export async function saveViewsRouteEditor(
           rulesTextError: null,
           faviconPickerTarget: null,
         });
-      }),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.suspend(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
+            core.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: { context: "View save failed", errorClass: "red" },
+            });
+            if (!isSameAccount()) return Effect.void;
+            const message = normalizeErrorMessage(error);
+            if (isCurrentEditor()) {
+              return Effect.fail(new Error(message));
+            }
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface a failed save for the same account after the editor is replaced or closed.
+            core.deps.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message,
+            });
+            return Effect.void;
+          }),
+        ),
+      ),
     ),
   );
 }
@@ -169,6 +185,7 @@ function viewDeletion({
   view,
   signal,
   isSameAccount,
+  isCurrentEditor,
 }: {
   core: Pick<
     ViewsRouteOperationCore,
@@ -177,6 +194,7 @@ function viewDeletion({
   view: ViewListItem;
   signal: AbortSignal;
   isSameAccount: () => boolean;
+  isCurrentEditor: () => boolean;
 }): Effect.Effect<void, unknown> {
   // The account can change while the deletion waits in the queue.
   return Effect.suspend(() =>
@@ -190,7 +208,7 @@ function viewDeletion({
       if (!isSameAccount()) return;
       // The next load can keep the shown views when they change meanwhile.
       removeDeletedViewFromLists(core, { viewId: view.id, signal });
-      if (!signal.aborted) core.discardCreateModal();
+      if (isCurrentEditor()) core.discardCreateModal();
     }),
     Effect.catch((error) =>
       Effect.suspend(() => {
@@ -201,7 +219,16 @@ function viewDeletion({
         });
         if (!isSameAccount()) return Effect.void;
         const message = normalizeErrorMessage(error);
-        if (!signal.aborted) core.setState({ createError: message });
+        if (isCurrentEditor()) {
+          core.setState({ createError: message });
+        } else {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface a failed deletion for the same account after the editor is replaced or closed.
+          core.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message,
+          });
+        }
         return Effect.fail(new Error(message));
       }),
     ),
@@ -222,22 +249,30 @@ export function deleteViewsRouteView(
     | "runQueuedMutation"
     | "confirm"
     | "discardCreateModal"
-  >,
+  > & {
+    getCreateModalGeneration: () => number;
+  },
   view: ViewListItem,
 ): Promise<void> {
   return runBoundaryEffect(
     Effect.gen(function* () {
       const signal = core.getSignal();
+      const generation = core.getCreateModalGeneration();
       const isSameAccount = trackAccount(() => core.deps.globalReader.state);
+      const isCurrentEditor = () =>
+        !signal.aborted && generation === core.getCreateModalGeneration();
       const isConfirmed = yield* cacheRead(() =>
         core.confirm(`Delete view "${view.title}"?`),
       );
       if (!isConfirmed || !isSameAccount()) return;
 
-      core.setState({ deletingViewId: view.id, createError: null });
+      core.setState({
+        deletingViewId: view.id,
+        ...(isCurrentEditor() ? { createError: null } : {}),
+      });
       yield* cacheRead(() =>
         core.runQueuedMutation("deleteView", () =>
-          viewDeletion({ core, view, signal, isSameAccount }),
+          viewDeletion({ core, view, signal, isSameAccount, isCurrentEditor }),
         ),
       );
       if (core.getState().deletingViewId === view.id)
