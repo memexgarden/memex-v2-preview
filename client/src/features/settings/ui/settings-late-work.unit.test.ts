@@ -8,9 +8,30 @@ import { SettingsLogic } from "./logic";
 const connectUrl = "https://x.example/authorize";
 
 /** The settings page of a signed-in user. Only the link call of the auth server is a double. */
-async function openSettings() {
-  const app = await setupSharedReadApp();
+async function openSettings(options?: {
+  signedOut?: boolean;
+  returnedFromX?: { hasRefreshToken: boolean };
+}) {
+  const app = await setupSharedReadApp({ signedOut: options?.signedOut });
   const { sql, first, storage, holdNext, bgModules, globalLogic } = app;
+  const xSyncCalls: unknown[] = [];
+  app.cloud.setMockResponse("manage-x-sync", async (input: unknown) => {
+    xSyncCalls.push(input);
+    const action = (input as { action?: string }).action;
+    return { status: { connected: action === "connect" } };
+  });
+  if (options?.returnedFromX) {
+    const connectId = await bgModules.auth.startXSyncConnect({
+      userId: first.user.id,
+    });
+    const hash = options.returnedFromX.hasRefreshToken
+      ? "#provider_token=x-tok&provider_refresh_token=x-ref"
+      : "#provider_token=x-tok";
+    await bgModules.auth.storeXSyncConnectProviderTokenFromUrl({
+      search: `?xSyncConnect=1&xSyncConnectId=${connectId}`,
+      hash,
+    });
+  }
   const visited: string[] = [];
   window.location.assign = (url) => {
     visited.push(String(url));
@@ -30,24 +51,27 @@ async function openSettings() {
     if (options?.skipBrowserRedirect) return { url };
     window.location.assign(url);
   };
-  const { logic } = await setupLogicTest(
-    {},
-    () =>
-      new SettingsLogic({
-        services: app.uiServices,
-        bgModules,
-        globalLogic,
-        storage: {} as never,
-        initialInputs: {
-          events: globalLogic.events,
-          uiCapabilities: createAppUICapabilities(),
-          userProfileImageService: {
-            convertImage: async ({ file }) => file,
-            readFileAsBase64: async () => "",
-          },
+  const xSyncErrors: Array<string | null> = [];
+  const { logic } = await setupLogicTest({}, () => {
+    const instance = new SettingsLogic({
+      services: app.uiServices,
+      bgModules,
+      globalLogic,
+      storage: {} as never,
+      initialInputs: {
+        events: globalLogic.events,
+        uiCapabilities: createAppUICapabilities(),
+        userProfileImageService: {
+          convertImage: async ({ file }) => file,
+          readFileAsBase64: async () => "",
         },
-      }),
-  );
+      },
+    });
+    instance.subscribe(() => {
+      xSyncErrors.push(instance.state.xSyncError);
+    });
+    return instance;
+  });
   failures.length = 0;
   const { getUserSettingsForSettingsRoute } = storage.user;
   let readsOfFullSettings = 0;
@@ -68,6 +92,8 @@ async function openSettings() {
   };
   return {
     logic,
+    xSyncCalls,
+    xSyncErrors,
     readsOfFullSettings: () => readsOfFullSettings,
     visited,
     failures,
@@ -76,6 +102,15 @@ async function openSettings() {
     /** Another tab signed in, and this page did not hear of it yet. */
     signInSecondElsewhere: () => {
       sessionUserId = app.second.user.id;
+    },
+    learnAccount: async (who: "first" | "second") => {
+      if (who === "first") {
+        await app.switchTo(app.first);
+        globalLogic.acceptAuthenticatedUser(app.firstUser);
+      } else {
+        await app.switchTo(app.second);
+        globalLogic.acceptAuthenticatedUser(app.secondUser);
+      }
     },
     signInSecond: async () => {
       await app.switchTo(app.second);
@@ -203,6 +238,75 @@ it("shows and reports returned X tokens that the browser does not give", async (
   expect(page.logic.state.xSyncState).toBe("error");
   expect(page.logic.state.xSyncError).toBe("The operation is insecure.");
   expect(page.failures).toEqual(["settings-x-sync"]);
+}, 30000);
+
+it("finishes an X connect that returned before the account was known", async () => {
+  const page = await openSettings({
+    signedOut: true,
+    returnedFromX: { hasRefreshToken: true },
+  });
+  expect(page.xSyncCalls).toEqual([]);
+
+  await page.learnAccount("first");
+
+  await vi.waitFor(() => {
+    expect(page.logic.state.xSyncStatus).toEqual({ connected: true });
+  });
+  expect(page.xSyncCalls).toEqual([
+    {
+      action: "connect",
+      providerToken: "x-tok",
+      providerRefreshToken: "x-ref",
+    },
+  ]);
+}, 30000);
+
+it("reports a missing X refresh token after the account becomes known", async () => {
+  const page = await openSettings({
+    signedOut: true,
+    returnedFromX: { hasRefreshToken: false },
+  });
+  expect(page.xSyncCalls).toEqual([]);
+
+  await page.learnAccount("first");
+
+  await vi.waitFor(() => {
+    expect(page.xSyncCalls).toEqual([{ action: "status" }]);
+  });
+  expect(page.xSyncErrors).toContain(
+    "X did not return a refresh token, so sync could not be connected.",
+  );
+}, 30000);
+
+it("does not give another account the X connection that returned before sign-in", async () => {
+  const page = await openSettings({
+    signedOut: true,
+    returnedFromX: { hasRefreshToken: true },
+  });
+  expect(page.xSyncCalls).toEqual([]);
+
+  await page.learnAccount("second");
+
+  await vi.waitFor(() => {
+    expect(page.xSyncCalls).toEqual([{ action: "status" }]);
+  });
+  expect(page.logic.state.xSyncStatus).toEqual({ connected: false });
+  expect(page.xSyncErrors.filter(Boolean)).toEqual([]);
+}, 30000);
+
+it("does not show another account a missing X refresh token from an earlier connect", async () => {
+  const page = await openSettings({
+    signedOut: true,
+    returnedFromX: { hasRefreshToken: false },
+  });
+  expect(page.xSyncCalls).toEqual([]);
+
+  await page.learnAccount("second");
+
+  await vi.waitFor(() => {
+    expect(page.xSyncCalls).toEqual([{ action: "status" }]);
+  });
+  expect(page.xSyncErrors.filter(Boolean)).toEqual([]);
 }, 30000);
 
 it("stores the new MCP key after the page closes and starts no read for it", async () => {

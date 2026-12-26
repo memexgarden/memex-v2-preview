@@ -131,10 +131,12 @@ export function createSettingsLogic(
         accessToken: "access-token",
       })) as ReturnType<typeof vi.fn>,
       loginWithToken: vi.fn(async () => undefined),
-      consumeXSyncConnectProviderToken: vi.fn(async () => null) as ReturnType<
-        typeof vi.fn
-      >,
-      startXSyncConnect: vi.fn(async () => "connect-1"),
+      consumeXSyncConnectProviderToken: vi.fn(
+        async (_params: { userId: string }) => null,
+      ) as ReturnType<typeof vi.fn>,
+      startXSyncConnect: vi.fn(
+        async (_params: { userId: string }) => "connect-1",
+      ),
       linkOAuthIdentity: vi.fn(async () => undefined),
       deleteAccount: vi.fn(async () => undefined),
     },
