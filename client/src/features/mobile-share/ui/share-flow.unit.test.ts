@@ -25,8 +25,9 @@ function nativeShare() {
       nativeBrowser: false,
     },
   });
-  const add = vi.spyOn(window, "addEventListener");
-  const remove = vi.spyOn(window, "removeEventListener");
+  const target: EventTarget = window;
+  const add = vi.spyOn(target, "addEventListener");
+  const remove = vi.spyOn(target, "removeEventListener");
   const request = {
     source: "mobile-search-result-menu",
     requestId: crypto.randomUUID(),
