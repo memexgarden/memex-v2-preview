@@ -157,7 +157,7 @@ jobs:
   build:
     name: Build the test backend
     needs: plan
-    if: ${{ (github.event_name == 'push' && (needs.plan.outputs.build-found != 'true' || needs.plan.outputs.programs-found != 'true')) || needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    if: ${{ (github.event_name == 'push' && (needs.plan.outputs.build-found != 'true' || needs.plan.outputs.programs-found != 'true')) || needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -215,10 +215,12 @@ jobs:
       - name: Run tests
         run: pnpm run test:app --shard=${{ matrix.shard }}
 
+  # The backend tests use no web app. Each shard builds the server bundles in a
+  # few seconds, unless the test build exists, and does not wait for `build`.
   backend-tests:
     name: Backend tests ${{ matrix.shard }} of 8
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: plan
+    if: ${{ needs.plan.outputs.passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
@@ -274,7 +276,7 @@ jobs:
   # under the exact job name expected by scripts/pr-ready-evidence.ts and
   # scripts/ci/browser-skip-blocked.sh.
   browser-tests:
-    name: Browser tests ${{ matrix.shard }} of 4
+    name: Browser tests ${{ matrix.shard }} of 3
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.browser-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -282,7 +284,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -314,7 +316,7 @@ jobs:
       - name: Run browser tests
         env:
           E2E_WORKERS: "2"
-        run: pnpm run test:browser --forbid-only --shard=${{ matrix.shard }}/4
+        run: pnpm run test:browser --forbid-only --shard=${{ matrix.shard }}/3
 
   live-start:
     name: Live start

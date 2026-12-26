@@ -118,13 +118,13 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   updateView = this.viewRequests.updateView;
   deleteView = this.viewRequests.deleteView;
   getView(params: Input<"getView">) {
-    return this.withRpcReadSignal((signal) =>
+    return this.withRpcReadEffect((signal) =>
       this.viewRequests.getView(params, signal),
     );
   }
   joinView = this.viewRequests.joinView;
   listViews(_params: Input<"listViews">) {
-    return this.withRpcReadSignal((signal) =>
+    return this.withRpcReadEffect((signal) =>
       this.viewRequests.listViews(signal),
     );
   }

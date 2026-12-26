@@ -31,6 +31,7 @@ import {
   readBuildState,
   repoRoot,
   runInherit,
+  usedParts,
   waitForApp,
 } from "./namespace-build.mjs";
 import {
@@ -86,6 +87,8 @@ Options:
   --rebuild           (build, up) Rebuild every part even when its inputs did not change
   --server            (build, up) Rebuild the runtime/function bundles
   --web               (build, up) Rebuild the web app
+  --no-web            (build, up) Leave out the web app, for a stack that answers only
+                      its API
   --refresh           (up, refresh) Copy every part again, even when the namespace has it
   --no-seed           (up) Skip seeding reusable test accounts on startup
   --no-demo-search    (up) Leave the landing demo items out of the search index.
@@ -248,8 +251,9 @@ async function up(namespace, flags) {
   await installServiceDependencies();
   let state = await readBuildState();
   const force = forcedParts(flags);
-  if (!buildComplete(state) || force.runtime || force.web) {
-    state = await build({ force });
+  const names = usedParts(flags);
+  if (!buildComplete(state, names) || names.some((name) => force[name])) {
+    state = await build({ force, names });
   }
 
   await mkdir(home, { recursive: true, mode: 0o700 });
@@ -276,6 +280,7 @@ async function up(namespace, flags) {
     have: existing?.parts,
     state,
     force: Boolean(flags.refresh),
+    names,
   });
 
   const config = await loadConfig(home, cacheDir);
@@ -440,6 +445,7 @@ async function main() {
       await build({
         force: forcedParts(flags),
         noOldParts: Boolean(flags["no-old-parts"]),
+        names: usedParts(flags),
       });
       return;
     case "build-key": {

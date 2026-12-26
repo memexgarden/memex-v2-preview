@@ -39,8 +39,8 @@ test("the hosted shards cover the local app suite once and start one backend", (
     export const repoRoot = process.cwd();
     export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
-    export const withStack = use => {
-      console.log('["backend"]');
+    export const withStack = (use, options) => {
+      console.log(JSON.stringify(["backend", options]));
       return use({ namespace: "test" });
     };
   `,
@@ -182,8 +182,8 @@ function createRunTestsHarness(t: TestContext) {
     export const repoRoot = process.cwd();
     export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
-    export const withStack = use => {
-      console.log('["backend"]');
+    export const withStack = (use, options) => {
+      console.log(JSON.stringify(["backend", options]));
       return use({ namespace: "test" });
     };
   `,
@@ -223,7 +223,7 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     "--maxWorkers=4",
   ]);
   assert.deepEqual(localCommon, ["run", "test:common"]);
-  assert.deepEqual(localCmds[5], ["backend"]);
+  assert.deepEqual(localCmds[5], ["backend", { web: false }]);
 
   // Six client shards: client only, no service deps, no backend.
   for (let n = 1; n <= 6; n++) {
@@ -269,9 +269,9 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
 
   for (let n = 1; n <= 8; n++) {
     const cmds = runApp(`--shard=backend-${n}/8`);
-    const expected: string[][] = [
+    const expected: unknown[][] = [
       ["install-service-dependencies"],
-      ["backend"],
+      ["backend", { web: false }],
       [...vitestPrefix, "--project=backend", `--shard=${n}/8`, ...backendTail],
     ];
     if (n === 8) {
@@ -386,7 +386,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
     /pnpm run test:browser --forbid-only (--shard=[^\n]+)/,
   )![1]!;
 
-  assert.deepEqual(shards, ["1", "2", "3", "4"]);
+  assert.deepEqual(shards, ["1", "2", "3"]);
   const unsharded = runBrowser("--forbid-only");
   const sharded = shards.flatMap((shard) =>
     runBrowser(
@@ -398,7 +398,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
   assert.deepEqual([...sharded].sort(), [...unsharded].sort());
 
   for (const bad of [
-    ["--shard=5/4"],
+    ["--shard=4/3"],
     ["--shard=3/2"],
     ["--shard=1/2", "--shard=2/2"],
   ]) {
