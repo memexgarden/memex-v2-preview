@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { SearchContentResultCardViewLogic } from "./search-content-result-card-view-logic";
@@ -37,6 +37,32 @@ const mount = async () => {
 };
 
 describe("SearchContentResultCardViewLogic", () => {
+  it.each(["current", "replaced"] as const)(
+    "focuses only the current editor after readiness (%s)",
+    async (target) => {
+      const { logic, editor } = await mount();
+      const ready = Promise.withResolvers<void>();
+      const focused: boolean[] = [];
+      const pending = editor();
+      pending.waitUntilReady = () => ready.promise;
+      pending.focusEndWithoutHostScroll = (force) =>
+        focused.push(force === true);
+      const editorRef = { current: pending };
+      logic.startEditingAnnotation();
+      logic.setAnnotationEditorRef({ editor: pending, editorRef });
+      expect(focused).toEqual([]);
+      if (target === "replaced") {
+        logic.setAnnotationEditorRef({ editor: editor(), editorRef });
+      }
+      ready.resolve();
+      await vi.waitFor(() =>
+        expect(logic.state.focusAnnotationEditorState).toBe("success"),
+      );
+      expect(focused).toEqual(target === "current" ? [true] : []);
+      await logic.cleanup();
+    },
+  );
+
   it("opens the editor once for each edit that a parent requests", async () => {
     const { logic, inputs, events } = await mount();
     const requested = {
