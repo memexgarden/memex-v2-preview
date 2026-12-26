@@ -269,7 +269,7 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
 
   for (let n = 1; n <= 8; n++) {
     const cmds = runApp(`--shard=backend-${n}/8`);
-    const expected: string[][] = [
+    const expected: unknown[][] = [
       ["install-service-dependencies"],
       ["backend", { web: false }],
       [...vitestPrefix, "--project=backend", `--shard=${n}/8`, ...backendTail],
