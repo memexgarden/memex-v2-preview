@@ -1,17 +1,22 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { Client } from "pg";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { OpenRouterModelCatalogEntry } from "@app/common/features/ai-chat/types";
 import type { AiIqCatalog } from "@app/common/features/ai-runtime/types";
 import { AIModelCatalogLogic } from "../../ai-model-catalog/logic/ai-model-catalog-logic";
-import { AiIqService } from "../../ai-model-catalog/services/ai-iq-service";
-import { AIModelCatalogStorage } from "../../ai-model-catalog/storage/ai-model-catalog-storage";
-import type { BackendDatabaseClient } from "../../core/database/database";
-import { OpenRouterService } from "../../open-router/services/open-router-service";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
+import { createTestBackend } from "../../core/tests/api";
+import { describeRequest } from "../../core/tests/stop-point";
+import { createTestBackendServices } from "../../core/tests/test-services";
 import {
-  BackgroundWorkerLockService,
-  type AdvisoryLockClient,
-} from "../services/background-worker-lock-service";
+  isOpenRouterModelsApiRecord,
+  mapOpenRouterModelCatalogEntry,
+} from "../../open-router/utils/model-catalog-mapper";
+import { BackgroundWorkerLockService } from "../services/background-worker-lock-service";
 import { createModelCatalogRefreshRoute } from "./model-catalog-route";
 import {
   listen,
@@ -29,12 +34,12 @@ const OPENROUTER_CAPTURE = JSON.parse(
     "utf8",
   ),
 ) as { outcome: { body: string } };
-const OPENROUTER_RECORDS = (
-  JSON.parse(OPENROUTER_CAPTURE.outcome.body) as {
-    data: Array<{ id: string; name: string }>;
-  }
-).data;
-const AI_IQ_CAPTURE = (
+const CAPTURED_OPENROUTER_MODELS = (
+  JSON.parse(OPENROUTER_CAPTURE.outcome.body) as { data: unknown[] }
+).data
+  .filter(isOpenRouterModelsApiRecord)
+  .map(mapOpenRouterModelCatalogEntry);
+const CAPTURED_AI_IQ_CATALOG = (
   JSON.parse(
     readFileSync(
       path.join(
@@ -46,161 +51,37 @@ const AI_IQ_CAPTURE = (
   ) as { aiIqCatalog: AiIqCatalog }
 ).aiIqCatalog;
 
-const V1_RECORDS = OPENROUTER_RECORDS.slice(0, 2);
-const V2_RECORDS = OPENROUTER_RECORDS.slice(2, 4);
-const V3_RECORDS = OPENROUTER_RECORDS.slice(4, 6);
+// Older than any real catalog row so stale retirement only touches this test's rows.
+const T1 = "1999-01-01T00:00:00.000Z";
+const T2 = "2000-01-01T00:00:00.000Z";
+const T3 = "2001-01-01T00:00:00.000Z";
 
-const T1 = "2026-12-23T01:00:00.000Z";
-const T2 = "2026-12-23T02:00:00.000Z";
-const T3 = "2026-12-23T03:00:00.000Z";
-
-type WriteStep = "ai_iq_upsert" | "openrouter_upsert" | "openrouter_retire";
-
-interface StoredCapabilityCatalogRow {
-  source: string;
-  catalog: AiIqCatalog;
-  refreshed_at: string;
-}
-
-interface StoredOpenRouterModelRow {
-  id: string;
-  provider: string;
-  name: string;
-  is_available: boolean;
-  refreshed_at: string;
-  updated_at: string;
-}
-
-function createInMemoryCatalogDb() {
-  const capabilityCatalogs = new Map<string, StoredCapabilityCatalogRow>();
-  const openRouterModels = new Map<string, StoredOpenRouterModelRow>();
-  let onWrite: ((step: WriteStep) => void | Promise<void>) | undefined;
-
-  const db = {
-    from(table: string) {
-      if (table === "ai_model_capability_catalogs") {
-        return {
-          select: () => ({
-            eq: async (_column: string, value: string) => ({
-              count: capabilityCatalogs.has(value) ? 1 : 0,
-              error: null,
-            }),
-          }),
-          upsert: async (row: StoredCapabilityCatalogRow) => {
-            capabilityCatalogs.set(row.source, { ...row });
-            await onWrite?.("ai_iq_upsert");
-            return { error: null };
-          },
-        };
-      }
-      if (table === "openrouter_models") {
-        return {
-          select: () => ({
-            eq: (_column: string, value: boolean) => ({
-              limit: () => ({
-                maybeSingle: async () => {
-                  const found = [...openRouterModels.values()].find(
-                    (row) => row.is_available === value,
-                  );
-                  return { data: found ? { id: found.id } : null, error: null };
-                },
-              }),
-            }),
-          }),
-          upsert: async (rows: StoredOpenRouterModelRow[]) => {
-            for (const row of rows) {
-              openRouterModels.set(row.id, {
-                id: row.id,
-                provider: row.provider,
-                name: row.name,
-                is_available: row.is_available,
-                refreshed_at: row.refreshed_at,
-                updated_at: row.updated_at,
-              });
-            }
-            await onWrite?.("openrouter_upsert");
-            return { error: null };
-          },
-          update: (patch: { is_available: boolean; updated_at: string }) => ({
-            lt: async (_column: string, refreshedAt: string) => {
-              for (const [id, row] of openRouterModels) {
-                if (row.refreshed_at < refreshedAt) {
-                  openRouterModels.set(id, { ...row, ...patch });
-                }
-              }
-              await onWrite?.("openrouter_retire");
-              return { error: null };
-            },
-          }),
-        };
-      }
-      throw new Error(`Unexpected table: ${table}`);
-    },
-  };
-
-  return {
-    // AIModelCatalogStorage only calls .from() on the two catalog tables.
-    db: db as unknown as BackendDatabaseClient,
-    capabilityCatalogs,
-    openRouterModels,
-    setOnWrite(
-      handler: ((step: WriteStep) => void | Promise<void>) | undefined,
-    ) {
-      onWrite = handler;
-    },
-  };
-}
-
-function createInMemoryLockService() {
-  const heldLocks = new Set<string>();
-  const service = new BackgroundWorkerLockService({
-    createClient(): AdvisoryLockClient {
-      let heldLockName: string | null = null;
-      return {
-        on: () => {},
-        connect: async () => {},
-        query: async (_sql, values) => {
-          const lockName = String(values?.[0] ?? "");
-          if (heldLocks.has(lockName)) {
-            return { rows: [{ acquired: false }] };
-          }
-          heldLocks.add(lockName);
-          heldLockName = lockName;
-          return { rows: [{ acquired: true }] };
-        },
-        end: async () => {
-          if (heldLockName !== null) {
-            heldLocks.delete(heldLockName);
-            heldLockName = null;
-          }
-        },
-      };
-    },
-  });
-  return { service, heldLocks };
+function scopeModelsForTest(
+  entries: OpenRouterModelCatalogEntry[],
+  runId: string,
+): OpenRouterModelCatalogEntry[] {
+  return entries.map((entry) => ({
+    ...entry,
+    id: `${entry.id}-${runId}`,
+  }));
 }
 
 type ProviderScript = {
-  openRouter: (signal: AbortSignal | undefined) => Promise<Response>;
-  aiIq: (signal: AbortSignal | undefined) => Promise<Response>;
+  openRouter: (
+    signal: AbortSignal | undefined,
+  ) => Promise<OpenRouterModelCatalogEntry[]>;
+  aiIq: (signal: AbortSignal | undefined) => Promise<AiIqCatalog>;
 };
 
-function jsonResponse(body: unknown) {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-function hangUntilAborted(
+function hangUntilAborted<T>(
   signal: AbortSignal | undefined,
   onStart: (signal: AbortSignal) => void,
-): Promise<Response> {
+): Promise<T> {
   if (!signal) {
-    return Promise.reject(new Error("Expected AbortSignal on provider fetch"));
+    return Promise.reject(new Error("Expected AbortSignal on provider call"));
   }
   onStart(signal);
-  return new Promise<Response>((_resolve, reject) => {
+  return new Promise<T>((_resolve, reject) => {
     const abort = () => {
       const error = new Error("Aborted");
       error.name = "AbortError";
@@ -214,111 +95,107 @@ function hangUntilAborted(
   });
 }
 
-function installScriptedProviderFetch() {
-  const realFetch = globalThis.fetch.bind(globalThis);
-  let script: ProviderScript = {
-    openRouter: async () => {
-      throw new Error("No OpenRouter provider script configured");
-    },
-    aiIq: async () => {
-      throw new Error("No AI IQ provider script configured");
-    },
-  };
-
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
-    if (url.startsWith("http://127.0.0.1:")) {
-      return realFetch(input, init);
-    }
-    const signal =
-      init?.signal ?? (input instanceof Request ? input.signal : undefined);
-    if (url.startsWith("https://openrouter.ai/api/v1/models")) {
-      return script.openRouter(signal ?? undefined);
-    }
-    if (url.startsWith("https://www.aiiq.org/api/v1/models")) {
-      return script.aiIq(signal ?? undefined);
-    }
-    return Promise.reject(new Error(`Unexpected external fetch: ${url}`));
-  });
-
-  return {
-    setScript(next: ProviderScript) {
-      script = next;
-    },
-  };
-}
-
-function snapshotModels(
-  rows: Map<string, StoredOpenRouterModelRow>,
-): Array<{ id: string; is_available: boolean; refreshed_at: string }> {
-  return [...rows.values()]
-    .map(({ id, is_available, refreshed_at }) => ({
-      id,
-      is_available,
-      refreshed_at,
-    }))
-    .sort((left, right) => left.id.localeCompare(right.id));
-}
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 describe("model catalog refresh worker recovery", () => {
   async function createHarness() {
-    const store = createInMemoryCatalogDb();
-    const { service: lock, heldLocks } = createInMemoryLockService();
-    const providers = installScriptedProviderFetch();
-    const storage = new AIModelCatalogStorage({ db: store.db });
-    const logic = new AIModelCatalogLogic({
-      services: {
-        openRouter: new OpenRouterService({ apiKey: "test-openrouter-key" }),
-        aiIq: new AiIqService(),
-        modelCatalogWorker: { refresh: () => Effect.void },
-      },
-      storage: {
-        aiModelCatalog: storage,
-        openRouterCredentials: {
-          getCredentialStatus: async () => {
-            throw new Error("Unexpected credential status lookup");
-          },
-          getCredentialForDispatch: async () => {
-            throw new Error("Unexpected credential dispatch lookup");
-          },
-        } as unknown as ConstructorParameters<
-          typeof AIModelCatalogLogic
-        >[0]["storage"]["openRouterCredentials"],
-      },
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    pointBackendCodeAtNamespace(backend);
+
+    const runId = randomUUID().slice(0, 8);
+    const v1Models = scopeModelsForTest(
+      CAPTURED_OPENROUTER_MODELS.slice(0, 2),
+      runId,
+    );
+    const v2Models = scopeModelsForTest(
+      CAPTURED_OPENROUTER_MODELS.slice(2, 4),
+      runId,
+    );
+    const v3Models = scopeModelsForTest(
+      CAPTURED_OPENROUTER_MODELS.slice(4, 6),
+      runId,
+    );
+    const testModelIds = [...v1Models, ...v2Models, ...v3Models].map(
+      (model) => model.id,
+    );
+
+    const existingClasses = await backend.db.query<{
+      catalog: AiIqCatalog;
+      refreshed_at: Date;
+    }>("select catalog, refreshed_at from public.ai_model_capability_catalogs");
+
+    onTestFinished(async () => {
+      await backend.db.query(
+        "delete from public.openrouter_models where id = any($1)",
+        [testModelIds],
+      );
+      await backend.db.query("delete from public.ai_model_capability_catalogs");
+      for (const row of existingClasses.rows) {
+        await backend.db.query(
+          `insert into public.ai_model_capability_catalogs (source, catalog, refreshed_at)
+             values ('ai_iq', $1, $2)`,
+          [row.catalog, row.refreshed_at],
+        );
+      }
     });
 
-    // Seed last-good v1 catalog through a normal initial refresh at T1.
-    providers.setScript({
-      openRouter: async () => jsonResponse({ data: V1_RECORDS }),
-      aiIq: async () => jsonResponse(AI_IQ_CAPTURE),
+    let script: ProviderScript = {
+      openRouter: async () => v1Models,
+      aiIq: async () => CAPTURED_AI_IQ_CATALOG,
+    };
+    let onPostgrestResponse: ((request: string) => void) | undefined;
+
+    const services = createTestBackendServices();
+    services.openRouter.hasApiKey = () => true;
+    services.openRouter.listModelCatalogEntries = (options) =>
+      script.openRouter(options?.signal);
+
+    const { storage } = setupDatabaseDeps({
+      services,
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        onPostgrestResponse?.(describeRequest(input, init));
+        return response;
+      },
     });
+    const logic = new AIModelCatalogLogic({
+      services: {
+        openRouter: services.openRouter,
+        aiIq: { listModels: (signal) => script.aiIq(signal) },
+        modelCatalogWorker: { refresh: () => Effect.void },
+      },
+      storage,
+    });
+
+    const lock = new BackgroundWorkerLockService({
+      createClient: () =>
+        new Client({ connectionString: backend.stack.databaseUrl }),
+    });
+    const errors: unknown[] = [];
+    const lockParams = {
+      lockName: `test:model-catalog-recovery:${runId}`,
+      onClientError: (error: Error) => errors.push(error),
+    };
+
+    const tryLock = () =>
+      Effect.runPromise(
+        lock.runExclusive({ ...lockParams, job: Effect.succeed("free") }),
+      );
+
+    // Seed last-good v1 catalog at T1 through the real logic and storage.
     await Effect.runPromise(
-      logic.refreshCatalogs({ userId: "seed-user", refreshedAt: T1 }),
+      logic.refreshCatalogs({ userId: randomUUID(), refreshedAt: T1 }),
     );
 
     async function startWorker(refreshedAt: string) {
       const lifetime = new AbortController();
-      const captureException = vi.fn(async () => {});
       const route = createModelCatalogRefreshRoute({
-        captureException,
+        captureException: async (error) => {
+          errors.push(error);
+        },
         signal: lifetime.signal,
         loadRefresh: async () => (params) =>
           lock.runExclusive({
-            lockName: "memex-background-worker:model-catalog-refresh",
-            onClientError: (error) => {
-              void captureException(error, {
-                context: "background-workers.model-catalog-refresh.lock",
-              });
-            },
+            ...lockParams,
             job: Effect.suspend(() =>
               logic.refreshCatalogs({ ...params, refreshedAt }),
             ),
@@ -329,24 +206,76 @@ describe("model catalog refresh worker recovery", () => {
       });
       return {
         lifetime,
-        captureException,
         trigger: () =>
           post(origin, {
             token: RUN_TOKEN,
-            body: JSON.stringify({ userId: "user-1" }),
+            body: JSON.stringify({ userId: randomUUID() }),
           }),
       };
     }
 
-    return { store, storage, heldLocks, providers, startWorker };
+    async function readTestModels() {
+      const { rows } = await backend.db.query<{
+        id: string;
+        is_available: boolean;
+        refreshed_at: Date;
+      }>(
+        `select id, is_available, refreshed_at
+           from public.openrouter_models
+          where id = any($1)
+          order by id`,
+        [testModelIds],
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        is_available: row.is_available,
+        refreshed_at: row.refreshed_at.toISOString(),
+      }));
+    }
+
+    async function readAiIqRefreshedAt() {
+      const { rows } = await backend.db.query<{ refreshed_at: Date }>(
+        `select refreshed_at
+           from public.ai_model_capability_catalogs
+          where source = 'ai_iq'`,
+      );
+      return rows[0]?.refreshed_at.toISOString() ?? null;
+    }
+
+    return {
+      storage,
+      errors,
+      v1Models,
+      v2Models,
+      v3Models,
+      tryLock,
+      startWorker,
+      readTestModels,
+      readAiIqRefreshedAt,
+      setScript(next: ProviderScript) {
+        script = next;
+      },
+      setOnPostgrestResponse(handler: ((request: string) => void) | undefined) {
+        onPostgrestResponse = handler;
+      },
+    };
   }
 
   it("keeps last-good catalog usable and permits a safe next refresh when stopped before publication", async () => {
-    const { store, storage, heldLocks, providers, startWorker } =
-      await createHarness();
+    const {
+      storage,
+      errors,
+      v1Models,
+      v2Models,
+      tryLock,
+      startWorker,
+      readTestModels,
+      readAiIqRefreshedAt,
+      setScript,
+    } = await createHarness();
 
     const startedSignals: AbortSignal[] = [];
-    providers.setScript({
+    setScript({
       openRouter: (signal) =>
         hangUntilAborted(signal, (activeSignal) =>
           startedSignals.push(activeSignal),
@@ -360,49 +289,54 @@ describe("model catalog refresh worker recovery", () => {
     const worker1 = await startWorker(T2);
     const interruptedAnswer = worker1.trigger();
     await vi.waitFor(() => expect(startedSignals).toHaveLength(2));
-    expect(heldLocks.size).toBe(1);
+    expect(await tryLock()).toEqual({ acquired: false });
 
     worker1.lifetime.abort();
     expect((await interruptedAnswer).status).toBe(503);
-    expect(worker1.captureException).not.toHaveBeenCalled();
     expect(startedSignals.map((signal) => signal.aborted)).toEqual([
       true,
       true,
     ]);
-    expect(heldLocks.size).toBe(0);
+    await vi.waitFor(async () =>
+      expect(await tryLock()).toEqual({ acquired: true, result: "free" }),
+    );
+    expect(errors).toEqual([]);
 
-    // Last-good v1 catalog stays intact and usable.
-    expect(await storage.hasModelCatalogs()).toBe(true);
-    expect(store.capabilityCatalogs.get("ai_iq")?.refreshed_at).toBe(T1);
-    expect(snapshotModels(store.openRouterModels)).toEqual(
-      V1_RECORDS.map((model) => ({
-        id: model.id,
-        is_available: true,
-        refreshed_at: T1,
-      })).sort((left, right) => left.id.localeCompare(right.id)),
+    // Last-good v1 rows remain intact and usable in Postgres.
+    expect(await storage.aiModelCatalog.hasModelCatalogs()).toBe(true);
+    expect(await readAiIqRefreshedAt()).toBe(T1);
+    expect(await readTestModels()).toEqual(
+      v1Models
+        .map((model) => ({
+          id: model.id,
+          is_available: true,
+          refreshed_at: T1,
+        }))
+        .sort((left, right) => left.id.localeCompare(right.id)),
     );
 
-    // A restarted worker acquires the freed lock and publishes v2 cleanly.
-    providers.setScript({
-      openRouter: async () => jsonResponse({ data: V2_RECORDS }),
-      aiIq: async () => jsonResponse(AI_IQ_CAPTURE),
+    // A restarted worker acquires the freed Postgres advisory lock and publishes v2.
+    setScript({
+      openRouter: async () => v2Models,
+      aiIq: async () => CAPTURED_AI_IQ_CATALOG,
     });
     const worker2 = await startWorker(T2);
-    const nextAnswer = await worker2.trigger();
-    expect(nextAnswer.status).toBe(200);
-    expect(worker2.captureException).not.toHaveBeenCalled();
-    expect(heldLocks.size).toBe(0);
+    expect((await worker2.trigger()).status).toBe(200);
+    expect(errors).toEqual([]);
+    await vi.waitFor(async () =>
+      expect(await tryLock()).toEqual({ acquired: true, result: "free" }),
+    );
 
-    expect(await storage.hasModelCatalogs()).toBe(true);
-    expect(store.capabilityCatalogs.get("ai_iq")?.refreshed_at).toBe(T2);
-    expect(snapshotModels(store.openRouterModels)).toEqual(
+    expect(await storage.aiModelCatalog.hasModelCatalogs()).toBe(true);
+    expect(await readAiIqRefreshedAt()).toBe(T2);
+    expect(await readTestModels()).toEqual(
       [
-        ...V1_RECORDS.map((model) => ({
+        ...v1Models.map((model) => ({
           id: model.id,
           is_available: false,
           refreshed_at: T1,
         })),
-        ...V2_RECORDS.map((model) => ({
+        ...v2Models.map((model) => ({
           id: model.id,
           is_available: true,
           refreshed_at: T2,
@@ -411,23 +345,47 @@ describe("model catalog refresh worker recovery", () => {
     );
   });
 
-  it.each<WriteStep>([
-    "ai_iq_upsert",
-    "openrouter_upsert",
-    "openrouter_retire",
+  it.each([
+    [
+      "AI IQ catalog upsert",
+      (request: string) =>
+        request.startsWith("POST ") &&
+        request.includes("/ai_model_capability_catalogs"),
+    ],
+    [
+      "OpenRouter model upsert",
+      (request: string) =>
+        request.startsWith("POST ") && request.includes("/openrouter_models"),
+    ],
+    [
+      "stale OpenRouter model retirement",
+      (request: string) =>
+        request.startsWith("PATCH ") && request.includes("/openrouter_models"),
+    ],
   ])(
     "completes publication consistently and permits a safe next refresh when stopped after %s",
-    async (stopStep) => {
-      const { store, storage, heldLocks, providers, startWorker } =
-        await createHarness();
+    async (_label, isStopPoint) => {
+      const {
+        storage,
+        errors,
+        v1Models,
+        v2Models,
+        v3Models,
+        tryLock,
+        startWorker,
+        readTestModels,
+        readAiIqRefreshedAt,
+        setScript,
+        setOnPostgrestResponse,
+      } = await createHarness();
 
-      providers.setScript({
-        openRouter: async () => jsonResponse({ data: V2_RECORDS }),
-        aiIq: async () => jsonResponse(AI_IQ_CAPTURE),
+      setScript({
+        openRouter: async () => v2Models,
+        aiIq: async () => CAPTURED_AI_IQ_CATALOG,
       });
       const worker1 = await startWorker(T2);
-      store.setOnWrite((step) => {
-        if (step === stopStep) {
+      setOnPostgrestResponse((request) => {
+        if (!worker1.lifetime.signal.aborted && isStopPoint(request)) {
           worker1.lifetime.abort();
         }
       });
@@ -435,20 +393,22 @@ describe("model catalog refresh worker recovery", () => {
       const interruptedAnswer = await worker1.trigger();
       expect(worker1.lifetime.signal.aborted).toBe(true);
       expect(interruptedAnswer.status).toBe(503);
-      expect(worker1.captureException).not.toHaveBeenCalled();
-      expect(heldLocks.size).toBe(0);
+      expect(errors).toEqual([]);
+      await vi.waitFor(async () =>
+        expect(await tryLock()).toEqual({ acquired: true, result: "free" }),
+      );
 
-      // Publication finishes atomically across both catalog tables with no split age.
-      expect(await storage.hasModelCatalogs()).toBe(true);
-      expect(store.capabilityCatalogs.get("ai_iq")?.refreshed_at).toBe(T2);
-      expect(snapshotModels(store.openRouterModels)).toEqual(
+      // Orderly interruption finishes the uninterruptible publication across both tables.
+      expect(await storage.aiModelCatalog.hasModelCatalogs()).toBe(true);
+      expect(await readAiIqRefreshedAt()).toBe(T2);
+      expect(await readTestModels()).toEqual(
         [
-          ...V1_RECORDS.map((model) => ({
+          ...v1Models.map((model) => ({
             id: model.id,
             is_available: false,
             refreshed_at: T1,
           })),
-          ...V2_RECORDS.map((model) => ({
+          ...v2Models.map((model) => ({
             id: model.id,
             is_available: true,
             refreshed_at: T2,
@@ -457,32 +417,33 @@ describe("model catalog refresh worker recovery", () => {
       );
 
       // A restarted worker acquires the freed lock and publishes v3 cleanly.
-      store.setOnWrite(undefined);
-      providers.setScript({
-        openRouter: async () => jsonResponse({ data: V3_RECORDS }),
-        aiIq: async () => jsonResponse(AI_IQ_CAPTURE),
+      setOnPostgrestResponse(undefined);
+      setScript({
+        openRouter: async () => v3Models,
+        aiIq: async () => CAPTURED_AI_IQ_CATALOG,
       });
       const worker2 = await startWorker(T3);
-      const nextAnswer = await worker2.trigger();
-      expect(nextAnswer.status).toBe(200);
-      expect(worker2.captureException).not.toHaveBeenCalled();
-      expect(heldLocks.size).toBe(0);
+      expect((await worker2.trigger()).status).toBe(200);
+      expect(errors).toEqual([]);
+      await vi.waitFor(async () =>
+        expect(await tryLock()).toEqual({ acquired: true, result: "free" }),
+      );
 
-      expect(await storage.hasModelCatalogs()).toBe(true);
-      expect(store.capabilityCatalogs.get("ai_iq")?.refreshed_at).toBe(T3);
-      expect(snapshotModels(store.openRouterModels)).toEqual(
+      expect(await storage.aiModelCatalog.hasModelCatalogs()).toBe(true);
+      expect(await readAiIqRefreshedAt()).toBe(T3);
+      expect(await readTestModels()).toEqual(
         [
-          ...V1_RECORDS.map((model) => ({
+          ...v1Models.map((model) => ({
             id: model.id,
             is_available: false,
             refreshed_at: T1,
           })),
-          ...V2_RECORDS.map((model) => ({
+          ...v2Models.map((model) => ({
             id: model.id,
             is_available: false,
             refreshed_at: T2,
           })),
-          ...V3_RECORDS.map((model) => ({
+          ...v3Models.map((model) => ({
             id: model.id,
             is_available: true,
             refreshed_at: T3,
