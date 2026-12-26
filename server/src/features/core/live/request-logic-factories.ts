@@ -203,6 +203,27 @@ export function createPublicImageRequestLogic(): FunctionHandlerDeps["publicImag
   };
 }
 
+export function createSavedContentByUrlRequestLogic(): FunctionHandlerDeps["savedContentByUrlWorkflow"] {
+  return {
+    createLogic: async (deps) => {
+      const [{ SavedContentByUrlLogic }, { asRecord, invokeRead }] =
+        await Promise.all([
+          import("~/features/agent-actions/logic/saved-content-by-url-logic"),
+          import("~/features/agent-actions/utils/action-input"),
+        ]);
+      return new SavedContentByUrlLogic({
+        storage: { search: deps.storage.search },
+        readReferenceContext: (contentId) =>
+          invokeRead({
+            deps,
+            name: "get-agent-reference-context",
+            input: { contentIds: [contentId] },
+          }).pipe(Effect.map(asRecord)),
+      });
+    },
+  };
+}
+
 export function createSharedInviteClaimRequestLogic(): FunctionHandlerDeps["sharedInviteClaimWorkflow"] {
   return {
     createLogic: async (deps) => {

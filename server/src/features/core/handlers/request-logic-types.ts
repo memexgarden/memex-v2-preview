@@ -2,6 +2,7 @@ import type { Effect } from "effect";
 import type {
   AgentActionsLogicInterface,
   AgentRuntimeActionsLogicInterface,
+  SavedContentByUrlLogicInterface,
 } from "../../agent-actions/types";
 import type {
   AuthLogicInterface,
@@ -61,6 +62,7 @@ export type RequestLogicWorkflows = {
   namedEntityFilterOptionsWorkflow: RequestLogicWorkflow<SearchNamedEntityFilterOptionsLogicInterface>;
   offscreenOAuthWorkflow: RequestLogicWorkflow<OffscreenOAuthDocumentLogicInterface>;
   publicImageWorkflow: RequestLogicWorkflow<PublicImageLogicInterface>;
+  savedContentByUrlWorkflow: RequestLogicWorkflow<SavedContentByUrlLogicInterface>;
   sharedInviteClaimWorkflow: RequestLogicWorkflow<ClaimSharedResourceInviteLogicInterface>;
   sharingWorkflow: RequestLogicWorkflow<SharingLogicInterface>;
 };

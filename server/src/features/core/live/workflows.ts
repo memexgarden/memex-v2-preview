@@ -123,6 +123,7 @@ import {
   createNamedEntityFilterOptionsRequestLogic,
   createOffscreenOAuthRequestLogic,
   createPublicImageRequestLogic,
+  createSavedContentByUrlRequestLogic,
   createSharedInviteClaimRequestLogic,
   createSharingRequestLogic,
 } from "./request-logic-factories";
@@ -259,6 +260,7 @@ export function createBackendWorkflows(
       createNamedEntityFilterOptionsRequestLogic(),
     offscreenOAuthWorkflow: createOffscreenOAuthRequestLogic(),
     publicImageWorkflow: createPublicImageRequestLogic(),
+    savedContentByUrlWorkflow: createSavedContentByUrlRequestLogic(),
     sharedInviteClaimWorkflow: createSharedInviteClaimRequestLogic(),
     sharingWorkflow: createSharingRequestLogic(),
     twitterBotWorkflow: createTwitterBotWorkflow({
