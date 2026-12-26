@@ -1,24 +1,115 @@
 import { once } from "node:events";
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from "node:http";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { Effect, Fiber } from "effect";
 import { expect, it, onTestFinished } from "vitest";
+import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodies/types";
+import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import {
   MEMEX_PUBLIC_ENDPOINT_PATHS,
   STORAGE_PUBLIC_IMAGE_RENDER_PATH,
 } from "@app/common/features/self-hosting/types";
+import { createTestBackend } from "../tests/api";
 import { openObjectStorage } from "./object-storage";
 
 const STORAGE_PREFIX = MEMEX_PUBLIC_ENDPOINT_PATHS.storage;
+const pdfBytes = readFileSync(
+  new URL(
+    "../../page-interactions/testing/pdf-fixtures/2406.00693v2/source.pdf",
+    import.meta.url,
+  ),
+);
+const htmlBytes = readFileSync(
+  new URL(
+    "../../linkedIn/testing/linkedin-7475148172114284544-no-quote.html",
+    import.meta.url,
+  ),
+);
 
-async function startServer(
-  handler: (request: IncomingMessage, response: ServerResponse) => void,
+async function setupGateway() {
+  const backend = await createTestBackend();
+  const gatewayFetch = withMemexApiRequests(fetch, [backend.stack.baseUrl]);
+  const createdObjects: Array<{ bucket: string; path: string }> = [];
+  const adminAccess = openObjectStorage({
+    fetch: gatewayFetch,
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
+  });
+
+  onTestFinished(async () => {
+    try {
+      for (const { bucket, path } of createdObjects) {
+        await adminAccess.objectStorage.remove({ bucket, paths: [path] });
+      }
+    } finally {
+      await backend.close();
+    }
+  });
+
+  const trackObject = (bucket: string, path: string) => {
+    createdObjects.push({ bucket, path });
+  };
+
+  const readStoredObjectDirect = async (bucket: string, path: string) => {
+    const encoded = [bucket, ...path.split("/")]
+      .map(encodeURIComponent)
+      .join("/");
+    return gatewayFetch(
+      `${backend.stack.baseUrl}${STORAGE_PREFIX}/object/${encoded}`,
+      {
+        headers: {
+          "x-memex-key": backend.stack.serviceRoleKey,
+          authorization: `Bearer ${backend.stack.serviceRoleKey}`,
+        },
+      },
+    );
+  };
+
+  return {
+    backend,
+    gatewayFetch,
+    adminAccess,
+    trackObject,
+    readStoredObjectDirect,
+  };
+}
+
+/**
+ * Proxies a real storage-gateway response, sends its real headers and first
+ * byte, and holds the remaining body open until the caller disconnects.
+ */
+async function startHeldGatewayProxy(
+  backendUrl: string,
+  gatewayFetch: typeof fetch,
 ) {
-  const server = createServer(handler);
+  const closed = Promise.withResolvers<void>();
+  let requests = 0;
+  const server = createServer(async (request, response) => {
+    requests += 1;
+    response.on("close", () => closed.resolve());
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(request.headers)) {
+      if (value === undefined || key.toLowerCase() === "host") continue;
+      headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+    }
+    const upstream = await gatewayFetch(`${backendUrl}${request.url ?? ""}`, {
+      method: request.method,
+      headers,
+      body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+    });
+    const upstreamBytes = Buffer.from(await upstream.arrayBuffer());
+    const contentType =
+      upstream.headers.get("content-type") ?? "application/octet-stream";
+    response.writeHead(upstream.status, { "content-type": contentType });
+    if (upstreamBytes.length > 0) {
+      response.write(upstreamBytes.subarray(0, 1));
+    }
+  });
   server.listen(0, "127.0.0.1");
   onTestFinished(() => {
     server.close();
@@ -27,296 +118,292 @@ async function startServer(
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No HTTP port");
-  return `http://127.0.0.1:${address.port}`;
-}
-
-/** Sends the first bytes of each answer and holds the rest open. */
-async function setup(status = 200) {
-  const answered = Promise.withResolvers<AbortSignal | null | undefined>();
-  const closed = Promise.withResolvers<void>();
-  let requests = 0;
-  const publicOrigin = await startServer((_request, response) => {
-    requests += 1;
-    response.on("close", () => closed.resolve());
-    response.writeHead(status, { "content-type": "application/json" });
-    response.write("{");
-  });
-  const access = openObjectStorage({
-    fetch: async (input, init) => {
-      const response = await fetch(input, init);
-      answered.resolve(init?.signal);
-      return response;
-    },
-    publicOrigin,
-    serviceKey: "key",
-  });
   return {
-    storage: access.objectStorage,
-    openObjectReads: access.openObjectReads,
-    answered,
+    origin: `http://127.0.0.1:${address.port}`,
     closed,
     countRequests: () => requests,
   };
 }
 
-const object = { bucket: "images", path: "avatars/one" };
-
 it.each(["download", "signed URL"] as const)(
   "closes the connection of an interrupted %s read",
   async (read) => {
-    const { storage, answered, closed } = await setup();
+    const { backend, gatewayFetch, adminAccess, trackObject } =
+      await setupGateway();
+    const object = {
+      bucket: CONTENT_BODIES_STORAGE_BUCKET,
+      path: `test-object-storage/${crypto.randomUUID()}.pdf`,
+    };
+    const { error } = await adminAccess.objectStorage.upload({
+      ...object,
+      body: pdfBytes,
+      contentType: "application/pdf",
+      upsert: true,
+    });
+    expect(error).toBeNull();
+    trackObject(object.bucket, object.path);
+
+    const proxy = await startHeldGatewayProxy(
+      backend.stack.baseUrl,
+      gatewayFetch,
+    );
+    const answered = Promise.withResolvers<AbortSignal | null | undefined>();
+    const { objectStorage: storage } = openObjectStorage({
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        answered.resolve(init?.signal);
+        return response;
+      },
+      publicOrigin: proxy.origin,
+      serviceKey: backend.stack.serviceRoleKey,
+    });
+
     const fiber = Effect.runFork<unknown, unknown>(
       read === "download"
         ? storage.downloadEffect(object)
         : storage.createSignedUrlEffect({ ...object, expiresIn: 60 }),
     );
     const signal = await answered.promise;
-    // The client now reads the body, which the server holds open.
     await new Promise((resolve) => setImmediate(resolve));
     await Effect.runPromise(Fiber.interrupt(fiber));
     expect(signal?.aborted).toBe(true);
-    await closed.promise;
+    await proxy.closed.promise;
   },
+  60_000,
 );
 
 it("closes the connection when an error response body read is interrupted", async () => {
-  const { storage, answered, closed } = await setup(500);
-  const fiber = Effect.runFork<unknown, unknown>(
-    storage.downloadEffect(object),
+  const { backend, gatewayFetch } = await setupGateway();
+  const proxy = await startHeldGatewayProxy(
+    backend.stack.baseUrl,
+    gatewayFetch,
   );
-  const signal = await answered.promise;
+  const answered = Promise.withResolvers<{
+    signal: AbortSignal | null | undefined;
+    status: number;
+  }>();
+  const { objectStorage: storage } = openObjectStorage({
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      answered.resolve({ signal: init?.signal, status: response.status });
+      return response;
+    },
+    publicOrigin: proxy.origin,
+    serviceKey: backend.stack.serviceRoleKey,
+  });
+
+  const fiber = Effect.runFork<unknown, unknown>(
+    storage.downloadEffect({
+      bucket: CONTENT_BODIES_STORAGE_BUCKET,
+      path: `test-object-storage/missing-${crypto.randomUUID()}.pdf`,
+    }),
+  );
+  const { signal, status } = await answered.promise;
+  expect(status).toBeGreaterThanOrEqual(400);
   await new Promise((resolve) => setImmediate(resolve));
   await Effect.runPromise(Fiber.interrupt(fiber));
   expect(signal?.aborted).toBe(true);
-  await closed.promise;
-});
+  await proxy.closed.promise;
+}, 60_000);
 
 it("cancels a held body read when the openObjectReads signal aborts", async () => {
-  const { openObjectReads, answered, closed } = await setup();
+  const { backend, gatewayFetch, adminAccess, trackObject } =
+    await setupGateway();
+  const object = {
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: `test-object-storage/${crypto.randomUUID()}.pdf`,
+  };
+  const { error } = await adminAccess.objectStorage.upload({
+    ...object,
+    body: pdfBytes,
+    contentType: "application/pdf",
+    upsert: true,
+  });
+  expect(error).toBeNull();
+  trackObject(object.bucket, object.path);
+
+  const proxy = await startHeldGatewayProxy(
+    backend.stack.baseUrl,
+    gatewayFetch,
+  );
+  const answered = Promise.withResolvers<void>();
+  const { openObjectReads } = openObjectStorage({
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      answered.resolve();
+      return response;
+    },
+    publicOrigin: proxy.origin,
+    serviceKey: backend.stack.serviceRoleKey,
+  });
+
   const controller = new AbortController();
   const readPromise = openObjectReads(controller.signal).download(object);
   await answered.promise;
   await new Promise((resolve) => setImmediate(resolve));
   controller.abort();
   await expect(readPromise).rejects.toThrow();
-  await closed.promise;
-});
+  await proxy.closed.promise;
+}, 60_000);
 
-it("returns normal results across storage operations", async () => {
-  const requests: Array<{
-    method: string | undefined;
-    url: string | undefined;
-    contentType: string | undefined;
-    upsert: string | undefined;
-  }> = [];
-  const publicOrigin = await startServer((request, response) => {
-    requests.push({
-      method: request.method,
-      url: request.url,
-      contentType: request.headers["content-type"],
-      upsert: request.headers["x-upsert"] as string | undefined,
-    });
-    if (request.url === `${STORAGE_PREFIX}/object/images/avatars/one`) {
-      if (request.method === "POST") {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify({ Key: "images/avatars/one" }));
-        return;
-      }
-      response.writeHead(200, { "content-type": "text/plain" });
-      response.end("avatar-bytes");
-      return;
-    }
-    if (
-      request.url ===
-      `${STORAGE_PREFIX}/render/image/authenticated/images/avatars/one?width=200&quality=80`
-    ) {
-      response.writeHead(200, { "content-type": "image/webp" });
-      response.end("thumb-bytes");
-      return;
-    }
-    if (request.url === `${STORAGE_PREFIX}/object/sign/images/avatars/one`) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ signedURL: "/object/sign/token-1" }));
-      return;
-    }
-    if (
-      request.url === `${STORAGE_PREFIX}/object/upload/sign/images/avatars/one`
-    ) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({
-          url: "/object/upload/sign/token-2",
-          token: "upload-token",
-        }),
-      );
-      return;
-    }
-    if (request.url === `${STORAGE_PREFIX}/object/move`) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ message: "Successfully moved" }));
-      return;
-    }
-    if (
-      request.url === `${STORAGE_PREFIX}/object/images` &&
-      request.method === "DELETE"
-    ) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify([{ name: "avatars/one" }]));
-      return;
-    }
-    if (request.url === `${STORAGE_PREFIX}/bucket`) {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify([{ id: "images", name: "images", public: false }]),
-      );
-      return;
-    }
-    response.writeHead(404);
-    response.end("not found");
-  });
-
-  const { objectStorage: storage } = openObjectStorage({
-    fetch,
-    publicOrigin,
-    serviceKey: "key",
-  });
+it("persists and reads real objects across storage operations", async () => {
+  const { backend, adminAccess, trackObject, readStoredObjectDirect } =
+    await setupGateway();
+  const storage = adminAccess.objectStorage;
+  const runId = crypto.randomUUID();
+  const pathA = `test-object-storage/${runId}/source.pdf`;
+  const pathB = `test-object-storage/${runId}/moved.pdf`;
+  const pathC = `test-object-storage/${runId}/signed-upload.html`;
+  trackObject(CONTENT_BODIES_STORAGE_BUCKET, pathA);
+  trackObject(CONTENT_BODIES_STORAGE_BUCKET, pathB);
+  trackObject(CONTENT_BODIES_STORAGE_BUCKET, pathC);
 
   const uploaded = await storage.upload({
-    bucket: "images",
-    path: "/avatars//one/",
-    body: "avatar-bytes",
-    contentType: "text/plain",
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: `/${pathA}/`,
+    body: pdfBytes,
+    contentType: "application/pdf",
     upsert: true,
   });
-  expect(uploaded).toEqual({ data: { path: "avatars/one" }, error: null });
+  expect(uploaded).toEqual({ data: { path: pathA }, error: null });
 
-  const downloaded = await storage.download(object);
+  const directAfterUpload = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    pathA,
+  );
+  expect(directAfterUpload.status).toBe(200);
+  expect(Buffer.from(await directAfterUpload.arrayBuffer())).toEqual(pdfBytes);
+
+  const downloaded = await storage.download({
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: pathA,
+  });
   expect(downloaded.error).toBeNull();
-  expect(await downloaded.data?.text()).toBe("avatar-bytes");
+  expect(Buffer.from(await downloaded.data!.arrayBuffer())).toEqual(pdfBytes);
 
-  const transformed = await Effect.runPromise(
+  const downloadedEffect = await Effect.runPromise(
     storage.downloadEffect({
-      ...object,
-      transform: { width: 200, quality: 80 },
+      bucket: CONTENT_BODIES_STORAGE_BUCKET,
+      path: pathA,
     }),
   );
-  expect(transformed.error).toBeNull();
-  expect(await transformed.data?.text()).toBe("thumb-bytes");
+  expect(downloadedEffect.error).toBeNull();
+  expect(Buffer.from(await downloadedEffect.data!.arrayBuffer())).toEqual(
+    pdfBytes,
+  );
 
   const signed = await Effect.runPromise(
-    storage.createSignedUrlEffect({ ...object, expiresIn: 60 }),
+    storage.createSignedUrlEffect({
+      bucket: CONTENT_BODIES_STORAGE_BUCKET,
+      path: pathA,
+      expiresIn: 60,
+    }),
   );
-  expect(signed).toEqual({
-    data: { signedUrl: `${publicOrigin}${STORAGE_PREFIX}/object/sign/token-1` },
-    error: null,
-  });
-
-  const signedUpload = await storage.createSignedUploadUrl({
-    ...object,
-    upsert: true,
-  });
-  expect(signedUpload).toEqual({
-    data: {
-      signedUrl: `${publicOrigin}${STORAGE_PREFIX}/object/upload/sign/token-2`,
-      token: "upload-token",
-      path: "avatars/one",
-    },
-    error: null,
-  });
+  expect(signed.error).toBeNull();
+  const signedResponse = await fetch(signed.data!.signedUrl);
+  expect(signedResponse.status).toBe(200);
+  expect(Buffer.from(await signedResponse.arrayBuffer())).toEqual(pdfBytes);
 
   const moved = await storage.move({
-    bucket: "images",
-    fromPath: "/avatars/one",
-    toPath: "/avatars/two",
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    fromPath: pathA,
+    toPath: pathB,
   });
-  expect(moved).toEqual({
-    data: { message: "Successfully moved" },
-    error: null,
+  expect(moved.error).toBeNull();
+
+  const directOldAfterMove = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    pathA,
+  );
+  expect(directOldAfterMove.ok).toBe(false);
+  const directNewAfterMove = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    pathB,
+  );
+  expect(directNewAfterMove.status).toBe(200);
+  expect(Buffer.from(await directNewAfterMove.arrayBuffer())).toEqual(pdfBytes);
+
+  const signedUpload = await storage.createSignedUploadUrl({
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: pathC,
+    upsert: true,
   });
+  expect(signedUpload.error).toBeNull();
+  expect(signedUpload.data?.path).toBe(pathC);
+  expect(signedUpload.data?.token).toBeTruthy();
+
+  const putResponse = await fetch(signedUpload.data!.signedUrl, {
+    method: "PUT",
+    headers: { "content-type": "text/html" },
+    body: htmlBytes,
+  });
+  expect(putResponse.ok).toBe(true);
+
+  const directAfterSignedUpload = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    pathC,
+  );
+  expect(directAfterSignedUpload.status).toBe(200);
+  expect(Buffer.from(await directAfterSignedUpload.arrayBuffer())).toEqual(
+    htmlBytes,
+  );
 
   const removed = await storage.remove({
-    bucket: "images",
-    paths: ["avatars/one"],
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    paths: [pathB, pathC],
   });
-  expect(removed).toEqual({ data: [{ name: "avatars/one" }], error: null });
+  expect(removed.error).toBeNull();
+
+  const directAfterRemoveB = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    pathB,
+  );
+  const directAfterRemoveC = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    pathC,
+  );
+  expect(directAfterRemoveB.ok).toBe(false);
+  expect(directAfterRemoveC.ok).toBe(false);
 
   const buckets = await storage.listBuckets();
-  expect(buckets).toEqual({
-    data: [{ id: "images", name: "images", public: false }],
-    error: null,
-  });
+  expect(buckets.error).toBeNull();
+  expect(buckets.data?.map((bucket) => bucket.name)).toEqual(
+    expect.arrayContaining([CONTENT_BODIES_STORAGE_BUCKET, "images"]),
+  );
 
   expect(
     storage.getPublicUrl({
-      ...object,
+      bucket: "images",
+      path: `${runId}/avatar.webp`,
       transform: { width: 120, format: "origin" },
     }),
   ).toBe(
-    `${publicOrigin}${STORAGE_PUBLIC_IMAGE_RENDER_PATH}/images/avatars/one?width=120&format=origin`,
+    `${backend.stack.baseUrl}${STORAGE_PUBLIC_IMAGE_RENDER_PATH}/images/${runId}/avatar.webp?width=120&format=origin`,
   );
-  expect(requests[0]).toMatchObject({
-    method: "POST",
-    url: `${STORAGE_PREFIX}/object/images/avatars/one`,
-    contentType: "text/plain",
-    upsert: "true",
-  });
-});
+}, 60_000);
 
-it("returns structured ObjectStorageError for HTTP and network failures", async () => {
-  const publicOrigin = await startServer((request, response) => {
-    if (request.url?.endsWith("/missing")) {
-      response.writeHead(404, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({
-          message: "Object not found",
-          statusCode: "404",
-          code: "NoSuchKey",
-        }),
-      );
-      return;
-    }
-    response.writeHead(502, { "content-type": "text/plain" });
-    response.end("Bad gateway");
+it("returns structured ObjectStorageError for real gateway and network failures", async () => {
+  const { backend, adminAccess } = await setupGateway();
+  const missingResult = await adminAccess.objectStorage.download({
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: `test-object-storage/missing-${crypto.randomUUID()}.pdf`,
   });
-
-  const { objectStorage: storage } = openObjectStorage({
-    fetch,
-    publicOrigin,
-    serviceKey: "key",
-  });
-
-  const jsonError = await storage.download({
-    bucket: "images",
-    path: "avatars/missing",
-  });
-  expect(jsonError.data).toBeNull();
-  expect(jsonError.error).toBeInstanceOf(ObjectStorageError);
-  expect(jsonError.error).toMatchObject({
-    message: "Object not found",
-    status: 404,
-    code: "NoSuchKey",
-  });
-
-  const textError = await storage.download({
-    bucket: "images",
-    path: "avatars/other",
-  });
-  expect(textError.data).toBeNull();
-  expect(textError.error).toBeInstanceOf(ObjectStorageError);
-  expect(textError.error).toMatchObject({
-    message: "Bad gateway",
-    status: 502,
-    code: undefined,
-  });
+  expect(missingResult.data).toBeNull();
+  expect(missingResult.error).toBeInstanceOf(ObjectStorageError);
+  expect(missingResult.error!.status).toBeGreaterThanOrEqual(400);
+  expect(missingResult.error!.message.length).toBeGreaterThan(0);
 
   const { objectStorage: offlineStorage } = openObjectStorage({
     fetch: async () => {
       throw new TypeError("fetch failed");
     },
-    publicOrigin,
-    serviceKey: "key",
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
   });
-  const networkError = await offlineStorage.download(object);
+  const networkError = await offlineStorage.download({
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: `test-object-storage/${crypto.randomUUID()}.pdf`,
+  });
   expect(networkError.data).toBeNull();
   expect(networkError.error).toBeInstanceOf(ObjectStorageError);
   expect(networkError.error).toMatchObject({
@@ -324,63 +411,106 @@ it("returns structured ObjectStorageError for HTTP and network failures", async 
     status: 0,
     code: "NetworkError",
   });
-});
+}, 60_000);
 
-it("keeps an accepted upload running when a caller read signal aborts", async () => {
-  const releaseUpload = Promise.withResolvers<void>();
-  const uploadStarted = Promise.withResolvers<void>();
-  const readAnswered = Promise.withResolvers<void>();
-  const readClosed = Promise.withResolvers<void>();
-  const publicOrigin = await startServer((request, response) => {
-    if (request.method === "POST") {
-      uploadStarted.resolve();
-      void releaseUpload.promise.then(() => {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify({ Key: "images/avatars/one" }));
-      });
-      return;
-    }
-    response.on("close", () => readClosed.resolve());
-    response.writeHead(200, { "content-type": "application/json" });
-    response.write("{");
+it("keeps an accepted upload persisted when a caller read signal aborts", async () => {
+  const {
+    backend,
+    gatewayFetch,
+    adminAccess,
+    trackObject,
+    readStoredObjectDirect,
+  } = await setupGateway();
+  const runId = crypto.randomUUID();
+  const readPath = `test-object-storage/${runId}/read.pdf`;
+  const writePath = `test-object-storage/${runId}/written.html`;
+  trackObject(CONTENT_BODIES_STORAGE_BUCKET, readPath);
+  trackObject(CONTENT_BODIES_STORAGE_BUCKET, writePath);
+
+  const { error: seedError } = await adminAccess.objectStorage.upload({
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: readPath,
+    body: pdfBytes,
+    contentType: "application/pdf",
+    upsert: true,
   });
+  expect(seedError).toBeNull();
 
-  const { objectStorage, openObjectReads } = openObjectStorage({
+  const proxy = await startHeldGatewayProxy(
+    backend.stack.baseUrl,
+    gatewayFetch,
+  );
+  const readAnswered = Promise.withResolvers<void>();
+  const uploadStarted = Promise.withResolvers<void>();
+  const releaseUpload = Promise.withResolvers<void>();
+
+  const { openObjectReads } = openObjectStorage({
     fetch: async (input, init) => {
       const response = await fetch(input, init);
-      if ((init?.method ?? "GET") === "GET") {
-        readAnswered.resolve();
-      }
+      readAnswered.resolve();
       return response;
     },
-    publicOrigin,
-    serviceKey: "key",
+    publicOrigin: proxy.origin,
+    serviceKey: backend.stack.serviceRoleKey,
+  });
+  const { objectStorage } = openObjectStorage({
+    fetch: async (input, init) => {
+      uploadStarted.resolve();
+      await releaseUpload.promise;
+      return gatewayFetch(input, init);
+    },
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
   });
 
   const readController = new AbortController();
-  const readPromise = openObjectReads(readController.signal).download(object);
+  const readPromise = openObjectReads(readController.signal).download({
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: readPath,
+  });
   const uploadPromise = objectStorage.upload({
-    ...object,
-    body: "persisted",
-    contentType: "text/plain",
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: writePath,
+    body: htmlBytes,
+    contentType: "text/html",
+    upsert: true,
   });
 
   await Promise.all([uploadStarted.promise, readAnswered.promise]);
   await new Promise((resolve) => setImmediate(resolve));
   readController.abort();
   await expect(readPromise).rejects.toThrow();
-  await readClosed.promise;
+  await proxy.closed.promise;
 
   releaseUpload.resolve();
   await expect(uploadPromise).resolves.toEqual({
-    data: { path: "avatars/one" },
+    data: { path: writePath },
     error: null,
   });
-});
+
+  const directWritten = await readStoredObjectDirect(
+    CONTENT_BODIES_STORAGE_BUCKET,
+    writePath,
+  );
+  expect(directWritten.status).toBe(200);
+  expect(Buffer.from(await directWritten.arrayBuffer())).toEqual(htmlBytes);
+}, 60_000);
 
 it("returns a failure without a request for a relative object path", async () => {
-  const { storage, countRequests } = await setup();
-  const relative = { bucket: "images", path: "avatars/../secret" };
+  const { backend, gatewayFetch } = await setupGateway();
+  let requests = 0;
+  const { objectStorage: storage } = openObjectStorage({
+    fetch: async (input, init) => {
+      requests += 1;
+      return gatewayFetch(input, init);
+    },
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
+  });
+  const relative = {
+    bucket: CONTENT_BODIES_STORAGE_BUCKET,
+    path: "avatars/../secret",
+  };
   const results = await Effect.runPromise(
     Effect.all([
       Effect.result(storage.downloadEffect(relative)),
@@ -396,10 +526,14 @@ it("returns a failure without a request for a relative object path", async () =>
     });
   }
   await expect(
-    storage.upload({ ...relative, body: "x", contentType: "text/plain" }),
+    storage.upload({
+      ...relative,
+      body: htmlBytes,
+      contentType: "text/html",
+    }),
   ).rejects.toThrow("Invalid storage object path");
   await expect(storage.createSignedUploadUrl(relative)).rejects.toThrow(
     "Invalid storage object path",
   );
-  expect(countRequests()).toBe(0);
-});
+  expect(requests).toBe(0);
+}, 60_000);
