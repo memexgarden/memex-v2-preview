@@ -71,3 +71,44 @@ it("keeps the saved notice, shows the notice of a sync that kept the last sync t
   send(null);
   expect(logic.state.syncNotice).toBeNull();
 });
+
+it("reports a failed sync even after the content script stops", async () => {
+  const pending = Promise.withResolvers<never>();
+  const emitDetached = vi.fn();
+  const bgModules = {
+    errorHandling: { events: { emitDetached } },
+    kindleImport: {
+      manualSync: vi.fn(() => pending.promise),
+      events: { listen: () => () => undefined },
+    },
+  };
+  const logic = new NotebookSyncButtonLogic({
+    bgModules,
+    browserWindow: window,
+    document,
+    initialInputs: {
+      bridgeService: { canUseDirectExtensionRuntime: () => true },
+      lastSyncAt: LAST_SYNC,
+      status: "success",
+      syncsPerDay: 4,
+    },
+  } as unknown as ConstructorParameters<typeof NotebookSyncButtonLogic>[0]);
+  await logic.initialize();
+
+  logic.startSync();
+  await logic.cleanup();
+  const error = new Error("Sync failed after teardown");
+  pending.reject(error);
+
+  await vi.waitFor(() =>
+    expect(emitDetached).toHaveBeenCalledWith({
+      type: "captureError",
+      error,
+      options: {
+        context: "kindle-import:notebook-sync",
+        errorClass: "yellow",
+      },
+    }),
+  );
+  expect(logic.state.syncStatus).toBe("running");
+});
