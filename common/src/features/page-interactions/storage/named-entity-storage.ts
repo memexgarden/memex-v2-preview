@@ -1,3 +1,5 @@
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type {
@@ -149,21 +151,27 @@ export async function getWebDomainFilterOptions(
     query?: string;
     limit?: number;
     offset?: number;
+    signal?: AbortSignal;
   },
 ): Promise<string[]> {
-  const storage = db as typeof db & {
-    rpc: DynamicDatabaseRpc;
-  };
-  const { data, error } = await storage.rpc("search_user_web_domains", {
-    p_user_id: params.user_id,
-    p_query: params.query ?? "",
-    p_limit: params.limit ?? 50,
-    p_offset: params.offset ?? 0,
-  });
-  if (error) {
-    throw error;
+  const { signal } = params;
+  signal?.throwIfAborted();
+  try {
+    const data = await runBoundaryEffect(
+      readDatabase(() =>
+        db.rpc("search_user_web_domains", {
+          p_user_id: params.user_id,
+          p_query: params.query ?? "",
+          p_limit: params.limit ?? 50,
+          p_offset: params.offset ?? 0,
+        }),
+      ),
+      { signal },
+    );
+    return (data ?? []).map((row) => row.domain);
+  } finally {
+    signal?.throwIfAborted();
   }
-  return ((data ?? []) as Array<{ domain: string }>).map((row) => row.domain);
 }
 
 /**
