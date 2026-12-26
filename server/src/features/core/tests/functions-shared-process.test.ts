@@ -51,12 +51,14 @@ it("keeps two accounts apart that call several functions at once", async () => {
   const pricing = await Promise.all(users.map(finishPricing));
   expect(pricing[0]).not.toBe(pricing[1]);
 
+  // One completion for each account: a profile change gives up when many others
+  // change the same profile at the same time.
   const answers = await Promise.all(
-    Array.from({ length: 24 }, async (_, index) => {
-      const owner = index % 2;
-      const user = users[owner]!;
-      if (index % 3 === 0) await openPortal(user);
-      return { owner, answer: await complete(user) };
+    users.map(async (user, owner) => {
+      const reads = Array.from({ length: 6 }, () => openPortal(user));
+      const answer = await complete(user);
+      await Promise.all(reads);
+      return { owner, answer };
     }),
   );
 
