@@ -158,8 +158,11 @@ describe("Mobile auth session lifecycle", () => {
     const pending = Promise.withResolvers<void>();
     syncs.push(pending.promise);
     const logout = auth.setWebAuthState({ hasAuthSession: false });
+    const finished = vi.fn();
+    void logout.then(finished);
     await globalLogic.cleanup();
     await globalLogic.initialize();
+    await vi.waitFor(() => expect(finished).toHaveBeenCalledOnce());
     pending.resolve();
     await logout;
     expect(identities).toEqual([]);

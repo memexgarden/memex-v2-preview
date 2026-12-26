@@ -1,5 +1,5 @@
 import { Effect, Result } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
@@ -133,32 +133,43 @@ export class AuthLogicPlugin extends LogicPlugin<
           : null,
     });
 
-    if (!params.hasAuthSession || currentUserId != null) {
-      const result = await runBoundaryEffect(
-        Effect.result(
-          Effect.tryPromise({
-            try: () => this.deps.services.revenuecat.syncUser(currentUserId),
-            catch: (error) => error,
-          }),
-        ),
-      );
-      if (signal.aborted || revision !== this.webAuthRevision) {
-        return;
-      }
-      if (Result.isFailure(result)) {
-        this.deps.services.errorHandling.captureError(result.failure, {
-          context: "Failed to sync RevenueCat user",
-          errorClass: "yellow",
-        });
-      }
-    }
-
-    if (
-      !params.hasAuthSession &&
-      !hasNativeAuthSession &&
-      !this.state.hasAuthSession
-    ) {
-      this.deps.services.errorHandling.setUser(null);
+    // executeTask would drop a login while the previous logout is syncing.
+    const outcome = await runTask({
+      name: "syncWebAuth",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          if (!params.hasAuthSession || currentUserId != null) {
+            const result = yield* Effect.result(
+              Effect.tryPromise({
+                try: () =>
+                  this.deps.services.revenuecat.syncUser(currentUserId),
+                catch: (error) => error,
+              }),
+            );
+            if (signal.aborted || revision !== this.webAuthRevision) return;
+            if (Result.isFailure(result)) {
+              this.deps.services.errorHandling.captureError(result.failure, {
+                context: "Failed to sync RevenueCat user",
+                errorClass: "yellow",
+              });
+            }
+          }
+          if (
+            !params.hasAuthSession &&
+            !hasNativeAuthSession &&
+            !this.state.hasAuthSession
+          ) {
+            this.deps.services.errorHandling.setUser(null);
+          }
+        }),
+    });
+    if (outcome.kind === "defect" || outcome.kind === "error") {
+      this.deps.services.errorHandling.captureError(outcome.error, {
+        context: "Failed to apply web auth state",
+        errorClass: "yellow",
+      });
     }
   };
 
