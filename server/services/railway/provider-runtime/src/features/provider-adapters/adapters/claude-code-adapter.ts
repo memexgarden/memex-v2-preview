@@ -162,6 +162,22 @@ class ClaudeProtocolSession implements ProviderProtocolSession {
     if (sessionId) this.sessionId = sessionId;
 
     if (type === "system" && getString(record, "subtype") === "init") {
+      const servers = Array.isArray(record.mcp_servers)
+        ? record.mcp_servers.map(getRecord)
+        : [];
+      const failed = toHttpMcpServers(
+        this.context.execution.request.mcpPolicy.servers,
+      ).find(({ id }) =>
+        servers.some(({ name, status }) => name === id && status === "failed"),
+      );
+      // Claude goes on without the server and would complete an answer that
+      // never saw the library.
+      if (failed) {
+        return this.error(
+          `Claude could not connect to the MCP server ${failed.id}`,
+          "mcp_failed",
+        );
+      }
       return { events: [], nativeSessionId: this.sessionId };
     }
     if (type === "stream_event") {
@@ -341,13 +357,16 @@ class ClaudeProtocolSession implements ProviderProtocolSession {
     return { events: [event], nativeSessionId: this.sessionId };
   }
 
-  private error(message: string): ProviderFrameResult {
+  private error(
+    message: string,
+    code: "internal_error" | "mcp_failed" = "internal_error",
+  ): ProviderFrameResult {
     return {
       events: [
         {
           type: "error",
           error: {
-            code: "internal_error",
+            code,
             message,
             retryable: false,
           },
