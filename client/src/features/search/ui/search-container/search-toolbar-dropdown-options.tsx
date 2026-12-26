@@ -10,7 +10,7 @@ import { ChevronDownIcon, ChevronUpIcon } from "@/features/icons/ui";
 import type { IconSource } from "@/features/icons/types";
 import type { ReactNode } from "react";
 
-export type DropdownItem = {
+type DropdownItem = {
   id?: string;
   label: ReactNode;
   action: () => void;

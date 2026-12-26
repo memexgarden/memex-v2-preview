@@ -4,6 +4,7 @@ import { MemexV1WebHtmlFallbackLogic } from "~/features/page-interactions/logic/
 import { ReferencedContentSaveLogic } from "~/features/page-interactions/logic/referenced-content-save-logic";
 import { SaveEnrichmentLogic } from "~/features/page-interactions/logic/save-enrichment-logic";
 import { invokeEnrichContentFunction } from "~/features/page-interactions/utils/invoke-enrich-content-function";
+import { listClosedSegmentPages } from "~/features/page-interactions/utils/list-closed-segment-pages";
 import { SaveContentBatchLogic } from "~/features/page-interactions/logic/save-content-batch-logic";
 import { AnnotationSaveLogic } from "~/features/page-interactions/logic/annotation-save-logic";
 import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic";
@@ -150,6 +151,8 @@ export function createContentSaveWorkflow({
           resolveReferences:
             deps.pageInteractionsRuntimeWorkflow
               .resolveUnsavedReferencesForSave,
+          listClosedSegmentPages: (params) =>
+            listClosedSegmentPages({ ...params, deps }),
           completeStage: (params) =>
             deps.pageInteractionsRuntimeWorkflow.contentProcessing.markContentProcessingStageCompleted(
               {

@@ -22,6 +22,11 @@ const AUDIO = buildAudioFile(AUDIO_SECONDS);
 const SPEECH = readRecordedSpeech(75);
 const SPEECH_TEXT = joinSpeech(SPEECH);
 
+const GROQ_REFUSAL = {
+  error: "Groq refused the transcription with status 400",
+  requestId: "request-1",
+};
+
 const stops: Array<() => Promise<void>> = [];
 
 async function start() {
@@ -145,8 +150,8 @@ describe("transcription sessions", () => {
       { sessionId },
       { "x-groq-api-key": "session-key" },
     );
-    expect(response.status).toBe(500);
-    expect(String(worker.failures[0].error)).toContain("bad request");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(GROQ_REFUSAL);
     expect(calls).toHaveLength(2);
     await vi.waitFor(() => expect(stallingHost.openCount()).toBe(0));
     await worker.post("/close-session", { sessionId });
@@ -236,10 +241,8 @@ describe("transcription sessions", () => {
       { sessionId },
       { "x-groq-api-key": "session-key" },
     );
-    expect(response.status).toBe(500);
-    expect(worker.failures).toMatchObject([
-      { error: { message: expect.stringContaining("bad request") } },
-    ]);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(GROQ_REFUSAL);
     expect(calls).toHaveLength(1);
     expect(upload.writableEnded).toBe(false);
     await worker.post("/close-session", { sessionId });
@@ -301,6 +304,33 @@ describe("transcription sessions", () => {
     const transcription = await response.json();
     expect(transcription.text).toBe(SPEECH_TEXT);
     expect(transcription.waveform).toBeTruthy();
+  });
+
+  it("says that an HLS session gives no single chunks", async () => {
+    stubProviders(() => groqReply(SPEECH));
+    const { mediaHost, worker } = await start();
+    const sessionId = await startSession(worker, {
+      url: `${mediaHost.origin}/${SHORT_FIXTURE_ID}/master.m3u8`,
+    });
+
+    const chunk = await worker.post(
+      "/next-chunk",
+      { sessionId },
+      {},
+      AbortSignal.timeout(5_000),
+    );
+    expect(chunk.status).toBe(409);
+    expect(await chunk.json()).toEqual({
+      error: "An HLS session gives no single chunks. Use /transcribe-session",
+      requestId: "request-1",
+    });
+
+    const response = await worker.post(
+      "/transcribe-session",
+      { sessionId },
+      { "x-groq-api-key": "session-key" },
+    );
+    expect((await response.json()).text).toBe(SPEECH_TEXT);
   });
 
   it("rejects a session without a source and an unknown session", async () => {

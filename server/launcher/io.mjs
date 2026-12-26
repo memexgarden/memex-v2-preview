@@ -1,14 +1,6 @@
 import { Cause, Effect, Exit } from "effect";
 import { randomUUID } from "node:crypto";
-import {
-  access,
-  chown,
-  mkdir,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { access, mkdir, open, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
@@ -51,17 +43,25 @@ export function writeSharedFile(
     yield* io(() =>
       mkdir(path.dirname(filePath), { recursive: true, mode: directoryMode }),
     );
-    yield* io(() => writeFile(temporary, content, { mode, flag: "wx" }));
-    const previous = yield* io(() =>
-      stat(filePath).catch((error) => {
-        if (error.code === "ENOENT") return null;
-        throw error;
-      }),
+    yield* Effect.acquireUseRelease(
+      io(() => open(temporary, "wx", mode)),
+      (file) =>
+        Effect.gen(function* () {
+          yield* io(() => file.writeFile(content));
+          const previous = yield* io(() =>
+            stat(filePath).catch((error) => {
+              if (error.code === "ENOENT") return null;
+              throw error;
+            }),
+          );
+          // Root can replace a file that the user of a service must still read.
+          // That user can change what a name in this folder leads to.
+          if (previous && process.getuid?.() === 0) {
+            yield* io(() => file.chown(previous.uid, previous.gid));
+          }
+        }),
+      (file) => io(() => file.close()),
     );
-    // Root can replace a file that the user of a service must still read.
-    if (previous && process.getuid?.() === 0) {
-      yield* io(() => chown(temporary, previous.uid, previous.gid));
-    }
     yield* io(() => rename(temporary, filePath));
   }).pipe(
     Effect.onError(() =>

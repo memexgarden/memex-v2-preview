@@ -91,7 +91,7 @@ function getSignupIpAddress(request: Request): {
 type AuthLogicDeps = {
   /** The dependencies of the request that this Logic serves. */
   requestDeps: FunctionHandlerDeps;
-  resolvePublicSharedInvite: SharedInviteOperations["resolvePublicSharedInvite"];
+  claimPublicSharedInvite: SharedInviteOperations["claimPublicSharedInvite"];
 };
 
 export class AuthLogic extends Logic<AuthLogicDeps, Record<string, never>> {
@@ -204,22 +204,10 @@ export class AuthLogic extends Logic<AuthLogicDeps, Record<string, never>> {
   private claimSharedInvite(
     publicToken: string,
   ): Effect.Effect<ResolveSharedInviteOutput, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const sharedInvite = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.resolvePublicSharedInvite({
-            publicToken,
-            deps: this.deps.requestDeps,
-            createGrantForRequester: true,
-          }),
-        catch: (error) => error,
-      });
-
-      if (!sharedInvite) {
-        return yield* Effect.fail(new Error("Invalid shared invite key"));
-      }
-
-      return sharedInvite;
+    const { claimPublicSharedInvite, requestDeps } = this.deps;
+    return Effect.tryPromise({
+      try: () => claimPublicSharedInvite({ publicToken, deps: requestDeps }),
+      catch: (error) => error,
     });
   }
 }

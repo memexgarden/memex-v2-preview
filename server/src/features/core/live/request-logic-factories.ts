@@ -5,7 +5,6 @@ import { runBoundaryEffect } from "../utils/boundary-effect";
 
 // Each factory loads its Logic on the first request that needs it, because the
 // functions process and the workers load the whole workflow catalog at start.
-// The function bundler follows each factory to find what the Logic uses.
 
 export function createAgentActionsRequestLogic(): FunctionHandlerDeps["agentActionsWorkflow"] {
   return {
@@ -40,14 +39,14 @@ export function createAgentReferenceContextRequestLogic(): FunctionHandlerDeps["
 export function createAuthRequestLogic(): FunctionHandlerDeps["authWorkflow"] {
   return {
     createLogic: async (deps) => {
-      const [{ AuthLogic }, { resolvePublicSharedInvite }] = await Promise.all([
+      const [{ AuthLogic }, { claimPublicSharedInvite }] = await Promise.all([
         import("~/features/auth/logic/auth-logic"),
         import("~/features/sharing/utils/sharing-utils"),
       ]);
       return new AuthLogic({
         requestDeps: deps,
-        resolvePublicSharedInvite: (params) =>
-          runBoundaryEffect(resolvePublicSharedInvite(params)),
+        claimPublicSharedInvite: (params) =>
+          runBoundaryEffect(claimPublicSharedInvite(params)),
       });
     },
   };
@@ -199,6 +198,27 @@ export function createPublicImageRequestLogic(): FunctionHandlerDeps["publicImag
       const { PublicImageLogic } =
         await import("~/features/images/logic/public-image-logic");
       return new PublicImageLogic(deps);
+    },
+  };
+}
+
+export function createSavedContentByUrlRequestLogic(): FunctionHandlerDeps["savedContentByUrlWorkflow"] {
+  return {
+    createLogic: async (deps) => {
+      const [{ SavedContentByUrlLogic }, { asRecord, invokeRead }] =
+        await Promise.all([
+          import("~/features/agent-actions/logic/saved-content-by-url-logic"),
+          import("~/features/agent-actions/utils/action-input"),
+        ]);
+      return new SavedContentByUrlLogic({
+        storage: { search: deps.storage.search },
+        readReferenceContext: (contentId) =>
+          invokeRead({
+            deps,
+            name: "get-agent-reference-context",
+            input: { contentIds: [contentId] },
+          }).pipe(Effect.map(asRecord)),
+      });
     },
   };
 }

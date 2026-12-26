@@ -212,11 +212,6 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
                 errorClass: "yellow",
               },
             });
-            ctx.getInputs().events.emitDetached({
-              type: "showError",
-              errorCategory: "yellow",
-              message: "Could not load your search preferences.",
-            });
           }),
         ),
       ),

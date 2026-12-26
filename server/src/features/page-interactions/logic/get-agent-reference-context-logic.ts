@@ -21,6 +21,7 @@ import {
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { finishAfterStop } from "../../core/utils/stop-within";
 import { getContentEntitiesEffect } from "../utils/get-content-entities";
+import { NoReadableContentError } from "../../core/errors/no-readable-content-error";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import {
@@ -319,7 +320,7 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
       }
       if (canonicalChunks.length === 0) {
         return yield* Effect.fail(
-          new Error(
+          new NoReadableContentError(
             `Full content is unavailable for ${rootContentEntity.id}: enrichment produced no readable content blocks`,
           ),
         );

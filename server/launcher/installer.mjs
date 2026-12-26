@@ -107,56 +107,62 @@ const downloadAndVerify = Effect.fnUntraced(
   },
 );
 
-function runCommand(
-  command,
-  args,
-  { stdinStream = null, cwd, env, inherit = false } = {},
-) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      stdio: inherit
-        ? "inherit"
-        : [stdinStream ? "pipe" : "ignore", "pipe", "pipe"],
-    });
+/** Never rejects, so an early end cannot be an unhandled rejection. */
+function waitForEnd(child) {
+  return new Promise((resolve) => {
     let stderr = "";
-    if (!inherit && child.stderr) {
-      child.stderr.on("data", (chunk) => {
-        stderr += chunk;
-      });
-    }
-    child.on("error", reject);
-    const closePromise = new Promise((resolveClose, rejectClose) => {
-      child.on("close", (code) => {
-        if (code === 0) resolveClose();
-        else
-          rejectClose(
-            new Error(
-              `${command} ${args.join(" ")} exited with ${code}${stderr.trim() ? `: ${stderr.trim()}` : ""}`,
-            ),
-          );
-      });
+    child.stderr?.on("data", (chunk) => {
+      stderr += chunk;
     });
-    if (stdinStream && child.stdin) {
-      // tar can stop reading at the end marker of the archive, before the
-      // padding after it. Its exit code then tells whether the unpack worked.
-      // The write or shutdown of the closed pipe fails with EPIPE, and on
-      // macOS also with ECANCELED or ENOTCONN.
-      const written = pipeline(stdinStream, child.stdin).catch((error) => {
-        if (
-          !["write", "shutdown"].includes(error.syscall) &&
-          error.code !== "ERR_STREAM_PREMATURE_CLOSE"
-        ) {
-          throw error;
-        }
-      });
-      Promise.all([written, closePromise]).then(() => resolve(), reject);
-    } else {
-      closePromise.then(resolve, reject);
-    }
+    child.once("error", (error) => resolve({ error }));
+    child.once("close", (code) => resolve({ code, stderr: stderr.trim() }));
   });
 }
+
+// tar can stop reading at the end marker of the archive, before the padding
+// after it. Its exit code then tells whether the unpack worked. The write or
+// shutdown of the closed pipe fails with EPIPE, and on macOS also with
+// ECANCELED or ENOTCONN.
+const isClosedPipe = (error) =>
+  ["write", "shutdown"].includes(error.syscall) ||
+  error.code === "ERR_STREAM_PREMATURE_CLOSE";
+
+const runCommand = Effect.fnUntraced(function* (
+  command,
+  args,
+  { stdin = null, cwd, env, inherit = false } = {},
+) {
+  const { child, ended } = yield* Effect.try({
+    try: () => {
+      const child = spawn(command, args, {
+        cwd,
+        env,
+        stdio: inherit
+          ? "inherit"
+          : [stdin ? "pipe" : "ignore", "pipe", "pipe"],
+      });
+      return { child, ended: waitForEnd(child) };
+    },
+    catch: (error) => error,
+  });
+  const write = stdin
+    ? io((signal) => pipeline([...stdin, child.stdin], { signal })).pipe(
+        Effect.catchIf(isClosedPipe, () => Effect.void),
+      )
+    : Effect.void;
+  const end = Effect.gen(function* () {
+    const { error, code, stderr } = yield* io(() => ended);
+    if (error) return yield* Effect.fail(error);
+    if (code !== 0) {
+      return yield* Effect.fail(
+        new Error(
+          `${command} ${args.join(" ")} exited with ${code}${stderr ? `: ${stderr}` : ""}`,
+        ),
+      );
+    }
+  });
+  yield* Effect.all([write, end], { concurrency: "unbounded", discard: true });
+});
 
 const unpackArchiveEffect = Effect.fnUntraced(
   function* (archivePath, entry, stagingDir) {
@@ -174,35 +180,23 @@ const unpackArchiveEffect = Effect.fnUntraced(
           ),
         );
       }
-      const decompressed = createReadStream(archivePath).pipe(
-        zlib.createZstdDecompress(),
-      );
-      yield* io(() =>
-        runCommand("tar", ["-xf", "-", ...stripArgs, "-C", stagingDir], {
-          stdinStream: decompressed,
-        }),
-      );
+      yield* runCommand("tar", ["-xf", "-", ...stripArgs, "-C", stagingDir], {
+        stdin: [createReadStream(archivePath), zlib.createZstdDecompress()],
+      });
     } else if (entry.format === "tar.gz") {
-      const decompressed = createReadStream(archivePath).pipe(
-        zlib.createGunzip(),
-      );
-      yield* io(() =>
-        runCommand("tar", ["-xf", "-", ...stripArgs, "-C", stagingDir], {
-          stdinStream: decompressed,
-        }),
-      );
+      yield* runCommand("tar", ["-xf", "-", ...stripArgs, "-C", stagingDir], {
+        stdin: [createReadStream(archivePath), zlib.createGunzip()],
+      });
     } else if (entry.format === "tar.xz") {
       // Node built-in zlib does not include liblzma; system tar -xJf works
       // natively on macOS (bsdtar/liblzma) and Linux (GNU tar + xz).
-      yield* io(() =>
-        runCommand("tar", [
-          "-xJf",
-          archivePath,
-          ...stripArgs,
-          "-C",
-          stagingDir,
-        ]),
-      );
+      yield* runCommand("tar", [
+        "-xJf",
+        archivePath,
+        ...stripArgs,
+        "-C",
+        stagingDir,
+      ]);
     } else if (entry.format === "gz") {
       const targetFile = path.join(
         stagingDir,
@@ -502,16 +496,14 @@ export const installSelfHostedNodeDependencies = Effect.fnUntraced(function* ({
     // Each package has its own pnpm-workspace.yaml (allowBuilds,
     // minimumReleaseAge), so pnpm takes it as the workspace root;
     // --ignore-workspace would skip those settings and fail the install.
-    yield* io(() =>
-      runCommand(
-        invoker.command,
-        [...invoker.prefixArgs, "install", "--frozen-lockfile", "--prod"],
-        {
-          cwd: pkgDir,
-          env,
-          inherit: true,
-        },
-      ),
+    yield* runCommand(
+      invoker.command,
+      [...invoker.prefixArgs, "install", "--frozen-lockfile", "--prod"],
+      {
+        cwd: pkgDir,
+        env,
+        inherit: true,
+      },
     );
     yield* writeSharedFile(
       receiptPath,

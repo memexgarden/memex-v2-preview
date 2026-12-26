@@ -1,16 +1,14 @@
 import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
-import { Effect, Semaphore } from "effect";
+import { Effect } from "effect";
 import { z } from "zod";
 import type { InstanceBackupUpdate } from "@app/common/features/self-hosting/utils/backup-settings";
+import {
+  replaceEnvFile,
+  replaceFile,
+  waitForEnvFile,
+} from "../../../../launcher/env-file.mjs";
 import {
   parseEnvFile,
   updateEnvironment,
@@ -42,43 +40,52 @@ function isMissingFile(error: unknown): boolean {
   );
 }
 
-function replaceFile(
-  filePath: string,
-  contents: string,
-): Effect.Effect<void, unknown> {
-  return Effect.suspend(() => {
-    const temporary = `${filePath}.${randomUUID()}.tmp`;
-    return attempt(() =>
-      writeFile(temporary, contents, { flag: "wx", mode: 0o600 }),
-    ).pipe(
-      Effect.andThen(attempt(() => rename(temporary, filePath))),
-      Effect.onError(() =>
-        Effect.ignore(attempt(() => rm(temporary, { force: true }))),
-      ),
-    );
-  }).pipe(Effect.uninterruptible);
-}
-
-// Two settings that are saved at the same time change the same env file, so
-// one save covers the read and the write.
-const envFileWrites = Semaphore.makeUnsafe(1);
+const replaceFileEffect = (filePath: string, contents: string) =>
+  attempt(() => replaceFile(filePath, contents)).pipe(Effect.uninterruptible);
 
 type Environment = Record<string, string | undefined>;
+
+function takeEnvFileTurn(
+  filePath: string,
+): Effect.Effect<() => Promise<void>, unknown> {
+  return attempt((signal) => {
+    const turn = waitForEnvFile({ filePath, log: () => undefined, signal });
+    // The turn can start while its caller stops, and then nobody ends it.
+    signal.addEventListener("abort", () => {
+      void turn.then(
+        (endTurn) => endTurn(),
+        () => undefined,
+      );
+    });
+    return turn;
+  });
+}
 
 export function updateEnvFile(
   envPath: string,
   getValues: (current: Environment) => Record<string, string>,
 ): Effect.Effect<{ changed: boolean; environment: Environment }, unknown> {
   return Effect.gen(function* () {
-    const source = yield* attempt(() => readFile(envPath, "utf8"));
-    const updated = yield* attemptSync(() =>
-      updateEnvironment(source, getValues(parseEnvFile(source))),
+    // A rename would replace a link and leave the real file as it was.
+    const filePath = yield* attempt(() => realpath(envPath));
+    const change = Effect.gen(function* () {
+      const source = yield* attempt(() => readFile(filePath, "utf8"));
+      const updated = yield* attemptSync(() =>
+        updateEnvironment(source, getValues(parseEnvFile(source))),
+      );
+      const environment = yield* attemptSync(() => parseEnvFile(updated));
+      const changed = updated !== source;
+      if (changed) {
+        yield* attempt(() => replaceEnvFile(filePath, updated));
+      }
+      return { changed, environment };
+    });
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.flatMap(restore(takeEnvFileTurn(filePath)), (endTurn) =>
+        Effect.ensuring(change, Effect.promise(endTurn)),
+      ),
     );
-    const environment = yield* attemptSync(() => parseEnvFile(updated));
-    const changed = updated !== source;
-    if (changed) yield* replaceFile(envPath, updated);
-    return { changed, environment };
-  }).pipe(envFileWrites.withPermit);
+  });
 }
 
 const BACKUP_REQUEST_PREFIX = "backup-request-";
@@ -113,7 +120,7 @@ function writeJsonFileEffect(
     const serialized = yield* attemptSync(
       () => `${JSON.stringify(value, null, 2)}\n`,
     );
-    yield* replaceFile(filename, serialized);
+    yield* replaceFileEffect(filename, serialized);
   });
 }
 

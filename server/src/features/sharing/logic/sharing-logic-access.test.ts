@@ -435,8 +435,8 @@ test("lists the note sources with their contributors", async () => {
   ).toMatchInlineSnapshot(`
     {
       "calls": [
-        "sharing.listGrantedLibraryEntryResourcesForExternalId {"granteeUserId":"owner","externalId":"external-1"}",
-        "sharing.listOwnedLibraryEntryResourcesForExternalId {"ownerUserId":"owner","externalId":"external-1"}",
+        "sharing.listGrantedLibraryEntryResourcesForExternalId {"granteeUserId":"owner","externalId":"external-1","contentTypes":["web","substack"]}",
+        "sharing.listOwnedLibraryEntryResourcesForExternalId {"ownerUserId":"owner","externalId":"external-1","contentTypes":["web","substack"]}",
         "sharing.listOwnedViewResources {"ownerUserId":"owner"}",
         "sharing.listGrantedViewResources {"granteeUserId":"owner"}",
         "sharing.listActiveGrantsForResources ["resource-1","granted"]",

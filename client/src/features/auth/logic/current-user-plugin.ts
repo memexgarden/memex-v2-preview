@@ -3,6 +3,7 @@ import type { AuthUser } from "@app/common/features/auth/services/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
+import type { SettingsSave } from "@/features/core/utils/latest-settings-save";
 import { isCacheableUser } from "../utils/current-user-profile";
 
 type Deps = {
@@ -26,6 +27,7 @@ export class CurrentUserPlugin extends LogicPlugin<
   private hydrationUserId: string | null | undefined = undefined;
   private revalidation: Promise<void> | null = null;
   private revalidationUserId: string | null = null;
+  latestSettingsSave: SettingsSave | undefined;
 
   constructor(deps: Deps) {
     super({ deps, initialState: {} });

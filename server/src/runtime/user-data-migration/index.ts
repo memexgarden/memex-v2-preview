@@ -5,6 +5,7 @@ import {
 } from "../../features/core/live/create-migration-worker-admin";
 import { createProcessSentryService } from "../../features/core/live/create-process-sentry-service";
 import { getSharedWorkOwnershipService } from "../../features/core/live/work-ownership";
+import { runBoundaryEffect } from "../../features/core/utils/boundary-effect";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
 import { createUserDataMigrationRunner } from "../../features/background-workers/workers/runners/user-data-migration";
 
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
 
   server.listen(port, "0.0.0.0", () => {
     backendLogger.info("[user-data-migration-worker] listening", { port });
-    void runner.start();
+    void runBoundaryEffect(runner.start());
   });
 
   async function stop(signal: string): Promise<void> {

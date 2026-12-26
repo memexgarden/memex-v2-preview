@@ -184,9 +184,11 @@ export async function createRecordedSearch(
     requests,
     stream: (input = {}) => {
       const request = depsOf();
-      return new StreamSearchLogic(request).execute(
-        { query, limit: 1, enableRerank: false, ...input },
-        request,
+      return runBoundaryEffect(
+        new StreamSearchLogic(request).execute(
+          { query, limit: 1, enableRerank: false, ...input },
+          request,
+        ),
       );
     },
     /** A search of the dashboard that does not run the build of the full list. */

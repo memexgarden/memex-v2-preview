@@ -59,8 +59,11 @@ async function readMention(tweetId: string) {
   return rows[0];
 }
 
-/** Stores the captured video post with its transcript, under its own ID. */
-async function storeVideoPost() {
+/**
+ * Stores the captured video post with its transcript, under its own ID. With
+ * `videoCount` it has the video more than once, so its transcript is a thread.
+ */
+async function storeVideoPost(videoCount = 1) {
   const { id: tweetId } = createXAccount();
   postIds.push(tweetId);
   const post = parseTweetPayload(video.tweetPayload, video.tweetId);
@@ -72,9 +75,15 @@ async function storeVideoPost() {
   const { storage } = createTestTwitterBot(backend);
   const metadata = await storage.contentBodies.offloadMetadataBodies(id, {
     ...post,
-    media: post.media?.map((entry) =>
-      entry.type === "video" ? { ...entry, transcript } : entry,
-    ),
+    media: post.media
+      ?.map((entry) =>
+        entry.type === "video" ? { ...entry, transcript } : entry,
+      )
+      .flatMap((entry) =>
+        Array<typeof entry>(entry.type === "video" ? videoCount : 1).fill(
+          entry,
+        ),
+      ),
   });
   await backend.db.query(
     `insert into public.content_entities
@@ -90,7 +99,8 @@ async function processFirstMention(
   options: {
     text?: string;
     failAccount?: boolean;
-    onPost?: (tweetId: string) => Promise<void> | void;
+    videoCount?: number;
+    onPost?: (tweetId: string, postNumber: number) => Promise<void> | void;
   } = {},
 ) {
   const author = createXAccount();
@@ -104,12 +114,13 @@ async function processFirstMention(
     [
       tweetId,
       options.text ?? "@memexgarden transcript",
-      await storeVideoPost(),
+      await storeVideoPost(options.videoCount),
       author.id,
       author.handle,
     ],
   );
   const posts: string[] = [];
+  const createdIds: string[] = [];
   const logger = new MemoryLoggerService();
   const backendSentry = new TestBackendSentryService();
   const runtime = await startTestFunctionRuntime(backend.stack, {
@@ -125,9 +136,11 @@ async function processFirstMention(
     }),
     twitterBot: new TestTwitterBotService({
       createPost: async ({ text }) => {
-        await options.onPost?.(tweetId);
+        await options.onPost?.(tweetId, posts.length + 1);
         posts.push(text);
-        return { id: createXAccount().id };
+        const { id } = createXAccount();
+        createdIds.push(id);
+        return { id };
       },
     }),
     openRouter: new TestOpenRouterService({
@@ -137,18 +150,27 @@ async function processFirstMention(
     }),
   });
   onTestFinished(() => runtime.close());
-  const response = await fetch(
-    `${runtime.functionsUrl}/process-twitter-mention`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", ...runtime.workerHeaders },
-      body: JSON.stringify({ tweetId }),
-    },
-  );
-  expect(response.status).toBe(200);
-  await runtime.waitForBackgroundTasks();
+  const processMention = async () => {
+    const response = await fetch(
+      `${runtime.functionsUrl}/process-twitter-mention`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...runtime.workerHeaders,
+        },
+        body: JSON.stringify({ tweetId }),
+      },
+    );
+    expect(response.status).toBe(200);
+    await runtime.waitForBackgroundTasks();
+    return readMention(tweetId);
+  };
+  await processMention();
   return {
     posts,
+    createdIds,
+    processMention,
     contexts: backendSentry.reports
       .map(({ options: { context } }) => context)
       .sort(),
@@ -210,4 +232,72 @@ it("writes the row of a first mention again when it is gone after the reply", as
     user_id: accounts[0]!.id,
   });
   expect(mention.reply_thread_tweet_ids).toHaveLength(posts.length);
+});
+
+const processRefusedThread = () =>
+  processFirstMention({
+    videoCount: 12,
+    onPost: (_tweetId, postNumber) => {
+      if (postNumber === 3) throw new Error("X rejected the post");
+    },
+  });
+
+it("keeps the IDs of the posted replies when X refuses a later one", async () => {
+  const { createdIds, contexts, mention, posts, processMention } =
+    await processRefusedThread();
+
+  expect(createdIds).toHaveLength(2);
+  expect(mention).toMatchObject({
+    status: "failed",
+    intent: "transcript",
+    reply_thread_tweet_ids: createdIds,
+  });
+  expect(contexts).toEqual(["twitter-bot:process-mention"]);
+
+  expect(await processMention()).toMatchObject({ status: "failed" });
+  expect(posts).toHaveLength(2);
+});
+
+it("does not post a reply again after a run that ended in the thread", async () => {
+  const { createdIds, mention, posts, processMention } =
+    await processRefusedThread();
+  // The row that a run leaves when its process ends, one hour later. An update
+  // would set `updated_at` to now, so the row is written again.
+  await backend.db.query(
+    "delete from public.twitter_bot_mentions where id = $1",
+    [mention.id],
+  );
+  await backend.db.query(
+    `insert into public.twitter_bot_mentions
+     select * from jsonb_populate_record(null::public.twitter_bot_mentions, $1)`,
+    [
+      {
+        ...mention,
+        status: "processing",
+        failure_reason: null,
+        updated_at: new Date(Date.now() - 3_600_000),
+      },
+    ],
+  );
+
+  expect(createdIds).toHaveLength(2);
+  expect(await processMention()).toMatchObject({
+    status: "failed",
+    failure_reason: "The bot stopped while it posted its reply",
+    reply_thread_tweet_ids: createdIds,
+  });
+  expect(posts).toHaveLength(2);
+});
+
+it("reports a command that the model could not read", async () => {
+  const { posts, contexts, mention } = await processFirstMention({
+    text: "@memexgarden what does this person say?",
+  });
+
+  expect(posts).toEqual([]);
+  expect(mention).toMatchObject({
+    status: "failed",
+    failure_reason: "The command model failed",
+  });
+  expect(contexts).toEqual(["twitter-bot:process-mention"]);
 });

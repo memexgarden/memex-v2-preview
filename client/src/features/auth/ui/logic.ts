@@ -230,6 +230,7 @@ export class AuthPageLogic extends Logic<
         ...options,
         initialRead,
         signal: runSignal,
+        hasSucceeded: () => this.state.success,
         reportError: (error) =>
           this.deps.services.logger.error("Auth session change failed", {
             error,
@@ -591,32 +592,19 @@ export class AuthPageLogic extends Logic<
     );
   }
 
-  private setSuccessAndClose(params?: AuthSuccessPayload) {
+  private setSuccessAndClose(successParams: AuthSuccessPayload = {}) {
     this.closedWindowWait.cancel();
     const isPageClosed = this.signal.aborted;
-    if (this.state.success) {
-      return;
-    }
+    if (this.state.success) return;
+    const { disableSuccessState, onSuccess, oauthMode } = this.currentInputs;
 
-    const successParams = params ?? {};
+    this.setState({ isLoading: false });
+    // The host can refuse the sign-in with an error. The form stays then.
+    onSuccess?.(successParams);
+    if (disableSuccessState) return;
 
-    if (this.currentInputs.disableSuccessState) {
-      this.setState({ isLoading: false });
-      this.currentInputs.onSuccess?.(successParams);
-      return;
-    }
-
-    this.setState({ success: true, isLoading: false, error: null });
-
-    if (this.currentInputs.onSuccess) {
-      this.currentInputs.onSuccess(successParams);
-    }
-    if (successParams.isNewUser) {
-      return;
-    }
-    if (this.currentInputs.oauthMode === "mobile-bridge") {
-      return;
-    }
+    this.setState({ success: true, error: null });
+    if (successParams.isNewUser || oauthMode === "mobile-bridge") return;
     if (!isPageClosed && typeof window !== "undefined" && window.close) {
       window.close();
     }

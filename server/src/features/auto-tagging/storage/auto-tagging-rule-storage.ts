@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import {
   type RelevanceRubric,
   isAutoTaggingConditionExpression,
@@ -57,23 +58,20 @@ export function getRulesByIdsForUser(
       return [];
     }
 
-    let query = db
-      .from("user_auto_tagging_rules")
-      .select(
-        "id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression",
-      )
-      .eq("user_id", params.userId)
-      .in("id", ruleIds);
+    const rules = yield* readByIdsEffect(ruleIds, (batch, signal) => {
+      const query = db
+        .from("user_auto_tagging_rules")
+        .select(
+          "id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression",
+        )
+        .eq("user_id", params.userId)
+        .in("id", batch);
+      return (
+        params.enabledOnly ? query.eq("enabled", true) : query
+      ).abortSignal(signal);
+    });
 
-    if (params.enabledOnly) {
-      query = query.eq("enabled", true);
-    }
-
-    const data = yield* readPostgrestEffect((signal) =>
-      query.abortSignal(signal),
-    );
-
-    return yield* attachTagNames(db, data ?? []);
+    return yield* attachTagNames(db, rules);
   });
 }
 
@@ -94,41 +92,38 @@ function attachTagNames(
       return [];
     }
 
-    const tagRows = yield* readPostgrestEffect((signal) =>
+    const tagRows = yield* readByIdsEffect(tagIds, (batch, signal) =>
       db
         .from("user_tags")
         .select("id, name")
-        .in("id", tagIds)
+        .in("id", batch)
         .abortSignal(signal),
     );
 
     const ruleIds = rules.map((rule) => rule.id);
-    const artifactRows = yield* readPostgrestEffect((signal) =>
+    const artifactRows = yield* readByIdsEffect(ruleIds, (batch, signal) =>
       db
         .from("view_ai_filter_artifacts")
         .select("auto_tagging_rule_id, view_id, ai_filter_id")
-        .in("auto_tagging_rule_id", ruleIds)
+        .in("auto_tagging_rule_id", batch)
         .abortSignal(signal),
     );
-    const viewIds = [
-      ...new Set((artifactRows ?? []).map((artifact) => artifact.view_id)),
-    ];
-    const viewRows = viewIds.length
-      ? yield* readPostgrestEffect((signal) =>
-          db
-            .from("views")
-            .select("id, revision, ai_filters")
-            .in("id", viewIds)
-            .abortSignal(signal),
-        )
-      : [];
+    const viewRows = yield* readByIdsEffect(
+      artifactRows.map((artifact) => artifact.view_id),
+      (batch, signal) =>
+        db
+          .from("views")
+          .select("id, revision, ai_filters")
+          .in("id", batch)
+          .abortSignal(signal),
+    );
     return yield* Effect.try({
       try: () =>
         buildRuleRows({
           rules,
-          tagRows: tagRows ?? [],
-          artifactRows: artifactRows ?? [],
-          viewRows: viewRows ?? [],
+          tagRows,
+          artifactRows,
+          viewRows,
         }),
       catch: (error) => error,
     });

@@ -4,6 +4,7 @@ import {
   open,
   readFile,
   readdir,
+  readlink,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -122,3 +123,29 @@ describe.concurrent.each(SHARED_FILES)("$reader", ({ file, write }) => {
     expect(await readdir(path.dirname(filePath))).toEqual(names);
   });
 });
+
+// The process only says that it is root. The operating system knows the real
+// account and refuses to change the owner of a file that belongs to root.
+it.skipIf(process.getuid?.() === 0)(
+  "gives a new file its owner, not the file that a link in its place names",
+  async (context) => {
+    const { filePath, launch } = await createState(context, "service.json");
+    await writeFile(filePath, "{}");
+    await launch(`
+      const { default: fs } = await import("node:fs/promises");
+      const { syncBuiltinESMExports } = await import("node:module");
+      const { readdir, rm, stat, symlink } = fs;
+      process.getuid = () => 0;
+      fs.stat = async (name) => {
+        const owner = await stat(name);
+        const [temporary] = (await readdir(".")).filter((file) => file.endsWith(".tmp"));
+        await rm(temporary);
+        await symlink("/etc/hosts", temporary);
+        return owner;
+      };
+      syncBuiltinESMExports();
+      const { writeSharedFile } = await launcher("io.mjs");
+      await run(writeSharedFile("service.json", "{}", { mode: 0o600 }));`);
+    expect(await readlink(filePath)).toBe("/etc/hosts");
+  },
+);

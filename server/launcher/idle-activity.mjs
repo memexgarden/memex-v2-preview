@@ -1,9 +1,9 @@
 import { Effect } from "effect";
 import { spawn } from "node:child_process";
-import { mkdir, open, rename, stat, writeFile } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { guarded, io } from "./io.mjs";
+import { guarded, io, writeSharedFile } from "./io.mjs";
 import { readJson } from "./local-environment.mjs";
 
 export const DEFAULT_LOCAL_IDLE_SHUTDOWN_MINUTES = 20;
@@ -145,36 +145,22 @@ export function isGatewayActivityLogLine(line) {
   return true;
 }
 
-function writeActivityJsonFile(
+export const recordStackActivityEffect = Effect.fnUntraced(function* (
   activityFile,
   { nowMs = Date.now(), source = "activity" } = {},
 ) {
-  if (!activityFile) return Promise.resolve();
-  const tmpPath = `${activityFile}.${process.pid}.${Math.random().toString(16).slice(2, 8)}.tmp`;
-  const payload = `${JSON.stringify(
-    {
-      lastActivityAt: nowMs,
-      source,
-      pid: process.pid,
-      updatedAt: new Date(nowMs).toISOString(),
-    },
-    null,
-    2,
-  )}\n`;
-  return mkdir(path.dirname(activityFile), {
-    recursive: true,
-    mode: 0o700,
-  })
-    .then(() => writeFile(tmpPath, payload, { mode: 0o600 }))
-    .then(() => rename(tmpPath, activityFile));
-}
-
-export const recordStackActivityEffect = Effect.fnUntraced(function* (
-  activityFile,
-  options = {},
-) {
   if (!activityFile) return;
-  yield* io(() => writeActivityJsonFile(activityFile, options));
+  const activity = {
+    lastActivityAt: nowMs,
+    source,
+    pid: process.pid,
+    updatedAt: new Date(nowMs).toISOString(),
+  };
+  yield* writeSharedFile(
+    activityFile,
+    `${JSON.stringify(activity, null, 2)}\n`,
+    { mode: 0o600, directoryMode: 0o700 },
+  );
 });
 
 export const readStackActivityMsEffect = Effect.fnUntraced(
@@ -197,12 +183,17 @@ export const readStackActivityMsEffect = Effect.fnUntraced(
   },
 );
 
+/**
+ * `run` starts an Effect of the process that owns the services. Nobody waits
+ * for a write. A later request records the activity again.
+ */
 export function createThrottledActivityToucher(
   getActivityFile,
   {
+    run,
     throttleMs = DEFAULT_ACTIVITY_THROTTLE_MS,
     ignoreServices = ["workers"],
-  } = {},
+  },
 ) {
   const ignored = new Set(ignoreServices);
   let lastTouchAt = 0;
@@ -212,20 +203,26 @@ export function createThrottledActivityToucher(
     const now = Date.now();
     if (now - lastTouchAt < throttleMs) return;
     lastTouchAt = now;
-    void writeActivityJsonFile(activityFile, {
-      nowMs: now,
-      source: `activator:${serviceName}`,
-    }).catch(() => {});
+    run(
+      Effect.ignore(
+        recordStackActivityEffect(activityFile, {
+          nowMs: now,
+          source: `activator:${serviceName}`,
+        }),
+      ),
+    );
   };
 }
 
+/** `run` starts a write that nobody waits for. */
 export function createLocalActivityTracker({
+  run,
   activityFile,
   servers = [],
   hasBackgroundTasks = () => false,
   throttleMs = DEFAULT_ACTIVITY_THROTTLE_MS,
   heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS,
-} = {}) {
+}) {
   const resolvedFile =
     typeof activityFile === "string" ? activityFile.trim() : "";
   if (!resolvedFile) return null;
@@ -250,8 +247,10 @@ export function createLocalActivityTracker({
       return;
     }
     lastWrittenAt = now;
-    void writeActivityJsonFile(resolvedFile, { nowMs: now, source }).catch(
-      () => {},
+    run(
+      Effect.ignore(
+        recordStackActivityEffect(resolvedFile, { nowMs: now, source }),
+      ),
     );
   };
 

@@ -1,9 +1,16 @@
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { UserSettings } from "@app/common/features/users/types";
-import { getAiRuntimeConnectionSummaries } from "./ai-provider-connection-summaries";
+import {
+  applyAiProviderConnectionSummaries,
+  getAiRuntimeConnectionSummaries,
+} from "./ai-provider-connection-summaries";
 
-/** Adds the values that the stored settings do not hold to settings after a save. */
+/**
+ * Adds the values that the stored settings do not hold to settings after a
+ * save. A save does not change the AI provider connections, and the cached ones
+ * can be newer than those from the start of the save.
+ */
 export function joinSavedSettings({
   savedSettings,
   requestedSettings,
@@ -13,16 +20,18 @@ export function joinSavedSettings({
   requestedSettings: UserSettings;
   cachedSettings: UserSettings | undefined;
 }): UserSettings {
+  const settings = applyAiProviderConnectionSummaries(
+    savedSettings,
+    getAiRuntimeConnectionSummaries(cachedSettings ?? requestedSettings),
+  );
   return {
-    ...savedSettings,
+    ...settings,
     mcpConnected:
       requestedSettings.mcpConnected ?? cachedSettings?.mcpConnected,
     aiChat: {
-      ...savedSettings.aiChat,
+      ...settings.aiChat,
       config: {
-        ...savedSettings.aiChat.config,
-        aiProviderConnections:
-          requestedSettings.aiChat.config.aiProviderConnections,
+        ...settings.aiChat.config,
         // The stored settings read does not join catalog details.
         selectedModelDetails:
           requestedSettings.aiChat.config.selectedModelDetails,

@@ -240,6 +240,7 @@ export function AuthPage(props: AuthPageProps) {
                       : "Signup or Login"
         }
         footer={!hasPairing && !state.success && props.instanceSelection}
+        isHeaderOnly={!hasPairing && state.success && !state.error}
       >
         {state.error && (
           <div className="">
@@ -251,11 +252,7 @@ export function AuthPage(props: AuthPageProps) {
 
         {hasPairing ? (
           <PairingPanel logic={logic} />
-        ) : state.success ? (
-          <div className="">
-            <span></span>
-          </div>
-        ) : state.passwordResetSent ? (
+        ) : state.success ? null : state.passwordResetSent ? (
           <>
             <div className="">
               <Alert role="status" aria-live="polite" variant="warning">

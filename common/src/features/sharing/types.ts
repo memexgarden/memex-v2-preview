@@ -210,6 +210,13 @@ export type ResolveSharedInviteInput = {
   key: string;
 };
 
+/** Why the server refuses to open or claim an invite. */
+export type SharedInviteErrorCode =
+  | "SHARED_INVITE_KEY_REQUIRED"
+  | "SHARED_INVITE_NOT_FOUND"
+  | "SHARED_INVITE_ALREADY_CLAIMED"
+  | "SHARED_INVITE_FOR_OTHER_EMAIL";
+
 export type ResolveSharedInviteOutput =
   | {
       kind: "public_resource";

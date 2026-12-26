@@ -272,7 +272,10 @@ export class ContentSummaryLogic extends Logic<
   ): Effect.Effect<string | undefined, unknown> {
     // YouTube enrichment owns the localized media summary. Indexing can
     // run before it finishes and must not generate a second, top-level copy.
+    // A note is the person's own text: a summary delays its search passages
+    // and adds nothing to them.
     if (
+      params.row.type === "annotation" ||
       params.row.type === "selector" ||
       params.row.type === "chatThread" ||
       params.row.type === "youtube" ||

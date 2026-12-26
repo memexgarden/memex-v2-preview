@@ -4,7 +4,6 @@ import type { MemexV1MigrationRecoveryLogic } from "../../../memex-v1-migration/
 import type { MemexV1MigrationWorkerService } from "../../../memex-v1-migration/utils/memex-v1-migration-worker-service";
 import { MAX_CONCURRENT_MIGRATION_RUNS } from "../../../memex-v1-migration/types";
 import type { WorkOwnershipServiceInterface } from "../../../core/services/types";
-import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { getWorkerPayload, parsePositiveInteger } from "../../types";
 import {
   createDirectWork,
@@ -132,46 +131,51 @@ export function createUserDataMigrationRunner({
       logic: MigrationLogic,
       runId: string,
     ) => Effect.Effect<Result, unknown>,
-  ): Promise<Result> {
-    return runBoundaryEffect(
-      Effect.gen(function* () {
-        const runId = yield* Effect.try({
-          try: () => getRequiredRunId(payload),
-          catch: (error) => error,
-        });
-        const outcome = yield* workOwnership.runIfFree(
-          ownershipKey(runId),
-          Effect.gen(function* () {
-            const logic = yield* createMigrationLogic();
-            return yield* operation(logic, runId);
-          }),
-        );
-        if (outcome.acquired) return outcome.result;
-        return yield* Effect.fail(
-          new Error(
-            `Migration ${runId} is still being processed. Pause it and try again when it has stopped.`,
-          ),
-        );
-      }),
-    );
+  ): Effect.Effect<Result, unknown> {
+    return Effect.gen(function* () {
+      const runId = yield* Effect.try({
+        try: () => getRequiredRunId(payload),
+        catch: (error) => error,
+      });
+      const outcome = yield* workOwnership.runIfFree(
+        ownershipKey(runId),
+        Effect.gen(function* () {
+          const logic = yield* createMigrationLogic();
+          return yield* operation(logic, runId);
+        }),
+      );
+      if (outcome.acquired) return outcome.result;
+      return yield* Effect.fail(
+        new Error(
+          `Migration ${runId} is still being processed. Pause it and try again when it has stopped.`,
+        ),
+      );
+    });
   }
 
   return {
     /** Resumes the runs that the last stop interrupted, once per process. */
-    async start() {
-      try {
-        const runIds = await runBoundaryEffect(recovery.findRunsToResume());
-        for (const runId of runIds) submit({ runId, recovering: true });
-      } catch (error) {
-        logger.error("[user-data-migration-runner] recovery failed", { error });
-        reportError(error);
-      }
+    start(): Effect.Effect<void> {
+      return recovery.findRunsToResume().pipe(
+        Effect.map((runIds) => {
+          for (const runId of runIds) submit({ runId, recovering: true });
+        }),
+        Effect.catchDefect((defect) => Effect.fail(defect)),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            logger.error("[user-data-migration-runner] recovery failed", {
+              error,
+            });
+            reportError(error);
+          }),
+        ),
+      );
     },
     stop: () => imports.stop(),
     startRun(runId: string) {
       submit({ runId, recovering: false });
     },
-    async retryFailedContent(rawPayload: unknown = {}) {
+    retryFailedContent(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
       const contentTypes = Array.isArray(payload.contentTypes)
         ? payload.contentTypes.filter(
@@ -183,7 +187,7 @@ export function createUserDataMigrationRunner({
         logic.retryFailedContentItems(runId, { contentTypes }),
       );
     },
-    async repairAnnotationImages(rawPayload: unknown = {}) {
+    repairAnnotationImages(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
       return operate(payload, (logic, runId) =>
         logic.repairImportedAnnotations(runId, {
@@ -191,7 +195,7 @@ export function createUserDataMigrationRunner({
         }),
       );
     },
-    async repairMissingAnnotationParents(rawPayload: unknown = {}) {
+    repairMissingAnnotationParents(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
       const parentContentIds = payload.parentContentIds;
       if (
@@ -202,8 +206,8 @@ export function createUserDataMigrationRunner({
             (contentId) => typeof contentId !== "string" || !contentId.trim(),
           ))
       ) {
-        throw new Error(
-          "Parent content selection must be a non-empty ID array",
+        return Effect.fail(
+          new Error("Parent content selection must be a non-empty ID array"),
         );
       }
       return operate(payload, (logic, runId) =>
@@ -221,7 +225,7 @@ export function createUserDataMigrationRunner({
         }),
       );
     },
-    async runFocusedPendingContent(rawPayload: unknown = {}) {
+    runFocusedPendingContent(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
       return operate(payload, (logic, runId) =>
         logic.runFocusedPendingContentItems(
@@ -237,7 +241,7 @@ export function createUserDataMigrationRunner({
         ),
       );
     },
-    async migrateStoredPdfs(rawPayload: unknown = {}) {
+    migrateStoredPdfs(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
       return operate(payload, (logic, runId) =>
         logic.migrateStoredPdfContent(runId, {

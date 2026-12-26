@@ -5,11 +5,7 @@ import type { ChatThreadEntity } from "@app/common/features/page-interactions/ty
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
-import {
-  extractStoredReferenceIds,
-  replacePromptReferencesWithStoredTokens,
-} from "@app/common/features/core/utils/ai/reference-tokens";
-import { convertMarkdownToEditorContent } from "../utils/markdown-to-editor-content";
+import { extractStoredReferenceIds } from "@app/common/features/core/utils/ai/reference-tokens";
 import {
   createAgentChatStateFromThread,
   createChatThreadViewMessages,
@@ -39,20 +35,20 @@ import {
   initializeTagPickerStates,
   resolveLoadedThreadReferences,
 } from "./chat-message-helpers";
+import { buildAssistantContentFromMarkdown } from "./ai-chat-assistant-content";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntimeEffect } from "./ai-chat-provider-models";
 import { startThreadReads } from "./ai-chat-read-scope";
-import {
-  cacheContentEntities,
-  ensureReferenceCounterForRenderedContentId,
-} from "./ai-chat-references";
+import { cacheContentEntities } from "./ai-chat-references";
+import { findUnansweredMessage, followStoredRun } from "./ai-chat-stored-run";
+import type { AIChatStreamResponseContext } from "./ai-chat-stream-response";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
 import { getLiveGlobalState, selectedModelSource } from "./ai-chat-view-source";
 
-export type AIChatThreadLoadingContext = Pick<
+type AIChatThreadLoadingContext = Pick<
   AIChatOperationContext,
   "deps" | "getInputs" | "getState" | "resolveContentEntityByAnyId" | "setState"
 >;
@@ -159,7 +155,7 @@ function showLoadingThread(
 }
 
 function readThread(
-  ctx: AIChatLoadedThreadContext,
+  ctx: AIChatStreamResponseContext,
   {
     threadId,
     targetMessageId,
@@ -203,6 +199,7 @@ function readThread(
       targetMessageId,
       loadingThreadId: undefined,
       readOnly,
+      onShown: (thread) => followStoredRun(ctx, thread),
     });
   }).pipe(
     Effect.catch((error) =>
@@ -243,7 +240,7 @@ type AIChatLoadedThreadContext = Pick<
   | "setState"
 >;
 
-type OpenThreadContext = AIChatLoadedThreadContext &
+type OpenThreadContext = AIChatStreamResponseContext &
   Pick<AIChatOperationContext, "events">;
 
 interface LoadedThread {
@@ -255,14 +252,21 @@ interface LoadedThread {
 
 export function applyLoadedThreadEntities(
   ctx: AIChatLoadedThreadContext,
-  params: LoadedThread,
+  {
+    onShown,
+    ...params
+  }: LoadedThread & {
+    /** Not called for a thread that can only be read as history. */
+    onShown?: (thread: ChatThreadEntity) => void;
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const { isHistoryOnlyThread } = yield* Effect.try({
+    const { thread, isHistoryOnlyThread } = yield* Effect.try({
       try: () => showLoadedThread(ctx, params),
       catch: (error) => error,
     });
     if (isHistoryOnlyThread) return;
+    onShown?.(thread);
     // The cached load reads the connections from settings, so it
     // waits for settings to have them.
     yield* loadModelsForCurrentRuntimeEffect(ctx, {
@@ -275,7 +279,7 @@ export function applyLoadedThreadEntities(
 function showLoadedThread(
   ctx: AIChatLoadedThreadContext,
   params: LoadedThread,
-): { isHistoryOnlyThread: boolean } {
+): { thread: ChatThreadEntity; isHistoryOnlyThread: boolean } {
   const thread = params.entities.find(
     (entity): entity is ChatThreadEntity => entity.type === "chatThread",
   );
@@ -302,7 +306,9 @@ function showLoadedThread(
     ? messagesArray.filter((message) => message.llmMessage != null)
     : params.readOnly
       ? messagesArray
-      : ensureTrailingDraftMessage(messagesArray);
+      : ensureTrailingDraftMessage(messagesArray, {
+          awaitsReply: findUnansweredMessage(thread) != null,
+        });
   const { allReferences, existingReferenceIds } = resolveLoadedThreadReferences(
     {
       references,
@@ -368,7 +374,7 @@ function showLoadedThread(
       thread.agent_state?.provider_runtime?.connection_id,
     providerRuntimeModelId: undefined,
   });
-  return { isHistoryOnlyThread };
+  return { thread, isHistoryOnlyThread };
 }
 
 function hydrateLoadedAssistantMessages(
@@ -423,52 +429,6 @@ function buildLoadedAssistantMessageContent(
   }
 
   return buildAssistantContentFromMarkdown(ctx, markdown);
-}
-
-export function buildAssistantContentFromMarkdown(
-  ctx: AIChatThreadLoadingContext,
-  markdown: string,
-  promptReferenceIdsByNumber?: ReadonlyMap<number, string>,
-): JSONContent {
-  const canonicalMarkdown = replacePromptReferencesWithStoredTokens(markdown, {
-    getContentIdForRefNumber: (number) =>
-      promptReferenceIdsByNumber?.get(number),
-  });
-  const hydrate = (node: JSONContent): JSONContent => {
-    if (
-      node.type === "memex-inline-reference" &&
-      typeof node.attrs?.contentId === "string"
-    ) {
-      ensureReferenceCounterForRenderedContentId(ctx, node.attrs.contentId);
-      const runtime = ctx
-        .getInputs()
-        .buildReferenceRuntime(
-          { contentId: node.attrs.contentId },
-          "assistant",
-          ctx.deps.globalLogic,
-          ctx.deps.services.runtimeConfig,
-          "settled",
-          undefined,
-        );
-      return {
-        ...node,
-        attrs: {
-          ...runtime.attrs,
-          referenceType: runtime.referenceType,
-          renderType: "small",
-        },
-      };
-    }
-    return node.content
-      ? { ...node, content: node.content.map(hydrate) }
-      : node;
-  };
-  const content =
-    convertMarkdownToEditorContent(canonicalMarkdown).map(hydrate);
-  return {
-    type: "doc",
-    content: content.length ? content : [{ type: "paragraph" }],
-  };
 }
 
 function assertLoadedMessageContent(messages: ChatMessageEntity[]): void {

@@ -476,9 +476,8 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     void this.refreshForCurrentUser();
   }
 
-  async refreshForCurrentUser(): Promise<void> {
-    this.plugins.saveOutbox.setupSaveOutboxRetry(this.events);
-    await this.replayQueuedSaveRequests();
+  refreshForCurrentUser(): Promise<void> {
+    return this.plugins.saveOutbox.start(this.events);
   }
 
   replayQueuedSaveRequests = (): Promise<void> =>

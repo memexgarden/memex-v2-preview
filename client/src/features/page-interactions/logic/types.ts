@@ -317,12 +317,15 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   getAnnotationRepliesForContentId(params: {
     contentId: string;
   }): Promise<ContentReferences>;
-  getReferencedContentForContentId(params: {
-    contentId: string;
-    publicNoteId?: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<ContentReferences>;
+  getReferencedContentForContentId(
+    params: {
+      contentId: string;
+      publicNoteId?: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<ContentReferences>;
   getUserProfilesByIds(params: {
     userIds: string[];
   }): Promise<GetUserProfilesByIdsOutput>;

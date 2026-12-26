@@ -107,7 +107,7 @@ export interface XHistoryImportRunnerInput {
 
 export interface XHistoryImportRunnerServiceInterface {
   /** Starts the import in the background worker, which answers at once. */
-  trigger(input: XHistoryImportRunnerInput): Effect.Effect<void, unknown>;
+  trigger(input: XHistoryImportRunnerInput): Effect.Effect<void, Error>;
 }
 
 export interface XPageParams {

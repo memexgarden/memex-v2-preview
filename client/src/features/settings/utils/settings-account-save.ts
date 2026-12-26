@@ -8,13 +8,12 @@ import {
 } from "@/features/core/utils/require-current-account";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
 
-/** Gives the settings to save, or nothing when there is nothing to save. */
-export type SettingsChange = (
-  settings: UserSettings | undefined,
-) => Promise<UserSettings> | undefined;
+/** Gives the settings to save. */
+export type SettingsChange = (settings: UserSettings) => Promise<UserSettings>;
 
 /**
- * Saves a change for the account that asked for it. After another account
+ * Saves a change for the account that asked for it. Without loaded settings it
+ * fails, because a save replaces all stored settings. After another account
  * signs in, a change that has not started is not saved, a saved one is not
  * shown, and a failure goes to the error system in place of the caller.
  */
@@ -46,8 +45,13 @@ export function saveSettingsChangeEffect({
         current =
           (yield* cacheRead(() => deps.settings.getSettings())) ?? undefined;
       }
-      const next = yield* cacheRead(async () => change(current));
-      if (!next) return;
+      if (!current) {
+        return yield* Effect.fail(
+          new Error("The settings have not loaded yet. Try again in a moment."),
+        );
+      }
+      const loaded = current;
+      const next = yield* cacheRead(() => change(loaded));
       // The session changes before the profile, and the background saves for
       // the account of the session.
       if (userId !== undefined && !deps.pageHelperMode) {
@@ -58,7 +62,7 @@ export function saveSettingsChangeEffect({
       }
       // TODO: Only checks reference equality - check values instead
       const colorsChanged =
-        current?.highlightColors?.config.colors !==
+        loaded.highlightColors?.config.colors !==
         next.highlightColors?.config.colors;
       const saved = yield* cacheRead(async () => {
         // The account can change in the steps above.

@@ -2,12 +2,16 @@ import { expect, it, onTestFinished } from "vitest";
 import type { ViewEntity } from "@app/common/features/views/types";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { runFunctionHandler } from "../../core/handlers/handler-effect";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { startGatedProxy } from "../../named-entities/utils/test-named-entity-library";
+import {
+  streamSearch,
+  streamSearchOptions,
+} from "../../search/handlers/stream-search";
+import { parseEvents } from "../../search/utils/test-recorded-search";
 import { executeViewSearch, executeViewSearchOptions } from "./index";
 
 const scopeRead = "memex_search_view_expression_content_ids";
@@ -89,6 +93,13 @@ async function createRankedView() {
     );
   }
 
+  const { error } = await owner.client.rpc("set_view_public", {
+    p_view_id: viewId,
+    p_is_public: true,
+  });
+  expect(error).toBeNull();
+  const visitor = await backend.createUser();
+
   const proxy = await startGatedProxy(backend);
   pointBackendCodeAtNamespace(backend);
   Object.assign(process.env, {
@@ -97,45 +108,45 @@ async function createRankedView() {
     MEMEX_PUBLIC_API_URL: proxy.origin,
     QDRANT_URL: proxy.origin,
   });
+  const depsOf = (userId: string, signal?: AbortSignal) => ({
+    ...setupDatabaseDeps({ services: createTestBackendServices() }),
+    userId,
+    request: new Request(proxy.origin, { method: "POST", signal }),
+    getApiUrl: () => proxy.origin,
+  });
   const search = ({
-    handler = executeViewSearch,
     tagIds,
     signal,
-  }: {
-    handler?: typeof executeViewSearch;
-    tagIds?: string[];
-    signal?: AbortSignal;
-  }) =>
+  }: { tagIds?: string[]; signal?: AbortSignal } = {}) =>
     runFunctionHandler({
-      handler,
+      handler: executeViewSearch,
       input: { viewId, tagIds },
-      deps: {
-        ...setupDatabaseDeps({ services: createTestBackendServices() }),
-        userId: owner.id,
-        request: new Request(proxy.origin, { method: "POST", signal }),
-        getApiUrl: () => proxy.origin,
-      },
+      deps: depsOf(owner.id, signal),
       options: executeViewSearchOptions,
     });
-  return { ...proxy, low, high, search };
+  /** A signed-in account without own access opens the public view. */
+  const streamAsVisitor = async ({ signal }: { signal?: AbortSignal } = {}) => {
+    const response = await runFunctionHandler({
+      handler: streamSearch,
+      input: { query: "", viewIds: [viewId] },
+      deps: depsOf(visitor.id, signal),
+      options: streamSearchOptions,
+    });
+    return parseEvents(await response.text())[0];
+  };
+  return { ...proxy, low, high, search, streamAsVisitor };
 }
 
 const searches = [
-  { name: "view search", handler: executeViewSearch },
-  {
-    name: "streamed search of a view",
-    handler: (
-      input: Parameters<typeof executeViewSearch>[0],
-      deps: FunctionHandlerDeps,
-    ) => deps.searchRuntimeWorkflow.executeViewSearch(deps, input),
-  },
-];
+  { name: "view search", kind: "search" },
+  { name: "streamed search of a public view", kind: "streamAsVisitor" },
+] as const;
 
 it.each(searches)(
   "finds the pages of the view in a $name, the most relevant first",
-  async ({ handler }) => {
-    const { low, high, search } = await createRankedView();
-    expect(await search({ handler })).toMatchObject({
+  async ({ kind }) => {
+    const { low, high, ...view } = await createRankedView();
+    expect(await view[kind]()).toMatchObject({
       results: [
         { id: high, relevanceScore: 5 },
         { id: low, relevanceScore: 1 },
@@ -145,17 +156,17 @@ it.each(searches)(
 );
 
 it.each(
-  searches.flatMap((kind) =>
-    ["views", scopeRead, relevanceRead].map((read) => ({ ...kind, read })),
+  searches.flatMap((search) =>
+    ["views", scopeRead, relevanceRead].map((read) => ({ ...search, read })),
   ),
 )(
   "stops the $name at the open $read read when the caller leaves",
-  async ({ handler, read }) => {
-    const { search, holdRead, readHeld, readClosed, requests } =
+  async ({ kind, read }) => {
+    const { holdRead, readHeld, readClosed, requests, ...view } =
       await createRankedView();
     holdRead(read);
     const controller = new AbortController();
-    const outcome = search({ handler, signal: controller.signal }).catch(
+    const outcome = view[kind]({ signal: controller.signal }).catch(
       (error: unknown) => error,
     );
     await readHeld;

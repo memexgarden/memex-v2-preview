@@ -198,11 +198,13 @@ async function searchContentApi(
     );
   }
 
-  const effectiveSearchUser = await resolveEffectiveSearchUser({
-    deps,
-    twitterBotDashboardTid: payload.twitterBotDashboardTid,
-    demoSlug: payload.demoSlug,
-  });
+  const effectiveSearchUser = await runBoundaryEffect(
+    resolveEffectiveSearchUser({
+      deps,
+      twitterBotDashboardTid: payload.twitterBotDashboardTid,
+      demoSlug: payload.demoSlug,
+    }),
+  );
   const userId = effectiveSearchUser.effectiveUserId;
   if (!userId) {
     return emptyResponse(
@@ -228,9 +230,11 @@ async function searchContentApi(
     userId,
   };
   if (payload.viewIds?.length) {
-    await deps.searchRuntimeWorkflow.assertViewsAccessible(
-      effectiveDeps,
-      payload.viewIds,
+    await runBoundaryEffect(
+      deps.searchRuntimeWorkflow.assertViewsAccessible(
+        effectiveDeps,
+        payload.viewIds,
+      ),
     );
   }
   let rawSearchOutput: SearchContentRawOutput;

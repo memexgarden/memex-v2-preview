@@ -72,8 +72,11 @@ export interface PageInteractionsBrowserServiceInterface {
     }) => void,
   ): () => void;
   onTabRemoved(listener: (tabId: number) => void): () => void;
+  /** Returns nothing outside the extension, where no alarm ever fires. */
   onRepeatingAlarm(listener: (name: string) => void): (() => void) | undefined;
   createRepeatingAlarm(name: string, periodInMinutes: number): void;
+  /** Runs when a hidden page is shown again, also after the computer wakes. */
+  onPageVisible(listener: () => void): () => void;
   setBadgeText(params: { text: string; tabId?: number }): Promise<void>;
   getTab(tabId: number): Promise<{ url?: string }>;
   getActiveTab(): Promise<{ id?: number; url?: string } | undefined>;

@@ -50,14 +50,10 @@ export class AgentRuntimeActionsLogic extends Logic<
 
       let referencingThreadIds: string[] | undefined;
       if (referenceContentEntityId) {
-        referencingThreadIds = yield* Effect.tryPromise({
-          try: async () =>
-            aiChat.getReferencingThreadIds(
-              this.userId,
-              referenceContentEntityId,
-            ),
-          catch: (error) => error,
-        });
+        referencingThreadIds = yield* aiChat.getReferencingThreadIds(
+          this.userId,
+          referenceContentEntityId,
+        );
         if (referencingThreadIds.length === 0) {
           return [];
         }

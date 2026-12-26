@@ -102,14 +102,15 @@ export function resolvePdfContentIdentity(
     const canonicalSourceStoragePath = getCanonicalPdfSourceStoragePath({
       contentEntityId: finalContentEntityId,
     });
-    const sourceStoragePath = yield* attemptWrite(() =>
-      canonicalizePdfSourceObjectBestEffort(deps, {
+    const sourceStoragePath = yield* canonicalizePdfSourceObjectBestEffort(
+      deps,
+      {
         userId: jobRow.user_id,
         fromPath: jobRow.source_storage_path,
         toPath: canonicalSourceStoragePath,
         bytes: sourceBytes,
         jobId: jobRow.id,
-      }),
+      },
     );
 
     const finalExisting = yield* attempt(() =>

@@ -78,7 +78,9 @@ export const COMPONENT_SPECS = {
       "server/scripts/database/migrate.mjs",
       // esbuild bundles these launcher modules from server code; the
       // infra hash covers them, but not this component's build cache.
+      "server/launcher/env-file.mjs",
       "server/launcher/network-defaults.mjs",
+      "server/launcher/operations-lock.mjs",
       "server/launcher/feature-environment.mjs",
       "server/launcher/storage-environment.mjs",
       "server/launcher/performance-profiles.json",
@@ -108,7 +110,9 @@ export const COMPONENT_SPECS = {
       "server/src",
       // esbuild bundles these launcher modules from server code; the
       // infra hash covers them, but not this component's build cache.
+      "server/launcher/env-file.mjs",
       "server/launcher/network-defaults.mjs",
+      "server/launcher/operations-lock.mjs",
       "server/launcher/feature-environment.mjs",
       "server/launcher/storage-environment.mjs",
       "server/launcher/performance-profiles.json",

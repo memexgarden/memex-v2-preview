@@ -7,6 +7,7 @@ import { attempt, attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getErrorMessage } from "../../core/utils/error-message";
 import { assertAuthenticatedSaveContentRequest } from "../utils/assert-authenticated-save-content-request";
+import { assertSaveTargetsAreAccessible } from "../utils/assert-save-targets-are-accessible";
 import { assertNoNestedUnsavedReferences } from "../utils/assert-no-nested-unsaved-references";
 import { assertSaveContentItemReplayPayload } from "../utils/assert-save-content-item-replay-payload";
 import { fetchPublicUrlContent } from "../utils/fetch-public-url-content";
@@ -54,6 +55,7 @@ import { withProcessingFailureRecord } from "../utils/with-processing-failure-re
 import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
   SaveContentInputInternal,
+  SaveContentEntityOperation,
   SaveContentEntityWithProcessingRequestOperation,
   SaveContentEntityOptions,
 } from "./types";
@@ -173,6 +175,8 @@ function saveContentEntityEffect(
   return Effect.gen(function* () {
     const savedVideo = yield* reuseSavedYoutubeEntity(payload, deps);
     if (savedVideo) return savedVideo;
+    // Before the request exists, so that a refusal stores nothing.
+    if (!options.isAuthorized) yield* authorizeSave(payload, deps);
 
     const processingRequest = yield* attempt(() =>
       deps.pageInteractionsRuntimeWorkflow.contentProcessing.createContentProcessingRequest(
@@ -194,6 +198,7 @@ function saveContentEntityEffect(
         payload: retryPayload,
         deps,
         processingRequestId: processingRequest.id,
+        isAuthorized: true,
       }),
       deps,
     );
@@ -213,7 +218,41 @@ export function saveContentEntityWithProcessingRequest(
 }
 
 type SaveRequest =
-  Parameters<SaveContentEntityWithProcessingRequestOperation>[0];
+  Parameters<SaveContentEntityWithProcessingRequestOperation>[0] & {
+    isAuthorized?: boolean;
+  };
+
+/** Lets the user of a share link write, and refuses a target of others. */
+function authorizeSave(
+  payload: SaveContentItemInput | SaveContentInputInternal,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* deps.pageInteractionsRuntimeWorkflow.sharing
+      .ensurePublicSharedGrantForSaveRequest({
+        payload,
+        userId: deps.userId,
+        ensureGrantForToken: (publicToken) =>
+          deps.sharingAccessWorkflow.ensurePublicSharedGrantForToken({
+            deps,
+            publicToken,
+          }),
+      })
+      .pipe(Effect.uninterruptible);
+    yield* assertSaveTargetsAreAccessible({ payload, deps });
+  });
+}
+
+/** Saves an item that an authorized save contains. */
+const saveContainedEntity = ((
+  payload: SaveContentInputInternal,
+  deps: FunctionHandlerDeps,
+  options?: SaveContentEntityOptions,
+) =>
+  saveContentEntity(payload, deps, {
+    ...options,
+    isAuthorized: true,
+  })) as SaveContentEntityOperation;
 
 /** An accepted save runs to its end, so that its request shows the outcome. */
 function runSaveRequest(
@@ -247,15 +286,7 @@ function saveOwnedContentEntity(
       );
     }
 
-    yield* workflow.sharing.ensurePublicSharedGrantForSaveRequest({
-      payload,
-      userId: deps.userId,
-      ensureGrantForToken: (publicToken) =>
-        deps.sharingAccessWorkflow.ensurePublicSharedGrantForToken({
-          deps,
-          publicToken,
-        }),
-    });
+    if (!params.isAuthorized) yield* authorizeSave(payload, deps);
 
     if (isSaveContentUrlInput(payload)) {
       const result = yield* workflow.saveContentUrl({
@@ -269,7 +300,7 @@ function saveOwnedContentEntity(
             processingRequestId,
             pageContentValidated: true,
             savedPage,
-            saveContentEntity,
+            saveContentEntity: saveContainedEntity,
           }),
         fetchPublicUrlContent,
       });
@@ -281,7 +312,7 @@ function saveOwnedContentEntity(
       payload,
       deps,
       processingRequestId,
-      saveContentEntity,
+      saveContentEntity: saveContainedEntity,
     });
     return { ...result, jobId: processingRequestId };
   });
@@ -436,6 +467,7 @@ function runSaveFunction(
 
     const item = normalizeSaveContentItem({ item: payload, deps });
     if (item.responseMode === "receipt") {
+      yield* authorizeSave(item, deps);
       return yield* attempt(() =>
         deps.pageInteractionsRuntimeWorkflow.saveContentEntityReceipt(
           item,

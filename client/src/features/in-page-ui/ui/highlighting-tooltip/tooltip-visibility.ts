@@ -30,6 +30,38 @@ export function getLiveTextSelectionRange(
 }
 
 /**
+ * A copy of the selected range. Both move in the same way when a highlight
+ * splits the page text, so closeUsedSelection can still compare them.
+ */
+export function copySelectedRange(selection: Selection | null): Range | null {
+  return selection && selection.rangeCount > 0
+    ? selection.getRangeAt(0).cloneRange()
+    : null;
+}
+
+/**
+ * Clears the selection that a finished action used and closes its toolbar. A
+ * selection that the person made during the action stays, with its toolbar.
+ */
+export function closeUsedSelection(
+  ctx: Pick<HighlightingTooltipCore, "setState" | "getOwnerWindow">,
+  usedRange: Range | null,
+): void {
+  const selection = ctx.getOwnerWindow().getSelection();
+  const range = getLiveTextSelectionRange(ctx.getOwnerWindow());
+  const isUsedRange =
+    range?.startContainer === usedRange?.startContainer &&
+    range?.startOffset === usedRange?.startOffset &&
+    range?.endContainer === usedRange?.endContainer &&
+    range?.endOffset === usedRange?.endOffset;
+  if (range && !isUsedRange) {
+    return;
+  }
+  selection?.removeAllRanges();
+  ctx.setState({ isOpen: false, clickedSelectorId: null });
+}
+
+/**
  * Closes and resets the tooltip. It owns the flag that stops the tooltip from
  * opening again on the keyup of the Escape key that closed it.
  */
