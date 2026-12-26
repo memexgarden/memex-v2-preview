@@ -414,7 +414,10 @@ export function ViewsRoute({
   });
   return (
     <>
-      <ConfirmationDialog logic={logic.plugins.confirmation} />
+      <ConfirmationDialog
+        logic={logic.plugins.confirmation}
+        bottomStickOnMobile={isMobile && state.isCreateModalOpen}
+      />
       {renderCreateViewOverlay()}
       {state.isShareModalOpen ? (
         <ViewShareModal
