@@ -199,7 +199,7 @@ describe("server commands", () => {
       await runtime.command({ action: "add", origin: "team.example" }),
     ).toEqual({
       ok: false,
-      error: "Grant access to the instance origin before adding this server.",
+      error: "Allow Memex to access this address, then add the server again.",
     });
 
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
@@ -233,7 +233,8 @@ describe("server commands", () => {
         await runtime.command({ action: "add", origin: LAB_ORIGIN }),
       ).toEqual({
         ok: false,
-        error: `Instance ${LAB_ORIGIN} claims an instance ID that belongs to another server`,
+        error:
+          "lab.example has the same ID as another server in the list, so Memex cannot add it.",
       });
     }
   });
@@ -247,7 +248,7 @@ describe("server commands", () => {
       await runtime.command({ action: "switch", profileId: LAB_ID }),
     ).toEqual({
       ok: false,
-      error: "Backend profile does not exist",
+      error: "The Memex server is no longer in the list.",
     });
     expect(
       await runtime.command({ action: "switch", profileId: HOSTED_ID }),
@@ -565,6 +566,9 @@ describe("compatibility check", () => {
         action: "check-compatibility",
         profileId: LAB_ID,
       }),
-    ).toEqual({ ok: false, error: "Backend profile does not exist" });
+    ).toEqual({
+      ok: false,
+      error: "The Memex server is no longer in the list.",
+    });
   });
 });

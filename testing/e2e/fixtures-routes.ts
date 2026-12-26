@@ -80,6 +80,36 @@ export const holdRunReads = (browser: Browser) =>
 export const holdPdfUploads = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");
 
+/**
+ * Refuses each read of the settings. The profile, which the app reads first,
+ * also holds them, so its answers arrive without them.
+ */
+export async function failSettingsLoad(browser: Browser) {
+  const bootBundle = /\/rpc\/memex_get_current_user_boot_bundle/;
+  const profile = /\/rpc\/memex_get_page_user_profile/;
+  const settings =
+    /\/rpc\/memex_get_current_user_settings|\/user_profiles\?select=settings|\/functions\/get-current-user-settings/;
+  await browser.route(bootBundle, async (route) => {
+    const response = await route.fetch();
+    const bundle = await response.json<object>();
+    await route.fulfill({ json: { ...bundle, profile: null } });
+  });
+  await browser.route(profile, async (route) => {
+    const response = await route.fetch();
+    const rows = await response.json<object[]>();
+    await route.fulfill({
+      json: rows.map((row) => ({ ...row, settings: null })),
+    });
+  });
+  await browser.route(settings, (route) => route.abort());
+  return {
+    restore: async () => {
+      for (const pattern of [bootBundle, profile, settings])
+        await browser.unroute(pattern);
+    },
+  };
+}
+
 /** Holds the content of the references that a chat message needs before its run. */
 export const holdReferenceContexts = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-agent-reference-context");

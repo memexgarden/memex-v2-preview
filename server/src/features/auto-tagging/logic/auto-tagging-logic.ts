@@ -98,6 +98,7 @@ export class AutoTaggingLogic extends Logic<
         contentEntityId: input.contentEntityId,
         context,
         rules,
+        classifyBackfill: input.classifyBackfill,
       });
     });
   }
@@ -170,6 +171,7 @@ export class AutoTaggingLogic extends Logic<
     contentEntityId: string;
     context: AutoTagContentContext;
     rules: AutoTagRuleRow[];
+    classifyBackfill?: ApplyAutoTaggingInput["classifyBackfill"];
   }): Effect.Effect<ApplyAutoTaggingResult, unknown> {
     return Effect.gen({ self: this }, function* () {
       if (params.context.contentType === "selector") {
@@ -264,22 +266,30 @@ export class AutoTaggingLogic extends Logic<
             new Error("Auto-tagging AI service is not configured"),
           );
         }
-        const aiResults = yield* Effect.interruptible(
-          aiService.classifyTags({
-            tags: runnableTasks.map((task) => ({
-              taskId: task.taskId,
-              ruleId: task.ruleId,
-              tagName: task.tagName,
-              prompt: task.prompt,
-              ...(task.relevanceRubric
-                ? {
-                    relevanceRubric: task.relevanceRubric,
-                  }
-                : {}),
-              contentContext: task.context,
-            })),
-          }),
+        const input = {
+          tags: runnableTasks.map((task) => ({
+            taskId: task.taskId,
+            ruleId: task.ruleId,
+            tagName: task.tagName,
+            prompt: task.prompt,
+            ...(task.relevanceRubric
+              ? {
+                  relevanceRubric: task.relevanceRubric,
+                }
+              : {}),
+            contentContext: task.context,
+          })),
+        };
+        const classify = Effect.interruptible(
+          Effect.suspend(() => aiService.classifyTags(input)),
         );
+        const aiResults = yield* params.classifyBackfill
+          ? params.classifyBackfill({
+              input,
+              rules: aiRules,
+              classify,
+            })
+          : classify;
         const evaluatedTaskIds = new Set(
           aiResults.map((result) => result.taskId),
         );

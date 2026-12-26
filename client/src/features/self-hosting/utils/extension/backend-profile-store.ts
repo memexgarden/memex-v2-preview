@@ -10,8 +10,8 @@ import {
 import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import { getPublishableKey } from "@/features/core/utils/api-url";
-import { discoverMemexInstanceEffect } from "@app/common/features/self-hosting/utils/discover-instance";
 import { cacheConfiguredOrigins } from "./configured-external-origins";
+import { discoverServer } from "../discover-server";
 import {
   readExtensionStorage,
   withStorageLock,
@@ -49,7 +49,7 @@ function createDefaultProfile(
     !config.isLocalWebRuntime
   ) {
     return Effect.gen(function* () {
-      const discovery = yield* discoverMemexInstanceEffect(defaultOrigin);
+      const discovery = yield* discoverServer(defaultOrigin);
       return yield* Effect.try({
         try: () =>
           createMemexBackendProfile({ discovery, kind: "self-hosted" }),

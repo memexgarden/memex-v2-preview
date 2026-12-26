@@ -107,14 +107,18 @@ it.each(changes)(
     await changing;
 
     expect(messages).toEqual([message]);
-    expect(captureError).toHaveBeenCalledTimes(1);
+    expect(captureError).not.toHaveBeenCalled();
+    expect(runtime.captureError).toHaveBeenCalledExactlyOnceWith(
+      new Error("Disk full"),
+      { context: "self-hosting:change-servers", errorClass: "yellow" },
+    );
   },
 );
 
 it.each(changes)(
   "shows $label that fails only in the open page",
   async (change) => {
-    const { logic, messages } = await openPage();
+    const { logic, messages, captureError } = await openPage();
     const write = failNextWrite();
     const changing = change.start(logic);
     await write.started;
@@ -123,5 +127,34 @@ it.each(changes)(
 
     expect(logic.state.error).toBe("Disk full");
     expect(messages).toEqual([]);
+    expect(captureError).not.toHaveBeenCalled();
+    expect(runtime.captureError).toHaveBeenCalledOnce();
   },
 );
+
+it("reports a change that the background does not answer", async () => {
+  const { logic, captureError } = await openPage();
+  Reflect.set(chrome.runtime, "sendMessage", async () => undefined);
+  await logic.runCommand(TEAM_ID, { action: "switch", profileId: TEAM_ID });
+
+  expect(logic.state.error).toBe("The extension did not respond");
+  const reports = captureError.mock.calls.filter(
+    ([{ options }]) => options.context === "self-hosting:change-servers",
+  );
+  expect(reports).toHaveLength(1);
+  expect(runtime.captureError).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["not an address", "Enter a valid address, for example memex.example.com."],
+  [
+    "http://team.example",
+    "The address of a Memex server must start with https://.",
+  ],
+])("asks for another address than %s", async (origin, message) => {
+  const { logic } = await openPage();
+  logic.setOrigin(origin);
+  await logic.addServer();
+
+  expect(logic.state.error).toBe(message);
+});

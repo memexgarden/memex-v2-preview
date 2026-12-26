@@ -1,6 +1,10 @@
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
+  AiRuntimeTaskKind,
+  AiRuntimeTaskPreference,
+} from "@app/common/features/ai-runtime/services/types";
+import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
@@ -60,9 +64,18 @@ class HeldRuntime extends AiRuntimeClientService {
   connections: Effect.Effect<AiRuntimeConnection[], unknown> = Effect.succeed(
     [],
   );
+  isOffline = false;
 
   override listConnectionsEffect() {
     return this.connections;
+  }
+
+  preference: AiRuntimeTaskPreference | null = null;
+
+  override getTaskPreferenceEffect(taskKind: AiRuntimeTaskKind) {
+    return this.isOffline
+      ? Effect.fail(new TypeError("Failed to fetch"))
+      : Effect.succeed(this.preference && { ...this.preference, taskKind });
   }
 
   override async deleteConnection() {
@@ -143,7 +156,7 @@ it("shows and reports a failed removal of a connection one time", async () => {
   view.removeAiProviderConnection({ provider: "codex", id: "c1" });
   await expect
     .poll(() => logic.state.aiConnectionErrors)
-    .toEqual({ c1: "The connection is in use" });
+    .toEqual({ c1: "Could not remove this account. Try again." });
   await settled();
   expect(
     app.capturedErrors.filter(
@@ -168,13 +181,42 @@ describe("SettingsLogic model refresh", () => {
     expect(reports()).toEqual([]);
   });
 
+  it("loads the model choices and every model list again after a failure", async () => {
+    const { logic, runtime, savedModels } = await openSettings();
+    runtime.isOffline = true;
+    logic.retryAiRuntimeLoad();
+    await expect
+      .poll(() => logic.state.aiRuntimeError)
+      .toBe("Your model choices could not be loaded.");
+
+    runtime.isOffline = false;
+    runtime.preference = {
+      taskKind: "chat",
+      connectionId: connection.id,
+      modelId: model.id,
+      betaEnabled: true,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    runtime.connections = Effect.succeed([connection]);
+    runtime.models.resolve([model]);
+    logic.retryAiRuntimeLoad();
+
+    await expect.poll(savedModels).toEqual([model]);
+    await expect.poll(() => logic.state.aiRuntimeState).toBe("success");
+    expect(logic.state.aiRuntimeError).toBeNull();
+    expect(logic.state.aiRuntimePreferences.chat).toEqual(runtime.preference);
+  });
+
   it("shows and reports a failed read one time while the page is open", async () => {
     const { logic, runtime, refresh, reports } = await startRefresh();
     runtime.models.reject(new Error("read failed"));
-    expect(await refresh).toMatchObject({ message: "read failed" });
+    expect(await refresh).toMatchObject({
+      message: "The models could not be loaded.",
+      cause: { message: "read failed" },
+    });
     expect(logic.state).toMatchObject({
       aiRuntimeState: "error",
-      aiRuntimeError: "read failed",
+      aiRuntimeError: "The models could not be loaded.",
     });
     await settled();
     expect(reports()).toHaveLength(1);
@@ -189,8 +231,8 @@ describe("SettingsLogic model refresh", () => {
       },
     };
     runtime.models.resolve([broken, broken]);
-    expect(await refresh).toMatchObject({ message: "bad name" });
-    expect(logic.state.aiRuntimeError).toBe("bad name");
+    expect(await refresh).toMatchObject({ cause: { message: "bad name" } });
+    expect(logic.state.aiRuntimeError).toBe("The models could not be loaded.");
     await settled();
     expect(reports()).toHaveLength(1);
   });
@@ -233,7 +275,7 @@ describe("SettingsLogic model refresh", () => {
     runtime.models.resolve([model]);
     (await saving).fail(new Error("save failed"));
     expect(await refresh).not.toBe("done");
-    expect(logic.state.aiRuntimeError).toContain("save failed");
+    expect(logic.state.aiRuntimeError).toBe("The models could not be loaded.");
     await settled();
     expect(reports()).toHaveLength(1);
   });

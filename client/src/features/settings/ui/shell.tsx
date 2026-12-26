@@ -28,6 +28,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { DialogHeader } from "@/features/core/ui/coss/dialog";
 import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { getNativeTitle } from "@/features/core/utils/native-title";
+import { showOpenCategory } from "../utils/show-open-category";
 import { SETTINGS_PAGE_ICONS, SETTINGS_PAGE_LABELS } from "./navigation";
 import {
   ChevronLeftIcon,
@@ -163,6 +164,9 @@ export function SettingsShell({
                         {group.pages.map((page) => (
                           <Button
                             key={page}
+                            ref={
+                              activePage === page ? showOpenCategory : undefined
+                            }
                             variant={
                               activePage === page ? "secondary" : "ghost"
                             }

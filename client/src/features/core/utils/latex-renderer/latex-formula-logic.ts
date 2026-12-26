@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 // The alias picks the renderer of the build: KaTeX loaded on first use, or
@@ -82,26 +83,29 @@ export class LatexFormulaLogic extends Logic<
       return;
     }
     const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    void this.executeTask("preload", async () => {
-      try {
-        await this.latexRenderer.preloadLatexRenderer();
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Load LaTeX renderer",
-              errorClass: "red",
-            },
-          });
-        }
-        throw error;
-      }
-      if (signal.aborted) return;
-      this.updateFormula();
-    });
+    void this.executeTask("preload", () =>
+      Effect.tryPromise({
+        try: () => this.latexRenderer.preloadLatexRenderer(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map(() => {
+          if (!signal.aborted) this.updateFormula();
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "Load LaTeX renderer",
+                errorClass: "red",
+              },
+            });
+          }),
+        ),
+      ),
+    );
   }
 
   protected onInputsChange(): void {

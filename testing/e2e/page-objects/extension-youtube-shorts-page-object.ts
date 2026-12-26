@@ -8,6 +8,7 @@ import type { Locator, Screen } from "e2e";
  */
 export class ExtensionYoutubeShortsPageObject {
   readonly like: Locator;
+  readonly likeSignInPrompt: Locator;
   readonly rejectCookies: Locator;
   readonly savingNotification: Locator;
   readonly savedNotification: Locator;
@@ -17,6 +18,10 @@ export class ExtensionYoutubeShortsPageObject {
     this.like = screen
       .getByRole("button", { name: /^like this video/i })
       .first();
+    this.likeSignInPrompt = screen.getByText(
+      "Sign in to make your opinion count.",
+      { exact: true },
+    );
     this.rejectCookies = screen
       .getByRole("button", {
         name: /^Reject (all$|the use of cookies)/i,

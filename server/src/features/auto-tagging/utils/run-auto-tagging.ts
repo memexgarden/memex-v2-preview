@@ -4,7 +4,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { attempt, databaseStep } from "../../core/utils/attempt";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
-import type { AutoTaggingAiEvaluation } from "../types";
+import type { ApplyAutoTaggingInput, AutoTaggingAiEvaluation } from "../types";
 
 export type RunAutoTaggingResult = {
   appliedTagIds: string[];
@@ -26,6 +26,7 @@ type RunAutoTaggingParams = {
   processingRequestId?: string;
   ruleIds?: string[];
   stageAlreadyRunning?: boolean;
+  classifyBackfill?: ApplyAutoTaggingInput["classifyBackfill"];
 };
 
 function resolveContentType(
@@ -190,6 +191,7 @@ function tagContentEntity(
       userId,
       contentEntityId,
       ruleIds: params.ruleIds,
+      classifyBackfill: params.classifyBackfill,
     });
 
     yield* databaseStep(() =>

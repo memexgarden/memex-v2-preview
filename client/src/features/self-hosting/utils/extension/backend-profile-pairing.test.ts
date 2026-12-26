@@ -69,7 +69,7 @@ describe("extension pairing", () => {
       await runtime.command({ action: "begin-pairing", profileId: HOSTED_ID }),
     ).toEqual({
       ok: false,
-      error: "Select a self-hosted profile before pairing",
+      error: "Select a Memex server that you added, then sign in.",
     });
   });
 
@@ -139,7 +139,7 @@ describe("extension pairing", () => {
   it("refuses another page of the server", async () => {
     expect(await pair({}, { url: `${TEAM_ORIGIN}/dashboard` })).toEqual({
       status: "error",
-      message: "Pairing page is not authorized",
+      message: "This page is not the sign-in page of the Memex server.",
     });
   });
 
@@ -147,7 +147,7 @@ describe("extension pairing", () => {
     browser.grantedOrigins.clear();
     expect(await pair()).toEqual({
       status: "error",
-      message: "Instance origin permission was revoked",
+      message: "Memex can no longer access this server. Add the server again.",
     });
   });
 
@@ -157,7 +157,7 @@ describe("extension pairing", () => {
     browser.grantedOrigins.add(`${TEAM_ORIGIN}/*`);
     expect(await pair()).toEqual({
       status: "error",
-      message: "Pairing profile no longer exists",
+      message: "team.example is no longer in the list of Memex servers.",
     });
   });
 
@@ -190,7 +190,7 @@ describe("extension pairing", () => {
       );
       expect(await pair()).toEqual({
         status: "error",
-        message: "Pairing profile changed during sign-in",
+        message: "This Memex server changed during the sign-in. Sign in again.",
       });
       expect(signedInAccount()).toBeUndefined();
       expect(browser.stored(PAIRING_KEY)).toBeDefined();
@@ -297,11 +297,13 @@ describe("extension pairing", () => {
 
   it("reports a failed exchange", async () => {
     runtime.http.exchangePairingCode.mockReturnValue(
-      Effect.fail(new Error("Pairing exchange failed with HTTP 410")),
+      Effect.fail(
+        new Error("The Memex server did not accept the sign-in. Try again."),
+      ),
     );
     expect(await pair()).toEqual({
       status: "error",
-      message: "Pairing exchange failed with HTTP 410",
+      message: "The Memex server did not accept the sign-in. Try again.",
     });
   });
 });

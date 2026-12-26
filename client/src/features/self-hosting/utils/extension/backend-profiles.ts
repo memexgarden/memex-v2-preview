@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { MemexAuthSessionClient } from "@/features/auth/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -22,13 +22,12 @@ import {
   showCompatibility,
 } from "./compatibility-signal";
 import { createMemexWebRuntimeConfig } from "@app/common/features/self-hosting/utils/runtime-config";
-import { normalizeMemexInstanceOriginInput } from "@app/common/features/core/utils/public-endpoints";
 import {
   MEMEX_RUNTIME_CONFIG_GLOBAL,
   type GlobalWithMemexWebRuntimeConfig,
 } from "@app/common/features/self-hosting/types";
-import { discoverMemexInstanceEffect } from "@app/common/features/self-hosting/utils/discover-instance";
 import { createServerUpdateRuntime } from "./server-update";
+import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type {
   AdminUpdateServiceInterface,
   BackendProfileHttpServiceInterface,
@@ -46,6 +45,9 @@ import {
   completeExtensionPairing,
 } from "../extension-pairing";
 import { attempt } from "../attempt";
+import { discoverServer } from "../discover-server";
+import { parseServerAddress } from "../server-address";
+import { SERVER_NOT_IN_LIST } from "../server-error";
 import { readExtensionStorage } from "../extension-storage";
 import { HOSTED_INSTANCE_ID } from "../hosted-discovery";
 import {
@@ -70,6 +72,12 @@ function isExtensionPageSender(sender: chrome.runtime.MessageSender): boolean {
     return false;
   }
 }
+
+const isServerChange = ({ action }: MemexBackendProfileCommand) =>
+  action === "add" ||
+  action === "switch" ||
+  action === "remove" ||
+  action === "begin-pairing";
 
 /** Asks a new custom default server before it takes the lock. */
 function persistDefaultServer(): Effect.Effect<
@@ -147,10 +155,10 @@ export function addBackendProfile(
 ): Effect.Effect<MemexBackendProfile, unknown> {
   return Effect.gen(function* () {
     const origin = yield* Effect.try({
-      try: () => normalizeMemexInstanceOriginInput(originInput),
+      try: () => parseServerAddress(originInput),
       catch: (error) => error,
     });
-    const discovery = yield* discoverMemexInstanceEffect(origin);
+    const discovery = yield* discoverServer(origin);
     return yield* withBackendProfileStoreLock(
       storeDiscoveredProfile(origin, discovery),
     );
@@ -176,7 +184,7 @@ function storeDiscoveredProfile(
     ) {
       return yield* Effect.fail(
         new Error(
-          `Instance ${discovery.publicOrigin} claims an instance ID that belongs to another server`,
+          `${new URL(discovery.publicOrigin).host} has the same ID as another server in the list, so Memex cannot add it.`,
         ),
       );
     }
@@ -186,7 +194,7 @@ function storeDiscoveredProfile(
     if (!isPermitted) {
       return yield* Effect.fail(
         new Error(
-          "Grant access to the instance origin before adding this server.",
+          "Allow Memex to access this address, then add the server again.",
         ),
       );
     }
@@ -221,7 +229,7 @@ function switchBackendProfile(profileId: string): Effect.Effect<void, unknown> {
       const store = yield* loadBackendProfileStore();
       const now = Date.now();
       if (!store.profiles.some((profile) => profile.id === profileId)) {
-        return yield* Effect.fail(new Error("Backend profile does not exist"));
+        return yield* Effect.fail(new Error(SERVER_NOT_IN_LIST));
       }
       yield* saveBackendProfileStore({
         ...store,
@@ -241,7 +249,7 @@ function refreshBackendProfileDiscovery(
     const store = yield* loadBackendProfileStore();
     const profile = store.profiles.find((entry) => entry.id === profileId);
     if (!profile) {
-      return yield* Effect.fail(new Error("Backend profile does not exist"));
+      return yield* Effect.fail(new Error(SERVER_NOT_IN_LIST));
     }
     return { store, profile };
   });
@@ -249,7 +257,7 @@ function refreshBackendProfileDiscovery(
     // The server can take many seconds, so the lock comes after its answer.
     const { profile } = yield* readProfile;
     const { publicOrigin, instanceId } = profile.discovery;
-    const discovery = yield* discoverMemexInstanceEffect(publicOrigin);
+    const discovery = yield* discoverServer(publicOrigin);
     if (discovery.instanceId !== instanceId) {
       return yield* Effect.fail(
         new Error("The server reports a different instance"),
@@ -325,6 +333,7 @@ export function setupBackendProfileRuntime(params: {
   backendProfiles: BackendProfilesBackgroundLogic;
   backendProfileHttp: BackendProfileHttpServiceInterface;
   extensionUpdate: ExtensionUpdateServiceInterface;
+  errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
 }) {
   const {
     wakeEvents,
@@ -460,7 +469,20 @@ export function setupBackendProfileRuntime(params: {
 
   wakeEvents.command.handle((message, sender, sendResponse) => {
     const command = message as MemexBackendProfileCommand;
-    void runBoundaryEffect(answerCommand(command, sender))
+    const answer = answerCommand(command, sender).pipe(
+      Effect.tapCause((cause) =>
+        Effect.sync(() => {
+          if (!isServerChange(command)) return;
+          // The page can be closed, so the report must not depend on it. A
+          // wrong address also fails here.
+          params.errorHandling.captureError(Cause.squash(cause), {
+            context: "self-hosting:change-servers",
+            errorClass: "yellow",
+          });
+        }),
+      ),
+    );
+    void runBoundaryEffect(answer)
       .then((result) => sendResponse({ ok: true, ...result }))
       .catch((error: unknown) =>
         sendResponse({

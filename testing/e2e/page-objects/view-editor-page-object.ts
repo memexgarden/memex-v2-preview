@@ -4,14 +4,21 @@ import type { Locator, Screen } from "e2e";
 /** The view editor dialog: name, rules, Create / Save / Delete. */
 export class ViewEditorPageObject {
   readonly #screen: Screen;
+  readonly #name: string;
 
-  constructor(_app: WebApp, screen: Screen) {
+  constructor(
+    _app: WebApp,
+    screen: Screen,
+    { isPhone = false }: { isPhone?: boolean } = {},
+  ) {
     this.#screen = screen;
+    // The bottom sheet of the phone names the open View's editor.
+    this.#name = isPhone ? "Edit View" : "Details";
   }
 
   get dialog(): Locator {
     return this.#screen.getByRole("dialog", {
-      name: "Details",
+      name: this.#name,
       exact: true,
     });
   }

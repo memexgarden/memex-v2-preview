@@ -1,7 +1,7 @@
 import { Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
-  getErrorMessage,
+  explainFailure,
   reportActionFailure,
   request,
   showConnectionError,
@@ -23,7 +23,7 @@ import {
   getCurrentRouteSettings,
   updateSettingConfigEffect,
   loadSettingsForSettingsRoute,
-  showSavedMessage,
+  runAtomicSettingsMutation,
 } from "./settings-route-operations";
 
 const TASK_KINDS: AiRuntimeTaskKind[] = [
@@ -48,7 +48,7 @@ export function refreshAiRuntimeSettings(
             ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
           ),
         { concurrency: "unbounded" },
-      ),
+      ).pipe(explainFailure("Your model choices could not be loaded.")),
       (preferences) =>
         ctx.setState({
           aiRuntimePreferences: Object.fromEntries(
@@ -114,12 +114,15 @@ function refreshModels(
         });
       }
       if (failed !== undefined) {
-        const error = new Error(getErrorMessage(failed));
-        if (isSameAccount) ctx.setState({ aiRuntimeError: error.message });
-        if (!isSameAccount || refreshed.length === 0) yield* Effect.fail(error);
+        if (isSameAccount) {
+          ctx.setState({ aiRuntimeError: "Some models could not be loaded." });
+        }
+        if (!isSameAccount || refreshed.length === 0)
+          yield* Effect.fail(failed);
       }
     }).pipe(
       reportActionFailure(ctx, { context: MODEL_REFRESH_FAILED, userId }),
+      explainFailure("The models could not be loaded."),
     );
   });
 }
@@ -333,10 +336,14 @@ export function removeAiRuntimeConnection(
         yield* request(() =>
           bgModules.aiExecutions.deleteConnection(connectionId),
         ).pipe(
-          Effect.tapError((error) =>
+          Effect.tapError(() =>
             Effect.sync(() => {
               if (globalLogic.state.user?.id !== userId) return;
-              showConnectionError(ctx, connectionId, getErrorMessage(error));
+              showConnectionError(
+                ctx,
+                connectionId,
+                "Could not remove this account. Try again.",
+              );
             }),
           ),
         );
@@ -417,6 +424,13 @@ function validateConnection(
       const refreshed = isSameAccount()
         ? yield* Effect.result(request(() => refreshAiRuntimeSettings(ctx)))
         : Result.succeed(undefined);
+      if (Result.isFailure(validated) && isSameAccount()) {
+        showConnectionError(
+          ctx,
+          connectionId,
+          "Could not check this account. Try again.",
+        );
+      }
       yield* Effect.fromResult(validated);
       yield* Effect.fromResult(refreshed);
       if (!isSameAccount()) return;
@@ -429,11 +443,8 @@ function validateConnection(
         context: "settings-ai-runtime-validation-failed",
         userId,
       }),
-      Effect.catch((error) =>
-        Effect.sync(() =>
-          ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
-        ),
-      ),
+      // The row of the account or the model choices show the failure.
+      Effect.ignore,
       Effect.ensuring(
         Effect.sync(() => showValidating(ctx, connectionId, false)),
       ),
@@ -534,26 +545,16 @@ export async function setAskButtonProvider(
     provider !== "openrouter"
   )
     return;
-  await ctx
-    .runSettingsWrite("aiRuntime", () =>
-      showToSameAccount(
-        ctx,
-        updateSettingConfigEffect(
-          ctx,
-          SETTINGS_CONFIG.aiChat.id,
-          ({ aiChat }) => ({
-            externalAgentLaunchPreference: provider
-              ? {
-                  provider,
-                  destination:
-                    aiChat.config.externalAgentLaunchPreference?.destination ??
-                    "web",
-                }
-              : null,
-          }),
-        ),
-        () => showSavedMessage(ctx),
-      ),
-    )
-    .catch(() => undefined);
+  // The notice of a failed save shows this failure.
+  await runAtomicSettingsMutation(ctx, () =>
+    updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, ({ aiChat }) => ({
+      externalAgentLaunchPreference: provider
+        ? {
+            provider,
+            destination:
+              aiChat.config.externalAgentLaunchPreference?.destination ?? "web",
+          }
+        : null,
+    })),
+  ).catch(() => undefined);
 }

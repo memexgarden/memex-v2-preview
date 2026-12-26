@@ -572,7 +572,7 @@ Stability: unstable for performance presets and update overlay (`d46503bf1`, `52
 - Starting state: extension installed; the namespace backend's origin acts as the self-hosted server.
 - Steps: enter the origin, Add server, Sign in, then Remove.
 - Acceptance: server listed and survives reopening the options page; after Sign in the extension works against that origin (sidebar shows that account); Remove drops it.
-- Cases: malformed address; unreachable origin → "The extension did not respond"; host permission denied → "Origin access was not granted".
+- Cases: malformed address; unreachable origin → "The extension did not respond"; host permission denied → the page asks for access.
 - Layer: black-box E2E (extension).
 - Blockers: Chrome's host-permission prompt cannot be clicked headlessly; needs a pre-granted permission policy in the harness.
 - Priority: P1

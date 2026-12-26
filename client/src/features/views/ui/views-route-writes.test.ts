@@ -213,7 +213,7 @@ it("reports and surfaces a failed deletion without disturbing a replacement crea
     titleDraft: "Draft B",
     descriptionDraft: "Next",
   });
-  expect(messages).toEqual(["Something went wrong"]);
+  expect(messages).toEqual(["The View could not be deleted. Try again."]);
   await expect
     .poll(() => capturedErrors)
     .toContainEqual(
@@ -345,7 +345,9 @@ it("keeps showing a view that the server did not delete", async () => {
   await deletion;
   expect(cachedTitles()).toEqual(["Plants"]);
   expect(logic.state.views.map((view) => view.title)).toEqual(["Plants"]);
-  expect(logic.state.createError).toBe("Something went wrong");
+  expect(logic.state.createError).toBe(
+    "The View could not be deleted. Try again.",
+  );
 });
 
 it("reads the views only for the stored write when an earlier one fails", async () => {

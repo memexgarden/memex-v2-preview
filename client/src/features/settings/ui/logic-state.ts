@@ -103,7 +103,7 @@ export interface SettingsLogicState {
     mode: "connection-required" | "connection-failed";
   } | null;
   aiRuntimeValidatingConnections: Record<string, boolean>;
-  /** The failed removal of a linked account, by connection. */
+  /** The failed check or removal of a linked account, by connection. */
   aiConnectionErrors: Record<string, string>;
   aiRuntimeState: TaskState;
   aiRuntimeError: string | null;

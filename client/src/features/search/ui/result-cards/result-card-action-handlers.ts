@@ -146,16 +146,30 @@ export function createResultCardActionHandlers(
     });
   };
 
+  // A busy task skips its factory. Submit each write once and let its caller
+  // observe the same rejection even when the card no longer tracks the task.
+  const trackWrite = async (
+    name: "addToAiChat" | "saveUnsavedResult",
+    submitted: Promise<unknown> | undefined,
+  ): Promise<void> => {
+    await ctx.executeTask(name, () =>
+      Effect.tryPromise({
+        try: () => Promise.resolve(submitted),
+        catch: (error) => error,
+      }).pipe(Effect.asVoid, Effect.uninterruptible),
+    );
+    await submitted;
+  };
+
   const addToAiChat = async (params: {
     entityId: string;
     addSearchResultToAi?: ResultCardActions["addSearchResultToAi"];
   }) => {
     ctx.overlays.closeMobileActionSheet();
-    const addToAiChat = params.addSearchResultToAi?.(params.entityId);
-    await ctx.executeTask("addToAiChat", async () => {
-      await addToAiChat;
-    });
-    await addToAiChat;
+    await trackWrite(
+      "addToAiChat",
+      params.addSearchResultToAi?.(params.entityId),
+    );
   };
 
   const saveUnsavedResult = async (params: {
@@ -163,11 +177,10 @@ export function createResultCardActionHandlers(
     saveUnsavedResult?: ResultCardActions["saveUnsavedResult"];
   }) => {
     ctx.overlays.closeMobileActionSheet();
-    const saveResult = params.saveUnsavedResult?.(params.entity);
-    await ctx.executeTask("saveUnsavedResult", async () => {
-      await saveResult;
-    });
-    await saveResult;
+    await trackWrite(
+      "saveUnsavedResult",
+      params.saveUnsavedResult?.(params.entity),
+    );
   };
 
   const shareResult = (params: {

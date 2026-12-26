@@ -12,6 +12,12 @@ import {
   type MemexBackendProfileCommand,
 } from "../utils/backend-profile-command";
 import { attempt } from "../utils/attempt";
+import { parseServerAddress } from "../utils/server-address";
+import {
+  SERVER_NOT_IN_LIST,
+  createServerError,
+  nameServerNotInList,
+} from "../utils/server-error";
 import type { MemexServerUpdatePageStatus } from "../utils/extension/server-update";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
@@ -65,12 +71,13 @@ function showFailedChange(
   });
 }
 
-function normalizeOrigin(value: string): string {
-  const candidate = /^[a-z]+:\/\//i.test(value.trim())
-    ? value.trim()
-    : `https://${value.trim()}`;
-  return new URL(candidate).origin;
-}
+/** The background answered with this failure, and it also reports it. */
+const REFUSED_BY_BACKGROUND = "REFUSED_BY_BACKGROUND";
+
+const isRefusedByBackground = (error: unknown) =>
+  error instanceof Error &&
+  "code" in error &&
+  error.code === REFUSED_BY_BACKGROUND;
 
 function sendCommand(
   command: MemexBackendProfileCommand,
@@ -83,7 +90,11 @@ function sendCommand(
       response?.ok
         ? Effect.succeed(response)
         : Effect.fail(
-            new Error(response?.error ?? "The extension did not respond"),
+            response?.error
+              ? createServerError(response.error, {
+                  code: REFUSED_BY_BACKGROUND,
+                })
+              : new Error("The extension did not respond"),
           ),
     ),
   );
@@ -315,10 +326,10 @@ export class BackendProfilesPageLogic extends Logic<
   runCommand = (key: string, command: ServerCommandInput): Promise<void> =>
     this.runProfileAction(key, (signal) =>
       command.action === "check-compatibility"
-        ? this.sendServerCommand(command)
+        ? this.sendProfileCommand(command)
         : this.changeServers({
             action: command.action,
-            change: this.sendServerCommand(command),
+            change: this.sendProfileCommand(command),
             signal,
           }),
     );
@@ -330,6 +341,25 @@ export class BackendProfilesPageLogic extends Logic<
     );
   };
 
+  /** Only the page still knows a server that another tab removed. */
+  private sendProfileCommand(
+    command: ServerCommandInput,
+  ): Effect.Effect<void, unknown> {
+    const server = this.state.store?.profiles.find(
+      ({ id }) => id === command.profileId,
+    );
+    return this.sendServerCommand(command).pipe(
+      Effect.mapError((error) =>
+        server && error instanceof Error && error.message === SERVER_NOT_IN_LIST
+          ? createServerError(
+              nameServerNotInList(server.discovery.publicOrigin),
+              { code: REFUSED_BY_BACKGROUND },
+            )
+          : error,
+      ),
+    );
+  }
+
   private sendServerCommand(
     command: ServerCommandInput | { action: "add"; origin: string },
   ): Effect.Effect<void, unknown> {
@@ -340,7 +370,7 @@ export class BackendProfilesPageLogic extends Logic<
   }
 
   /**
-   * Rule W: the user accepted this change, so it finishes and reports its
+   * Rule W: the user accepted this change, so it finishes and shows its
    * failure after the page closes.
    */
   private changeServers({
@@ -356,8 +386,9 @@ export class BackendProfilesPageLogic extends Logic<
       change.pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            // A wrong address also fails here.
-            this.captureError(error, "self-hosting:change-servers", "yellow");
+            if (!isRefusedByBackground(error)) {
+              this.captureError(error, "self-hosting:change-servers", "yellow");
+            }
             if (signal.aborted) showFailedChange(this.deps, action, error);
           }),
         ),
@@ -371,7 +402,7 @@ export class BackendProfilesPageLogic extends Logic<
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const publicOrigin = yield* Effect.try({
-        try: () => normalizeOrigin(origin),
+        try: () => parseServerAddress(origin),
         catch: (error) => error,
       });
       const origins = [`${publicOrigin}/*`];
@@ -386,7 +417,9 @@ export class BackendProfilesPageLogic extends Logic<
             (yield* attempt(() => chrome.permissions.request({ origins })));
           if (!isGranted) {
             return yield* Effect.fail(
-              new Error("Origin access was not granted"),
+              new Error(
+                "Memex needs access to this address to add the server.",
+              ),
             );
           }
           const add = this.sendServerCommand({
@@ -443,11 +476,17 @@ export class BackendProfilesPageLogic extends Logic<
       yield* this.refreshEffect(this.refreshRequest.start());
     }).pipe(
       Effect.tapError((caught) =>
-        Effect.sync(() => {
-          if (signal.aborted) return;
+        Effect.suspend(() => {
+          if (signal.aborted) return Effect.void;
           this.setError(
             caught instanceof Error ? caught.message : String(caught),
           );
+          // Another tab can have changed the list, so the page may be behind.
+          return isRefusedByBackground(caught)
+            ? this.refreshEffect(this.refreshRequest.start()).pipe(
+                Effect.ignore,
+              )
+            : Effect.void;
         }),
       ),
       Effect.ensuring(
@@ -487,7 +526,7 @@ export class BackendProfilesPageLogic extends Logic<
       if (signal.aborted) return;
       if (!response?.ok || !response.store) {
         return yield* Effect.fail(
-          new Error(response?.error ?? "Could not load backend profiles"),
+          new Error(response?.error ?? "Could not load the Memex servers"),
         );
       }
       this.setStore(response.store);

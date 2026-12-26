@@ -8,11 +8,17 @@ import {
   CardFrameDescription,
   CardFrameAction,
 } from "@/features/core/ui/coss/card";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+} from "@/features/core/ui/coss/alert";
 import { Field, FieldError } from "@/features/core/ui/coss/field";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import Icon from "@/features/core/ui/components/icon";
+import { CircleXIcon } from "@/features/icons/ui";
 import { AI_RUNTIME_PROVIDER_ICONS } from "../constants";
 import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
 import type { SettingsPageProps } from "./types";
@@ -28,9 +34,11 @@ export function AiProviderAccountsSection({
   viewLogic,
   aiProviderConnections,
   emptyMessage,
+  hasLoadFailed,
 }: Pick<SettingsPageProps, "logic" | "state" | "viewLogic"> & {
   aiProviderConnections: AiProviderConnectionSummary[];
   emptyMessage: string | null;
+  hasLoadFailed: boolean;
 }) {
   return (
     <CardFrame
@@ -152,20 +160,33 @@ export function AiProviderAccountsSection({
               </Fragment>
             );
           })}
-          {aiProviderConnections.length === 0 && emptyMessage && (
-            <Field
-              className={
-                "@container/setting-row mx-6 my-4 min-h-12 justify-center"
-              }
-              data-slot={"setting-row"}
-            >
-              <div className="flex w-full flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-medium">{emptyMessage}</h3>
-                </div>
-              </div>
-            </Field>
-          )}
+          {aiProviderConnections.length === 0 &&
+            emptyMessage &&
+            (hasLoadFailed ? (
+              <Alert variant="error" className="mx-6 my-4 w-auto">
+                <CircleXIcon aria-hidden="true" />
+                <AlertDescription>{emptyMessage}</AlertDescription>
+                <AlertAction>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Try again: load the linked accounts"
+                    onClick={logic.retryLoad}
+                  >
+                    Try again
+                  </Button>
+                </AlertAction>
+              </Alert>
+            ) : (
+              <Field
+                className={
+                  "@container/setting-row mx-6 my-4 min-h-12 justify-center"
+                }
+                data-slot={"setting-row"}
+              >
+                <h3 className="text-sm font-medium">{emptyMessage}</h3>
+              </Field>
+            ))}
         </div>
       </Card>
     </CardFrame>

@@ -11,6 +11,7 @@ import {
 } from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
 import { attempt } from "./attempt";
+import { SERVER_NOT_IN_LIST, nameServerNotInList } from "./server-error";
 import {
   readExtensionStorage,
   withStorageLock,
@@ -32,9 +33,10 @@ export function beginExtensionPairing(
   return Effect.gen(function* () {
     const store = yield* loadBackendProfileStore();
     const profile = store.profiles.find((entry) => entry.id === profileId);
-    if (!profile || profile.kind !== "self-hosted") {
+    if (!profile) return yield* Effect.fail(new Error(SERVER_NOT_IN_LIST));
+    if (profile.kind !== "self-hosted") {
       return yield* Effect.fail(
-        new Error("Select a self-hosted profile before pairing"),
+        new Error("Select a Memex server that you added, then sign in."),
       );
     }
     const { discovery } = profile;
@@ -176,7 +178,9 @@ export function completeExtensionPairing({
     );
     if (!hasPermission) {
       return yield* Effect.fail(
-        new Error("Instance origin permission was revoked"),
+        new Error(
+          "Memex can no longer access this server. Add the server again.",
+        ),
       );
     }
     const store = yield* loadBackendProfileStore();
@@ -184,7 +188,7 @@ export function completeExtensionPairing({
       (entry) => entry.id === pending.profileId,
     );
     if (!profile) {
-      return yield* Effect.fail(new Error("Pairing profile no longer exists"));
+      return yield* Effect.fail(new Error(nameServerNotInList(pending.origin)));
     }
     const pairingUrl = yield* Effect.try({
       try: () => new URL(profile.discovery.extensionPairingUrl),
@@ -195,7 +199,9 @@ export function completeExtensionPairing({
       senderUrl.pathname.replace(/\/+$/, "") !==
         pairingUrl.pathname.replace(/\/+$/, "")
     ) {
-      return yield* Effect.fail(new Error("Pairing page is not authorized"));
+      return yield* Effect.fail(
+        new Error("This page is not the sign-in page of the Memex server."),
+      );
     }
     // A newer request can arrive during the checks above. This message must not
     // cancel its exchange.
@@ -231,7 +237,9 @@ export function completeExtensionPairing({
           )
         ) {
           return yield* Effect.fail(
-            new Error("Pairing profile changed during sign-in"),
+            new Error(
+              "This Memex server changed during the sign-in. Sign in again.",
+            ),
           );
         }
         // The newest request wins, also when its exchange ended first.
