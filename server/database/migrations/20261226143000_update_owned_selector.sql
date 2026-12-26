@@ -52,12 +52,18 @@ begin
         return;
     end if;
 
-    -- A stored chunk of a page has the type 'chunks'. The save of a note gives
-    -- its description the type 'selector', and the library reads only that type
-    -- or no type. So a description changes to 'chunks' only when it was a chunk.
+    -- A stored chunk of a page has the type 'chunks', and a later save of the
+    -- chunk replaces only that type. The save of a note gives its highlights the
+    -- type 'selector', and the library reads only that type or no type.
     link_kind := case
         when selector_kind in ('transcript_chunk', 'text_chunk') then 'chunks'
-        when selector_kind in ('title', 'description', 'summary', 'image_description')
+        when selector_kind in ('title', 'summary', 'image_description')
+            and not exists (
+                select 1 from public.content_entities_relationships
+                where source_id = p_selector_id and relationship_type = 'selector'
+            ) then 'chunks'
+        -- A note can have a description, so one without a link counts as such.
+        when selector_kind = 'description'
             and exists (
                 select 1 from public.content_entities_relationships
                 where source_id = p_selector_id and relationship_type = 'chunks'

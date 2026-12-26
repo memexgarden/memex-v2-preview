@@ -199,15 +199,25 @@ it("the library card of the note shows the page of its description after a move"
   expect(await readCard()).toBe(destination);
 });
 
-it("a moved chunk of a page keeps the link type of a chunk", async () => {
-  const { id } = await addHighlight("description");
-  await backend.db.query(
-    "update public.content_entities_relationships set relationship_type = 'chunks' where source_id = $1",
-    [id],
-  );
-  const destination = await addPage();
-  await moveTo(id, destination);
-  expect(await readLinks(id)).toEqual([`chunks:${destination}`]);
+it.each(["description", "summary"])(
+  "a moved %s chunk of a page keeps the link type of a chunk",
+  async (kind) => {
+    const { id } = await addHighlight(kind);
+    await backend.db.query(
+      "update public.content_entities_relationships set relationship_type = 'chunks' where source_id = $1",
+      [id],
+    );
+    const destination = await addPage();
+    await moveTo(id, destination);
+    expect(await readLinks(id)).toEqual([`chunks:${destination}`]);
+  },
+);
+
+it("a summary that is cleared and set again keeps the link type of a chunk", async () => {
+  const { id, page } = await addHighlight("summary");
+  await moveTo(id);
+  await moveTo(id, page);
+  expect(await readLinks(id)).toEqual([`chunks:${page}`]);
 });
 
 it.each(["move", "clear"])(
