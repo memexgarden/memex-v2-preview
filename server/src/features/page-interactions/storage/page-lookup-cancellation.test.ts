@@ -158,7 +158,20 @@ describe("saved page lookup by external ID", () => {
 
 describe("page lookup by normalized URL", () => {
   const read = (pages: PageInteractionsStorage) =>
-    pages.getPageInfo(externalId, { user_id: user.id });
+    pages.getPageInfoEffect(externalId, { user_id: user.id });
+
+  it("keeps the Promise lookup for a saved page and a missing page", async () => {
+    const { pages } = openPages();
+    const options = { user_id: user.id };
+    await expect(pages.getPageInfo(externalId, options)).resolves.toMatchObject(
+      {
+        id: pageId,
+      },
+    );
+    await expect(
+      pages.getPageInfo("https://example.com/none", options),
+    ).resolves.toBeNull();
+  });
 
   it("returns the page", async () => {
     await expect(

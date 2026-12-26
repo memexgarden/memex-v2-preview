@@ -30,7 +30,7 @@ function readPageInfo(
       );
     if (libraryEntity || !normalizedUrl) return libraryEntity;
     if (signal.aborted) return yield* Effect.interrupt;
-    return yield* pageInteractions.getPageInfo(normalizedUrl, {
+    return yield* pageInteractions.getPageInfoEffect(normalizedUrl, {
       user_id: userId,
     });
   });

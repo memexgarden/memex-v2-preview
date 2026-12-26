@@ -240,11 +240,9 @@ export class PageInteractionsStorage {
 
   findContentEntityId = this.withDb(libraryEntries.findContentEntityId);
 
-  lookupUserLibraryRowByAnyId(
-    ...args: Args<typeof libraryEntries.lookupUserLibraryRowByAnyId>
-  ) {
-    return libraryEntries.lookupUserLibraryRowByAnyId(this.client, ...args);
-  }
+  lookupUserLibraryRowByAnyId = this.withDb(
+    libraryEntries.lookupUserLibraryRowByAnyId,
+  );
 
   getUserOwnedAnnotationIdsForPage(
     ...args: Args<typeof deletion.getUserOwnedAnnotationIdsForPage>
@@ -406,6 +404,7 @@ export class PageInteractionsStorage {
   setAnnotationPrivate = this.withDb(annotationWrites.setAnnotationPrivate);
   updateAnnotationEntity = this.withDb(annotationWrites.updateAnnotationEntity);
   getPageInfo = this.withDb(externalIds.getPageInfo);
+  getPageInfoEffect = this.withDb(externalIds.getPageInfoEffect);
   listFailedUrlInboxEntries = this.withDb(failedUrls.listFailedUrlInboxEntries);
   upsertFailedUrlInboxEntry = failedUrls.upsertFailedUrlInboxEntry;
   deleteFailedUrlInboxEntry = this.withDb(failedUrls.deleteFailedUrlInboxEntry);

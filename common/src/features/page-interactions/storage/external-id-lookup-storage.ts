@@ -430,6 +430,12 @@ function findWebLibraryContentRowByExternalId(
 }
 
 export function getPageInfo(
+  ...args: Parameters<typeof getPageInfoEffect>
+): Promise<PageEntity | null> {
+  return runBoundaryEffect(getPageInfoEffect(...args));
+}
+
+export function getPageInfoEffect(
   db: CommonDataClient,
   normalized_url: string,
   options: { user_id: string },
