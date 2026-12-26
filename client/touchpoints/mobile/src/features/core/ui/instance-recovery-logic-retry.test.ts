@@ -71,6 +71,7 @@ function setupTest() {
   });
   return {
     logic,
+    storage,
     instanceSetup,
     selectedOrigin,
     reload,
@@ -122,6 +123,18 @@ describe("InstanceRecoveryLogic", () => {
     expect(logic.state.retryError).toBe(error.message);
     expect(await readSelectedOrigin()).toBe(selectedOrigin);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("does not read the cache when startup begins after cleanup", async () => {
+    const { instanceSetup, selectedOrigin, storage, request } = setupTest();
+    const read = vi.spyOn(storage, "readMobileInstance");
+    await instanceSetup.initialize();
+    await instanceSetup.cleanup();
+    await expect(
+      instanceSetup.resolveStartupInstance(selectedOrigin),
+    ).rejects.toBeDefined();
+    expect(read).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it.each(["startup", "selection"] as const)(

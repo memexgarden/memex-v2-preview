@@ -48,11 +48,14 @@ function createDefaultProfile(
     defaultOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN &&
     !config.isLocalWebRuntime
   ) {
-    return discoverMemexInstanceEffect(defaultOrigin).pipe(
-      Effect.map((discovery) =>
-        createMemexBackendProfile({ discovery, kind: "self-hosted" }),
-      ),
-    );
+    return Effect.gen(function* () {
+      const discovery = yield* discoverMemexInstanceEffect(defaultOrigin);
+      return yield* Effect.try({
+        try: () =>
+          createMemexBackendProfile({ discovery, kind: "self-hosted" }),
+        catch: (error) => error,
+      });
+    });
   }
   return Effect.try({
     try: () =>

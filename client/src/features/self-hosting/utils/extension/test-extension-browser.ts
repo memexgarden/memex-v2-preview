@@ -113,7 +113,10 @@ export function installExtensionBrowser() {
   const instances = new Map<string, MemexInstanceDiscovery>();
   const heldDiscoveries = new Map<
     string,
-    { started: PromiseWithResolvers<void>; released: Promise<void> }
+    {
+      started: PromiseWithResolvers<RequestInit["signal"]>;
+      released: Promise<void>;
+    }
   >();
   let areOriginsRequired = false;
   const messageListeners: MessageListener[] = [];
@@ -186,7 +189,7 @@ export function installExtensionBrowser() {
       return new Response("Not found", { status: 404 });
     }
     const held = heldDiscoveries.get(url.origin);
-    held?.started.resolve();
+    held?.started.resolve(init?.signal);
     await held?.released;
     return Response.json(discovery);
   });
@@ -202,7 +205,7 @@ export function installExtensionBrowser() {
     holdDiscovery: (origin: string): (() => void) => {
       const released = Promise.withResolvers<void>();
       heldDiscoveries.set(origin, {
-        started: Promise.withResolvers<void>(),
+        started: Promise.withResolvers<RequestInit["signal"]>(),
         released: released.promise,
       });
       return released.resolve;
