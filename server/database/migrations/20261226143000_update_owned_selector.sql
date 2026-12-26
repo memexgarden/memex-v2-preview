@@ -29,6 +29,17 @@ begin
         raise exception 'Invalid highlight edit' using errcode = '22023';
     end if;
 
+    -- The relationship policy exposes all outgoing links only while the
+    -- source is in this library. Otherwise a filtered delete can miss a page.
+    if p_move then
+        perform 1 from public.user_content_entities
+        where user_id = memex.request_user_id() and content_id = p_selector_id
+        for share;
+        if not found then
+            raise exception 'Highlight is not in the library' using errcode = '42501';
+        end if;
+    end if;
+
     if p_metadata <> '{}'::jsonb then
         perform public.memex_write_content_entity_metadata(
             p_selector_id, '{}'::jsonb, p_metadata,

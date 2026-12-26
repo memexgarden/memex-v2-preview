@@ -114,3 +114,32 @@ it("runs with the caller's rights and grants execution only to authenticated cli
     { definer: false, authenticated: true, anon: false, service: false },
   ]);
 });
+
+it.each(["move", "clear"])(
+  "rejects a %s when the previous links are invisible",
+  async (action) => {
+    const { ownHighlight, page } = await addNoteWithSharedHighlights();
+    const destination = await addPage();
+    await backend.db.query(
+      "delete from public.user_content_entities where user_id = $1 and content_id = any($2::uuid[])",
+      [owner.id, [ownHighlight, page]],
+    );
+    const before = await readSource(ownHighlight);
+    expect(before.links).toEqual([`selector:${page}`]);
+    const visible = await owner.client
+      .from("content_entities_relationships")
+      .select("id")
+      .eq("source_id", ownHighlight);
+    expect(visible.error).toBeNull();
+    expect(visible.data).toEqual([]);
+
+    const { error } = await owner.client.rpc("update_owned_selector", {
+      p_selector_id: ownHighlight,
+      p_move: true,
+      p_metadata: { color: 2 },
+      ...(action === "move" ? { p_target_id: destination } : {}),
+    });
+    expect(error?.code).toBe("42501");
+    expect(await readSource(ownHighlight)).toEqual(before);
+  },
+);
