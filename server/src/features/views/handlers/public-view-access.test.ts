@@ -107,8 +107,13 @@ it("opens a public view for a signed-in person as for a visitor", async () => {
   const { backend, other, viewId, pageId, noteId, privateNoteId, search } =
     await createPublicView();
 
-  const getView = (as?: TestUser) =>
-    backend.callFunction("get-view", { as, body: { viewId } });
+  const getView = async (as?: TestUser) => {
+    const { status, body } = await backend.callFunction("get-view", {
+      as,
+      body: { viewId },
+    });
+    return { status, body };
+  };
   const visitorView = await getView();
   expect(visitorView.status).toBe(200);
   expect(await getView(other)).toEqual(visitorView);
