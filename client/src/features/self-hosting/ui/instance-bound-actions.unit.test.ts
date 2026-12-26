@@ -119,7 +119,7 @@ describe("SelfHostingAdminLogic", () => {
       await settle();
       expect(captureError).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          error: new Error("Disk full"),
+          error: expect.objectContaining({ message: "Disk full", status: 500 }),
           options: {
             context: `instance-admin-${action}`,
             errorClass: "yellow",
