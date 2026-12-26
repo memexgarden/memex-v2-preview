@@ -7,20 +7,18 @@ import { applyThemeModeToTarget } from "@/features/ui-theme/utils/mode";
 import { keepHostAttached } from "../../utils/keep-host-attached";
 import {
   followTriggerCorner,
+  isTriggerAlwaysRevealed,
   isWhereActionsOpen,
   type PointerPlace,
 } from "../sidebar/sidebar-trigger-reveal";
 import type {
   InPageStandbyLogic,
-  InPageStandbyState,
   StandbyNoticePlace,
 } from "./in-page-standby-logic";
 import STANDBY_STYLES from "./standby.css?inline";
 
 const STANDBY_HOST_ID = "memex-in-page-standby-host";
 
-/** From this distance the UI loads, so it is often ready at the first use. */
-const PREPARE_DISTANCE_PX = 48;
 /** A quick load shows no progress, which would only flicker. */
 const SHOW_PROGRESS_AFTER_MS = 250;
 /** The in-page UI can have no corner button, as while the sidebar is open. */
@@ -84,6 +82,10 @@ export class StandbyView {
     this.button.addEventListener("click", () => logic.openActions(), {
       signal,
     });
+    // The first sign of a use without a pointer that hovers: a touch, or the
+    // keyboard, which brings the button up.
+    this.button.addEventListener("pointerdown", logic.prepareUi, { signal });
+    this.button.addEventListener("focus", logic.prepareUi, { signal });
     this.button.addEventListener(
       "mouseenter",
       (event) => {
@@ -94,10 +96,7 @@ export class StandbyView {
     );
     this.pageWindow.addEventListener(
       "mousemove",
-      (event) => {
-        this.followPointer(event);
-        if (this.isPointerNear(event)) logic.prepareUi();
-      },
+      (event) => this.followPointer(event),
       { capture: true, passive: true, signal },
     );
     this.pageWindow.document.documentElement.addEventListener(
@@ -126,10 +125,12 @@ export class StandbyView {
     isWhereActionsOpen(this.pointer, this.revealPosition);
 
   /** The corner button of the in-page UI shows now. */
-  readonly release = (): void => {
+  readonly release = (): boolean => {
+    const hadFocus = this.host.shadowRoot?.activeElement === this.button;
     this.trigger.remove();
     this.trigger.hidden = true;
     this.stopReveal?.abort();
+    return hadFocus;
   };
 
   remove(): void {
@@ -168,17 +169,6 @@ export class StandbyView {
     this.pointer = { clientX, clientY };
   }
 
-  private isPointerNear({ clientX, clientY }: MouseEvent): boolean {
-    if (!this.isRevealed()) return false;
-    const { left, right, top, bottom } = this.button.getBoundingClientRect();
-    return (
-      clientX >= left - PREPARE_DISTANCE_PX &&
-      clientX <= right + PREPARE_DISTANCE_PX &&
-      clientY >= top - PREPARE_DISTANCE_PX &&
-      clientY <= bottom + PREPARE_DISTANCE_PX
-    );
-  }
-
   private render(logic: InPageStandbyLogic): void {
     const { state } = logic;
     if (state.isUiReady) {
@@ -189,12 +179,13 @@ export class StandbyView {
       resolveUIThemePreference(state.settings?.theme ?? "system"),
       this.host,
     );
-    this.renderTrigger(state);
+    this.renderTrigger(logic);
     this.followProgress(logic);
     this.renderNotice(logic);
   }
 
-  private renderTrigger({ settings, isPageUnsaved }: InPageStandbyState): void {
+  private renderTrigger(logic: InPageStandbyLogic): void {
+    const { settings, isPageUnsaved } = logic.state;
     const look = isPageUnsaved ? settings?.trigger : null;
     this.trigger.hidden = !look;
     if (!look || !this.trigger.isConnected) return;
@@ -206,8 +197,11 @@ export class StandbyView {
     this.revealPosition = look.position;
     followTriggerCorner({
       getPosition: () => look.position,
-      onChange: (isRevealed) =>
-        this.trigger.toggleAttribute("data-visible", isRevealed),
+      onChange: (isRevealed) => {
+        this.trigger.toggleAttribute("data-visible", isRevealed);
+        // A button that every page shows does not tell that somebody comes.
+        if (isRevealed && !isTriggerAlwaysRevealed()) logic.prepareUi();
+      },
       signal: this.stopReveal.signal,
     });
   }

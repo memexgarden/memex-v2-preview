@@ -21,10 +21,10 @@ for (const { width, height, closedStops } of [
     await browser.setViewport({ width, height });
     const host = new ExtensionHostPageObject(browser);
     const sidebar = new ExtensionSidebarPageObject(extension.inPage(browser));
-    // Only a wide window has the corner button. First it is the one of the
-    // standby, and after the first use the one of the sidebar.
-    await expect.poll(() => host.tabStopsInMemex()).toEqual(closedStops);
+    // Only a wide window has the corner button. The keyboard comes to the one
+    // of the standby, and stays on the one of the sidebar that replaces it.
     expect(await host.hasOnlyStandby()).toBe(true);
+    await expect.poll(() => host.tabStopsInMemex()).toEqual(closedStops);
 
     await browser.keyboard.press("Alt+n");
     await expect(sidebar.noteEditor).toBeVisible();

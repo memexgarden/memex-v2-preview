@@ -31,7 +31,6 @@ test("a page that nobody saved loads the in-page UI only when the person uses Me
   extension,
   signedInExtension,
   extensionDb,
-  evidence,
 }) => {
   const pageUrl = `${STATUS_PAGES}/302`;
   const params = [signedInExtension.id, pageUrl];
@@ -42,14 +41,14 @@ test("a page that nobody saved loads the in-page UI only when the person uses Me
     extension.inPage(browser),
     browser,
   );
-  await ribbon.approachCorner();
-  await evidence.capture("button-resting", ribbon.trigger, { scale: 1 });
-  await ribbon.trigger.focus();
-  await evidence.capture("button-focused", ribbon.trigger, { scale: 1 });
+  await browser.mouse.move(200, 200);
+  await browser.mouse.move(600, 400);
   expect(await host.hasOnlyStandby()).toBe(true);
 
-  await ribbon.open();
+  // The UI loads while the pointer is still on its way to the button.
+  await ribbon.approachCorner();
   await expect.poll(() => host.hasOnlyInPageUi()).toBe(true);
+  await ribbon.open();
   await ribbon.savePage.tap();
   await expect(ribbon.saved).toBeVisible();
   await expect
@@ -69,23 +68,30 @@ for (const colorScheme of ["light", "dark"] as const) {
   }) => {
     expect(signedInExtension.id).toBeTruthy();
     await browser.emulateMedia({ colorScheme });
-    await extension.openWebsite(browser, `${STATUS_PAGES}/500`);
+    const file = await extension.holdExtensionFile(
+      browser,
+      "content-script-ui.js",
+    );
     const host = new ExtensionHostPageObject(browser);
     const ribbon = new ExtensionRibbonPageObject(
       extension.inPage(browser),
       browser,
     );
-    await ribbon.approachCorner();
     let standbyLook: TriggerLook = null;
-    await expect
-      .poll(async () => {
-        standbyLook = await ribbon.triggerLook();
-        return standbyLook !== null;
-      })
-      .toBe(true);
-    expect(await host.hasOnlyStandby()).toBe(true);
+    try {
+      await extension.openWebsite(browser, `${STATUS_PAGES}/500`);
+      await ribbon.approachCorner();
+      await expect
+        .poll(async () => {
+          standbyLook = await ribbon.triggerLook();
+          return standbyLook !== null;
+        })
+        .toBe(true);
+      expect(await host.hasOnlyStandby()).toBe(true);
+    } finally {
+      file.release();
+    }
 
-    await ribbon.reveal();
     await expect.poll(() => host.hasOnlyInPageUi()).toBe(true);
     await expect(ribbon.trigger).toBeVisible();
     await expect
@@ -114,6 +120,12 @@ test("the corner button shows that Memex loads, and then opens the actions", asy
   try {
     await extension.openWebsite(browser, `${STATUS_PAGES}/103`);
     await ribbon.approachCorner();
+    await expect
+      .poll(async () => (await ribbon.triggerLook()) !== null)
+      .toBe(true);
+    await evidence.capture("button-resting", ribbon.trigger, { scale: 1 });
+    await ribbon.trigger.focus();
+    await evidence.capture("button-focused", ribbon.trigger, { scale: 1 });
     await ribbon.trigger.hover();
     await expect(ribbon.trigger).toHaveAttribute("aria-busy", "true");
     await evidence.capture("button-loading", ribbon.trigger, { scale: 1 });

@@ -37,7 +37,9 @@ export class SidebarTriggerLogic extends Logic<
 
   /** Runs in the commit that shows this button, so the page never has none. */
   releaseStandby = (element: HTMLElement | null): void => {
-    if (element) this.currentInputs.standbyTrigger?.release();
+    if (element && this.currentInputs.standbyTrigger?.release()) {
+      element.querySelector("button")?.focus({ preventScroll: true });
+    }
   };
 
   protected async onInitialize(): Promise<void> {

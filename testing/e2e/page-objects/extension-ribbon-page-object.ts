@@ -145,8 +145,8 @@ export class ExtensionRibbonPageObject {
   }
 
   /**
-   * Moves the pointer into the corner that brings the trigger up, but not yet
-   * close to it: from there the in-page UI does not load.
+   * Moves the pointer into the corner that brings the trigger up, which loads
+   * the in-page UI, but not yet onto the trigger.
    */
   async approachCorner(): Promise<void> {
     const { width, height } = await this.browser.evaluate(() => ({

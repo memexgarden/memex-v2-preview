@@ -146,7 +146,7 @@ export class InPageStandbyLogic extends Logic<
     });
   };
 
-  /** The pointer comes close to the corner button. */
+  /** The person brought the corner button up, or starts to press it. */
   prepareUi = (): void => {
     if (this.state.loadUiState === "pristine") this.loadUi();
   };

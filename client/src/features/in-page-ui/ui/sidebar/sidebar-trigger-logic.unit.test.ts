@@ -4,7 +4,7 @@ import { SidebarTriggerLogic } from "./sidebar-trigger-logic";
 
 async function setup(standbyTrigger?: {
   isRevealed(): boolean;
-  release(): void;
+  release(): boolean;
 }) {
   vi.spyOn(window, "matchMedia").mockImplementation(
     () =>
@@ -41,7 +41,7 @@ it("shows the button while the pointer is in its corner", async () => {
 });
 
 it("takes the place of the button that the standby shows, until the pointer leaves", async () => {
-  const release = vi.fn();
+  const release = vi.fn(() => false);
   const logic = await setup({ isRevealed: () => true, release });
   expect(logic.state).toEqual({ visible: true, replacesStandby: true });
   logic.releaseStandby(document.createElement("div"));
@@ -50,7 +50,17 @@ it("takes the place of the button that the standby shows, until the pointer leav
   expect(logic.state.visible).toBe(false);
 });
 
+it("keeps the keyboard on the button that it replaces", async () => {
+  const logic = await setup({ isRevealed: () => false, release: () => true });
+  const trigger = document.createElement("div");
+  const button = document.createElement("button");
+  trigger.append(button);
+  document.body.append(trigger);
+  logic.releaseStandby(trigger);
+  expect(document.activeElement).toBe(button);
+});
+
 it("stays hidden when the standby shows no button", async () => {
-  const logic = await setup({ isRevealed: () => false, release: () => {} });
+  const logic = await setup({ isRevealed: () => false, release: () => false });
   expect(logic.state).toEqual({ visible: false, replacesStandby: false });
 });

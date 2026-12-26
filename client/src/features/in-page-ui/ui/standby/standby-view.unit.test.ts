@@ -54,27 +54,44 @@ async function setupHoveredButton() {
   return standby;
 }
 
-it.each([
-  ["comes close to the button", 60, 60, 1],
-  ["is still left of it", 140, 60, 0],
-  ["passes below it along the right edge", 20, 110, 0],
-])(
-  "loads the UI only near the button: the pointer %s",
-  async (_place, fromRight, fromTop, starts) => {
-    const standby = await setupButton(({ changeInPageUi }) =>
-      changeInPageUi("sidebarTrigger", {
-        localConfig: { position: "top", size: "medium" },
-      }),
+it("loads the UI as soon as the pointer brings the button up", async () => {
+  const { starts, view } = await setupButton();
+  movePointer(window.innerWidth / 2, 60);
+  movePointer(60, window.innerHeight / 2);
+  expect(view.isRevealed()).toBe(false);
+  expect(starts).toHaveLength(0);
+  movePointer(140, 100);
+  expect(view.isRevealed()).toBe(true);
+  expect(starts).toHaveLength(1);
+});
+
+it("loads the UI when the keyboard brings the button up", async () => {
+  const { button, starts, view } = await setupButton();
+  button.focus();
+  expect(starts).toHaveLength(1);
+  // The button of the UI takes the keyboard over.
+  expect(view.release()).toBe(true);
+});
+
+it("loads the UI of a button that always shows at the first touch, not before", async () => {
+  const { button, received, showUi, starts, view } = await setupButton(() => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (media) =>
+        Object.assign(new EventTarget(), {
+          matches: false,
+          media,
+        }) as unknown as MediaQueryList,
     );
-    standby.button.getBoundingClientRect = () =>
-      new DOMRect(window.innerWidth - 41, 9, 32, 32);
-    // The first move brings the button up.
-    movePointer(fromRight, window.innerHeight - fromTop);
-    movePointer(fromRight, window.innerHeight - fromTop);
-    expect(standby.view.isRevealed()).toBe(true);
-    expect(standby.starts).toHaveLength(starts);
-  },
-);
+  });
+  expect(view.isRevealed()).toBe(true);
+  movePointer(140, 100);
+  expect(starts).toHaveLength(0);
+  button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(starts).toHaveLength(1);
+  button.click();
+  showUi();
+  expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
+});
 
 it("opens the actions for a resting pointer that the button slid away from", async () => {
   const { view, showUi, received } = await setupHoveredButton();

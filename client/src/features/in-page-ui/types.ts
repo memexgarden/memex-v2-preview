@@ -110,7 +110,8 @@ export interface InPageStandbyHandoff {
 
 export interface StandbyTriggerHandoff {
   isRevealed(): boolean;
-  release(): void;
+  /** Takes the button away. Returns whether the keyboard was on it. */
+  release(): boolean;
 }
 
 export type InPageRpcErrorHandler = (
