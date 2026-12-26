@@ -9,13 +9,12 @@ import {
   nativeText,
   useNativeTokens,
 } from "~/features/core/ui/tokens";
-import * as Native from "react-native";
-
 import {
   ActivityIndicator,
   Animated,
   Image,
   StyleSheet,
+  Text,
   useColorScheme,
   View,
 } from "react-native";
@@ -183,14 +182,14 @@ export function MobileAppUpdateShell({
 }
 
 const MobileUpdateAvailableOverlay = (
-  props: ComponentProps<typeof Native.View> & {
+  props: ComponentProps<typeof View> & {
     $backgroundColor: string;
   },
 ) => {
   const { $backgroundColor: _backgroundColor, style, ...rest } = props;
   const tokens = useNativeTokens();
   return (
-    <Native.View
+    <View
       {...rest}
       style={[
         styles.updateOverlay,
@@ -202,10 +201,10 @@ const MobileUpdateAvailableOverlay = (
 };
 
 const MobileUpdateAvailablePanel = (
-  props: ComponentProps<typeof Native.View> & {},
+  props: ComponentProps<typeof View> & {},
 ) => {
   const { style, ...rest } = props;
-  return <Native.View {...rest} style={[styles.updatePanel, style]} />;
+  return <View {...rest} style={[styles.updatePanel, style]} />;
 };
 
 const MobileUpdateAnimatedItem = (
@@ -220,22 +219,20 @@ const MobileUpdateMemexLogo = (props: ComponentProps<typeof Image> & {}) => {
   return <Image {...rest} style={[styles.updateLogo, style]} />;
 };
 
-const MobileUpdateBottomAction = (
-  props: ComponentProps<typeof Native.View> & {},
-) => {
+const MobileUpdateBottomAction = (props: ComponentProps<typeof View> & {}) => {
   const { style, ...rest } = props;
-  return <Native.View {...rest} style={[styles.updateBottomAction, style]} />;
+  return <View {...rest} style={[styles.updateBottomAction, style]} />;
 };
 
 const MobileUpdateAvailableTitle = (
-  props: ComponentProps<typeof Native.Text> & {
+  props: ComponentProps<typeof Text> & {
     $textColor: string;
   },
 ) => {
   const { $textColor: _textColor, style, ...rest } = props;
   const tokens = useNativeTokens();
   return (
-    <Native.Text
+    <Text
       {...rest}
       style={[styles.updateTitle, { color: tokens.foreground }, style]}
     />
@@ -243,12 +240,12 @@ const MobileUpdateAvailableTitle = (
 };
 
 const MobileUpdateAvailableSubtitle = (
-  props: ComponentProps<typeof Native.Text> & { $textColor: string },
+  props: ComponentProps<typeof Text> & { $textColor: string },
 ) => {
   const { $textColor: _textColor, style, ...rest } = props;
   const tokens = useNativeTokens();
   return (
-    <Native.Text
+    <Text
       {...rest}
       style={[styles.updateSubtitle, { color: tokens.mutedForeground }, style]}
     />
