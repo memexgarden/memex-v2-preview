@@ -93,6 +93,26 @@ describe("global UI cleanup of listeners", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("stops handling Escape when the demo library does not close", async () => {
+    const dispose = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("Demo storage failed"))
+      .mockResolvedValue(undefined);
+    const { globalLogic } = await setupLoadedGlobalUILogicTest({
+      disposeDemoContext: dispose,
+    });
+    const close = vi.fn();
+    globalLogic.registerOverlay({ id: "overlay-1", close });
+
+    await expect(globalLogic.cleanup()).rejects.toThrow("Logic cleanup failed");
+    await globalLogic.initialize();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+    );
+
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it("stops following the window size", async () => {
     const harness = await setupLoadedGlobalUILogicTest();
     const originalWidth = window.innerWidth;

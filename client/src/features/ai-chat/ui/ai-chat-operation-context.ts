@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AIChatComposerEvent } from "../types";
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
@@ -52,10 +53,13 @@ export interface AIChatLogicFields {
   providerApprovalExecutionIds: Map<string, string>;
   modelPreferenceUpdateId: number;
   availableModelsRequest: LatestRequest;
+  defaultSelectionRequest: LatestRequest;
   /** The thread draft kept aside while the composer edits a queued follow-up. */
 
   queuedFollowUpEditStash: JSONContent | null;
   threadRequest: LatestRequest;
+  /** Aborts when the chat opens another thread, changes account or closes. */
+  threadReads: AbortSignal;
   messageEditSnapshots: Map<string, JSONContent>;
   sharedThreadLinksRequest: LatestRequest;
   agentActivityClock: number | null;
@@ -94,7 +98,7 @@ export interface AIChatOperationContext {
   getSignal: () => AbortSignal;
   executeTask: (
     name: TaskName<AIChatState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
   subscribe: (listener: () => void) => () => void;
   registerCleanup: (cleanup: () => void) => () => void;
@@ -106,7 +110,7 @@ export interface AIChatOperationContext {
   continueReadOnlyThreadInNewThread: (
     messageId: number,
     options?: Parameters<typeof sendMessage>[2],
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
   defaultChatModel: () => PromptTemplateModel | null;
   generateThreadId: () => string;
   getEditorCacheId: (id: string) => string;
@@ -114,7 +118,9 @@ export interface AIChatOperationContext {
   handleSendMessageError: (error: unknown, context?: string) => void;
   hasValidOpenRouterApiKey: () => boolean;
   insufficientCreditsDisplayMessage: () => string;
-  loadOpenRouterFavoriteModelDetails: () => Promise<void>;
+  loadOpenRouterFavoriteModelDetails: (
+    signal: AbortSignal,
+  ) => Effect.Effect<void>;
   loadSelectedModelMetadata: (additionalModelIds?: string[]) => Promise<void>;
   openRouterApiKey: () => string;
   openRouterSelectedModelIds: () => string[];

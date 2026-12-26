@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ExtensionUninstallBridgeServiceInterface } from "./types";
 
 const UNINSTALL_REQUEST_TYPE = "MEMEX_EXTENSION_UNINSTALL_SELF_REQUEST";
@@ -26,21 +28,27 @@ function createRequestId(): string {
 }
 export class ExtensionUninstallBridgeService implements ExtensionUninstallBridgeServiceInterface {
   constructor(private readonly deps: { window: Window | undefined }) {}
-  async requestSelfUninstall(options?: { timeoutMs?: number }): Promise<void> {
-    if (!this.deps.window || typeof MessageChannel === "undefined") {
-      throw new Error("Extension uninstall bridge is not available");
-    }
-    const requestId = createRequestId();
-    const channel = new MessageChannel();
-    const timeoutMs =
-      options?.timeoutMs ?? DEFAULT_UNINSTALL_RESPONSE_TIMEOUT_MS;
-    await new Promise<void>((resolve, reject) => {
-      const timeout = this.deps.window?.setTimeout(() => {
-        channel.port1.close();
-        reject(
-          new Error("Installed extension did not respond to uninstall request"),
+  requestSelfUninstall(options?: { timeoutMs?: number }): Promise<void> {
+    return runBoundaryEffect(
+      this.requestSelfUninstallEffect(
+        options?.timeoutMs ?? DEFAULT_UNINSTALL_RESPONSE_TIMEOUT_MS,
+      ),
+    );
+  }
+
+  private requestSelfUninstallEffect(
+    timeoutMs: number,
+  ): Effect.Effect<void, unknown> {
+    return Effect.callback<void, unknown>((resume) => {
+      const extensionWindow = this.deps.window;
+      if (!extensionWindow || typeof MessageChannel === "undefined") {
+        resume(
+          Effect.fail(new Error("Extension uninstall bridge is not available")),
         );
-      }, timeoutMs);
+        return;
+      }
+      const requestId = createRequestId();
+      const channel = new MessageChannel();
       channel.port1.onmessage = (event: MessageEvent<unknown>) => {
         const response = event.data as ExtensionUninstallResponse;
         if (
@@ -49,26 +57,38 @@ export class ExtensionUninstallBridgeService implements ExtensionUninstallBridge
         ) {
           return;
         }
-        if (timeout != null) {
-          this.deps.window?.clearTimeout(timeout);
-        }
         channel.port1.close();
-        if (response.status === "started") {
-          resolve();
-          return;
-        }
-        reject(new Error(response.message));
+        resume(
+          response.status === "started"
+            ? Effect.void
+            : Effect.fail(new Error(response.message)),
+        );
       };
-      this.deps.window?.postMessage(
-        {
-          type: UNINSTALL_REQUEST_TYPE,
-          requestId,
-        },
-        this.deps.window.location.origin,
-        [channel.port2],
-      );
-    });
+      try {
+        extensionWindow.postMessage(
+          { type: UNINSTALL_REQUEST_TYPE, requestId },
+          extensionWindow.location.origin,
+          [channel.port2],
+        );
+      } catch (error) {
+        channel.port1.close();
+        resume(Effect.fail(error));
+        return;
+      }
+      return Effect.sync(() => channel.port1.close());
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: timeoutMs,
+        orElse: () =>
+          Effect.fail(
+            new Error(
+              "Installed extension did not respond to uninstall request",
+            ),
+          ),
+      }),
+    );
   }
+
   setupSelfUninstallBridge(uninstallSelf: () => Promise<void>): () => void {
     if (!this.deps.window) {
       throw new Error("Extension uninstall bridge is not available");

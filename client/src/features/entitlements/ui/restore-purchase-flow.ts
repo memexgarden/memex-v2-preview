@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
 import {
@@ -5,17 +7,7 @@ import {
   MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
 } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
 import type { MobileRestorePurchaseBridgeResult } from "../types";
-
-interface ReactNativeWebViewBridge {
-  postMessage(message: string): void;
-}
-
-type WindowWithMobileBridge = Window & {
-  ReactNativeWebView?: ReactNativeWebViewBridge;
-};
-
-const MOBILE_BRIDGE_WAIT_TIMEOUT_MS = 2000;
-const MOBILE_BRIDGE_WAIT_INTERVAL_MS = 50;
+import { requestNativePurchaseEffect } from "../utils/native-purchase-request";
 
 export interface RestorePurchaseFlowRequest {
   source: string;
@@ -25,35 +17,6 @@ export interface RestorePurchaseFlowRequest {
 
 export type RestorePurchaseFlowResult = MobileRestorePurchaseBridgeResult;
 
-function getReactNativeWebViewBridge(
-  windowObject: Window,
-): ReactNativeWebViewBridge | undefined {
-  const bridge = (windowObject as WindowWithMobileBridge).ReactNativeWebView;
-  return typeof bridge?.postMessage === "function" ? bridge : undefined;
-}
-
-async function postRestorePurchaseRequest(
-  windowObject: Window,
-  message: string,
-): Promise<void> {
-  const startedAt = Date.now();
-
-  while (Date.now() - startedAt < MOBILE_BRIDGE_WAIT_TIMEOUT_MS) {
-    const bridge = getReactNativeWebViewBridge(windowObject);
-    if (bridge) {
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ReactNativeWebView.postMessage takes only a message string, no targetOrigin
-      bridge.postMessage(message);
-      return;
-    }
-
-    await new Promise((resolve) =>
-      windowObject.setTimeout(resolve, MOBILE_BRIDGE_WAIT_INTERVAL_MS),
-    );
-  }
-
-  throw new Error("Mobile app bridge unavailable");
-}
-
 function isIOSMobileAppWebView(windowObject: Window): boolean {
   return isNativeHostCapabilityAvailable(
     windowObject,
@@ -61,59 +24,39 @@ function isIOSMobileAppWebView(windowObject: Window): boolean {
   );
 }
 
-export async function requestRestorePurchaseFlow(
+/** A started restore finishes for its account, so its wait takes no signal. */
+export function requestRestorePurchaseFlow(
   params: RestorePurchaseFlowRequest,
 ): Promise<RestorePurchaseFlowResult> {
-  const windowObject = params.windowObject ?? window;
-  const requestId = params.requestId ?? generateUUID();
+  return runBoundaryEffect(requestRestorePurchaseEffect(params));
+}
 
-  if (!isIOSMobileAppWebView(windowObject)) {
-    return {
-      requestId,
-      source: params.source,
-      outcome: "error",
-      error: "Restore purchase is only available in the iOS mobile app",
-    };
-  }
+function requestRestorePurchaseEffect(
+  params: RestorePurchaseFlowRequest,
+): Effect.Effect<RestorePurchaseFlowResult, unknown> {
+  return Effect.suspend(() => {
+    const { source } = params;
+    const windowObject = params.windowObject ?? window;
+    const requestId = params.requestId ?? generateUUID();
+    const fail = (error: string) =>
+      Effect.succeed({ requestId, source, outcome: "error" as const, error });
 
-  return new Promise<RestorePurchaseFlowResult>((resolve) => {
-    const handleResult = (event: Event) => {
-      const detail =
-        (event as CustomEvent<RestorePurchaseFlowResult>).detail ?? null;
-      if (!detail || detail.requestId !== requestId) {
-        return;
-      }
+    if (!isIOSMobileAppWebView(windowObject)) {
+      return fail("Restore purchase is only available in the iOS mobile app");
+    }
 
-      windowObject.removeEventListener(
-        MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
-        handleResult as EventListener,
-      );
-      resolve(detail);
-    };
-
-    windowObject.addEventListener(
-      MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
-      handleResult as EventListener,
-    );
-
-    void postRestorePurchaseRequest(
+    return requestNativePurchaseEffect<RestorePurchaseFlowResult>({
       windowObject,
-      JSON.stringify({
+      resultEventType: MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
+      request: {
         type: MOBILE_RESTORE_PURCHASE_REQUEST_MESSAGE_TYPE,
         requestId,
-        source: params.source,
-      }),
-    ).catch((error) => {
-      windowObject.removeEventListener(
-        MOBILE_RESTORE_PURCHASE_RESULT_EVENT_TYPE,
-        handleResult as EventListener,
-      );
-      resolve({
-        requestId,
-        source: params.source,
-        outcome: "error",
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+        source,
+      },
+    }).pipe(
+      Effect.catch((error) =>
+        fail(error instanceof Error ? error.message : String(error)),
+      ),
+    );
   });
 }

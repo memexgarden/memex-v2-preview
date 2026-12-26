@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { parseTimestamp } from "@app/common/features/core/utils/format-time";
@@ -296,24 +298,33 @@ export class TranscriptDisplayLogic extends Logic<
   }
 
   addSegmentsAsReference = async (segment: TranscriptSegment) => {
-    const addReference = (async () => {
-      const selectedSegmentKeys = new Set(this.state.selectedSegmentKeys);
-      selectedSegmentKeys.add(this.getSegmentSelectionKey(segment));
-
-      const segments = (this.currentInputs.transcript ?? []).filter(
-        (transcriptSegment) =>
-          selectedSegmentKeys.has(
-            this.getSegmentSelectionKey(transcriptSegment),
-          ),
-      );
-
-      await this.currentInputs.onAddSegmentsAsReference?.(segments);
-    })();
-    await this.executeTask("addReference", async () => {
-      await addReference;
-    });
-    await addReference;
+    if (this.state.addReferenceState === "running") return;
+    let failure: { error: unknown } | undefined;
+    // It finishes after the transcript closes.
+    await this.executeTask("addReference", () =>
+      this.addReferenceEffect(segment).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
+    if (failure) throw failure.error;
   };
+
+  private addReferenceEffect(segment: TranscriptSegment) {
+    const selectedSegmentKeys = new Set(this.state.selectedSegmentKeys);
+    selectedSegmentKeys.add(this.getSegmentSelectionKey(segment));
+    const segments = (this.currentInputs.transcript ?? []).filter(
+      (transcriptSegment) =>
+        selectedSegmentKeys.has(this.getSegmentSelectionKey(transcriptSegment)),
+    );
+    return cacheRead(async () =>
+      this.currentInputs.onAddSegmentsAsReference?.(segments),
+    );
+  }
 
   private clearSelectedSegmentIfCurrentTimeMatches() {
     const { selectedSegmentStart } = this.state;

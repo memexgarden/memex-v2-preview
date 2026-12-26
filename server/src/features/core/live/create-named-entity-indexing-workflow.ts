@@ -1,4 +1,3 @@
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ContentBodiesLogic } from "~/features/content-bodies/logic/content-bodies-logic";
 import { NamedEntitiesLogic } from "~/features/named-entities/logic/named-entities-logic";
 import { NamedEntityIndexingLogic } from "~/features/named-entities/logic/named-entity-indexing-logic";
@@ -19,6 +18,7 @@ export function createNamedEntityIndexingWorkflow(
     | "contentBodies",
     "openRouter" | "typeSafe" | "backendSentry" | "logger"
   >,
+  config: { extractionRequestConcurrency: number },
 ): NamedEntityIndexingLogic {
   const batchLimits = {
     maxBatchChars: getPositiveIntegerEnvValue("NAMED_ENTITY_MAX_BATCH_CHARS"),
@@ -29,13 +29,8 @@ export function createNamedEntityIndexingWorkflow(
       namedEntities: deps.storage.namedEntities,
       namedEntitiesQdrant: deps.storage.namedEntitiesQdrant,
     },
-    services: {
-      openRouter: deps.services.openRouter,
-      logger: deps.services.logger,
-    },
-    batchLimits,
-    createEvaluator: (userId) => {
-      const evaluator = new JevEvaluationLogic({
+    createEvaluator: (userId) =>
+      new JevEvaluationLogic({
         openRouter: deps.services.openRouter,
         typeSafe: deps.services.typeSafe,
         backendSentry: deps.services.backendSentry,
@@ -44,15 +39,7 @@ export function createNamedEntityIndexingWorkflow(
           processingJobId: crypto.randomUUID(),
           userId,
         }),
-      );
-      return {
-        hasApiKey: () => evaluator.hasApiKey(),
-        evaluate: (options) =>
-          runBoundaryEffect(evaluator.evaluate(options), {
-            signal: options.signal,
-          }),
-      };
-    },
+      ),
   });
 
   const contentBodies = new ContentBodiesLogic({
@@ -69,6 +56,7 @@ export function createNamedEntityIndexingWorkflow(
     },
     contentBodies,
     batchLimits,
+    extractionRequestConcurrency: config.extractionRequestConcurrency,
     batchLogging: {
       isVitest: isVitestRuntime(),
       verbose: isVerboseBatchLoggingEnabled(),

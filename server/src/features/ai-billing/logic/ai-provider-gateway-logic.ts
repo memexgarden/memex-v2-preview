@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
+import { closeUnreadBody } from "../../core/utils/close-unread-body";
 import {
   AiProviderGatewayError,
   CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
@@ -25,7 +27,7 @@ export class AiProviderGatewayLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async dispatch({
+  dispatch({
     body,
     headers,
     signal,
@@ -33,74 +35,96 @@ export class AiProviderGatewayLogic extends Logic<
     body: ChatCompletionBody;
     headers: Headers;
     signal: AbortSignal;
-  }): Promise<Response> {
-    const requestContext = parseAiProviderGatewayRequestContext({
-      headers,
-      requestedModelId: body.model,
-    });
-    const credentials = this.deps.storage.openRouterCredentials;
-    const { modelSelection, userId } = requestContext;
-    const credential =
-      modelSelection?.kind === "custom" && userId
-        ? await this.resolveCredential(userId)
-        : undefined;
-    const { openRouter } = this.deps.services;
-    if (!openRouter.proxyChatCompletions) {
-      throw new Error(
-        "The configured OpenRouter service does not support gateway proxying",
-      );
-    }
-    const response = await openRouter.proxyChatCompletions({
-      body,
-      apiKey: credential?.apiKey,
-      signal,
-    });
-    // A 403 is a content-filter block, so it passes through like other errors.
-    if (credential && userId && [401, 402].includes(response.status)) {
-      if (response.status !== 402) {
-        await credentials.markCredentialInvalid({
-          userId,
-          credentialIv: credential.credentialIv,
-        });
+  }): Effect.Effect<Response, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { modelSelection, userId } = yield* Effect.try({
+        try: () =>
+          parseAiProviderGatewayRequestContext({
+            headers,
+            requestedModelId: body.model,
+          }),
+        catch: (error) => error,
+      });
+      const credentials = this.deps.storage.openRouterCredentials;
+      const credential =
+        modelSelection?.kind === "custom" && userId
+          ? yield* this.resolveCredential(userId)
+          : undefined;
+      const { openRouter } = this.deps.services;
+      if (!openRouter.proxyChatCompletions) {
+        return yield* Effect.fail(
+          new Error(
+            "The configured OpenRouter service does not support gateway proxying",
+          ),
+        );
       }
-      throw new AiProviderGatewayError(
-        "provider_key_invalid",
-        "OpenRouter rejected the configured key",
-      );
-    }
-    const responseHeaders = new Headers(response.headers);
-    responseHeaders.delete("content-encoding");
-    responseHeaders.delete("content-length");
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: responseHeaders,
+      const response = yield* openRouter.proxyChatCompletions({
+        body,
+        apiKey: credential?.apiKey,
+        signal,
+      });
+      // A 403 is a content-filter block, so it passes through like other errors.
+      if (credential && userId && [401, 402].includes(response.status)) {
+        yield* closeUnreadBody(response);
+        if (response.status !== 402) {
+          yield* Effect.tryPromise({
+            try: () =>
+              credentials.markCredentialInvalid({
+                userId,
+                credentialIv: credential.credentialIv,
+              }),
+            catch: (error) => error,
+          }).pipe(Effect.uninterruptible);
+        }
+        return yield* Effect.fail(
+          new AiProviderGatewayError(
+            "provider_key_invalid",
+            "OpenRouter rejected the configured key",
+          ),
+        );
+      }
+      const responseHeaders = new Headers(response.headers);
+      responseHeaders.delete("content-encoding");
+      responseHeaders.delete("content-length");
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders,
+      });
     });
   }
 
-  private async resolveCredential(userId: string) {
-    const credential =
-      await this.deps.storage.openRouterCredentials.getCredentialForDispatch(
-        userId,
-      );
-    if (!credential.status.valid)
-      throw new AiProviderGatewayError(
-        credential.status.configured
-          ? "provider_key_invalid"
-          : "provider_key_missing",
-        credential.status.configured
-          ? "The configured OpenRouter key is invalid"
-          : CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
-      );
-    if (!credential.apiKey || !credential.credentialIv)
-      throw new AiProviderGatewayError(
-        "provider_key_invalid",
-        "The configured OpenRouter key could not be decrypted",
-      );
-    return {
-      apiKey: credential.apiKey,
-      credentialIv: credential.credentialIv,
-    };
+  private resolveCredential(
+    userId: string,
+  ): Effect.Effect<{ apiKey: string; credentialIv: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { status, apiKey, credentialIv } = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.storage.openRouterCredentials.getCredentialForDispatch(
+            userId,
+          ),
+        catch: (error) => error,
+      });
+      if (!status.valid) {
+        return yield* Effect.fail(
+          new AiProviderGatewayError(
+            status.configured ? "provider_key_invalid" : "provider_key_missing",
+            status.configured
+              ? "The configured OpenRouter key is invalid"
+              : CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
+          ),
+        );
+      }
+      if (!apiKey || !credentialIv) {
+        return yield* Effect.fail(
+          new AiProviderGatewayError(
+            "provider_key_invalid",
+            "The configured OpenRouter key could not be decrypted",
+          ),
+        );
+      }
+      return { apiKey, credentialIv };
+    });
   }
 }
 

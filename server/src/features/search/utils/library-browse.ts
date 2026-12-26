@@ -244,10 +244,11 @@ export const streamLibraryBrowse = Effect.fnUntraced(function* (
   if (prepared.requiresServerSideSearchPrep)
     throw new Error("Library browse requires an empty query");
   const resolvedFilters = yield* Effect.tryPromise({
-    try: () =>
+    try: (signal) =>
       deps.searchWorkflow.resolveSearchFilterViewKeywords({
         userId,
         filters: prepared.searchParams.filters,
+        signal,
       }),
     catch: (error) => error,
   });

@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attemptSync } from "../../core/utils/attempt";
 
 // Shared searches replace the effective user with the library owner. Keep
 // the verified caller's read-only policy when that owner is a different user.
@@ -51,19 +53,48 @@ function normalizeTid(value: string | null | undefined): string | undefined {
  *   authenticated `userId`.
  * - Otherwise, use the authenticated `userId` or return no effective user.
  */
-export async function resolveEffectiveSearchUser(params: {
+export function resolveEffectiveSearchUser(params: {
   deps: FunctionHandlerDeps;
   twitterBotDashboardTid?: string | null;
   demoSlug?: string | null;
-}): Promise<SearchPreviewResolution> {
-  const { resolveLandingDemoOwnerUserId } = params.deps.searchRuntimeWorkflow;
-  const tid = normalizeTid(params.twitterBotDashboardTid);
-  if (tid) {
-    const viewer = await params.deps.twitterBotWorkflow.resolveDashboardViewer({
-      tid,
-      userId: params.deps.userId,
-    });
-    if (viewer.status !== "active") {
+}): Effect.Effect<SearchPreviewResolution, unknown> {
+  return Effect.gen(function* () {
+    const { resolveLandingDemoOwnerUserId } = params.deps.searchRuntimeWorkflow;
+    const tid = normalizeTid(params.twitterBotDashboardTid);
+    if (tid) {
+      const viewer =
+        yield* params.deps.twitterBotWorkflow.resolveDashboardViewer({
+          tid,
+          userId: params.deps.userId,
+        });
+      if (viewer.status !== "active") {
+        return {
+          effectiveUserId: null,
+          isTwitterBotPreview: false,
+        };
+      }
+
+      return {
+        effectiveUserId: viewer.userId,
+        isTwitterBotPreview: true,
+        twitterHandle: viewer.twitterHandle,
+      };
+    }
+
+    const demoOwnerUserId = yield* attemptSync(() =>
+      resolveLandingDemoOwnerUserId(params.demoSlug, {
+        apiUrl: params.deps.getApiUrl(),
+      }),
+    );
+    if (demoOwnerUserId) {
+      return {
+        effectiveUserId: demoOwnerUserId,
+        isTwitterBotPreview: false,
+        isDemo: true,
+      };
+    }
+
+    if (!params.deps.userId) {
       return {
         effectiveUserId: null,
         isTwitterBotPreview: false,
@@ -71,32 +102,8 @@ export async function resolveEffectiveSearchUser(params: {
     }
 
     return {
-      effectiveUserId: viewer.userId,
-      isTwitterBotPreview: true,
-      twitterHandle: viewer.twitterHandle,
+      effectiveUserId: params.deps.userId,
+      isTwitterBotPreview: false,
     };
-  }
-
-  const demoOwnerUserId = resolveLandingDemoOwnerUserId(params.demoSlug, {
-    apiUrl: params.deps.getApiUrl(),
   });
-  if (demoOwnerUserId) {
-    return {
-      effectiveUserId: demoOwnerUserId,
-      isTwitterBotPreview: false,
-      isDemo: true,
-    };
-  }
-
-  if (!params.deps.userId) {
-    return {
-      effectiveUserId: null,
-      isTwitterBotPreview: false,
-    };
-  }
-
-  return {
-    effectiveUserId: params.deps.userId,
-    isTwitterBotPreview: false,
-  };
 }

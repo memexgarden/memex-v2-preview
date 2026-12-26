@@ -1,10 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { PdfIngestionRunnerConfig, PdfIngestionRunner } from "../types";
 import {
-  triggerIndexContentBestEffort,
-  triggerAutoTagContentBestEffort,
-} from "../utils/pdf-content-dispatch";
-import {
   loadContentEntityMetadata,
   patchContentEntityMetadata,
   patchPdfFileMetadataBestEffort,
@@ -32,22 +28,14 @@ import type {
   PdfSinglePageOptions,
   PdfOpenJobOptions,
   PdfInitializeJobOptions,
-  PdfPageBatchOptions,
-  PdfFinalizeJobOptions,
   PdfInitializeSourceOptions,
-  PdfInitializeSourceResult,
   PdfIngestionOperationContext,
 } from "../utils/pdf-ingestion-logic-types";
 import { createPdfIngestionRunner } from "../utils/pdf-ingestion-runner";
-import {
-  fetchPdfIngestionJob,
-  fetchPendingPdfAutoTaggingRequests,
-  finalizePdfIngestionJob,
-} from "../utils/pdf-job-finalization";
+import { recordPdfIngestionProgress } from "../utils/pdf-job-finalization";
 import {
   markPdfIngestionJobFailed,
   initializePdfIngestionJob,
-  processPdfIngestionJob,
   createPdfIngestionJobForInitialize,
 } from "../utils/pdf-job-initialization";
 import {
@@ -55,15 +43,6 @@ import {
   enrichPdfMetadataFromFirstPagesBestEffort,
 } from "../utils/pdf-metadata-enrichment";
 import { openRouterChat } from "../utils/pdf-open-router-chat";
-import {
-  applyPdfPageOutcome,
-  processPdfIngestionPageBatch,
-} from "../utils/pdf-page-batch";
-import {
-  createPageFailureOutcome,
-  processPageLane,
-  processPdfPagesWithLaneScheduler,
-} from "../utils/pdf-page-lanes";
 import { processSinglePdfPage } from "../utils/pdf-page-transcription";
 import { initializePdfSource } from "../utils/pdf-source-initialization";
 import {
@@ -104,30 +83,13 @@ export class PdfIngestionLogic extends Logic<
   }
 
   createRunner(config: PdfIngestionRunnerConfig): PdfIngestionRunner {
-    return this.createPdfIngestionRunner({ config });
-  }
-  initializeSource(
-    payload: PdfInitializeSourceOptions["payload"],
-  ): Promise<PdfInitializeSourceResult> {
-    return this.initializePdfSource({ payload });
+    return createPdfIngestionRunner(this.operationContext, { config });
   }
 
   getPdfSourceStorageBucket() {
     return (
       this.deps.sourceStorageBucket?.trim() || DEFAULT_PDF_SOURCE_STORAGE_BUCKET
     );
-  }
-
-  triggerIndexContentBestEffort(
-    input: InputOf<typeof triggerIndexContentBestEffort>,
-  ) {
-    return triggerIndexContentBestEffort(this.operationContext, input);
-  }
-
-  triggerAutoTagContentBestEffort(
-    input: InputOf<typeof triggerAutoTagContentBestEffort>,
-  ) {
-    return triggerAutoTagContentBestEffort(this.operationContext, input);
   }
 
   uploadPdfCoverImage(input: PdfUploadCoverOptions) {
@@ -253,34 +215,8 @@ export class PdfIngestionLogic extends Logic<
     );
   }
 
-  createPageFailureOutcome(
-    input: Parameters<typeof createPageFailureOutcome>[0],
-  ) {
-    return createPageFailureOutcome(input);
-  }
-
-  processPageLane(input: InputOf<typeof processPageLane>) {
-    return processPageLane(this.operationContext, input);
-  }
-
-  processPdfPagesWithLaneScheduler(
-    input: InputOf<typeof processPdfPagesWithLaneScheduler>,
-  ) {
-    return processPdfPagesWithLaneScheduler(this.operationContext, input);
-  }
-
   processSinglePdfPage(input: PdfSinglePageOptions) {
     return processSinglePdfPage(this.operationContext, input);
-  }
-
-  fetchPdfIngestionJob(input: InputOf<typeof fetchPdfIngestionJob>) {
-    return fetchPdfIngestionJob(this.operationContext, input);
-  }
-
-  fetchPendingPdfAutoTaggingRequests(
-    input: InputOf<typeof fetchPendingPdfAutoTaggingRequests>,
-  ) {
-    return fetchPendingPdfAutoTaggingRequests(this.operationContext, input);
   }
 
   openPdfIngestionJobDocument(input: PdfOpenJobOptions) {
@@ -307,23 +243,9 @@ export class PdfIngestionLogic extends Logic<
     return initializePdfIngestionJob(this.operationContext, input);
   }
 
-  applyPdfPageOutcome(input: InputOf<typeof applyPdfPageOutcome>) {
-    return applyPdfPageOutcome(this.operationContext, input);
-  }
-
-  processPdfIngestionPageBatch(input: PdfPageBatchOptions) {
-    return processPdfIngestionPageBatch(this.operationContext, input);
-  }
-
-  finalizePdfIngestionJob(input: PdfFinalizeJobOptions) {
-    return finalizePdfIngestionJob(this.operationContext, input);
-  }
-
-  processPdfIngestionJob(input: InputOf<typeof processPdfIngestionJob>) {
-    return processPdfIngestionJob(this.operationContext, input);
-  }
-
-  createPdfIngestionRunner(input: { config: PdfIngestionRunnerConfig }) {
-    return createPdfIngestionRunner(this.operationContext, input);
+  recordPdfIngestionProgress(
+    input: InputOf<typeof recordPdfIngestionProgress>,
+  ) {
+    return recordPdfIngestionProgress(this.operationContext, input);
   }
 }

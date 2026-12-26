@@ -1,4 +1,5 @@
 import type { GetAvailableTagNamesOutput } from "@app/common/features/page-interactions/handlers/types";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -13,8 +14,10 @@ export async function getAvailableTagNames(
     throw new Error("Authentication required");
   }
 
-  const { tagNames } =
-    await deps.pageInteractionsRuntimeWorkflow.listAvailableTags({}, deps);
+  const { tagNames } = await runHandlerEffect(
+    deps.pageInteractionsRuntimeWorkflow.listAvailableTags({}, deps),
+    deps.request,
+  );
   return { tagNames };
 }
 

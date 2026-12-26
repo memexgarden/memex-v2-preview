@@ -1,12 +1,18 @@
+import { Effect } from "effect";
 import type { XAuth, XSyncApiServiceInterface } from "../types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
+import { attempt } from "../../core/utils/attempt";
 import { toOwnKeyAuth } from "./x-sync-items";
 import {
   releaseLikeListener,
-  subscribeOnOwnApp,
+  prepareOwnWebhook,
   deleteLikeSubscription,
   type LikeListenerDeps,
 } from "./x-like-listener";
+import {
+  isCredentialsFailure,
+  XSyncCredentialsError,
+} from "./x-sync-credentials-error";
 import { getEnabledFeeds, type XFeedSettingsDeps } from "./x-feed-settings";
 
 export type XKeySourceDeps = LikeListenerDeps &
@@ -30,118 +36,165 @@ export type XKeySourceDeps = LikeListenerDeps &
   };
 
 // Keeps connection.authMode equal to the keys resolveXApiAccess picks.
-export async function applyKeySource(
+export function applyKeySource(
   deps: XKeySourceDeps,
   userId: string,
-): Promise<void> {
-  const connection = await deps.storage.xSync.getConnection(userId);
-  if (!connection) {
-    return;
-  }
-
-  const access = await deps.resolveXApiAccess(userId);
-  if (access.source === "own_keys") {
-    if (connection.authMode !== "own_keys") {
-      const ownAuth = toOwnKeyAuth(access);
-      const account = await deps.services.xSync.getAccount(ownAuth.user);
-      if (account.id !== connection.xUserId) {
-        throw new Error(
-          `Your X API keys belong to @${account.username}, but X sync is connected to @${
-            connection.xUsername ?? connection.xUserId
-          }. Disconnect X sync and connect again.`,
-        );
-      }
-      await releaseLikeListener(deps, connection);
-      await deps.storage.xSync.setAuthMode({
-        userId,
-        authMode: "own_keys",
-      });
-    }
-  } else if (connection.authMode !== "memex") {
-    // The keys are gone, so the listener on the user's app can no
-    // longer be removed from here; beforeOwnKeysChange removes it.
-    if (!connection.refreshToken) {
-      // Connected with own keys only, so there is no Memex sign-in
-      // to continue with.
-      await deps.storage.xSync.deleteConnection(userId);
+): Effect.Effect<void, unknown> {
+  const { xSync } = deps.storage;
+  return Effect.gen(function* () {
+    const connection = yield* xSync.getConnection(userId);
+    if (!connection) {
       return;
     }
-    await deps.storage.xSync.setLikeSubscriptionId({
-      userId,
-      subscriptionId: null,
-    });
-    await deps.storage.xSync.setOwnWebhook({
-      userId,
-      webhookId: null,
-      webhookKey: null,
-    });
-    await deps.storage.xSync.setAuthMode({
-      userId,
-      authMode: "memex",
-    });
-  }
-  await reconcileLikeSubscription(deps, userId);
+
+    const access = yield* attempt(() => deps.resolveXApiAccess(userId));
+    if (access.source === "own_keys") {
+      if (connection.authMode !== "own_keys") {
+        const account = yield* deps.services.xSync.getAccount(
+          toOwnKeyAuth(access).user,
+        );
+        if (account.id !== connection.xUserId) {
+          return yield* Effect.fail(
+            new XSyncCredentialsError(
+              `Your X API keys belong to @${account.username}, but X sync is connected to @${
+                connection.xUsername ?? connection.xUserId
+              }. Disconnect X sync and connect again.`,
+            ),
+          );
+        }
+        yield* releaseLikeListener(deps, connection);
+        yield* xSync.setAuthMode({ userId, authMode: "own_keys" });
+      }
+    } else if (connection.authMode !== "memex") {
+      // The keys are gone, so the listener on the user's app can no
+      // longer be removed from here; beforeOwnKeysChange removes it.
+      if (!connection.refreshToken) {
+        // Connected with own keys only, so there is no Memex sign-in
+        // to continue with.
+        yield* xSync.deleteConnection(userId);
+        return;
+      }
+      yield* xSync.setLikeSubscriptionId({ userId, subscriptionId: null });
+      yield* xSync.setOwnWebhook({ userId, webhookId: null, webhookKey: null });
+      yield* xSync.setAuthMode({ userId, authMode: "memex" });
+    }
+    yield* reconcileLikeSubscription(deps, userId);
+  });
 }
 
-export async function authorize(
+export function authorize(
   deps: XKeySourceDeps,
   connection: XSyncConnection,
-): Promise<XAuth> {
-  const access = await deps.resolveXApiAccess(connection.userId);
-  const expectedMode = access.source === "own_keys" ? "own_keys" : "memex";
-  if (connection.authMode !== expectedMode) {
-    await applyKeySource(deps, connection.userId);
-    connection.authMode = expectedMode;
-  }
-  if (access.source === "own_keys") {
-    return toOwnKeyAuth(access).user;
-  }
-  if (!connection.refreshToken) {
-    throw new Error("X connection has no refresh token");
-  }
+): Effect.Effect<XAuth, unknown> {
+  const { userId } = connection;
+  return Effect.gen(function* () {
+    const access = yield* attempt(() => deps.resolveXApiAccess(userId));
+    const expectedMode = access.source === "own_keys" ? "own_keys" : "memex";
+    if (connection.authMode !== expectedMode) {
+      yield* applyKeySource(deps, userId);
+      connection.authMode = expectedMode;
+      // The step above can use up the refresh token.
+      connection.refreshToken = yield* readRefreshToken(deps, userId);
+    }
+    if (access.source === "own_keys") {
+      return toOwnKeyAuth(access).user;
+    }
+    if (!connection.refreshToken) {
+      return yield* Effect.fail(
+        new XSyncCredentialsError("X connection has no refresh token"),
+      );
+    }
+    return {
+      kind: "oauth2" as const,
+      accessToken: yield* renewSignIn(deps, userId, connection.refreshToken),
+    };
+  });
+}
 
-  const refreshed = await deps.services.xSync.refreshAccessToken(
-    connection.refreshToken,
-  );
-  // X refresh tokens are single use, so the new one is stored first.
-  if (refreshed.refreshToken) {
-    await deps.storage.xSync.saveRefreshToken({
-      userId: connection.userId,
-      refreshToken: refreshed.refreshToken,
-    });
-  }
-  return { kind: "oauth2", accessToken: refreshed.accessToken };
+function readRefreshToken(
+  deps: XKeySourceDeps,
+  userId: string,
+): Effect.Effect<string | null, unknown> {
+  return deps.storage.xSync
+    .getConnection(userId)
+    .pipe(Effect.map((connection) => connection?.refreshToken ?? null));
+}
+
+/**
+ * X refresh tokens are single use. A stop between the answer of X and the
+ * record of the new token would end the user's sign-in.
+ */
+function renewSignIn(
+  deps: XKeySourceDeps,
+  userId: string,
+  refreshToken: string,
+): Effect.Effect<string, unknown> {
+  const { xSync } = deps.services;
+  return Effect.gen(function* () {
+    const renewed = yield* xSync.refreshAccessToken(refreshToken).pipe(
+      Effect.catch((error) =>
+        // Two operations of one user can read the same token. The later one is
+        // refused although the user's sign-in is still valid.
+        (isCredentialsFailure(error)
+          ? readRefreshToken(deps, userId)
+          : Effect.succeed(null)
+        ).pipe(
+          Effect.flatMap((latest) =>
+            !latest || latest === refreshToken
+              ? Effect.fail(error)
+              : xSync.refreshAccessToken(latest),
+          ),
+        ),
+      ),
+    );
+    const next = renewed.refreshToken;
+    if (next) {
+      yield* deps.storage.xSync.saveRefreshToken({
+        userId,
+        refreshToken: next,
+      });
+    }
+    return renewed.accessToken;
+  }).pipe(Effect.uninterruptible);
 }
 
 // The like listener lives on the app whose keys the connection uses:
 // Memex's webhook for Memex keys, a webhook on the user's own app for own
 // keys, so X bills each event to that app.
-export async function reconcileLikeSubscription(
+export function reconcileLikeSubscription(
   deps: XKeySourceDeps,
   userId: string,
-): Promise<void> {
-  const connection = await deps.storage.xSync.getConnection(userId);
-  if (!connection) {
-    return;
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const connection = yield* deps.storage.xSync.getConnection(userId);
+    if (!connection?.enabled) {
+      return;
+    }
 
-  const wantsLikes =
-    !connection.pausedAt &&
-    (await getEnabledFeeds(deps, userId)).includes("like");
-  if (wantsLikes && !connection.likeSubscriptionId) {
-    const subscriptionId =
-      connection.authMode === "own_keys"
-        ? await subscribeOnOwnApp(deps, connection)
-        : await deps.services.xSync.createLikeSubscription({
-            auth: await authorize(deps, connection),
-            xUserId: connection.xUserId,
-            webhookId: deps.webhookId,
-          });
-    await deps.storage.xSync.setLikeSubscriptionId({
-      userId,
-      subscriptionId,
-    });
-  } else if (!wantsLikes && connection.likeSubscriptionId) {
-    await deleteLikeSubscription(deps, connection);
-  }
+    const wantsLikes =
+      !connection.pausedAt &&
+      (yield* getEnabledFeeds(deps, userId)).includes("like");
+    if (wantsLikes && !connection.likeSubscriptionId) {
+      const listener =
+        connection.authMode === "own_keys"
+          ? yield* prepareOwnWebhook(deps, connection)
+          : {
+              auth: yield* authorize(deps, connection),
+              webhookId: deps.webhookId,
+            };
+      yield* deps.services.xSync
+        .createLikeSubscription({ ...listener, xUserId: connection.xUserId })
+        .pipe(
+          Effect.flatMap((subscriptionId) =>
+            deps.storage.xSync.setLikeSubscriptionId({
+              userId,
+              subscriptionId,
+            }),
+          ),
+          Effect.uninterruptible,
+        );
+    } else if (!wantsLikes && connection.likeSubscriptionId) {
+      yield* deleteLikeSubscription(deps, connection);
+    }
+  });
 }

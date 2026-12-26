@@ -5,19 +5,22 @@ import {
   createView,
   deleteView,
   enablePrivateBetaFeature,
-  savePage,
   signIn,
   switchAccount,
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
+import { interruptViewSharingChanges } from "../../fixtures-routes.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
+import { FilterSidebarPageObject } from "../../page-objects/filter-sidebar-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
+import {
+  PHONE_VIEWPORT,
+  PhoneDashboardPageObject,
+} from "../../page-objects/phone-dashboard-page-object.ts";
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
-// A real public page; its title is the one Wikipedia serves.
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PAGE_TITLE = "Sourdough - Wikipedia";
 const VIEW_TITLE = "Bread reading";
 
 interface SharedResourceRow {
@@ -36,7 +39,7 @@ describe("share a view by link", () => {
     const owner = await accounts.create({ name: "Ada Baker" });
     const recipient = await accounts.create({ name: "Ben Reader" });
     await enablePrivateBetaFeature(owner, "sharingViews");
-    await savePage(owner, PAGE_URL);
+    const [page] = await saveCapturedPagesFromTwoDomains(owner);
     const view = await createView(owner, VIEW_TITLE, { type: "library" });
     try {
       await signIn(app, browser, owner);
@@ -60,7 +63,7 @@ describe("share a view by link", () => {
       await switchAccount(app, browser, recipient);
       await app.open(`${address.pathname}${address.search}`);
 
-      await expect(library.card(PAGE_TITLE)).toBeVisible();
+      await expect(library.card(page.title)).toBeVisible();
     } finally {
       await deleteView(owner, view.id);
     }
@@ -109,7 +112,7 @@ describe("share a view by link", () => {
     const owner = await accounts.create({ name: "Ada Baker" });
     const recipient = await accounts.create({ name: "Ben Reader" });
     await enablePrivateBetaFeature(owner, "sharingViews");
-    await savePage(owner, PAGE_URL);
+    const [page] = await saveCapturedPagesFromTwoDomains(owner);
     const view = await createView(owner, VIEW_TITLE, { type: "library" });
     try {
       await signIn(app, browser, owner);
@@ -133,12 +136,11 @@ describe("share a view by link", () => {
         .toEqual([]);
       await switchAccount(app, browser, recipient);
       await app.open(`${address.pathname}${address.search}`);
-      // The refusal shows as the app's raw search error (reported as a
-      // product issue: a 500 instead of an "unavailable" message).
+      // The app's text, observed in a run.
       await expect(
-        sharing.viewMessage(/View access not granted/),
+        sharing.viewMessage(/Shared invite not found.*has been revoked/),
       ).toBeVisible();
-      await expect(library.card(PAGE_TITLE)).toBeHidden();
+      await expect(library.card(page.title)).toBeHidden();
     } finally {
       await deleteView(owner, view.id);
     }
@@ -169,6 +171,81 @@ describe("share a view by link", () => {
       await expect(sharing.removeConfirmation).toBeHidden();
       await expect(sharing.linkAddresses).toHaveCount(1);
       expect((await linkRows(backend, owner, view.id)).length).toBe(1);
+    } finally {
+      await deleteView(owner, view.id);
+    }
+  });
+
+  test("says in plain words that a link or an access change failed", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const owner = await accounts.create({ name: "Ada Baker" });
+    await enablePrivateBetaFeature(owner, "sharingViews");
+    const view = await createView(owner, VIEW_TITLE, { type: "library" });
+    try {
+      await signIn(app, browser, owner);
+      const library = new LibraryPageObject(app, screen);
+      const sharing = new ViewShareDialogPageObject(app, screen);
+      await library.goto();
+      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.createLinkButton.click();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+      await interruptViewSharingChanges(browser);
+
+      await sharing.createLinkButton.click();
+      await expect(
+        sharing.message("Could not create the View link. Try again."),
+      ).toBeVisible();
+
+      await sharing.keylessSwitch.click();
+      await expect(
+        sharing.message(
+          "Could not change the access to your View. The earlier access may still apply.",
+        ),
+      ).toBeVisible();
+      await expect(sharing.keylessSwitch).not.toBeChecked();
+
+      await sharing.removeLinkButtons.click();
+      await sharing.confirmRemoveLink();
+      await expect(
+        sharing.message(
+          "Could not remove the link of your View. The link may still work.",
+        ),
+      ).toBeVisible();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+    } finally {
+      await deleteView(owner, view.id);
+    }
+  });
+
+  test("fits the share dialog on a phone, with the access switch in reach", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const owner = await accounts.create({ name: "Ada Baker" });
+    await enablePrivateBetaFeature(owner, "sharingViews");
+    const view = await createView(owner, VIEW_TITLE, { type: "library" });
+    try {
+      await signIn(app, browser, owner);
+      const phone = new PhoneDashboardPageObject(app, browser, screen);
+      const sidebar = new FilterSidebarPageObject(app, screen);
+      const sharing = new ViewShareDialogPageObject(app, screen);
+      await phone.goto();
+      await sidebar.openFilters();
+      await sidebar.chooseViewAction(VIEW_TITLE, "Share");
+      await sharing.createLinkButton.click();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+
+      await expect
+        .poll(() => sharing.dialogEdges())
+        .toEqual({ left: 0, right: PHONE_VIEWPORT.width });
+      await sharing.keylessSwitch.click();
+      await expect(sharing.keylessSwitch).toBeChecked();
     } finally {
       await deleteView(owner, view.id);
     }

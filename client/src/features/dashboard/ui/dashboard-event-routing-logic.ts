@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
@@ -78,28 +80,31 @@ export class DashboardEventRoutingLogic extends Logic<
     });
   }
 
-  private async routeEvent(
+  /** A requested command runs to its end, also after the dashboard closes. */
+  private routeEvent(
     event: Parameters<typeof withDefaultInstantExecutePrompt>[0],
   ): Promise<void> {
-    const eventWithDefaultPrompt = await withDefaultInstantExecutePrompt(
-      event,
-      this.deps.promptTemplates,
+    const { promptTemplates, services } = this.deps;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const eventWithDefaultPrompt = yield* Effect.tryPromise({
+          try: () => withDefaultInstantExecutePrompt(event, promptTemplates),
+          catch: (error) => error,
+        });
+        const commands = normalizeDashboardEventWithDiagnostics({
+          event: eventWithDefaultPrompt,
+          logger: services.logger,
+        });
+        yield* routeDashboardEventCommands(commands, this.getHandlers()).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed dashboard event command even after the dashboard closes.
+              services.logger.error("Error routing dashboard event", { error }),
+            ),
+          ),
+        );
+      }),
     );
-    const commands = normalizeDashboardEventWithDiagnostics({
-      event: eventWithDefaultPrompt,
-      logger: this.deps.services.logger,
-    });
-    if (commands.length === 0) {
-      return;
-    }
-    try {
-      await routeDashboardEventCommands(commands, this.getHandlers());
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the requested dashboard command is logged also after the dashboard closes.
-      this.deps.services.logger.error("Error routing dashboard event", {
-        error,
-      });
-    }
   }
 
   private getHandlers(): DashboardEventRouterHandlers {

@@ -6,7 +6,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { computeReleaseTargetHashes } from "./deploy/release/target-hashes.mjs";
-import { RELEASE_TARGET_IDS } from "./deploy/release/targets.mjs";
+import {
+  HOSTED_TARGET_IDS,
+  RELEASE_TARGET_IDS,
+} from "./deploy/release/targets.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -99,7 +102,9 @@ test("computes hashes for every contract target and isolates changes per target"
   assert.equal(sdkHashes.extension, base.extension);
   assert.equal(sdkHashes.obsidian, base.obsidian);
   assert.equal(sdkHashes["plugin-claude"], base["plugin-claude"]);
-  assert.equal(sdkHashes.backend, base.backend);
+  for (const targetId of HOSTED_TARGET_IDS) {
+    assert.equal(sdkHashes[targetId], base[targetId], `sdk -> ${targetId}`);
+  }
 
   // Obsidian source change affects only obsidian.
   const obsidianHashes = await computeReleaseTargetHashes({
@@ -109,7 +114,13 @@ test("computes hashes for every contract target and isolates changes per target"
   assert.notEqual(obsidianHashes.obsidian, base.obsidian);
   assert.equal(obsidianHashes.sdk, base.sdk);
   assert.equal(obsidianHashes.extension, base.extension);
-  assert.equal(obsidianHashes.backend, base.backend);
+  for (const targetId of HOSTED_TARGET_IDS) {
+    assert.equal(
+      obsidianHashes[targetId],
+      base[targetId],
+      `obsidian -> ${targetId}`,
+    );
+  }
 
   // Extension source change affects only extension.
   const extensionHashes = await computeReleaseTargetHashes({
@@ -119,9 +130,93 @@ test("computes hashes for every contract target and isolates changes per target"
   assert.notEqual(extensionHashes.extension, base.extension);
   assert.equal(extensionHashes.obsidian, base.obsidian);
   assert.equal(extensionHashes.sdk, base.sdk);
-  assert.equal(extensionHashes.backend, base.backend);
+  for (const targetId of HOSTED_TARGET_IDS) {
+    assert.equal(
+      extensionHashes[targetId],
+      base[targetId],
+      `extension -> ${targetId}`,
+    );
+  }
 
-  // Claude plugin manifest change affects only plugin-claude (and backend web currently includes client/touchpoints/agent-plugins).
+  // Hosted web-only change affects web and does not touch edge, migrations, or any Railway service.
+  const webHashes = await computeReleaseTargetHashes({
+    repoRoot,
+    ref: commitChanging(
+      "client/src/features/app-entry-points/utils/paths.ts",
+      scratch,
+    ),
+  });
+  assert.notEqual(webHashes.web, base.web);
+  for (const targetId of HOSTED_TARGET_IDS) {
+    if (targetId === "web") continue;
+    assert.equal(webHashes[targetId], base[targetId], `web -> ${targetId}`);
+  }
+
+  // Edge router change affects only edge.
+  const edgeHashes = await computeReleaseTargetHashes({
+    repoRoot,
+    ref: commitChanging(
+      "server/services/cloudflare/edge-router/src/server.ts",
+      scratch,
+    ),
+  });
+  assert.notEqual(edgeHashes.edge, base.edge);
+  for (const targetId of HOSTED_TARGET_IDS) {
+    if (targetId === "edge") continue;
+    assert.equal(edgeHashes[targetId], base[targetId], `edge -> ${targetId}`);
+  }
+
+  // Auth service change affects only backend-auth (credential.mjs is shared, server.mjs is auth-only).
+  const authHashes = await computeReleaseTargetHashes({
+    repoRoot,
+    ref: commitChanging("server/services/railway/auth/server.mjs", scratch),
+  });
+  assert.notEqual(authHashes["backend-auth"], base["backend-auth"]);
+  for (const targetId of HOSTED_TARGET_IDS) {
+    if (targetId === "backend-auth") continue;
+    assert.equal(authHashes[targetId], base[targetId], `auth -> ${targetId}`);
+  }
+
+  // Serverless-only function change affects only backend-functions-serverless.
+  const serverlessFnHashes = await computeReleaseTargetHashes({
+    repoRoot,
+    ref: commitChanging("server/functions/resolve-short-url/index.ts", scratch),
+  });
+  assert.notEqual(
+    serverlessFnHashes["backend-functions-serverless"],
+    base["backend-functions-serverless"],
+  );
+  for (const targetId of HOSTED_TARGET_IDS) {
+    if (targetId === "backend-functions-serverless") continue;
+    assert.equal(
+      serverlessFnHashes[targetId],
+      base[targetId],
+      `serverless fn -> ${targetId}`,
+    );
+  }
+
+  // Migration-only change affects only backend-migrations.
+  const migrationHashes = await computeReleaseTargetHashes({
+    repoRoot,
+    ref: commitChanging(
+      "server/database/migrations/20261224120000_let_core_find_interrupted_work.sql",
+      scratch,
+    ),
+  });
+  assert.notEqual(
+    migrationHashes["backend-migrations"],
+    base["backend-migrations"],
+  );
+  for (const targetId of HOSTED_TARGET_IDS) {
+    if (targetId === "backend-migrations") continue;
+    assert.equal(
+      migrationHashes[targetId],
+      base[targetId],
+      `migration -> ${targetId}`,
+    );
+  }
+
+  // Claude plugin manifest change affects only plugin-claude (and web currently includes client/touchpoints/agent-plugins).
   const claudeHashes = await computeReleaseTargetHashes({
     repoRoot,
     ref: commitChanging(

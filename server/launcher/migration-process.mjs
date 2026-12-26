@@ -8,80 +8,59 @@ import process from "node:process";
 export function runCommand(
   command,
   args,
-  { cwd, env = {}, inherit = false } = {},
+  { cwd, env = {}, inherit = false, encoding = "utf8" } = {},
 ) {
-  return new Promise((resolve, reject) => {
+  return Effect.callback((resume) => {
     const child = spawn(command, args, {
       cwd,
       env: { ...process.env, ...env },
       stdio: inherit ? "inherit" : ["ignore", "pipe", "pipe"],
     });
-    let stdout = "";
+    const stdout = [];
     let stderr = "";
     if (!inherit) {
       child.stdout.on("data", (chunk) => {
-        stdout += chunk.toString("utf8");
+        stdout.push(chunk);
       });
       child.stderr.on("data", (chunk) => {
         stderr += chunk.toString("utf8");
       });
     }
-    child.once("error", reject);
+    child.once("error", (error) => resume(Effect.fail(error)));
     child.once("close", (code) => {
-      if (code === 0) resolve({ stdout, stderr });
-      else {
-        reject(
-          new Error(
-            `${command} ${args.join(" ")} exited with ${code}${stderr ? `:\n${stderr.slice(-2000)}` : ""}`,
+      if (code !== 0) {
+        resume(
+          Effect.fail(
+            new Error(
+              `${command} ${args.join(" ")} exited with ${code}${stderr ? `:\n${stderr.slice(-2000)}` : ""}`,
+            ),
           ),
         );
+        return;
       }
+      const output = Buffer.concat(stdout);
+      resume(
+        Effect.succeed({
+          stdout: encoding === "buffer" ? output : output.toString(encoding),
+          stderr,
+        }),
+      );
     });
   });
 }
 
-export function runToFile(command, args, outputPath, { cwd, env = {} } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      env: { ...process.env, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const chunks = [];
-    let stderr = "";
-    child.stdout.on("data", (chunk) => chunks.push(chunk));
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString("utf8");
-    });
-    child.once("error", reject);
-    child.once("close", (code) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (code !== 0) {
-            reject(
-              new Error(
-                `${command} ${args.join(" ")} exited with ${code}${stderr ? `:\n${stderr.slice(-2000)}` : ""}`,
-              ),
-            );
-            return;
-          }
-          try {
-            yield* guarded(
-              io(() =>
-                writeFile(outputPath, Buffer.concat(chunks), {
-                  mode: 0o600,
-                }),
-              ),
-            );
-            resolve();
-          } catch (error) {
-            reject(error);
-          }
-        }),
-      ),
-    );
+export const runToFile = Effect.fnUntraced(function* (
+  command,
+  args,
+  outputPath,
+  options = {},
+) {
+  const { stdout } = yield* runCommand(command, args, {
+    ...options,
+    encoding: "buffer",
   });
-}
+  yield* io(() => writeFile(outputPath, stdout, { mode: 0o600 }));
+});
 
 export const waitForHttp = Effect.fnUntraced(function* (
   url,
@@ -115,18 +94,16 @@ export const waitForPg = Effect.fnUntraced(function* (
   while (isAlive() && Date.now() < deadline) {
     try {
       yield* guarded(
-        io(() =>
-          runCommand(pgIsReadyBin, [
-            "-h",
-            config.pgSocketDir,
-            "-p",
-            String(config.ports.postgres),
-            "-U",
-            config.pgUser,
-            "-d",
-            config.pgDatabase,
-          ]),
-        ),
+        runCommand(pgIsReadyBin, [
+          "-h",
+          config.pgSocketDir,
+          "-p",
+          String(config.ports.postgres),
+          "-U",
+          config.pgUser,
+          "-d",
+          config.pgDatabase,
+        ]),
       );
       return true;
     } catch {
@@ -213,8 +190,12 @@ BEGIN
 END
 $$;
 `;
-    yield* io(() =>
-      runCommand(psqlBin, [targetDbUrl, "-v", "ON_ERROR_STOP=1", "-c", sql]),
-    );
+    yield* runCommand(psqlBin, [
+      targetDbUrl,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      sql,
+    ]);
   },
 );

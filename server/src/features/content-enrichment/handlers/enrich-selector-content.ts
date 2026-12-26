@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
@@ -6,6 +7,8 @@ import {
   getPdfImageSelectorStoragePath,
 } from "~/features/core/utils/image-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 const PDF_IMAGE_SELECTOR_STORAGE_BUCKET = "pdf-assets";
 
@@ -99,10 +102,10 @@ function buildOutput(params: {
   };
 }
 
-export async function enrichSelectorContent(
+const enrichSelectorContentEffect = Effect.fnUntraced(function* (
   payload: EnrichSelectorContentInput,
   deps: FunctionHandlerDeps,
-): Promise<EnrichContentOutput> {
+): Effect.fn.Return<EnrichContentOutput, unknown> {
   const entityId = payload.entity_id?.trim();
   if (!entityId) {
     return {
@@ -112,8 +115,9 @@ export async function enrichSelectorContent(
     };
   }
 
-  const row = await deps.storage.contentEnrichment.getContentEntity(entityId);
-
+  const row = yield* attempt(() =>
+    deps.storage.contentEnrichment.getContentEntity(entityId),
+  );
   if (!row || row.type !== "selector") {
     return {
       success: true,
@@ -123,63 +127,57 @@ export async function enrichSelectorContent(
   }
 
   const metadata = toSelectorMetadata(row.metadata);
+  const output = {
+    rowId: row.id,
+    metadata,
+    updated: false,
+    includeEntity: payload.waitForEnrichment,
+  };
   if (metadata.selector_type !== "image") {
     return buildOutput({
-      rowId: row.id,
-      metadata,
-      updated: false,
+      ...output,
       message: "No-op: selector indexing bootstrap only",
-      includeEntity: payload.waitForEnrichment,
     });
   }
 
-  const existingDescription =
-    typeof (metadata as { description?: unknown }).description === "string" &&
-    (metadata as { description: string }).description.trim().length > 0
-      ? (metadata as { description: string }).description
-      : null;
-  const nextDescription =
-    existingDescription ??
-    (
-      await deps.imageAnalysisWorkflow.analyzeImage(
-        await downloadSelectorImage({
-          deps,
-          selectorId: row.id,
-        }),
-      )
-    ).content.trim();
+  const { description: storedDescription } = metadata as {
+    description?: unknown;
+  };
+  if (typeof storedDescription === "string" && storedDescription.trim()) {
+    return buildOutput(output);
+  }
 
-  if (!nextDescription) {
+  const image = yield* attempt(() =>
+    downloadSelectorImage({ deps, selectorId: row.id }),
+  );
+  const { content } = yield* attempt((signal) =>
+    deps.imageAnalysisWorkflow.analyzeImage(image, { signal }),
+  );
+  const description = content.trim();
+  if (!description) {
     return buildOutput({
-      rowId: row.id,
-      metadata,
-      updated: false,
+      ...output,
       message: "No-op: image selector enrichment unavailable",
-      includeEntity: payload.waitForEnrichment,
     });
   }
 
-  const patch =
-    nextDescription === existingDescription
-      ? {}
-      : {
-          description: nextDescription,
-        };
-
-  if (Object.keys(patch).length > 0) {
-    await deps.storage.pageInteractions.patchContentEntityMetadata({
+  yield* databaseStep(() =>
+    deps.storage.pageInteractions.patchContentEntityMetadata({
       contentEntityId: row.id,
-      patch,
-    });
-  }
-
+      patch: { description },
+    }),
+  );
   return buildOutput({
-    rowId: row.id,
-    metadata: {
-      ...metadata,
-      ...patch,
-    },
-    updated: Object.keys(patch).length > 0,
-    includeEntity: payload.waitForEnrichment,
+    ...output,
+    metadata: { ...metadata, description } as Partial<SelectorEntity>,
+    updated: true,
   });
+});
+
+export function enrichSelectorContent(
+  payload: EnrichSelectorContentInput,
+  deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
+): Promise<EnrichContentOutput> {
+  return runBoundaryEffect(enrichSelectorContentEffect(payload, deps), options);
 }

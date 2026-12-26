@@ -5,11 +5,14 @@ import type {
   TagFolder,
   TagsGlobalLogicPluginState,
 } from "@/features/tag-picker/types";
-import { DEFAULT_SPACE_BETWEEN } from "@/features/tag-picker/utils/item-order";
+import {
+  getChildFoldersToKeep,
+  getNextPosition,
+} from "@/features/tag-picker/utils/folder-tree";
 
 type TagFolders = TagsGlobalLogicPluginState["tagFolders"];
 type TagEntities = TagsGlobalLogicPluginState["tagEntities"];
-type TagLibrary = Pick<
+export type TagLibrary = Pick<
   TagsGlobalLogicPluginState,
   "tagFolders" | "tagEntities"
 >;
@@ -205,12 +208,7 @@ export function addViewToTagFolder(
   const nextMembers = targetFolder.members.filter(
     (member) => member.id !== params.viewId,
   );
-  const position =
-    params.position ??
-    (nextMembers.length > 0
-      ? Math.max(...nextMembers.map((member) => member.position)) +
-        DEFAULT_SPACE_BETWEEN
-      : DEFAULT_SPACE_BETWEEN);
+  const position = params.position ?? getNextPosition({ members: nextMembers });
   return {
     ...targetFolder,
     members: [
@@ -279,14 +277,12 @@ export function addNewItemToTagLibrary(
   };
 }
 
-/** The child folders of a deleted folder stay, without a parent. */
 export function deleteFromTagLibrary(
   { tagFolders, tagEntities }: TagLibrary,
   params: { id: string; type: "tag" | "folder" },
 ): TagLibrary {
   const { id, type } = params;
   const updatedTagFolders = { ...tagFolders };
-  const deletedFolder = type === "folder" ? tagFolders[id] : undefined;
 
   Object.keys(updatedTagFolders).forEach((folderId) => {
     updatedTagFolders[folderId] = {
@@ -297,13 +293,21 @@ export function deleteFromTagLibrary(
     };
   });
   if (type === "folder") {
-    for (const member of deletedFolder?.members ?? []) {
-      if (member.type === "folder" && updatedTagFolders[member.id]) {
-        updatedTagFolders[member.id] = {
-          ...updatedTagFolders[member.id],
-          parent_id: "",
-        };
-      }
+    const keptChildren = getChildFoldersToKeep(Object.values(tagFolders), {
+      deletedFolderId: id,
+      rootFolderId: getRootFolderId(tagFolders),
+    });
+    for (const { id: childId, parentId, position } of keptChildren) {
+      updatedTagFolders[childId] = {
+        ...updatedTagFolders[childId],
+        parent_id: parentId,
+      };
+      if (position === undefined) continue;
+      const parent = updatedTagFolders[parentId];
+      updatedTagFolders[parentId] = {
+        ...parent,
+        members: [...parent.members, { id: childId, type: "folder", position }],
+      };
     }
     delete updatedTagFolders[id];
   }
@@ -328,5 +332,81 @@ export function removeFromTagFolder(
       members: folder.members.filter((m) => m.id !== params.memberId),
       updated_at: Date.now(),
     },
+  };
+}
+
+export interface ShownChange<Value> {
+  before: Value;
+  shown: Value;
+}
+
+/** Undoes the fields that still have the value of the change. */
+function undoFields<Entry extends object>(
+  current: Entry,
+  { before, shown }: ShownChange<Entry>,
+): Entry {
+  const entry = { ...current };
+  for (const key of Object.keys(before) as Array<keyof Entry>)
+    if (before[key] !== shown[key] && current[key] === shown[key])
+      entry[key] = before[key];
+  return entry;
+}
+
+/** Undoes the change of a folder that changed again after it. */
+function undoFolder(
+  current: TagFolder,
+  { before, shown }: ShownChange<TagFolder>,
+): TagFolder {
+  const byId = ({ members }: TagFolder) =>
+    Object.fromEntries(members.map((member) => [member.id, member]));
+  return {
+    ...undoFields(current, { before, shown }),
+    members: Object.values(
+      undoEntries(
+        byId(current),
+        { before: byId(before), shown: byId(shown) },
+        undoFields,
+      ),
+    ).sort((a, b) => a.position - b.position),
+  };
+}
+
+function undoEntries<Entry>(
+  current: Record<string, Entry>,
+  { before, shown }: ShownChange<Record<string, Entry>>,
+  undoEntry: (current: Entry, change: ShownChange<Entry>) => Entry,
+): Record<string, Entry> {
+  const entries = { ...current };
+  for (const id of Object.keys({ ...before, ...shown })) {
+    if (before[id] === shown[id]) continue;
+    if (current[id] === shown[id]) {
+      if (id in before) entries[id] = before[id];
+      else delete entries[id];
+    } else if (before[id] && shown[id] && current[id]) {
+      entries[id] = undoEntry(current[id], {
+        before: before[id],
+        shown: shown[id],
+      });
+    }
+  }
+  return entries;
+}
+
+/** Takes a shown change back. Later changes stay. */
+export function undoInTagLibrary(
+  current: TagLibrary,
+  { before, shown }: ShownChange<TagLibrary>,
+): TagLibrary {
+  return {
+    tagFolders: undoEntries(
+      current.tagFolders,
+      { before: before.tagFolders, shown: shown.tagFolders },
+      undoFolder,
+    ),
+    tagEntities: undoEntries(
+      current.tagEntities,
+      { before: before.tagEntities, shown: shown.tagEntities },
+      undoFields,
+    ),
   };
 }

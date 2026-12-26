@@ -22,6 +22,7 @@ import type {
   UpdateViewInput,
   UpdateViewOutput,
 } from "@app/common/features/views/types";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -77,24 +78,37 @@ export const createView = (
   input: CreateViewInput,
   deps: FunctionHandlerDeps,
 ): Promise<CreateViewOutput> =>
-  deps.viewsWorkflow.createView(input, deps.userId);
+  runHandlerEffect(
+    deps.viewsWorkflow.createView(input, deps.userId),
+    deps.request,
+  );
 
 export const updateView = (
   input: UpdateViewInput,
   deps: FunctionHandlerDeps,
 ): Promise<UpdateViewOutput> =>
-  deps.viewsWorkflow.updateView(input, deps.userId);
+  runHandlerEffect(
+    deps.viewsWorkflow.updateView(input, deps.userId),
+    deps.request,
+  );
 
 export const deleteView = (
   input: DeleteViewInput,
   deps: FunctionHandlerDeps,
 ): Promise<DeleteViewOutput> =>
-  deps.viewsWorkflow.deleteView(input, deps.userId);
+  runHandlerEffect(
+    deps.viewsWorkflow.deleteView(input, deps.userId),
+    deps.request,
+  );
 
 export const getView = (
   input: GetViewInput,
   deps: FunctionHandlerDeps,
-): Promise<GetViewOutput> => deps.viewsWorkflow.getView(input, deps.userId);
+): Promise<GetViewOutput> =>
+  runHandlerEffect(
+    deps.viewsWorkflow.getView(input, deps.userId),
+    deps.request,
+  );
 
 export const joinView = (
   input: JoinViewInput,
@@ -104,12 +118,14 @@ export const joinView = (
 export const listViews = (
   _input: ListViewsInput,
   deps: FunctionHandlerDeps,
-): Promise<ListViewsOutput> => deps.viewsWorkflow.listViews(deps.userId);
+): Promise<ListViewsOutput> =>
+  runHandlerEffect(deps.viewsWorkflow.listViews(deps.userId), deps.request);
 
 export const shareView = (
   input: ShareViewInput,
   deps: FunctionHandlerDeps,
-): Promise<ShareViewOutput> => deps.viewsWorkflow.shareView(input, deps);
+): Promise<ShareViewOutput> =>
+  runHandlerEffect(deps.viewsWorkflow.shareView(input, deps), deps.request);
 
 export const deleteSharedViewLink = (
   input: DeleteSharedViewLinkInput,
@@ -121,7 +137,10 @@ export const executeViewSearch = (
   input: ExecuteViewSearchInput,
   deps: FunctionHandlerDeps,
 ): Promise<ExecuteViewSearchOutput> =>
-  deps.viewsWorkflow.executeViewSearch(input, deps);
+  runHandlerEffect(
+    deps.viewsWorkflow.executeViewSearch(input, deps),
+    deps.request,
+  );
 
 export const addContentToView = (
   input: AddContentToViewInput,

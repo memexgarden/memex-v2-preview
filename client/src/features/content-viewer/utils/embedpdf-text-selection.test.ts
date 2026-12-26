@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { PdfErrorCode, type PdfErrorReason, Task } from "@embedpdf/models";
 import { expect, it } from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import {
   clearEmbedPdfTextSelectionForTooltipTransition,
   createEmbedPdfHighlightForCurrentSelection,
+  trackEmbedPdfTextSelection,
 } from "./embedpdf-text-selection";
 import {
   createAnnotationScope,
@@ -111,4 +114,87 @@ it("clears the text selection only when an annotation takes over", () => {
     });
   }
   expect(cleared).toBe(1);
+});
+
+/** The selection of a reader. The test answers each text read of the engine. */
+function trackSelection() {
+  const reads: Task<string[], PdfErrorReason>[] = [];
+  let change: (event: { documentId: string; selection: object | null }) => void;
+  const registry = createRegistry({
+    selection: {
+      onSelectionChange: (listener: typeof change) => {
+        change = listener;
+        return () => undefined;
+      },
+      forDocument: () => ({
+        getFormattedSelection: () => [],
+        getHighlightRects: () => ({}),
+        getBoundingRects: () => [],
+        getState: () => ({ selection: null, slices: {} }),
+        getSelectedText: () => {
+          const read = new Task<string[], PdfErrorReason>();
+          reads.push(read);
+          return read;
+        },
+      }),
+    },
+  });
+  const logger = new MemoryLoggerService();
+  let text: string | null = null;
+  const stop = trackEmbedPdfTextSelection({
+    registry,
+    services: { logger },
+    activeSelectionRef: { current: null },
+    onSelectionDataChanged: (selection) => {
+      text = selection?.data.selectedText ?? null;
+    },
+  });
+  return {
+    logger,
+    reads,
+    stop,
+    text: () => text,
+    select: (selection: object | null = {}) =>
+      change({ documentId: DOCUMENT_ID, selection }),
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+it("keeps the text of the newest selection when an older read ends later", async () => {
+  const { reads, select, text } = trackSelection();
+  select();
+  select();
+  reads[1]!.resolve(["newer"]);
+  await settle();
+  reads[0]!.resolve(["older"]);
+  await settle();
+  expect(text()).toBe("newer");
+});
+
+it.each(["cleared", "closed"])(
+  "ignores the text of a selection that is %s during the read",
+  async (end) => {
+    const { reads, select, stop, text } = trackSelection();
+    select();
+    if (end === "cleared") select(null);
+    else stop();
+    reads[0]!.resolve(["older"]);
+    await settle();
+    expect(text()).toBeNull();
+  },
+);
+
+it("forgets the older text when the read of a new selection fails", async () => {
+  const { logger, reads, select, text } = trackSelection();
+  select();
+  reads[0]!.resolve(["older"]);
+  await settle();
+  select();
+  reads[1]!.reject({ code: PdfErrorCode.Unknown, message: "broken" });
+  await settle();
+  expect(text()).toBeNull();
+  expect(logger.entries.map((entry) => entry.message)).toEqual([
+    "Failed to read the PDF text selection",
+  ]);
 });

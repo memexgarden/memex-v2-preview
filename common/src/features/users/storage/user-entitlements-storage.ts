@@ -1,3 +1,5 @@
+import { Effect, Schedule } from "effect";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
 import type {
   ConsumeUserUsageBalanceResult,
   PatchUserEntitlementsInput,
@@ -48,21 +50,18 @@ export interface UserEntitlementsWriteDeps {
   clearUserCache: (userId: string) => void;
 }
 
-export async function readEntitlement(
+export function readEntitlement(
   storage: CommonDataClient,
   userId: string,
-): Promise<UsageEntitlement | null> {
-  const { data, error } = await storage
-    .from("user_profiles")
-    .select("entitlements")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  return mapEntitlements(data?.entitlements) ?? null;
+): Effect.Effect<UsageEntitlement | null> {
+  return readDatabaseRow((signal) =>
+    storage
+      .from("user_profiles")
+      .select("entitlements")
+      .eq("id", userId)
+      .abortSignal(signal)
+      .maybeSingle(),
+  ).pipe(Effect.map((data) => mapEntitlements(data?.entitlements) ?? null));
 }
 
 export async function readEntitlementResolution(
@@ -100,36 +99,32 @@ export async function readEntitlementResolution(
   };
 }
 
-async function runEntitlementRpcWithRetry<Row>(params: {
-  run: () => Promise<{ data: Row[] | null; error: unknown }>;
-}): Promise<Row[] | null> {
-  for (let attempt = 1; attempt <= ENTITLEMENT_RPC_MAX_ATTEMPTS; attempt++) {
-    const { data, error } = await params.run();
-    if (!error) {
-      return data;
-    }
-
-    if (
-      !isRetryableEntitlementRpcError(error) ||
-      attempt === ENTITLEMENT_RPC_MAX_ATTEMPTS
-    ) {
-      throw error;
-    }
-
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, ENTITLEMENT_RPC_RETRY_BACKOFF_MS * attempt);
-    });
-  }
-
-  return null;
+/** Runs one atomic write. A lock conflict changed nothing, so it runs again. */
+function runEntitlementRpcWithRetry<Row>(
+  run: () => Promise<{ data: Row[] | null; error: unknown }>,
+): Effect.Effect<Row | undefined, unknown> {
+  return Effect.tryPromise({ try: run, catch: (error) => error }).pipe(
+    Effect.flatMap(({ data, error }) =>
+      error ? Effect.fail(error) : Effect.succeed(data?.[0]),
+    ),
+    Effect.retry({
+      while: isRetryableEntitlementRpcError,
+      schedule: Schedule.recurs(ENTITLEMENT_RPC_MAX_ATTEMPTS - 1).pipe(
+        Schedule.addDelay(({ attempt }) =>
+          Effect.succeed(ENTITLEMENT_RPC_RETRY_BACKOFF_MS * attempt),
+        ),
+      ),
+    }),
+    Effect.uninterruptible,
+  );
 }
 
-export async function patchEntitlementsViaRpc(
+export function patchEntitlementsViaRpc(
   deps: UserEntitlementsWriteDeps,
   params: PatchUserEntitlementsInput,
-): Promise<UsageEntitlement> {
-  const data = await runEntitlementRpcWithRetry<PatchEntitlementsRpcRow>({
-    run: () =>
+): Effect.Effect<UsageEntitlement, unknown> {
+  return Effect.gen(function* () {
+    const row = yield* runEntitlementRpcWithRetry<PatchEntitlementsRpcRow>(() =>
       deps.callRpc("memex_patch_user_entitlements", {
         p_user_id: params.userId,
         p_usage_balance_payg_micros_delta:
@@ -146,74 +141,77 @@ export async function patchEntitlementsViaRpc(
         p_updated_at_ms: params.updatedAt ?? null,
         p_self_host_preordered_at_ms: params.selfHostPreorderedAt ?? null,
       }),
-  });
+    );
+    if (!row) {
+      return yield* Effect.fail(
+        new Error("Entitlement patch RPC returned no data"),
+      );
+    }
+    deps.clearUserCache(params.userId);
 
-  const row = data?.[0];
-  if (!row) {
-    throw new Error("Entitlement patch RPC returned no data");
-  }
-  deps.clearUserCache(params.userId);
-
-  return {
-    createdAt: Number(row.created_at_ms ?? params.updatedAt ?? Date.now()),
-    updatedAt: Number(row.updated_at_ms ?? params.updatedAt ?? Date.now()),
-    status:
-      row.status === "cancelled"
-        ? "cancelled"
-        : row.status === "pristine"
-          ? "pristine"
-          : "active",
-    lemonsqueezyId: row.lemonsqueezy_id ?? undefined,
-    currentPlanId: resolveStoredBillingPlanId(row.current_plan_id),
-    usageBalancePaygMicros: normalizeUsageMicros(
-      Number(row.usage_balance_payg_micros ?? 0),
-    ),
-    usageBalanceSubscriptionMicros: normalizeUsageMicros(
-      Number(row.usage_balance_subscription_micros ?? 0),
-    ),
-  };
-}
-
-export async function consumeUsageBalanceViaRpc(
-  deps: UserEntitlementsWriteDeps,
-  input: {
-    userId: string;
-    usageMicros: number;
-    now?: number;
-  },
-): Promise<ConsumeUserUsageBalanceResult> {
-  const data = await runEntitlementRpcWithRetry<ConsumeUsageBalanceRpcRow>({
-    run: () =>
-      deps.callRpc("memex_consume_user_usage_balance", {
-        p_user_id: input.userId,
-        p_usage_micros: input.usageMicros,
-        p_updated_at_ms: input.now ?? null,
-      }),
-  });
-
-  const row = data?.[0];
-  if (!row) {
-    throw new Error("Usage balance consumption RPC returned no data");
-  }
-  if (row.success === true) {
-    deps.clearUserCache(input.userId);
-  }
-
-  return {
-    success: row.success === true,
-    reason:
-      row.reason === "insufficient_usage_balance" ||
-      row.reason === "missing_profile" ||
-      row.reason === "missing_entitlements"
-        ? row.reason
-        : "ok",
-    remainingUsageBalance: {
+    return {
+      createdAt: Number(row.created_at_ms ?? params.updatedAt ?? Date.now()),
+      updatedAt: Number(row.updated_at_ms ?? params.updatedAt ?? Date.now()),
+      status:
+        row.status === "cancelled"
+          ? "cancelled"
+          : row.status === "pristine"
+            ? "pristine"
+            : "active",
+      lemonsqueezyId: row.lemonsqueezy_id ?? undefined,
+      currentPlanId: resolveStoredBillingPlanId(row.current_plan_id),
       usageBalancePaygMicros: normalizeUsageMicros(
         Number(row.usage_balance_payg_micros ?? 0),
       ),
       usageBalanceSubscriptionMicros: normalizeUsageMicros(
         Number(row.usage_balance_subscription_micros ?? 0),
       ),
-    },
-  };
+    };
+  });
+}
+
+export function consumeUsageBalanceViaRpc(
+  deps: UserEntitlementsWriteDeps,
+  input: {
+    userId: string;
+    usageMicros: number;
+    now?: number;
+  },
+): Effect.Effect<ConsumeUserUsageBalanceResult, unknown> {
+  return Effect.gen(function* () {
+    const row = yield* runEntitlementRpcWithRetry<ConsumeUsageBalanceRpcRow>(
+      () =>
+        deps.callRpc("memex_consume_user_usage_balance", {
+          p_user_id: input.userId,
+          p_usage_micros: input.usageMicros,
+          p_updated_at_ms: input.now ?? null,
+        }),
+    );
+    if (!row) {
+      return yield* Effect.fail(
+        new Error("Usage balance consumption RPC returned no data"),
+      );
+    }
+    if (row.success === true) {
+      deps.clearUserCache(input.userId);
+    }
+
+    return {
+      success: row.success === true,
+      reason:
+        row.reason === "insufficient_usage_balance" ||
+        row.reason === "missing_profile" ||
+        row.reason === "missing_entitlements"
+          ? row.reason
+          : "ok",
+      remainingUsageBalance: {
+        usageBalancePaygMicros: normalizeUsageMicros(
+          Number(row.usage_balance_payg_micros ?? 0),
+        ),
+        usageBalanceSubscriptionMicros: normalizeUsageMicros(
+          Number(row.usage_balance_subscription_micros ?? 0),
+        ),
+      },
+    };
+  });
 }

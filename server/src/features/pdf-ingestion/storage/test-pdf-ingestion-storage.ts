@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { ObjectStorageError } from "@app/common/features/object-storage/types";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import type { PdfIngestionStorageInterface } from "./pdf-ingestion-storage";
 import type { PdfMetadata, PdfStoredContentEntity } from "../types";
 
@@ -28,6 +31,9 @@ type ObjectError = Awaited<
 
 const CREATED_AT = "2026-04-26T11:00:00.000Z";
 
+const objectNotFound = () =>
+  new ObjectStorageError("Object not found", 404, "NoSuchKey");
+
 function toBlob(bytes: Uint8Array): Blob {
   return new Blob([new Uint8Array(bytes)]);
 }
@@ -45,7 +51,9 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
   readonly pageJobs: PageJobRow[] = [];
   readonly pages = new Map<string, string>();
   readonly libraryRows: Input<"linkUserContent">[] = [];
-  readonly autoTaggingRequests: Array<{ id: string; user_id: string }> = [];
+  readonly requests: Awaited<
+    ReturnType<PdfIngestionStorageInterface["listProcessingRequests"]>
+  > = [];
   private readonly failures = new Map<StorageMethod, Failure[]>();
 
   failNext(
@@ -122,7 +130,7 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     const bytes = this.object(bucket, path);
     return {
       data: bytes && !error ? toBlob(bytes) : null,
-      error: error ?? (bytes ? null : new Error("Object not found")),
+      error: error ?? (bytes ? null : objectNotFound()),
     } as Awaited<ReturnType<PdfIngestionStorageInterface["downloadObject"]>>;
   }
 
@@ -138,7 +146,7 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     if (error) return error as ObjectError;
     const { bucket, fromPath, toPath } = input;
     const bytes = this.object(bucket, fromPath);
-    if (!bytes) return new Error("Object not found") as ObjectError;
+    if (!bytes) return objectNotFound();
     this.objects.set(`${bucket}/${toPath}`, bytes);
     this.objects.delete(`${bucket}/${fromPath}`);
     return null;
@@ -168,6 +176,26 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     return { error: null };
   }
 
+  mergeContentEntityMetadata(
+    input: Input<"mergeContentEntityMetadata">,
+  ): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      this.throwFailure("mergeContentEntityMetadata", input);
+      const row = this.entities.get(input.contentEntityId);
+      if (!row) return;
+      const metadata = { ...(row.metadata as PdfMetadata) };
+      for (const key of input.writeKeys) {
+        if (input.metadata[key] === undefined) delete metadata[key];
+        else metadata[key] = input.metadata[key];
+      }
+      this.entities.set(row.id, {
+        ...row,
+        metadata: metadata as PdfStoredContentEntity["metadata"],
+        lifecycle_status: input.status ?? row.lifecycle_status,
+      });
+    });
+  }
+
   async findPdfContentEntityById(contentEntityId: string) {
     this.throwFailure("findPdfContentEntityById", contentEntityId);
     return this.entities.get(contentEntityId) ?? null;
@@ -190,16 +218,72 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     this.entities.delete(contentEntityId);
   }
 
-  async findActiveIngestionJob(contentEntityId: string) {
-    const job = [...this.jobs.values()].find(
+  private activeJobOf(contentEntityId: string) {
+    return [...this.jobs.values()].find(
       (row) =>
         row.content_entity_id === contentEntityId &&
         ["pending", "running"].includes(row.status),
     );
-    return job ? { id: job.id } : null;
+  }
+
+  findActiveIngestionJob(contentEntityId: string) {
+    return Effect.sync(() => {
+      const job = this.activeJobOf(contentEntityId);
+      return job
+        ? {
+            id: job.id,
+            source_storage_path: job.source_storage_path,
+            options: job.options,
+          }
+        : null;
+    });
+  }
+
+  findSourcePathOfRequest(
+    input: Input<"findSourcePathOfRequest">,
+  ): Effect.Effect<string | null, unknown> {
+    return attempt(async () => {
+      const job = [...this.jobs.values()].findLast(
+        ({ options, user_id }) =>
+          user_id === input.userId &&
+          (options as PdfMetadata).processing_request_id ===
+            input.processingRequestId,
+      );
+      return job?.source_storage_path ?? null;
+    });
+  }
+
+  async listUnfinishedIngestionJobs(updatedSince: string) {
+    return [...this.jobs.values()]
+      .filter(
+        (row) =>
+          ["pending", "running"].includes(row.status) &&
+          row.updated_at >= updatedSince,
+      )
+      .map(({ id }) => ({ id }));
+  }
+
+  listOldIngestionJobs({
+    updatedBefore,
+    limit,
+  }: Parameters<PdfIngestionStorageInterface["listOldIngestionJobs"]>[0]) {
+    return attempt(async () =>
+      [...this.jobs.values()]
+        .filter(
+          (row) =>
+            ["pending", "running"].includes(row.status) &&
+            row.updated_at < updatedBefore,
+        )
+        .slice(0, limit)
+        .map(({ id }) => id),
+    );
   }
 
   async insertIngestionJob(row: JobInsert) {
+    this.throwFailure("insertIngestionJob", row);
+    if (this.activeJobOf(row.content_entity_id)) {
+      throw Object.assign(new Error("duplicate key value"), { code: "23505" });
+    }
     const { id } = this.addJob({
       ...(row as Partial<JobRow> & { content_entity_id: string }),
       id: `job-${this.jobs.size + 1}`,
@@ -213,13 +297,16 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     return job ? { ...job } : null;
   }
 
-  async updateIngestionJob(
+  updateIngestionJob(
     jobId: string,
     patch: Parameters<PdfIngestionStorageInterface["updateIngestionJob"]>[1],
   ) {
-    this.throwFailure("updateIngestionJob", jobId, patch);
-    const job = this.jobs.get(jobId);
-    if (job) this.jobs.set(jobId, { ...job, ...patch } as JobRow);
+    return databaseStep(async () => {
+      this.throwFailure("updateIngestionJob", jobId, patch);
+      const job = this.jobs.get(jobId);
+      if (job) this.jobs.set(jobId, { ...job, ...patch } as JobRow);
+      return job != null;
+    });
   }
 
   async linkUserContent(row: Input<"linkUserContent">) {
@@ -243,15 +330,17 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     );
   }
 
-  async listPendingAutoTaggingRequests() {
-    return this.autoTaggingRequests;
+  async listProcessingRequests() {
+    return this.requests;
   }
 
   async seedPageJobs(args: Input<"seedPageJobs">) {
     this.throwFailure("seedPageJobs", args);
     for (let page = 1; page <= args.p_total_pages; page += 1) {
+      const id = `${args.p_ingestion_job_id}-page-${page}`;
+      if (this.pageJobs.some((row) => row.id === id)) continue;
       this.pageJobs.push({
-        id: `${args.p_ingestion_job_id}-page-${page}`,
+        id,
         ingestion_job_id: args.p_ingestion_job_id,
         page_number: page,
         status: page <= (args.p_completed_pages ?? 0) ? "completed" : "pending",
@@ -293,10 +382,11 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
   }
 
   async claimPageJobs(args: Input<"claimPageJobs">) {
+    this.throwFailure("claimPageJobs", args);
     const claimed = this.pageJobs
       .filter(
         (row) =>
-          row.status === "pending" &&
+          ["pending", "running"].includes(row.status) &&
           !row.next_retry_at &&
           this.jobs.get(row.ingestion_job_id)?.status === "running" &&
           (args.p_ingestion_job_id === undefined ||
@@ -305,10 +395,11 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
       .slice(0, args.p_limit);
     return claimed.map((row) => {
       const job = this.jobs.get(row.ingestion_job_id)!;
+      const claimedFromStatus = row.status;
       row.status = "running";
       return {
         attempts: row.attempts,
-        claimed_from_status: "pending",
+        claimed_from_status: claimedFromStatus,
         content_entity_id: job.content_entity_id,
         include_extracted_images: job.include_extracted_images,
         ingestion_job_id: job.id,
@@ -337,21 +428,6 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
           rows.find((row) => row.status === "failed")?.last_error ?? "",
       },
     ];
-  }
-
-  async claimIngestionJobs({ limit }: { limit: number }) {
-    this.throwFailure("claimIngestionJobs", limit);
-    return [...this.jobs.values()]
-      .filter((job) => job.status === "pending")
-      .slice(0, limit)
-      .map((job) => {
-        this.jobs.set(job.id, { ...job, status: "running" });
-        return {
-          claimed_from_status: "pending",
-          content_entity_id: job.content_entity_id,
-          job_id: job.id,
-        };
-      });
   }
 
   private takeFailure(method: StorageMethod, ...args: unknown[]): unknown {

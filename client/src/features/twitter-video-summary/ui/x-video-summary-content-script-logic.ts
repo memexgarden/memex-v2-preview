@@ -4,9 +4,13 @@ import type { EventEmitter } from "@app/common/features/core/events/event-emitte
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
+import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
+import { getActionFailureMessage } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import { pickActiveVideo } from "@/features/social-media/utils/social-post-video";
 import { isXVideoSummaryHost } from "../utils/content-script-host";
 import type {
@@ -27,7 +31,7 @@ import {
   replacePreviewPlayIcon,
 } from "../utils/preview-play-button";
 import { resolveTweetUrlForButton } from "../utils/tweet-status-url";
-import { resolveTweetEntity } from "../utils/tweet-entity";
+import { resolveTweetEntityEffect } from "../utils/tweet-entity";
 import { forceSvgWhite } from "../utils/memex-logo-svg";
 
 const INJECTED_ATTRIBUTE = "data-memex-x-video-summary-injected";
@@ -39,6 +43,7 @@ type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
 type XVideoSummaryContentScriptLogicDeps = ContentScriptServicesDeps & {
   assetService: TwitterVideoSummaryAssetServiceInterface;
+  services: { webExtension: WebExtensionServiceInterface };
   /** `CSS.supports` of the page. */
   supportsCss: (condition: string) => boolean;
 };
@@ -112,7 +117,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           return;
         }
         if (event.action === "ask") {
-          void this.handleSummaryButtonClick(event.targetElement, {
+          this.handleSummaryButtonClick(event.targetElement, {
             shiftKey: event.shiftKey,
           });
           return;
@@ -122,7 +127,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           return;
         }
         if (event.startTime != null) {
-          void this.addTimestampNote({
+          this.addTimestampNote({
             button: event.targetElement,
             startTime: event.startTime,
             routing: "new-note",
@@ -266,7 +271,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       event.preventDefault();
       event.stopPropagation();
       if (event.shiftKey) {
-        void this.handleSummaryButtonClick(button, { shiftKey: true });
+        this.handleSummaryButtonClick(button, { shiftKey: true });
         return;
       }
       this.openActionMenu(button);
@@ -305,8 +310,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!tweetUrl) {
       this.uiEvents?.emit({
         type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find the X post for this video.",
+        errorCategory: "red",
+        message:
+          "Could not find the X post for this video. Open the post and try again.",
       });
       return;
     }
@@ -335,65 +341,96 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!video || !button || !Number.isFinite(video.currentTime)) {
       this.uiEvents?.emit({
         type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find an X video on this page.",
+        errorCategory: "red",
+        message:
+          "Could not find an X video on this page. Open a video and try again.",
       });
       return;
     }
 
-    void this.addTimestampNote({
+    this.addTimestampNote({
       button,
       startTime: video.currentTime,
       routing,
     });
   }
 
-  private async addTimestampNote(params: {
+  private addTimestampNote(params: {
     button: HTMLButtonElement;
     startTime: number;
     routing: SelectorReferenceRouting;
-  }): Promise<void> {
-    if (!this.uiEvents) {
+  }): void {
+    const { uiEvents } = this;
+    if (!uiEvents) {
       return;
     }
+    // A script that stops during the lookup opens no sidebar.
+    void runTask({
+      name: "addTimestampNote",
+      deps: this.deps,
+      signal: this.signal,
+      task: () => this.addTimestampNoteEffect(params, uiEvents),
+    });
+  }
 
-    try {
+  private addTimestampNoteEffect(
+    params: {
+      button: HTMLButtonElement;
+      startTime: number;
+      routing: SelectorReferenceRouting;
+    },
+    uiEvents: EventEmitter<ExtUIEvent>,
+  ): Effect.Effect<void> {
+    const { signal } = this;
+    // A missing sign-in is for the person to correct, so it is not reported.
+    const showLoggedOut = () =>
+      uiEvents.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message: "Sign in to Memex, then add the timestamp.",
+      });
+    return Effect.gen({ self: this }, function* () {
       const article = params.button.closest("article");
-      const tweetUrl = article
-        ? resolveTweetUrlForButton({
-            article,
-            button: params.button,
-          })
-        : null;
+      const tweetUrl = yield* Effect.try({
+        try: () =>
+          article &&
+          resolveTweetUrlForButton({ article, button: params.button }),
+        catch: (error) => error,
+      });
       if (!article || !tweetUrl) {
-        this.uiEvents.emit({
+        uiEvents.emitDetached({
           type: "showError",
-          errorCategory: "yellow",
-          message: "Could not find the X post for this video.",
+          errorCategory: "red",
+          message:
+            "Could not find the X post for this video. Open the post and try again.",
         });
         return;
       }
 
-      if (!this.globalReader?.getUserId()) {
-        throw new Error("You need to be logged in to add notes");
+      const { globalReader } = this;
+      if (!globalReader?.getUserId()) {
+        showLoggedOut();
+        return;
       }
 
-      const tweetEntity = await resolveTweetEntity(this.deps, {
+      const tweetEntity = yield* resolveTweetEntityEffect(this.deps, {
         article,
         tweetUrl,
       });
-      const externalId =
-        tweetEntity.external_id ?? getContentIdForUrl(tweetUrl);
-      const selector = await buildVideoTimestampSelector({
-        target: tweetEntity,
-        externalId,
-        startTime: params.startTime,
-        color: this.globalReader.getHighlightColor() ?? 1,
+      const selector = yield* Effect.tryPromise({
+        try: () =>
+          buildVideoTimestampSelector({
+            target: tweetEntity,
+            externalId: tweetEntity.external_id ?? getContentIdForUrl(tweetUrl),
+            startTime: params.startTime,
+            color: globalReader.getHighlightColor() ?? 1,
+          }),
+        catch: (error) => error,
       });
 
-      this.globalReader.cacheEntities([tweetEntity, selector]);
-      this.uiEvents.emit({ type: "entityCreated", entity: tweetEntity });
-      this.uiEvents.emit({
+      globalReader.cacheEntities([tweetEntity, selector]);
+      uiEvents.emitDetached({ type: "entityCreated", entity: tweetEntity });
+      uiEvents.emitDetached({
         type: "sidebarOpen",
         tab: "notes",
         selectorReferenceRouting: params.routing,
@@ -403,20 +440,41 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           },
         },
       });
-    } catch (error) {
-      this.uiEvents.emit({
-        type: "showError",
-        errorCategory: "red",
-        message: "Failed to add video timestamp: " + (error as Error).message,
-      });
-    }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          if (isExpectedLoggedOutLoadError(error)) {
+            showLoggedOut();
+            return;
+          }
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "twitter-video-summary:add-timestamp-note",
+              errorClass: "red",
+            },
+          });
+          uiEvents.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: getActionFailureMessage(
+              this.deps.services.webExtension,
+              "Could not add the video timestamp. Try again.",
+            ),
+          });
+        }),
+      ),
+    );
   }
 
-  private async handleSummaryButtonClick(
+  private handleSummaryButtonClick(
     button: HTMLButtonElement,
     options?: { shiftKey?: boolean },
-  ): Promise<void> {
-    if (!this.uiEvents) {
+  ): void {
+    const { uiEvents } = this;
+    if (!uiEvents) {
       return;
     }
 
@@ -426,72 +484,114 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       : null;
 
     if (!article || !tweetUrl) {
-      this.uiEvents.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find the X post for this video.",
-      });
-      return;
-    }
-
-    const { signal } = this;
-    let entity: Awaited<ReturnType<typeof resolveTweetEntity>>;
-    try {
-      entity = await resolveTweetEntity(this.deps, { article, tweetUrl });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of a summary that the user asked for is reported also after a stop.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "twitter-video-summary:resolve-tweet-entity",
-          errorClass: "red",
-        },
-      });
-      this.uiEvents.emitDetached({
+      uiEvents.emitDetached({
         type: "showError",
         errorCategory: "red",
-        message: "Could not load the X post for this video.",
+        message:
+          "Could not find the X post for this video. Open the post and try again.",
       });
       return;
     }
-    if (signal.aborted) {
-      return;
-    }
-    this.globalReader?.cacheEntities([entity]);
-    this.uiEvents.emitDetached({
-      type: "entityCreated",
-      entity,
-    });
 
-    this.uiEvents.emitDetached({
-      type: "sidebarOpen",
-      tab: "summarize",
-      selectorReferenceRouting:
-        options?.shiftKey === true ? "last-active-editor" : undefined,
-      initEditor: {
-        "memex-reference": {
-          contentId: entity.id,
+    void runTask({
+      name: "openSummary",
+      deps: this.deps,
+      signal: this.signal,
+      task: () =>
+        this.openSummaryEffect({
+          article,
+          tweetUrl,
+          uiEvents,
+          asReference: options?.shiftKey === true,
+        }),
+    });
+  }
+
+  private openSummaryEffect({
+    article,
+    tweetUrl,
+    uiEvents,
+    asReference,
+  }: {
+    article: Element;
+    tweetUrl: string;
+    uiEvents: EventEmitter<ExtUIEvent>;
+    asReference: boolean;
+  }): Effect.Effect<void> {
+    const { signal } = this;
+    return Effect.gen({ self: this }, function* () {
+      const entity = yield* resolveTweetEntityEffect(this.deps, {
+        article,
+        tweetUrl,
+      });
+      this.globalReader?.cacheEntities([entity]);
+      uiEvents.emitDetached({ type: "entityCreated", entity });
+      uiEvents.emitDetached({
+        type: "sidebarOpen",
+        tab: "summarize",
+        selectorReferenceRouting: asReference
+          ? "last-active-editor"
+          : undefined,
+        initEditor: {
+          "memex-reference": {
+            contentId: entity.id,
+          },
         },
-      },
-      instantExecute: options?.shiftKey !== true,
-    });
+        instantExecute: !asReference,
+      });
 
-    if (options?.shiftKey !== true) {
-      void this.deps.bgModules.onboarding
-        .trackSummarizeStart({ url: tweetUrl })
-        .catch((error) => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the onboarding progress is still written after a stop, so its failure is still reported.
+      if (!asReference) {
+        yield* this.trackSummaryStartEffect(tweetUrl);
+      }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
             options: {
-              context: "onboarding X summary progress",
+              context: "twitter-video-summary:resolve-tweet-entity",
               errorClass: "red",
             },
           });
-        });
-    }
+          uiEvents.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: getActionFailureMessage(
+              this.deps.services.webExtension,
+              "Could not load the X post for this video. Try again.",
+            ),
+          });
+        }),
+      ),
+    );
+  }
+
+  /** The onboarding progress of an opened summary is written also after a stop. */
+  private trackSummaryStartEffect(tweetUrl: string): Effect.Effect<void> {
+    const { bgModules } = this.deps;
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => bgModules.onboarding.trackSummarizeStart({ url: tweetUrl }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.asVoid,
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed onboarding progress write even after the content script stops.
+            bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "onboarding X summary progress",
+                errorClass: "red",
+              },
+            }),
+          ),
+        ),
+      ),
+    );
   }
 
   private async replaceFallbackIconWithSvg(
@@ -511,6 +611,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
   }
 
   private loadLogoEffect(): Effect.Effect<void, Error> {
+    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
       const text = yield* this.deps.assetService.fetchSvg(this.memexLogoUrl);
       const svg = new DOMParser().parseFromString(
@@ -525,6 +626,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,

@@ -257,6 +257,8 @@ export type QdrantSearchQuery = {
   scoreThreshold?: number;
   // HNSW search width; Qdrant otherwise searches max(limit, ef_construct) wide.
   hnswEf?: number;
+  // Disable float32 rescoring on dense quantized vectors to avoid disk reads.
+  quantizationRescore?: boolean;
 } & ({ kind: "dense"; vector: number[] } | { kind: "lexical"; text: string });
 
 export interface QdrantSearchHit {
@@ -315,7 +317,7 @@ export type SearchIndexingOperations = {
     parentContentType: string;
     externalId?: string | null;
     row: Record<string, unknown>;
-  }) => Promise<CanonicalChunkSpec[]>;
+  }) => Effect.Effect<CanonicalChunkSpec[], unknown>;
   /**
    * Materializes the same transient selector shape that indexing will later
    * persist for a canonical chunk. The target entity is intentionally omitted:
@@ -399,7 +401,7 @@ export type ViewKeywordOperations = {
     filters: TFilters;
     viewStorage: SearchViewKeywordsStorageInterface;
     qdrant?: QdrantLexicalReader;
-  }) => Promise<TFilters>;
+  }) => Effect.Effect<TFilters, unknown>;
   /**
    * Evaluates a saved view expression against the view's pre-filtered universe
    * (owner library + positive-tag items) using Qdrant for any `query` nodes and
@@ -411,10 +413,10 @@ export type ViewKeywordOperations = {
     expression: ViewExpression;
     viewStorage: SearchViewKeywordsStorageInterface;
     qdrant?: QdrantLexicalReader;
-    ownerLibraryIds?: string[] | Promise<string[]>;
+    ownerLibraryIds?: Effect.Effect<string[], unknown>;
     refinementExpression?: ViewExpression;
     restrictToContentEntityId?: string;
-  }) => Promise<string[]>;
+  }) => Effect.Effect<string[], unknown>;
 };
 
 export type QdrantLexicalReader = Pick<

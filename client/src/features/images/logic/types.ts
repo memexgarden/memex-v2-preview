@@ -1,5 +1,6 @@
 import type { UploadImageOutput } from "@app/common/features/images/types";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { ImageRenderProfileId } from "@app/common/features/image-support/utils/image-url";
 
 export type ImageSupportEvent =
@@ -49,6 +50,8 @@ export interface ReferenceImageUpload {
 export interface UploadImageResult {
   success: boolean;
   entity: UploadImageOutput["entity"];
+  /** The account that has the image. */
+  userId: string;
 }
 
 export interface FetchImageParams {
@@ -68,7 +71,10 @@ export interface ImageSupportBackgroundRemoteInterface extends BackgroundModuleR
     params: RecoverableImageUploadParams,
   ): Promise<ReferenceImageUpload>;
   uploadImage(params: UploadImageParams): Promise<UploadImageResult>;
-  fetchImage(params: FetchImageParams): Promise<FetchImageResult>;
+  fetchImage(
+    params: FetchImageParams,
+    options?: RpcCallOptions,
+  ): Promise<FetchImageResult>;
   invalidateImage(url: string): Promise<void>;
 }
 

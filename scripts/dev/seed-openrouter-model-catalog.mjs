@@ -15,6 +15,8 @@ const databaseUrl =
   process.env.MEMEX_LOCAL_DATABASE_URL?.trim() ||
   process.env.DATABASE_URL?.trim() ||
   DEFAULT_LOCAL_DATABASE_URL;
+// The launcher passes its own psql, because a machine can have none on the PATH.
+const psqlBin = process.env.MEMEX_PSQL_BIN?.trim() || "psql";
 
 function parsePriceToPerMillion(value) {
   const parsed =
@@ -246,7 +248,7 @@ async function fetchOpenRouterModels() {
 }
 
 async function runPsql(sql) {
-  const psql = spawn("psql", [databaseUrl, "-v", "ON_ERROR_STOP=1", "-q"], {
+  const psql = spawn(psqlBin, [databaseUrl, "-v", "ON_ERROR_STOP=1", "-q"], {
     stdio: ["pipe", "inherit", "inherit"],
   });
 

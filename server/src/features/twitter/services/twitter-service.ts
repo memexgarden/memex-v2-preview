@@ -1,6 +1,5 @@
 import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 import { Effect, Exit } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { parseTwitterProfilePayload } from "../utils/parse-twitter-profile-payload";
 import {
   normalizeTwttrApiTweetPayload,
@@ -8,10 +7,10 @@ import {
 } from "../utils/normalize-twttrapi-payload";
 
 import type {
+  DirectTwitterServiceInterface,
   TwitterAuthenticatedUserProfile,
   TwitterBroadcast,
   TwitterRemoteImageAsset,
-  TwitterServiceInterface,
 } from "./types";
 
 const RATE_LIMIT_RETRY_DELAY_MS = 2_000;
@@ -29,7 +28,7 @@ const TWITTER_IMAGE_FETCH_HEADERS = {
   "User-Agent": X_BROWSER_USER_AGENT,
 };
 
-export class TwitterService implements TwitterServiceInterface {
+export class TwitterService implements DirectTwitterServiceInterface {
   constructor(
     private readonly deps: {
       rapidApiKey?: string;
@@ -133,15 +132,15 @@ export class TwitterService implements TwitterServiceInterface {
   fetchRemoteImageAssetEffect(
     sourceUrl: string,
   ): Effect.Effect<TwitterRemoteImageAsset, unknown> {
-    return Effect.acquireUseRelease(
-      Effect.sync(() => new AbortController()),
-      (controller) =>
+    return this.withRequestTimeoutEffect(
+      (timeoutMs) => `Twitter image request timed out after ${timeoutMs}ms`,
+      (signal) =>
         Effect.gen(function* () {
           const response = yield* Effect.tryPromise({
             try: () =>
               fetch(sourceUrl, {
                 headers: TWITTER_IMAGE_FETCH_HEADERS,
-                signal: controller.signal,
+                signal,
               }),
             catch: (error) => error,
           });
@@ -168,24 +167,7 @@ export class TwitterService implements TwitterServiceInterface {
               "application/octet-stream",
           };
         }),
-      (controller, exit) =>
-        Exit.isFailure(exit)
-          ? Effect.sync(() => {
-              if (!controller.signal.aborted) {
-                controller.abort(
-                  new DOMException(
-                    "Twitter image request aborted",
-                    "AbortError",
-                  ),
-                );
-              }
-            })
-          : Effect.void,
     );
-  }
-
-  fetchRemoteImageAsset(sourceUrl: string): Promise<TwitterRemoteImageAsset> {
-    return runBoundaryEffect(this.fetchRemoteImageAssetEffect(sourceUrl));
   }
 
   fetchBroadcastEffect(
@@ -268,10 +250,6 @@ export class TwitterService implements TwitterServiceInterface {
     });
   }
 
-  fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast> {
-    return runBoundaryEffect(this.fetchBroadcastEffect(broadcastId));
-  }
-
   fetchTweetEffect(
     tweetId: string,
     params?: {
@@ -319,17 +297,7 @@ export class TwitterService implements TwitterServiceInterface {
     });
   }
 
-  fetchTweet(
-    tweetId: string,
-    params?: {
-      bearerToken?: string;
-      provider?: SaveContentProvider;
-    },
-  ): Promise<unknown> {
-    return runBoundaryEffect(this.fetchTweetEffect(tweetId, params));
-  }
-
-  fetchUserProfileByUsernameEffect(
+  private fetchUserProfileByUsernameEffect(
     username: string,
     params?: { provider?: SaveContentProvider },
   ): Effect.Effect<unknown, unknown> {
@@ -373,15 +341,6 @@ export class TwitterService implements TwitterServiceInterface {
     });
   }
 
-  fetchUserProfileByUsername(
-    username: string,
-    params?: { provider?: SaveContentProvider },
-  ): Promise<unknown> {
-    return runBoundaryEffect(
-      this.fetchUserProfileByUsernameEffect(username, params),
-    );
-  }
-
   resolveTcoUrlEffect(url: string): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
       const parsedUrl = yield* Effect.try({
@@ -414,26 +373,6 @@ export class TwitterService implements TwitterServiceInterface {
           }),
       );
     });
-  }
-
-  resolveTcoUrl(url: string): Promise<string> {
-    return runBoundaryEffect(this.resolveTcoUrlEffect(url));
-  }
-
-  fetchAuthenticatedUserProfileEffect(_params: {
-    accessToken: string;
-  }): Effect.Effect<TwitterAuthenticatedUserProfile, Error> {
-    return Effect.fail(
-      new Error(
-        "Authenticated Twitter profile acquisition must be supplied by the configured social-provider adapter",
-      ),
-    );
-  }
-
-  fetchAuthenticatedUserProfile(params: {
-    accessToken: string;
-  }): Promise<TwitterAuthenticatedUserProfile> {
-    return runBoundaryEffect(this.fetchAuthenticatedUserProfileEffect(params));
   }
 
   fetchPublicXUserProfileByUsernameEffect(
@@ -476,39 +415,5 @@ export class TwitterService implements TwitterServiceInterface {
         ),
       );
     });
-  }
-
-  fetchPublicXUserProfileByUsername(
-    username: string,
-    params?: { bearerToken?: string; provider?: SaveContentProvider },
-  ): Promise<TwitterAuthenticatedUserProfile> {
-    return runBoundaryEffect(
-      this.fetchPublicXUserProfileByUsernameEffect(username, params),
-    );
-  }
-
-  fetchPublicXUserProfileByUserIdEffect(
-    userId: string,
-  ): Effect.Effect<TwitterAuthenticatedUserProfile, Error> {
-    return Effect.suspend(() => {
-      const normalizedUserId = userId.trim();
-      if (!normalizedUserId) {
-        return Effect.fail(new Error("Missing X user ID"));
-      }
-
-      return Effect.fail(
-        new Error(
-          `Twitter profile acquisition for ${normalizedUserId} must be supplied by the configured social-provider adapter`,
-        ),
-      );
-    });
-  }
-
-  fetchPublicXUserProfileByUserId(
-    userId: string,
-  ): Promise<TwitterAuthenticatedUserProfile> {
-    return runBoundaryEffect(
-      this.fetchPublicXUserProfileByUserIdEffect(userId),
-    );
   }
 }

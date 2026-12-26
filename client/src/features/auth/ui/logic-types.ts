@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
   OAuthProviderId,
@@ -57,6 +58,8 @@ export interface AuthPageLogicState {
   migrationState: AuthMigrationState;
   preflightStage: AuthPreflightStage;
   isConvertingAnonymousUser: boolean;
+  /** The guest agreed to sign in to another account, without the notes. */
+  isLeavingGuest: boolean;
   isEmailFormOpen: boolean;
   helpState: TaskState;
   helpError: string | null;
@@ -70,15 +73,11 @@ export interface AuthPageLogicState {
   grokPairing: GrokLoginStatus | null;
 }
 
-/** The login run of one provider. A new operation number ends the run before it. */
-export interface SubscriptionLoginRun {
-  operation: number;
-  pollTimer?: ReturnType<typeof setTimeout>;
-}
-
 interface AuthPreflightHooks {
   hasInstalledExtension?: boolean;
   waitForExtensionSyncIfInstalled?: () => Promise<void>;
+  /** Ends the stored session of an account that is gone. */
+  checkStoredSession?: () => Promise<unknown>;
   subscribeMigrationState?: (
     cb: (state: AuthMigrationState) => void,
   ) => () => void;
@@ -96,12 +95,14 @@ export interface AuthPageLogicDependencies {
       method: AuthMethod,
     ): Promise<AuthSuccessPayload | void>;
     sendPasswordResetEmail(email: string): Promise<void>;
-    updatePassword(password: string): Promise<void>;
+    updatePassword(password: string, params: { userId: string }): Promise<void>;
     fetchSignInMethodsForEmail(email: string): Promise<string[]>;
     signInWithOAuth(
       providerId: OAuthProviderId,
     ): Promise<AuthSuccessPayload | void>;
     getCurrentUser?(): Promise<AuthUser | null>;
+    /** Fails when nobody is signed in, or with the failure of the session read. */
+    readSessionUserId(): Effect.Effect<string | undefined, unknown>;
     /** Authorize URL for a ChatGPT, Claude or Grok login, run in a frame; null when another flow handles it. */
     getSubscriptionLoginUrl?(
       providerId: OAuthProviderId,
@@ -116,6 +117,8 @@ export interface AuthPageLogicDependencies {
   closeDelayMs?: number;
   disableSuccessState?: boolean;
   oauthMode?: AuthOAuthMode;
+  /** A provider signs in to its own account and does not convert a guest. */
+  providerLeavesGuest?: boolean;
   mobileOAuthBridge?: MobileOAuthBridge;
   preflight?: AuthPreflightHooks;
   onHelpClick?: (anchor: Element) => void | Promise<void>;

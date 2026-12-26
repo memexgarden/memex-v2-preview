@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
 import type { KindleImportHttpServiceInterface } from "./types";
 
@@ -33,6 +34,19 @@ export function isKindleMarketplaceDomain(domain: string): boolean {
   return KINDLE_MARKETPLACE_DOMAINS.has(normalizeMarketplaceDomain(domain));
 }
 
+function readPage(response: Response): Effect.Effect<string, unknown> {
+  if (response.status === 401 || response.status === 403) {
+    return Effect.fail(new Error("Kindle session is not authorized"));
+  }
+  if (!response.ok) {
+    return Effect.fail(new Error(`Kindle request failed (${response.status})`));
+  }
+  return Effect.tryPromise({
+    try: () => response.text(),
+    catch: (error) => error,
+  });
+}
+
 export class KindleImportHttpService implements KindleImportHttpServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
@@ -58,48 +72,52 @@ export class KindleImportHttpService implements KindleImportHttpServiceInterface
     params: Parameters<
       KindleImportHttpServiceInterface["fetchLibrarySearchPage"]
     >[0],
-  ): Promise<string> {
-    const url = new URL(
-      `https://read.${normalizeMarketplaceDomain(params.marketplaceDomain)}/kindle-library/search`,
-    );
-    url.searchParams.set("query", "");
-    url.searchParams.set("libraryType", "BOOKS");
-    url.searchParams.set("sortType", "recency");
-    url.searchParams.set("querySize", "50");
+  ): Effect.Effect<string, unknown> {
+    const query = new URLSearchParams({
+      query: "",
+      libraryType: "BOOKS",
+      sortType: "recency",
+      querySize: "50",
+    });
     if (params.paginationToken) {
-      url.searchParams.set("paginationToken", params.paginationToken);
+      query.set("paginationToken", params.paginationToken);
     }
-    return this.fetchText(url.toString());
+    return this.fetchText(
+      `${this.getKindleLibraryUrl(params.marketplaceDomain)}/search?${query}`,
+    );
   }
 
-  fetchNotebookPage(marketplaceDomain: string): Promise<string> {
+  fetchNotebookPage(marketplaceDomain: string): Effect.Effect<string, unknown> {
     return this.fetchText(this.getNotebookUrl(marketplaceDomain));
   }
 
-  fetchDigitalLibraryPage(url: string): Promise<string> {
+  fetchDigitalLibraryPage(url: string): Effect.Effect<string, unknown> {
     return this.fetchText(url);
   }
 
-  private async fetchText(url: string): Promise<string> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-      const response = await this.deps.fetch(url, {
-        credentials: "include",
-        signal: controller.signal,
-        headers: {
-          accept: "text/html,application/json;q=0.9,*/*;q=0.8",
-        },
-      });
-      if (response.status === 401 || response.status === 403) {
-        throw new Error("Kindle session is not authorized");
-      }
-      if (!response.ok) {
-        throw new Error(`Kindle request failed (${response.status})`);
-      }
-      return await response.text();
-    } finally {
-      clearTimeout(timeout);
-    }
+  /** The time limit covers the body too, and ends the request. */
+  private fetchText(url: string): Effect.Effect<string, unknown> {
+    return Effect.suspend(() => {
+      const request = new AbortController();
+      return Effect.tryPromise({
+        try: () =>
+          this.deps.fetch(url, {
+            credentials: "include",
+            signal: request.signal,
+            headers: {
+              accept: "text/html,application/json;q=0.9,*/*;q=0.8",
+            },
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap(readPage),
+        Effect.onInterrupt(() => Effect.sync(() => request.abort())),
+      );
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: FETCH_TIMEOUT_MS,
+        orElse: () => Effect.fail(AbortSignal.abort().reason as unknown),
+      }),
+    );
   }
 }

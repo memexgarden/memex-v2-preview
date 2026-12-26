@@ -33,6 +33,8 @@ export function createUsersDatabase(
             const result = run(call);
             return result.then.bind(result);
           }
+          // The signal is not a part of the query.
+          if (method === "abortSignal") return () => query(call);
           return (...args: unknown[]) =>
             query({
               ...call,
@@ -47,7 +49,7 @@ export function createUsersDatabase(
     ...(hasRpc
       ? {
           rpc: (name: string, args: unknown) =>
-            run({ target: name, steps: [["rpc", args]] }),
+            query({ target: name, steps: [["rpc", args]] }),
         }
       : {}),
   };

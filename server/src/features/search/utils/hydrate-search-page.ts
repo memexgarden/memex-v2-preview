@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   type ContentEntity,
   type ContentReferences,
@@ -17,6 +18,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   normalizeIncludeNotesOption,
   normalizeIncludeNotesForRpc,
@@ -29,6 +31,25 @@ import {
 import { executeHybridSearchRpcDirect } from "./search-rpc-execution";
 import type { SearchExecutionResult, SearchChunkMatch } from "./types";
 
+const readRankedValues = <T>(
+  resultIds: string[],
+  valueByResultId: Record<string, T>,
+  label: string,
+): Effect.Effect<T[], Error> =>
+  Effect.forEach(resultIds, (resultId) => {
+    const value = valueByResultId[resultId];
+    return value
+      ? Effect.succeed(value)
+      : Effect.fail(
+          new Error(`Missing ${label} for ranked search result ${resultId}`),
+        );
+  });
+
+const readContentIds = (
+  resultIds: string[],
+  contentIdByResultId: Record<string, string>,
+) => readRankedValues(resultIds, contentIdByResultId, "content ID");
+
 /**
  * Picks a visible page from a ranked list whose ranking did not check the
  * library. The saved-only page lookup is the membership check: a candidate
@@ -36,19 +57,22 @@ import type { SearchExecutionResult, SearchChunkMatch } from "./types";
  * slot. It looks one saved candidate past the page to tell whether more
  * follow.
  */
-export async function selectSavedLibraryPage(params: {
+export const selectSavedLibraryPage = Effect.fnUntraced(function* (params: {
   deps: FunctionHandlerDeps;
   userId: string;
   candidateIds: string[];
   limit: number;
   resultContentIdsByResultId: Record<string, string>;
   compact: boolean;
-}): Promise<{
-  resultIds: string[];
-  entities: ContentEntity[];
-  consumedCandidateCount: number;
-  hasMoreCandidates: boolean;
-}> {
+}): Effect.fn.Return<
+  {
+    resultIds: string[];
+    entities: ContentEntity[];
+    consumedCandidateCount: number;
+    hasMoreCandidates: boolean;
+  },
+  unknown
+> {
   const resultIds: string[] = [];
   const entities: ContentEntity[] = [];
   let cursor = 0;
@@ -58,23 +82,15 @@ export async function selectSavedLibraryPage(params: {
   const batchSize = Math.min(params.limit + 1, 1000);
   while (!hasMoreCandidates && cursor < params.candidateIds.length) {
     const batch = params.candidateIds.slice(cursor, cursor + batchSize);
-    const contentIds = batch.map((resultId) => {
-      const contentId = params.resultContentIdsByResultId[resultId];
-      if (!contentId) {
-        throw new Error(
-          `Missing content ID for ranked search result ${resultId}`,
-        );
-      }
-      return contentId;
-    });
+    const contentIds = yield* readContentIds(
+      batch,
+      params.resultContentIdsByResultId,
+    );
     const savedByContentId = new Map<string, ContentEntity>();
-    // Requests can share this page, so no request signal ends the read.
-    const saved = await runBoundaryEffect(
-      params.deps.storage.search.getRankedPageEntities(
-        params.userId,
-        contentIds,
-        params.compact,
-      ),
+    const saved = yield* params.deps.storage.search.getRankedPageEntities(
+      params.userId,
+      contentIds,
+      params.compact,
     );
     for (const entity of saved) {
       const contentId = getContentEntityValue(entity, "contentId");
@@ -103,9 +119,9 @@ export async function selectSavedLibraryPage(params: {
     consumedCandidateCount: consumed,
     hasMoreCandidates,
   };
-}
+});
 
-export async function hydrateRankedSearchPage(params: {
+type RankedPageInput = {
   includeSocialBacklinks?: boolean;
   compactCards?: boolean;
   deps: FunctionHandlerDeps;
@@ -120,25 +136,20 @@ export async function hydrateRankedSearchPage(params: {
   chunkMatches: SearchChunkMatch[];
   /** The page's saved entities, from `selectSavedLibraryPage`. */
   savedLibraryEntities?: ContentEntity[];
-}): Promise<SearchExecutionResult> {
-  const contentEntityIds = params.resultIds.map((resultId) => {
-    const contentEntityId = params.resultContentIdsByResultId[resultId];
-    if (!contentEntityId) {
-      throw new Error(
-        `Missing content ID for ranked search result ${resultId}`,
-      );
-    }
-    return contentEntityId;
-  });
-  const resultTypes = params.resultIds.map((resultId) => {
-    const resultType = params.resultTypesByResultId[resultId];
-    if (!resultType) {
-      throw new Error(
-        `Missing content type for ranked search result ${resultId}`,
-      );
-    }
-    return resultType;
-  });
+};
+
+export const hydrateRankedSearchPageEffect = Effect.fnUntraced(function* (
+  params: RankedPageInput,
+): Effect.fn.Return<SearchExecutionResult, unknown> {
+  const contentEntityIds = yield* readContentIds(
+    params.resultIds,
+    params.resultContentIdsByResultId,
+  );
+  const resultTypes = yield* readRankedValues(
+    params.resultIds,
+    params.resultTypesByResultId,
+    "content type",
+  );
   if (params.resultIds.length === 0) {
     return {
       results: [],
@@ -178,12 +189,10 @@ export async function hydrateRankedSearchPage(params: {
 
   const libraryHydrated =
     params.savedLibraryEntities ??
-    (await runBoundaryEffect(
-      params.deps.storage.search.getRankedPageEntities(
-        params.userId,
-        contentEntityIds,
-        usesCompactPageEntities(params.compactCards, params.projection),
-      ),
+    (yield* params.deps.storage.search.getRankedPageEntities(
+      params.userId,
+      contentEntityIds,
+      usesCompactPageEntities(params.compactCards, params.projection),
     ));
   const hydratedByContentId = new Map<string, ContentEntity>();
   for (const result of libraryHydrated) {
@@ -204,16 +213,19 @@ export async function hydrateRankedSearchPage(params: {
   // A membership-checked page holds saved entities only. The direct lookup
   // could return content that is readable but no longer saved.
   if (missingContentEntityIds.length > 0 && params.savedLibraryEntities) {
-    throw new Error(
-      "A membership-checked search page is missing a selected result",
+    return yield* Effect.fail(
+      new Error(
+        "A membership-checked search page is missing a selected result",
+      ),
     );
   }
   if (missingContentEntityIds.length > 0) {
-    const directlyHydrated =
-      await params.deps.storage.pageInteractions.getDirectContentEntitiesByIds(
+    const directlyHydrated = yield* readEffect(() =>
+      params.deps.storage.pageInteractions.getDirectContentEntitiesByIds(
         missingContentEntityIds,
         { user_id: params.userId, includeTags: true },
-      );
+      ),
+    );
     for (const result of directlyHydrated) {
       hydratedByContentId.set(result.id, result);
     }
@@ -229,8 +241,10 @@ export async function hydrateRankedSearchPage(params: {
 
   if (stillMissingContentIds.length > 0) {
     if (!hasSourceSpecificFilters) {
-      throw new Error(
-        "Visible search page entity hydration did not return every ranked candidate",
+      return yield* Effect.fail(
+        new Error(
+          "Visible search page entity hydration did not return every ranked candidate",
+        ),
       );
     }
 
@@ -253,10 +267,14 @@ export async function hydrateRankedSearchPage(params: {
         limit: params.resultIds.length,
       },
     };
-    const hydrated = await executeHybridSearchRpcDirect(prepared, params.deps, {
-      includeNotes: params.includeNotes,
-      noQuery: true,
-    });
+    const hydrated = yield* executeHybridSearchRpcDirect(
+      prepared,
+      params.deps,
+      {
+        includeNotes: params.includeNotes,
+        noQuery: true,
+      },
+    );
     const hydratedById = new Map<string, SearchResultEntity>();
     for (const result of hydrated.results) {
       hydratedById.set(result.id, result);
@@ -300,8 +318,10 @@ export async function hydrateRankedSearchPage(params: {
       missingResultIds.push(resultId);
     }
     if (missingResultIds.length > 0) {
-      throw new Error(
-        `Visible search page hydration missed ${missingResultIds.length} ranked candidates: ${missingResultIds.slice(0, 5).join(", ")}`,
+      return yield* Effect.fail(
+        new Error(
+          `Visible search page hydration missed ${missingResultIds.length} ranked candidates: ${missingResultIds.slice(0, 5).join(", ")}`,
+        ),
       );
     }
 
@@ -335,8 +355,10 @@ export async function hydrateRankedSearchPage(params: {
     const resultType = resultTypes[index];
     const rawEntity = hydratedByContentId.get(contentId);
     if (!rawEntity) {
-      throw new Error(
-        "Visible search page entity hydration did not return every ranked candidate",
+      return yield* Effect.fail(
+        new Error(
+          "Visible search page entity hydration did not return every ranked candidate",
+        ),
       );
     }
 
@@ -373,49 +395,65 @@ export async function hydrateRankedSearchPage(params: {
 
   const resultTagIds = [...resultTagIdSet];
   const [annotationReferences, noteReferences, referencedTags, backlinks] =
-    await Promise.all([
-      annotationEntries.length > 0
-        ? params.deps.storage.pageInteractions.loadDirectSearchAnnotationReferences(
-            {
-              annotations: annotationEntries,
-              user_id: params.userId,
-              projection: params.projection,
-            },
-          )
-        : Promise.resolve({
-            referencedEntities: [] as ContentEntity[],
-            referencesByContentEntityId: {} as NonNullable<
-              ContentReferences["referencesByContentEntityId"]
-            >,
-          }),
-      wantsNotes && nonAnnotationEntries.length > 0
-        ? params.deps.storage.pageInteractions.loadDirectSearchResultNoteReferences(
-            {
-              results: nonAnnotationEntries,
-              user_id: params.userId,
-              includeNotes: normalizeIncludeNotesForRpc(params.includeNotes),
-              projection: params.projection,
-            },
-          )
-        : Promise.resolve({
-            referencedEntities: [] as ContentEntity[],
-            referencesByContentEntityId: {} as NonNullable<
-              ContentReferences["referencesByContentEntityId"]
-            >,
-          }),
-      resultTagIds.length > 0
-        ? params.deps.storage.pageInteractions.getTagEntities(resultTagIds, {
-            user_id: params.userId,
-          })
-        : Promise.resolve([] as TagEntity[]),
-      params.includeSocialBacklinks && socialTargets.size
-        ? params.deps.storage.search.getSocialBacklinks(
-            params.userId,
-            socialTargets,
-            params.projection,
-          )
-        : undefined,
-    ]);
+    yield* Effect.all(
+      [
+        annotationEntries.length > 0
+          ? readEffect(() =>
+              params.deps.storage.pageInteractions.loadDirectSearchAnnotationReferences(
+                {
+                  annotations: annotationEntries,
+                  user_id: params.userId,
+                  projection: params.projection,
+                },
+              ),
+            )
+          : Effect.succeed({
+              referencedEntities: [] as ContentEntity[],
+              referencesByContentEntityId: {} as NonNullable<
+                ContentReferences["referencesByContentEntityId"]
+              >,
+            }),
+        wantsNotes && nonAnnotationEntries.length > 0
+          ? readEffect(() =>
+              params.deps.storage.pageInteractions.loadDirectSearchResultNoteReferences(
+                {
+                  results: nonAnnotationEntries,
+                  user_id: params.userId,
+                  includeNotes: normalizeIncludeNotesForRpc(
+                    params.includeNotes,
+                  ),
+                  projection: params.projection,
+                },
+              ),
+            )
+          : Effect.succeed({
+              referencedEntities: [] as ContentEntity[],
+              referencesByContentEntityId: {} as NonNullable<
+                ContentReferences["referencesByContentEntityId"]
+              >,
+            }),
+        resultTagIds.length > 0
+          ? readEffect(() =>
+              params.deps.storage.pageInteractions.getTagEntities(
+                resultTagIds,
+                {
+                  user_id: params.userId,
+                },
+              ),
+            )
+          : Effect.succeed([] as TagEntity[]),
+        params.includeSocialBacklinks && socialTargets.size
+          ? readEffect(() =>
+              params.deps.storage.search.getSocialBacklinks(
+                params.userId,
+                socialTargets,
+                params.projection,
+              ),
+            )
+          : Effect.succeed(undefined),
+      ],
+      { concurrency: "unbounded" },
+    );
 
   const referencedEntitiesById = new Map<string, ContentEntity>();
   for (const entity of backlinks?.referencedEntities ?? []) {
@@ -471,4 +509,11 @@ export async function hydrateRankedSearchPage(params: {
     ),
     resultScores: [],
   };
-}
+});
+
+export const hydrateRankedSearchPage = (
+  params: RankedPageInput,
+): Promise<SearchExecutionResult> =>
+  runBoundaryEffect(hydrateRankedSearchPageEffect(params), {
+    signal: params.deps.request?.signal,
+  });

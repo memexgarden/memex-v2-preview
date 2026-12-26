@@ -15,13 +15,6 @@ test("a person sees one message when the logo of the X video buttons cannot load
   signedInExtension,
   evidence,
 }) => {
-  // Blocked, 2026-12-23: when x.com is signed out, its own page code removes
-  // the Memex in-page UI from the document shortly after the load, so no
-  // message can stay on screen. The same happens without this logo failure.
-  test.fail(
-    true,
-    "X removes the Memex in-page UI from its signed-out pages (product bug)",
-  );
   expect(signedInExtension.id).toBeTruthy();
   const logo = await extension.failExtensionFile(browser, LOGO_FILE);
   try {

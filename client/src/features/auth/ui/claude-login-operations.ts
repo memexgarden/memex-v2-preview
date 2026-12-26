@@ -1,111 +1,68 @@
+import { Cause, Effect } from "effect";
 import type {
   ClaudeLoginServiceInterface,
   ClaudeLoginStatus,
 } from "@/features/auth/services/types";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
-import type { AuthPageLogicState, SubscriptionLoginRun } from "./logic-types";
+import type { AuthPageLogicState } from "./logic-types";
+import { followSubscriptionLogin } from "./subscription-login-operations";
 
-export async function runClaudeLogin({
+export function runClaudeLogin({
   service,
-  run,
-  getSignal,
   setState,
 }: {
   service: ClaudeLoginServiceInterface;
-  run: SubscriptionLoginRun;
-  getSignal: () => AbortSignal;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Promise<void> {
-  const operation = ++run.operation;
-  setState({
-    claudePairing: { status: "pending" },
-    claudeAuthorizationCode: "",
-    submitCodeState: "pristine",
-    submitCodeError: null,
-    isLoading: true,
-    pendingOAuthProvider: "claude",
-    error: null,
-  });
-  const update = async (status: ClaudeLoginStatus): Promise<void> => {
-    if (operation !== run.operation) return;
-    setState({ claudePairing: status });
-    if (status.status === "completed") {
-      await service.complete();
-    } else if (["failed", "expired", "cancelled"].includes(status.status)) {
-      setState({
-        isLoading: false,
-        error: status.error || "Claude sign-in ended. Go back and try again.",
-      });
-    } else {
-      run.pollTimer = setTimeout(() => {
-        if (getSignal().aborted) return;
-        void service.getStatus().then(update).catch(failed);
-      }, 2000);
-    }
-  };
-  const failed = (error: unknown) => {
-    if (getSignal().aborted || operation !== run.operation) return;
+}): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
     setState({
-      claudePairing: { status: "failed" },
-      isLoading: false,
-      error: formatAuthError(error),
+      claudePairing: { status: "pending" },
+      claudeAuthorizationCode: "",
+      submitCodeState: "pristine",
+      submitCodeError: null,
+      isLoading: true,
+      pendingOAuthProvider: "claude",
+      error: null,
     });
-  };
-  try {
-    await update(await service.start());
-  } catch (error) {
-    failed(error);
-  }
+    return followSubscriptionLogin<ClaudeLoginStatus>({
+      service,
+      providerName: "Claude",
+      getPairingUpdate: (status) => ({ claudePairing: status }),
+      setState,
+    });
+  });
 }
 
-export async function submitClaudeAuthorizationCode({
-  getService,
-  run,
-  getSignal,
+/** The code is sent once. After `signal` aborts, its result changes no card. */
+export function submitClaudeAuthorizationCode({
+  service,
+  code,
+  signal,
   getState,
   setState,
 }: {
-  getService: () => ClaudeLoginServiceInterface;
-  run: Readonly<SubscriptionLoginRun>;
-  getSignal: () => AbortSignal;
+  service: Pick<ClaudeLoginServiceInterface, "submitCode">;
+  code: string;
+  signal: AbortSignal;
   getState: () => Readonly<AuthPageLogicState>;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Promise<void> {
-  const state = getState();
-  const code = state.claudeAuthorizationCode.trim();
-  const pairing = state.claudePairing;
-  if (
-    !code ||
-    !pairing ||
-    pairing.codeSubmitted ||
-    state.submitCodeState === "running" ||
-    state.submitCodeState === "success"
-  ) {
-    return;
-  }
-  const operation = run.operation;
-  setState({
-    submitCodeState: "running",
-    submitCodeError: null,
-    error: null,
-  });
-  try {
-    await getService().submitCode(code);
-    const currentPairing = getState().claudePairing;
-    if (getSignal().aborted || operation !== run.operation || !currentPairing)
-      return;
+}): Effect.Effect<void, Error> {
+  return Effect.gen(function* () {
+    setState({ error: null });
+    yield* service.submitCode(code);
+    const { claudePairing } = getState();
+    if (signal.aborted || !claudePairing) return;
     setState({
       claudeAuthorizationCode: "",
-      submitCodeState: "success",
-      claudePairing: { ...currentPairing, codeSubmitted: true },
-      error: null,
+      claudePairing: { ...claudePairing, codeSubmitted: true },
     });
-  } catch (error) {
-    if (getSignal().aborted || operation !== run.operation) return;
-    setState({
-      submitCodeState: "error",
-      submitCodeError: formatAuthError(error),
-      error: formatAuthError(error),
-    });
-  }
+  }).pipe(
+    Effect.tapCause((cause) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        setState({ error: formatAuthError(Cause.squash(cause)) });
+      }),
+    ),
+    Effect.mapError((error) => new Error(formatAuthError(error))),
+  );
 }

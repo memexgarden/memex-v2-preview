@@ -46,7 +46,7 @@ describe("the dashboard on a phone", () => {
     ).toBeVisible();
   });
 
-  test("Annotate opens the saved page in a new tab and leaves the dashboard as it was", async ({
+  test("Annotate opens the saved page in the reader in a new tab and leaves the dashboard as it was", async ({
     app,
     browser,
     screen,
@@ -64,7 +64,8 @@ describe("the dashboard on a phone", () => {
       sheets.chooseCardAction("Annotate"),
     );
 
-    expect(await pageTab.url()).toBe(page.url);
+    // A phone's browser has no Memex tools on the page itself.
+    expect(new URL(await pageTab.url()).pathname).toBe(`/read/${page.id}`);
     await pageTab.close();
     await expect(dashboard.card(page.title!)).toBeVisible();
     await expect(sheets.cardActionsSheet).toBeHidden();

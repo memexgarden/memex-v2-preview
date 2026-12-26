@@ -5,6 +5,7 @@ import {
   rule,
   setupManager,
   tag,
+  ruleWrite,
 } from "./test-auto-tagging-manager-logic";
 
 describe("AutoTaggingManagerLogic", () => {
@@ -174,7 +175,11 @@ describe("AutoTaggingManagerLogic", () => {
     it("shows and reports a failed save, and reports it also after cleanup", async () => {
       const { logic, backend } = await setupManager();
       logic.editRule("r1");
-      backend.autoTagging.updateRule.mockRejectedValue(new Error("offline"));
+      backend.autoTagging.updateRule.mockReturnValue(
+        ruleWrite(async () => {
+          throw new Error("offline");
+        }),
+      );
       await logic.saveCurrentRule();
       expect(logic.state).toMatchObject({
         mode: "edit",
@@ -228,7 +233,11 @@ describe("AutoTaggingManagerLogic", () => {
     it("flips at once and flips back when the save fails", async () => {
       const { logic, backend } = await setupManager();
       await logic.setRuleEnabled("r2", true);
-      backend.autoTagging.updateRule.mockRejectedValue(new Error("offline"));
+      backend.autoTagging.updateRule.mockReturnValue(
+        ruleWrite(async () => {
+          throw new Error("offline");
+        }),
+      );
       const toggling = logic.setRuleEnabled("r1", false);
       expect(logic.state.enabledOverrides).toEqual({ r1: false, r2: true });
       await toggling;
@@ -241,7 +250,9 @@ describe("AutoTaggingManagerLogic", () => {
     it("reports a failed save also after cleanup", async () => {
       const { logic, backend } = await setupManager();
       const update = Promise.withResolvers<undefined>();
-      backend.autoTagging.updateRule.mockReturnValue(update.promise);
+      backend.autoTagging.updateRule.mockReturnValue(
+        ruleWrite(() => update.promise),
+      );
       const toggling = logic.setRuleEnabled("r1", false);
       await logic.cleanup();
       update.reject(new Error("offline"));

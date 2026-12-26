@@ -1,4 +1,9 @@
-import type { TiktokServiceInterface } from "~/features/tiktok/types";
+import { Effect } from "effect";
+import { attemptSync } from "~/features/core/utils/attempt";
+import type {
+  DirectTiktokServiceInterface,
+  TiktokServiceInterface,
+} from "~/features/tiktok/types";
 import { SocialContentProviderError } from "./provider-config";
 import {
   asRecord,
@@ -9,7 +14,7 @@ import {
   normalizeMediaEntries,
   tiktokUrl,
 } from "./payload-helpers";
-import type { AcquireSocialContent } from "../types";
+import type { AcquireSocialContentEffect } from "../types";
 
 function toTiktokPayload(payload: unknown, videoId: string): unknown {
   const tiktok = asRecord(firstValue(payload, ["tiktok"]));
@@ -113,18 +118,19 @@ function toTiktokPayload(payload: unknown, videoId: string): unknown {
 }
 
 export function wrapTiktokService(params: {
-  acquire: AcquireSocialContent;
-  legacy: TiktokServiceInterface;
+  acquire: AcquireSocialContentEffect;
+  direct: DirectTiktokServiceInterface;
 }): TiktokServiceInterface {
   return {
-    fetchPostDetail: async (videoId) =>
-      toTiktokPayload(
-        await params.acquire("tiktok-post", {
-          url: tiktokUrl(videoId),
-        }),
-        videoId,
-      ),
-    fetchRemoteAsset: (sourceUrl) => params.legacy.fetchRemoteAsset(sourceUrl),
-    fetchSubtitle: (subtitleUrl) => params.legacy.fetchSubtitle(subtitleUrl),
+    fetchPostDetail: (videoId) =>
+      params
+        .acquire("tiktok-post", { url: tiktokUrl(videoId) })
+        .pipe(
+          Effect.flatMap((payload) =>
+            attemptSync(() => toTiktokPayload(payload, videoId)),
+          ),
+        ),
+    fetchRemoteAsset: (sourceUrl) => params.direct.fetchRemoteAsset(sourceUrl),
+    fetchSubtitle: (subtitleUrl) => params.direct.fetchSubtitle(subtitleUrl),
   };
 }

@@ -1,11 +1,11 @@
 import { Effect } from "effect";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
+import { readProcessOutput } from "../../core/utils/process-output";
 import {
   asString,
   fetchModelCatalog,
   discoverWithProcess,
-  readProcessOutput,
   stripAnsi,
 } from "./model-discovery-process";
 import {

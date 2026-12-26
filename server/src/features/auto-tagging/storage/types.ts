@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AutoTaggingConditionExpression,
   RelevanceRubric,
@@ -46,14 +47,6 @@ export type AutoTaggingBackfillRow = {
   contentTitle: string;
 };
 
-export type AutoTaggingBackfillClaim = {
-  requestId: string;
-  userId: string;
-  contentEntityId: string;
-  contentType: string | null;
-  ruleId: string;
-};
-
 export type AutoTaggingFailedStageRow = {
   contentEntityId: string;
   error: string | null;
@@ -66,6 +59,27 @@ export type AutoTaggingOutcomeRow = AutoTaggingFailedStageRow & {
   source: string;
   overallStatus: string;
   autoTaggingStatus: string;
+};
+
+export type AutoTaggingUnstartedItem = {
+  id: string;
+  contentEntityId: string;
+  ruleId: string;
+};
+
+export type AutoTaggingRunRow = {
+  id: string;
+  contentEntityId: string;
+  /** Only a backfill names its rule. A save runs every rule. */
+  ruleId: string | null;
+  source: string;
+  overallStatus: string;
+  autoTaggingStatus: string;
+  attempts: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type AutoTaggingConnectedAccountRow = {
@@ -104,27 +118,22 @@ export type AutoTaggingContentChunkRow = {
 
 export interface AutoTaggingStorageInterface {
   getContentType(contentEntityId: string): Promise<string | null>;
-  getActiveRules(userId: string): Promise<AutoTagRuleRow[]>;
+  getActiveRules(userId: string): Effect.Effect<AutoTagRuleRow[], unknown>;
   getEnabledRulesByIds(params: {
     userId: string;
     ruleIds: string[];
-  }): Promise<AutoTagRuleRow[]>;
-  getTagIdsByUserLibraryIds(
-    userLibraryIds: string[],
-  ): Promise<Map<string, Set<string>>>;
+  }): Effect.Effect<AutoTagRuleRow[], unknown>;
   getTagIdsByContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<Map<string, Set<string>>>;
-  getTagClassificationRevisionsByContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-    tagIds: string[];
-  }): Promise<Map<string, Map<string, number | null>>>;
+  }): Effect.Effect<Map<string, Set<string>>, unknown>;
   getRelevanceClassificationsByContentEntityIds(params: {
     ruleId: string;
     contentEntityIds: string[];
-  }): Promise<Map<string, { revision: number; relevanceScore: number | null }>>;
+  }): Effect.Effect<
+    Map<string, { revision: number; relevanceScore: number | null }>,
+    unknown
+  >;
   upsertRelevanceClassifications(params: {
     userId: string;
     contentEntityId: string;
@@ -148,83 +157,103 @@ export interface AutoTaggingStorageInterface {
     target: AutoTaggingBackfillTarget;
     batchId: string;
     candidates: AutoTaggingBackfillCandidate[];
-  }): Promise<AutoTaggingBackfillQueueUpsertResult>;
+  }): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
   listBackfillQueue(params: {
     userId: string;
     limit: number;
     offset: number;
     includeCompleted: boolean;
-  }): Promise<AutoTaggingBackfillQueueItem[]>;
-  claimBackfillRequests(params: {
-    limit: number;
-    staleAfterMinutes: number;
-  }): Promise<AutoTaggingBackfillClaim[]>;
+  }): Effect.Effect<AutoTaggingBackfillQueueItem[], unknown>;
+  listUnfinishedBackfills(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown>;
+  listUnfinishedBackfillRequestIds(params: {
+    batchId: string;
+  }): Effect.Effect<string[], unknown>;
+  failQueuedBackfillRows(params: {
+    batchId: string;
+    message: string;
+  }): Effect.Effect<void, unknown>;
   listSavedBackfillRows(params: {
     userId: string;
     contentEntityIds?: string[];
-  }): Promise<AutoTaggingBackfillRow[]>;
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown>;
   /** The subset of ids the user may read. Owning a rule grants no content. */
   listReadableContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
   listContentEntityBackfillRows(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<AutoTaggingBackfillRow[]>;
-  listBackfillFolderRows(folderIds: string[]): Promise<AutoTaggingFolderRow[]>;
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown>;
+  listBackfillFolderRows(
+    folderIds: string[],
+  ): Effect.Effect<AutoTaggingFolderRow[], unknown>;
   listTagTargetContentEntityIds(params: {
     userId: string;
     tagIds: string[];
-  }): Promise<string[]>;
-  getBackfillView(viewId: string): Promise<AutoTaggingViewRow | null>;
-  getSharedViewResourceId(viewId: string): Promise<string | null>;
+  }): Effect.Effect<string[], unknown>;
+  getBackfillView(
+    viewId: string,
+  ): Effect.Effect<AutoTaggingViewRow | null, unknown>;
+  getSharedViewResourceId(
+    viewId: string,
+  ): Effect.Effect<string | null, unknown>;
   hasActiveSharedViewGrant(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   listViewExpressionContentEntityIds(params: {
     expression: unknown;
     viewOwnerId: string;
     tagUserIds: string[];
     universeContentEntityIds: string[];
-  }): Promise<string[]>;
-  listUserLibraryContentEntityIds(userId: string): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
+  listUserLibraryContentEntityIds(
+    userId: string,
+  ): Effect.Effect<string[], unknown>;
   listFailedAutoTaggingRows(params: {
     userId: string;
-    failedSince?: string;
-  }): Promise<AutoTaggingFailedStageRow[]>;
-  /** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
+  }): Effect.Effect<AutoTaggingFailedStageRow[], unknown>;
+  /** Failed backfill items that show no attempt. */
+  listUnstartedBackfillItems(params: {
+    userId: string;
+  }): Effect.Effect<AutoTaggingUnstartedItem[], unknown>;
+  /** Every save and backfill row of the pages. */
+  listAutoTaggingRuns(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<AutoTaggingRunRow[], unknown>;
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<AutoTaggingOutcomeRow[]>;
-  /**
-   * Connected AI runtime accounts, without credentials. `connectedSince`
-   * keeps only accounts validated (or reconnected) at or after that time.
-   */
+  }): Effect.Effect<AutoTaggingOutcomeRow[], unknown>;
+  /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;
-    connectedSince?: string;
-  }): Promise<AutoTaggingConnectedAccountRow[]>;
+  }): Effect.Effect<AutoTaggingConnectedAccountRow[], unknown>;
   getContentTagIds(params: {
     userId: string;
     contentEntityId: string;
   }): Promise<string[]>;
   getContentEntityRow(
     contentEntityId: string,
-  ): Promise<AutoTaggingContentEntityRow | null>;
+  ): Effect.Effect<AutoTaggingContentEntityRow | null, unknown>;
   listContentEntityRows(
     contentEntityIds: string[],
-  ): Promise<AutoTaggingContentEntityRow[]>;
+  ): Effect.Effect<AutoTaggingContentEntityRow[], unknown>;
   listIndexedChunkRows(
     contentEntityIds: string[],
-  ): Promise<AutoTaggingContentChunkRow[]>;
-  listAnnotationReferenceTargetIds(contentEntityId: string): Promise<string[]>;
-  listSelectorIds(contentEntityIds: string[]): Promise<string[]>;
-  listRelationshipTargetIds(sourceIds: string[]): Promise<string[]>;
-  listPdfPageTexts(contentEntityId: string): Promise<string[]>;
-  getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]>;
+  ): Effect.Effect<AutoTaggingContentChunkRow[], unknown>;
+  listAnnotationReferenceTargetIds(
+    contentEntityId: string,
+  ): Effect.Effect<string[], unknown>;
+  listSelectorIds(contentEntityIds: string[]): Effect.Effect<string[], unknown>;
+  listRelationshipTargetIds(
+    sourceIds: string[],
+  ): Effect.Effect<string[], unknown>;
+  listPdfPageTexts(contentEntityId: string): Effect.Effect<string[], unknown>;
   addTagsToContentEntity(params: {
     userId: string;
     contentEntityId: string;
@@ -232,5 +261,5 @@ export interface AutoTaggingStorageInterface {
     tagConfidences?: Record<string, number>;
     tagReasons?: Record<string, string>;
     tagClassificationRevisions?: Record<string, number>;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }

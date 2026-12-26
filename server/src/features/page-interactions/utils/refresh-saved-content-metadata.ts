@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attemptWrite } from "../../core/utils/attempt";
 import { mergeTwitterMedia } from "./merge-twitter-media";
 import { needsYoutubeAsyncEnrichment } from "./needs-youtube-async-enrichment";
 import { needsYoutubeMetadataRefresh } from "./needs-youtube-metadata-refresh";
@@ -13,7 +15,7 @@ import { normalizeTwitterMediaEntries } from "./save-content-entity-shared";
 import { toContentMetadata } from "./to-content-metadata";
 
 /** Updates the stored content with the metadata that the save fetched. */
-export async function refreshSavedContentMetadata(params: {
+export function refreshSavedContentMetadata(params: {
   contentEntityId: string;
   contentType: string;
   entityData: Partial<ContentEntity>;
@@ -27,88 +29,100 @@ export async function refreshSavedContentMetadata(params: {
   skipUserLibrary: boolean | undefined;
   authUserId: string;
   storage: Pick<FunctionHandlerDeps["storage"], "books" | "pageInteractions">;
-}): Promise<void> {
-  const {
-    contentEntityId,
-    contentType,
-    entityData,
-    existingEntity,
-    bookAliasKeys,
-    metadataToRefresh,
-    missingWebMetadataToRefresh,
-    storedTwitterEntity,
-    incomingTwitterMedia,
-    shouldShortCircuitExistingTwitterSave,
-    skipUserLibrary,
-    authUserId,
-    storage,
-  } = params;
-  if (contentType === "book" && bookAliasKeys.length > 0) {
-    await storage.books?.upsertBookIdentityAliases(
-      bookAliasKeys.map((aliasKey) => ({
-        aliasKey,
-        bookContentId: contentEntityId,
-        aliasSource: aliasKey.startsWith("isbn:") ? "isbn" : "kindle",
-        confidence: "high",
-        metadata: {
-          source_identity:
-            (entityData as Partial<BookContentEntity>).source_identity ??
-            "kindle",
-        },
-      })),
-    );
-  }
-
-  if (metadataToRefresh) {
-    await storage.pageInteractions.updateContentEntity({
-      userId: authUserId,
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const {
       contentEntityId,
-      data: toContentMetadata(metadataToRefresh),
-    });
-  }
+      contentType,
+      entityData,
+      existingEntity,
+      bookAliasKeys,
+      metadataToRefresh,
+      missingWebMetadataToRefresh,
+      storedTwitterEntity,
+      incomingTwitterMedia,
+      shouldShortCircuitExistingTwitterSave,
+      skipUserLibrary,
+      authUserId,
+      storage,
+    } = params;
+    if (contentType === "book" && bookAliasKeys.length > 0) {
+      yield* attemptWrite(() =>
+        storage.books?.upsertBookIdentityAliases(
+          bookAliasKeys.map((aliasKey) => ({
+            aliasKey,
+            bookContentId: contentEntityId,
+            aliasSource: aliasKey.startsWith("isbn:") ? "isbn" : "kindle",
+            confidence: "high",
+            metadata: {
+              source_identity:
+                (entityData as Partial<BookContentEntity>).source_identity ??
+                "kindle",
+            },
+          })),
+        ),
+      );
+    }
 
-  if (
-    contentType === "twitter" &&
-    incomingTwitterMedia.length &&
-    storedTwitterEntity &&
-    !shouldShortCircuitExistingTwitterSave
-  ) {
-    await storage.pageInteractions.updateContentEntity({
-      userId: authUserId,
-      contentEntityId,
-      data: {
-        media: mergeTwitterMedia({
-          baseMedia: normalizeTwitterMediaEntries(storedTwitterEntity),
-          incomingMedia: incomingTwitterMedia,
+    if (metadataToRefresh) {
+      yield* attemptWrite(() =>
+        storage.pageInteractions.updateContentEntity({
+          userId: authUserId,
+          contentEntityId,
+          data: toContentMetadata(metadataToRefresh),
         }),
-      },
-    });
-  }
+      );
+    }
 
-  if (missingWebMetadataToRefresh) {
-    await storage.pageInteractions.updateContentEntity({
-      userId: authUserId,
-      contentEntityId,
-      data: toContentMetadata(missingWebMetadataToRefresh),
-    });
-  }
+    if (
+      contentType === "twitter" &&
+      incomingTwitterMedia.length &&
+      storedTwitterEntity &&
+      !shouldShortCircuitExistingTwitterSave
+    ) {
+      yield* attemptWrite(() =>
+        storage.pageInteractions.updateContentEntity({
+          userId: authUserId,
+          contentEntityId,
+          data: {
+            media: mergeTwitterMedia({
+              baseMedia: normalizeTwitterMediaEntries(storedTwitterEntity),
+              incomingMedia: incomingTwitterMedia,
+            }),
+          },
+        }),
+      );
+    }
 
-  if (
-    (contentType === "youtube" || contentType === "youtubeShorts") &&
-    (existingEntity?.type === "youtube" ||
-      existingEntity?.type === "youtubeShorts") &&
-    (skipUserLibrary ||
-      needsYoutubeAsyncEnrichment(
-        entityData as Partial<YoutubeVideoLikeContentEntity>,
-      ) ||
-      needsYoutubeMetadataRefresh(
-        entityData as Partial<YoutubeVideoLikeContentEntity>,
-      ))
-  ) {
-    await storage.pageInteractions.updateContentEntity({
-      userId: authUserId,
-      contentEntityId,
-      data: toContentMetadata(entityData),
-    });
-  }
+    if (missingWebMetadataToRefresh) {
+      yield* attemptWrite(() =>
+        storage.pageInteractions.updateContentEntity({
+          userId: authUserId,
+          contentEntityId,
+          data: toContentMetadata(missingWebMetadataToRefresh),
+        }),
+      );
+    }
+
+    if (
+      (contentType === "youtube" || contentType === "youtubeShorts") &&
+      (existingEntity?.type === "youtube" ||
+        existingEntity?.type === "youtubeShorts") &&
+      (skipUserLibrary ||
+        needsYoutubeAsyncEnrichment(
+          entityData as Partial<YoutubeVideoLikeContentEntity>,
+        ) ||
+        needsYoutubeMetadataRefresh(
+          entityData as Partial<YoutubeVideoLikeContentEntity>,
+        ))
+    ) {
+      yield* attemptWrite(() =>
+        storage.pageInteractions.updateContentEntity({
+          userId: authUserId,
+          contentEntityId,
+          data: toContentMetadata(entityData),
+        }),
+      );
+    }
+  });
 }

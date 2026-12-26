@@ -23,8 +23,10 @@ import {
   logError,
   logInfo,
 } from "./activator-common.mjs";
+import { createThrottledActivityToucher } from "./idle-activity.mjs";
 import { createNativeServiceController } from "./native-controller.mjs";
 import { createProxiedServiceController } from "./proxied-controller.mjs";
+import { serviceStopWindowMs } from "./stop-windows.mjs";
 export { checkProxiedBackendReady } from "./activator-common.mjs";
 
 export {
@@ -67,6 +69,7 @@ export function buildActivatorServiceSpec(
     return {
       ...baseSpec,
       kind: "native",
+      stopWindowMs: serviceStopWindowMs(service),
       env: { ...(service.env ?? {}) },
     };
   }
@@ -200,10 +203,15 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
     return stateWriteChain;
   };
 
+  const recordActivity = createThrottledActivityToucher(
+    () => spec.activityFile,
+    { run: Effect.runFork },
+  );
   const ctx = {
     isShuttingDown: () => shuttingDown,
     getIdleSleepMinutes: () => idleSleepMinutes,
     persistState,
+    recordActivity,
   };
 
   const createController = (serviceSpec) => {

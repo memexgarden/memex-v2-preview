@@ -47,16 +47,10 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Set up pinned Node and pnpm
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          install: "false"
 
       - name: Set release-time version
         id: version
@@ -173,16 +167,10 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Set up pinned Node and pnpm
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          install: "false"
 
       - name: Set release-time version
         id: version
@@ -315,16 +303,10 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Set up pinned Node and pnpm
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          install: "false"
 
       - name: Set release-time version
         id: version

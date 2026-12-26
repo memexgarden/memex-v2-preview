@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const LABEL = "agent-review-accepted";
@@ -82,16 +84,8 @@ export const REVIEW_ACTIONS = new Set([
 ]);
 // The reviewer reads the repository and the Git history, and nothing else.
 // Without a tool for the web or for edits, a pull request cannot make it send
-// or change data.
-export const CLAUDE_TOOLS = [
-  "Read",
-  "Grep",
-  "Glob",
-  "Bash(git diff:*)",
-  "Bash(git log:*)",
-  "Bash(git show:*)",
-  "Bash(git grep:*)",
-];
+// or change data. `agent-review-guard.ts` checks each call of these tools.
+export const CLAUDE_TOOLS = ["Read", "Glob", "Bash"];
 export const CLAUDE_DENIED_TOOLS = [
   "Agent",
   "Edit",
@@ -99,6 +93,20 @@ export const CLAUDE_DENIED_TOOLS = [
   "NotebookEdit",
   "WebFetch",
   "WebSearch",
+];
+// The checkout of a developer has files with credentials that Git ignores.
+// Codex reads the checkout with any program, so its sandbox denies them. The
+// guard of Claude Code permits only tracked files.
+export const CREDENTIAL_FILES = [
+  "**/.env",
+  "**/.env.*",
+  "**/.envrc",
+  "**/.netrc",
+  "**/.npmrc",
+  "**/*.key",
+  "**/*.p12",
+  "**/*.pem",
+  "**/auth.json",
 ];
 // A model can copy a token from its environment or from a file into an
 // explanation, and the comment would show it to each reader of the pull
@@ -119,4 +127,12 @@ export const COMMENT_FINDING_LIMIT = 50;
 export const COMMENT_LENGTH_LIMIT = 65_000;
 // Notes do not fail the check, so a long list of them is only noise.
 export const NOTE_LIMIT = 3;
+// The scripts, the rules and the settings of the review come from here.
 export const root = fileURLToPath(new URL("..", import.meta.url));
+/**
+ * The checkout that the review reads. It can be the code of a stranger, so the
+ * review runs nothing from it. Without AGENT_REVIEW_CHECKOUT it is the
+ * repository of the scripts, as for a developer who reviews an own branch.
+ */
+export const reviewRoot = (): string =>
+  path.join(realpathSync(process.env.AGENT_REVIEW_CHECKOUT || root), "/");

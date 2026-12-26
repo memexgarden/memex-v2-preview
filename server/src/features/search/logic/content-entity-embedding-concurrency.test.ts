@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { createImageAnalysisWorkflow } from "../../core/live/create-image-workflows";
 import { openObjectStorage } from "../../core/live/object-storage";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -23,6 +24,7 @@ import {
 } from "../utils/qdrant-search-types";
 import { syncAndEmbedContentEntityEffect } from "./content-entity-embedding-logic";
 import { QdrantChunkIndexingLogicPlugin } from "./qdrant-chunk-indexing-logic-plugin";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 type QdrantScrollPoint = {
   id: string;
@@ -76,10 +78,12 @@ describe("content-entity-embedding-logic PDF image concurrency", () => {
     onTestFinished(async () => {
       try {
         if (pdfEntityId) {
-          await searchQdrant.deleteContentPoints(
-            pdfEntityId,
-            [],
-            Number.MAX_SAFE_INTEGER,
+          await runBoundaryEffect(
+            searchQdrant.deleteContentPoints(
+              pdfEntityId,
+              [],
+              Number.MAX_SAFE_INTEGER,
+            ),
           );
         }
         if (uploadedPaths.length > 0) {
@@ -243,7 +247,7 @@ describe("content-entity-embedding-logic PDF image concurrency", () => {
           >[0],
         ) => chunkIndexing.syncEntity(input),
       },
-      imageAnalysisWorkflow: imageAnalysis,
+      imageAnalysisWorkflow: createImageAnalysisWorkflow(imageAnalysis),
     } as unknown as FunctionHandlerDeps;
 
     const runPromise = Effect.runPromise(

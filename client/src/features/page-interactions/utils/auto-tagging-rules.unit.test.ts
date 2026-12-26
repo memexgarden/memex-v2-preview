@@ -24,7 +24,10 @@ function setupOperations() {
   const context = {
     deps: {
       services: {
-        auth: { getCurrentUser: async () => ({ uid: "user-1" }) },
+        auth: {
+          getCurrentUser: async () => ({ uid: "user-1" }),
+          getCurrentSession: async () => ({ accessToken: "token-1" }),
+        },
         cloudFunctions: { callFunction },
       },
       storage: {
@@ -65,6 +68,24 @@ describe("auto-tagging reads", () => {
     },
   );
 
+  it("starts no rule request when the caller stops during the user ID read", async () => {
+    const setup = setupOperations();
+    const { auth } = setup.context.deps.services;
+    const readUser = auth.getCurrentUser;
+    vi.spyOn(auth, "getCurrentUser").mockImplementation(async () => {
+      const user = await readUser();
+      setup.caller.abort();
+      return user;
+    });
+    const read = bindOperation(setup.context, getAutoTaggingRules).call(
+      setup.receiver,
+    );
+    await expect(read).rejects.toMatchObject({ name: "AbortError" });
+    // The database client sends its request some microtasks after the call.
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(setup.query).not.toHaveBeenCalled();
+  });
+
   it.each([
     {
       name: "get-auto-tagging-backfill-estimate",
@@ -95,6 +116,6 @@ describe("auto-tagging reads", () => {
       ...library,
     });
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
-    expect(callFunction.mock.calls[0]).toHaveLength(2);
+    expect(callFunction.mock.calls[0][2]).toEqual({ accessToken: "token-1" });
   });
 });

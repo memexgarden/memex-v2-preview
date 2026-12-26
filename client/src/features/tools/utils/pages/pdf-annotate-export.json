@@ -1,0 +1,122 @@
+{
+  "slug": "pdf-annotate-export",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free PDF Annotator for Highlights, Notes, and Discussion"
+  },
+  "description": {
+    "en": "Upload a PDF, add highlights and notes, share PDF annotations, and discuss PDFs with source context on desktop or mobile."
+  },
+  "seoTitle": {
+    "en": "Free PDF Annotator & Highlighter | Memex"
+  },
+  "seoDescription": {
+    "en": "Annotate PDFs online for free. Add highlights, share annotations, discuss PDFs with collaborators, and review documents on any device."
+  },
+  "toolType": "pdf",
+  "status": "active",
+  "faqs": [
+    {
+      "question": {
+        "en": "Can I annotate a PDF for free?"
+      },
+      "answer": {
+        "en": "Yes. Upload a PDF, add highlights and notes, and keep your annotations connected to the original document."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I share PDF annotations?"
+      },
+      "answer": {
+        "en": "Yes. You can share PDF annotations so collaborators can review the same document context and respond to specific highlighted passages."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I discuss PDFs with other people?"
+      },
+      "answer": {
+        "en": "Yes. You can turn PDF highlights and notes into focused discussions around the exact passage, page, or source context."
+      }
+    },
+    {
+      "question": {
+        "en": "Does this PDF highlighter work on mobile?"
+      },
+      "answer": {
+        "en": "Yes. You can open, highlight, annotate, and review PDFs from mobile browsers as well as desktop."
+      }
+    },
+    {
+      "question": {
+        "en": "Is this different from a full PDF editor?"
+      },
+      "answer": {
+        "en": "Yes. This PDF annotator focuses on reading, highlights, notes, sharing, and discussion instead of redesigning PDF layouts."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Add PDF highlights and notes fast"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Use Memex as a focused PDF highlighter and PDF annotator for research papers, reports, contracts, manuals, investor docs, and course readings. You can mark important passages, add notes, and keep every annotation attached to the exact source."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Share PDF annotations for review"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Share PDF annotations with teammates, classmates, clients, or collaborators so everyone can review the same highlighted evidence. You can keep comments, highlights, and the original document together instead of sending disconnected notes."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Discuss PDFs around the exact passage"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Turn a long PDF into a focused discussion. You can ask questions, leave context-rich notes, and respond around the page or passage that matters, which makes collaborative PDF review easier for research, legal, product, and study workflows."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Use collaborative PDFs on desktop and mobile"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Open PDFs from a laptop, tablet, or phone and keep the same review workflow available. You can highlight PDFs, review annotations, and continue a discussion even when you switch devices."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Move PDF annotations into your research workflow"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Use PDF annotations as reusable research material for briefs, notes, outlines, summaries, and knowledge bases. You can preserve the source trail from highlight to decision instead of losing insights inside the file."
+      }
+    }
+  ]
+}

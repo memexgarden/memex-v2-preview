@@ -5,7 +5,7 @@ import { buildFeatureEnvironment } from "../../../../launcher/feature-environmen
 import type { InstanceMemexServicesCredentials } from "../types";
 import { RequestBodyError } from "./http";
 import type { InstanceRestartService } from "./instance-restart-service";
-import { InstanceRestartError, settingField } from "./instance-setup-runtime";
+import { restartInstance, settingField } from "./instance-setup-runtime";
 import { assertOpenRouterKey } from "./openrouter-key-service";
 import {
   PROVIDER_NAMES,
@@ -67,12 +67,7 @@ export function createFeatureSettingsRuntime(params: {
   const read = (): Effect.Effect<InstanceFeatureSettings, unknown> =>
     Effect.gen(function* () {
       const editable = storage.canWriteEnvironment;
-      const saved = editable
-        ? yield* Effect.tryPromise({
-            try: () => storage.readEnvironment(),
-            catch: (error) => error,
-          })
-        : env;
+      const saved = editable ? yield* storage.readEnvironment() : env;
       const differs = (names: string[]) =>
         names.some((name) => (saved[name] ?? "") !== (env[name] ?? ""));
       const credentialKind =
@@ -128,13 +123,9 @@ export function createFeatureSettingsRuntime(params: {
             socialProviderMode: "disabled",
             openRouterApiKey: update.apiKey,
           });
-          yield* Effect.tryPromise({
-            try: () =>
-              storage.updateEnvironment(
-                pick(values, (name) => OPENROUTER_VARIABLES.includes(name)),
-              ),
-            catch: (error) => error,
-          });
+          yield* storage.updateEnvironment(() =>
+            pick(values, (name) => OPENROUTER_VARIABLES.includes(name)),
+          );
           return yield* read();
         }
 
@@ -163,26 +154,19 @@ export function createFeatureSettingsRuntime(params: {
           [`${provider}ClientId`]: clientId,
           [`${provider}ClientSecret`]: clientSecret,
         });
-        const saved = yield* Effect.tryPromise({
-          try: () => storage.readEnvironment(),
-          catch: (error) => error,
-        });
-        const others = (saved[PROVIDER_LIST] ?? "")
-          .split(",")
-          .map((name) => name.trim())
-          .filter((name) => name && name !== provider);
-        yield* Effect.tryPromise({
-          try: () =>
-            storage.updateEnvironment({
-              ...pick(values, (name) =>
-                name.startsWith(providerPrefix(provider)),
-              ),
-              [PROVIDER_LIST]: [
-                ...others,
-                ...(clientId ? [provider] : []),
-              ].join(","),
-            }),
-          catch: (error) => error,
+        yield* storage.updateEnvironment((saved) => {
+          const others = (saved[PROVIDER_LIST] ?? "")
+            .split(",")
+            .map((name) => name.trim())
+            .filter((name) => name && name !== provider);
+          return {
+            ...pick(values, (name) =>
+              name.startsWith(providerPrefix(provider)),
+            ),
+            [PROVIDER_LIST]: [...others, ...(clientId ? [provider] : [])].join(
+              ",",
+            ),
+          };
         });
         return yield* read();
       });
@@ -198,24 +182,7 @@ export function createFeatureSettingsRuntime(params: {
             ),
           );
         }
-        yield* Effect.tryPromise({
-          try: () => restartService.restart(),
-          catch: (error) => error,
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.gen(function* () {
-              const managedBySystemd = yield* Effect.tryPromise({
-                try: () => restartService.managedBySystemd(),
-                catch: (readError) => readError,
-              });
-              return yield* Effect.fail(
-                new InstanceRestartError(managedBySystemd, {
-                  cause: error,
-                }),
-              );
-            }),
-          ),
-        );
+        yield* restartInstance(restartService);
         return { restarting: true as const };
       });
     },

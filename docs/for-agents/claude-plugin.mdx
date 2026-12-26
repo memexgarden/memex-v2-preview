@@ -60,8 +60,8 @@ If Claude redirects to a `localhost` callback and Safari cannot connect, go back
 
 ## Docs
 
-- The plugin discovers sharing-link actions cloud-side and invokes them through `execute_action` with `view` or `collaborate` access.
-- Claude and MCP clients should discover the library-search action and invoke it through `execute_action` with `viewIds` when searching private saved views.
+- The plugin creates sharing links through the `write` tool with the path `sharing.create_link` and `view` or `collaborate` access.
+- Claude and MCP clients search private saved views through the `read` tool with the path `library.search` and `viewIds`.
 - Creating and listing saved views are REST operations: `POST /create-view` and `POST /list-views`.
 - [Available endpoints](https://docs.memex.garden/general/available-endpoints)
 - [Response shape](https://docs.memex.garden/general/response-shape)

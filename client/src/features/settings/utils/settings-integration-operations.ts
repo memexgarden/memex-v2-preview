@@ -1,5 +1,6 @@
-import type { SettingsOperationContext } from "./settings-operation-context";
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { request } from "./settings-operation-context";
 import type {
   InstagramSaveType,
   TikTokSaveType,
@@ -15,20 +16,15 @@ import {
   buildNextXIntegrationSaveTypes,
   buildNextYoutubeShortsIntegrationSaveTypes,
 } from "../ui/social-integration-helpers";
-import { mutateSettingConfig } from "./settings-config-mutation";
-import { getCurrentRouteSettings } from "./settings-route-operations";
+import {
+  mutateSettingConfig,
+  mutateSettingConfigEffect,
+  type SettingConfigContext,
+} from "./settings-config-mutation";
 import { runXSyncAction } from "./settings-x-sync-operations";
 
 export async function setXIntegrationEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   enabled: boolean,
 ) {
   await mutateSettingConfig(ctx, SETTINGS_CONFIG.xIntegration.id, {
@@ -36,127 +32,108 @@ export async function setXIntegrationEnabled(
   });
 }
 
-export async function setXIntegrationSaveTypeEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+/** X sync learns about the change only after the settings have it. */
+export function setXIntegrationSaveTypeEnabled(
+  ctx: SettingConfigContext,
   saveType: TwitterSaveType,
   enabled: boolean,
-) {
-  const didSave = await mutateSettingConfig(
-    ctx,
-    SETTINGS_CONFIG.xIntegration.id,
-    {
-      enabledSaveTypes: buildNextXIntegrationSaveTypes(
-        getCurrentRouteSettings(ctx),
-        saveType,
-        enabled,
-      ),
-    },
-  );
-  if (didSave && ctx.getState().xSyncStatus?.connected) {
-    await runXSyncAction(ctx, {
-      action: "settings-changed",
-    });
-  }
-}
-
-export async function setInstagramIntegrationSaveTypeEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
-  saveType: InstagramSaveType,
-  enabled: boolean,
-) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.instagramIntegration.id, {
-    enabledSaveTypes: buildNextInstagramIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
-}
-
-export async function setTikTokIntegrationSaveTypeEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
-  saveType: TikTokSaveType,
-  enabled: boolean,
-) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.tiktokIntegration.id, {
-    enabledSaveTypes: buildNextTikTokIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
-}
-
-export async function setFacebookReelsIntegrationSaveTypeEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
-  saveType: FacebookReelSaveType,
-  enabled: boolean,
-) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.facebookReelsIntegration.id, {
-    enabledSaveTypes: buildNextFacebookReelsIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
-}
-
-export function setYoutubeShortsIntegrationSaveTypeEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
-  saveType: YoutubeShortsSaveType,
-  enabled: boolean,
-) {
-  return Effect.runPromise(
+): Promise<void> {
+  const { globalLogic } = ctx.deps;
+  return runBoundaryEffect(
     Effect.gen(function* () {
-      yield* Effect.promise(() =>
-        mutateSettingConfig(ctx, SETTINGS_CONFIG.youtubeShortsIntegration.id, {
-          enabledSaveTypes: buildNextYoutubeShortsIntegrationSaveTypes(
-            getCurrentRouteSettings(ctx),
+      const userId = globalLogic.state.user?.id;
+      const didSave = yield* mutateSettingConfigEffect(
+        ctx,
+        SETTINGS_CONFIG.xIntegration.id,
+        (settings) => ({
+          enabledSaveTypes: buildNextXIntegrationSaveTypes(
+            settings,
             saveType,
             enabled,
           ),
         }),
       );
+      if (
+        didSave &&
+        globalLogic.state.user?.id === userId &&
+        ctx.getState().xSyncStatus?.connected
+      ) {
+        yield* request(() =>
+          runXSyncAction(ctx, { action: "settings-changed" }),
+        );
+      }
+    }),
+  );
+}
+
+export async function setInstagramIntegrationSaveTypeEnabled(
+  ctx: SettingConfigContext,
+  saveType: InstagramSaveType,
+  enabled: boolean,
+) {
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.instagramIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextInstagramIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
+}
+
+export async function setTikTokIntegrationSaveTypeEnabled(
+  ctx: SettingConfigContext,
+  saveType: TikTokSaveType,
+  enabled: boolean,
+) {
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.tiktokIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextTikTokIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
+}
+
+export async function setFacebookReelsIntegrationSaveTypeEnabled(
+  ctx: SettingConfigContext,
+  saveType: FacebookReelSaveType,
+  enabled: boolean,
+) {
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.facebookReelsIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextFacebookReelsIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
+}
+
+export async function setYoutubeShortsIntegrationSaveTypeEnabled(
+  ctx: SettingConfigContext,
+  saveType: YoutubeShortsSaveType,
+  enabled: boolean,
+) {
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.youtubeShortsIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextYoutubeShortsIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
     }),
   );
 }

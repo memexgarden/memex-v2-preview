@@ -7,9 +7,10 @@ import type { Locator, Screen } from "e2e";
  * Tags).
  */
 export class FilterSidebarPageObject {
-  readonly #screen: Screen;
+  readonly #screen: Pick<Screen, "getByRole" | "getByText">;
 
-  constructor(_app: WebApp, screen: Screen) {
+  /** `screen` is the whole page, or the in-page UI of the extension. */
+  constructor(_app: WebApp, screen: Pick<Screen, "getByRole" | "getByText">) {
     this.#screen = screen;
   }
 
@@ -82,14 +83,40 @@ export class FilterSidebarPageObject {
     await menuItem.click();
   }
 
+  /** Opens the filters, which start closed only at a phone width. */
+  async openFilters(): Promise<void> {
+    const open = this.#screen.getByRole("button", {
+      name: "Open filters",
+      exact: true,
+    });
+    const tree = this.#screen.getByRole("tree", {
+      name: "Filters",
+      exact: true,
+    });
+    await open.or(tree).first().waitFor({ state: "visible" });
+    if (await open.isVisible()) await open.click();
+    await tree.waitFor({ state: "visible" });
+  }
+
   /** Expands a Filters folder such as "Tags" or "Content Types". */
   async expandFilter(
-    folder: "Time Range" | "Content Types" | "Domains" | "Tags",
+    folder:
+      | "Time Range"
+      | "Content Types"
+      | "Domains"
+      | "Associated Named Entities"
+      | "Tags",
   ): Promise<void> {
     const expand = this.#screen.getByRole("button", {
       name: `Expand folder "${folder}"`,
       exact: true,
     });
+    const collapse = this.#screen.getByRole("button", {
+      name: `Collapse folder "${folder}"`,
+      exact: true,
+    });
+    // The folders can render after the results do.
+    await expand.or(collapse).waitFor({ state: "visible" });
     if (await expand.isVisible()) await expand.click();
   }
 
@@ -108,6 +135,37 @@ export class FilterSidebarPageObject {
     return this.#screen.getByRole("button", {
       name: new RegExp(`^(?:Include |Exclude )?${escapeRegExp(label)}$`),
     });
+  }
+
+  get domainSearchField(): Locator {
+    return this.#screen.getByRole("textbox", {
+      name: "Search domains",
+      exact: true,
+    });
+  }
+
+  domainRow(domain: string): Locator {
+    return this.#screen
+      .getByRole("tree", { name: "Domains", exact: true })
+      .getByRole("treeitem", { name: new RegExp(escapeRegExp(domain)) });
+  }
+
+  get clearDomainsButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Clear domains",
+      exact: true,
+    });
+  }
+
+  get entitySearchField(): Locator {
+    return this.#screen.getByRole("textbox", {
+      name: "Search entities",
+      exact: true,
+    });
+  }
+
+  get noEntitiesMessage(): Locator {
+    return this.#screen.getByText("No matching entities", { exact: true });
   }
 
   /** The relative time range button, named by the current range. */
@@ -134,6 +192,35 @@ export class FilterSidebarPageObject {
     // The menu can stay open after a choice.
     if (!(await menu.isVisible())) await this.timeRangeButton.click();
     await menu.getByRole("menuitem", { name: range, exact: true }).click();
+  }
+
+  /** The month grid of the open "From" or "Until" calendar. */
+  get calendarGrid(): Locator {
+    return this.#screen.getByRole("grid");
+  }
+
+  get openFromCalendarButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Open From calendar",
+      exact: true,
+    });
+  }
+
+  async pickToday(): Promise<void> {
+    await this.#screen
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
+  }
+
+  /** Whether the open calendar's popup is wide enough for every weekday. */
+  async calendarFitsItsPopup(): Promise<boolean> {
+    const popup = await this.#screen
+      .getByRole("dialog")
+      .filter({ has: this.calendarGrid })
+      .boundingBox();
+    const grid = await this.calendarGrid.boundingBox();
+    if (!popup || !grid) return false;
+    return grid.x >= popup.x && grid.x + grid.width <= popup.x + popup.width;
   }
 
   /** The custom range's start date field in the expanded Time Range folder. */

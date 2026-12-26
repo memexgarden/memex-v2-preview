@@ -25,6 +25,7 @@ export interface ContentScriptGlobalUIState extends ExtGlobalUIState {
   kindleImportNotebookSyncButton?: {
     lastSyncAt?: string | null;
     marketplaceDomain?: string;
+    notice?: string | null;
     status?: "pristine" | "running" | "success" | "error";
     syncsPerDay: number;
   } | null;
@@ -42,13 +43,6 @@ export interface Dependencies extends ExtUIDependencies {
    * whole app UI.
    */
   uiCapabilities?: ExtUICapabilities;
-  /**
-   * The mobile page helper on a third-party page: no session and no
-   * background of its own. It skips the global and page loads, gets its
-   * state pushed from the sidebar view through the page helper bridge
-   * and leaves the credits check to the sidebar view and the server.
-   */
-  pageHelperMode?: boolean;
 }
 
 export interface Props extends ExtUIProps {

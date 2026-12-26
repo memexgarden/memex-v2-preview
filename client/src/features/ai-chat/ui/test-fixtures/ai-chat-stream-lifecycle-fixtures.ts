@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -33,7 +34,6 @@ import type {
   CommonDatabase,
   CommonDatabaseClient,
 } from "@app/common/features/core/database/database-client-types";
-import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import { ThreadPersistencePlugin } from "../../logic/thread-persistence-plugin";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
@@ -174,6 +174,10 @@ export const PROVIDER_MODEL: AiRuntimeModel = {
 
 export function buildProviderRuntimeSettings(
   defaultSettings: UserSettings,
+  {
+    id,
+    authMode,
+  }: Pick<AiRuntimeConnection, "id" | "authMode"> = PROVIDER_CONNECTION,
 ): UserSettings {
   return {
     ...defaultSettings,
@@ -185,20 +189,20 @@ export function buildProviderRuntimeSettings(
         ...defaultSettings.aiChat.config,
         selectedModelSource: {
           type: "provider_runtime",
-          connectionId: PROVIDER_CONNECTION_ID,
+          connectionId: id,
         },
         aiProviderConnections: [
           {
-            id: PROVIDER_CONNECTION_ID,
+            id,
             provider: "codex",
-            authMode: "subscription",
+            authMode,
             status: "connected",
           },
         ],
         providerRuntime: {
-          connectionId: PROVIDER_CONNECTION_ID,
+          connectionId: id,
           connections: {
-            [PROVIDER_CONNECTION_ID]: {
+            [id]: {
               provider: "codex",
               selectedModelId: PROVIDER_MODEL_ID,
               availableModels: [PROVIDER_MODEL],
@@ -243,6 +247,8 @@ export function makeExecutionEvent(
     | Extract<AiExecutionEventPayload, { type: "reasoning_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_completed" }>
+    | Extract<AiExecutionEventPayload, { type: "approval_decided" }>
+    | Extract<AiExecutionEventPayload, { type: "status" }>
     | Extract<AiExecutionEventPayload, { type: "error" }>
     | Extract<AiExecutionEventPayload, { type: "completed" }>,
 ): AiExecutionEvent {
@@ -344,19 +350,17 @@ class RecordingAIChatStorage extends AIChatStorage {
   readonly persistStateEntered = Promise.withResolvers<void>();
   readonly persistStateGate = Promise.withResolvers<void>();
 
-  override async resolveContentEntityId(id: string): Promise<string | null> {
-    return id;
+  override resolveContentEntityId(id: string): Effect.Effect<string | null> {
+    return Effect.succeed(id);
   }
-  override async getContentEntitiesByAnyIds(): Promise<ContentEntity[]> {
-    return [steveJobsDConferenceLocalhostYoutubeEntity];
+  override getContentEntitiesByAnyIds(): Effect.Effect<ContentEntity[]> {
+    return Effect.succeed([steveJobsDConferenceLocalhostYoutubeEntity]);
   }
-  override async persistThreadState(): Promise<void> {
+  async callFunction(name: string): Promise<{ success: true }> {
     this.persistStateEntered.resolve();
     await this.persistStateGate.promise;
-    this.operations.push("persistThreadState");
-  }
-  override async persistThreadMessages(): Promise<void> {
-    this.operations.push("persistThreadMessages");
+    this.operations.push(name);
+    return { success: true };
   }
   override async clearThreadRelationships(): Promise<void> {
     this.operations.push("clearThreadRelationships");
@@ -397,7 +401,9 @@ export function createRecordingThreadPersistence() {
   const plugin = new ThreadPersistencePlugin({
     storage,
     getCurrentUserId: async () => LOCAL_LANDING_DEMO_OWNER_USER_ID,
-    cloudFunctions: new TestCloudFunctionsService(),
+    cloudFunctions: {
+      callFunction: storage.callFunction.bind(storage) as never,
+    },
     errorHandling: { captureError: () => {} },
   });
   const threadToSave: Omit<AIChatThreadSaveInput, "created_at" | "updated_at"> =

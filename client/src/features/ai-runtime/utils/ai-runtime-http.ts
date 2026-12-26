@@ -54,10 +54,6 @@ export function assertOkEffect(
   });
 }
 
-export function assertOk(response: Response): Promise<void> {
-  return runAiRuntimeEffect(assertOkEffect(response));
-}
-
 export function sleepWithSignalEffect(
   ms: number,
   signal: AbortSignal,

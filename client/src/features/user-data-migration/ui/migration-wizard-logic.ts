@@ -113,11 +113,12 @@ export class MigrationWizardLogic extends Logic<
       if (v2User) {
         const existingStatus = yield* this.readStatusEffect(signal);
         if (signal.aborted) return;
-        if (existingStatus) {
+        // A failed run continues from its saved position when it starts again.
+        if (existingStatus && existingStatus.status !== "failed") {
           yield* this.navigateToProductEffect(signal);
           return;
         }
-        clearV1MigrationStarted();
+        if (!existingStatus) clearV1MigrationStarted();
       }
 
       const auth = yield* this.getLegacyAuthSessionEffect();

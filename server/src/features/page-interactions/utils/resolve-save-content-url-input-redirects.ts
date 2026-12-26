@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   SaveContentUrlInput,
@@ -5,27 +6,20 @@ import type {
 
 import { shouldResolveRedditUrlRedirects } from "./should-resolve-reddit-url-redirects";
 
-export async function resolveSaveContentUrlInputRedirects(
+export function resolveSaveContentUrlInputRedirects(
   payload: SaveContentUrlInput,
   deps: { services: Pick<FunctionHandlerDeps["services"], "reddit"> },
-): Promise<SaveContentUrlInput> {
+): Effect.Effect<SaveContentUrlInput, unknown> {
   if (!shouldResolveRedditUrlRedirects(payload.data.url)) {
-    return payload;
+    return Effect.succeed(payload);
   }
-
-  const resolvedUrl = await deps.services.reddit.resolveShareUrl(
-    payload.data.url,
-  );
-
-  if (resolvedUrl === payload.data.url) {
-    return payload;
-  }
-
-  return {
-    ...payload,
-    data: {
-      ...payload.data,
-      url: resolvedUrl,
-    },
-  };
+  return deps.services.reddit
+    .resolveShareUrl(payload.data.url)
+    .pipe(
+      Effect.map((url) =>
+        url === payload.data.url
+          ? payload
+          : { ...payload, data: { ...payload.data, url } },
+      ),
+    );
 }

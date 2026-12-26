@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import type { KindleClippingsParseResult } from "@app/common/features/kindle-clippings/types";
 import { parseKindleClippingsText } from "@/features/kindle-clippings/utils/kindle-clippings";
 import type { KindleClippingsToolLandingLogicState } from "../ui/kindle-clippings-tool-landing-types";
 import {
@@ -9,151 +11,172 @@ import {
   filterKindleClippingsByDateRange,
   getDateFilterFromPresetOptions,
 } from "./kindle-clippings-date-filter";
-import type { KindleClippingsLandingOperationContext } from "./kindle-clippings-landing-state";
+import {
+  ENRICHMENT_UNAVAILABLE_NOTICE,
+  logEnrichmentFailure,
+  type KindleClippingsLandingOperationContext,
+  type StoreLastImportStateOverrides,
+} from "./kindle-clippings-landing-state";
 
-const ENRICHMENT_UNAVAILABLE_NOTICE =
-  "Parsed locally. Google Books enrichment is unavailable right now.";
+type ProcessContext = KindleClippingsLandingOperationContext & {
+  now: () => Date;
+};
+
+export type ProcessedImport = StoreLastImportStateOverrides & {
+  lastSuccessfulParseAt: number;
+};
+
+type CompiledResult = {
+  books: ReturnType<typeof buildCompiledResultState>;
+  enrichmentStatus: KindleClippingsToolLandingLogicState["bookMetadataEnrichmentStatus"];
+  notice: string | null;
+};
+
+function parseText(
+  ctx: ProcessContext,
+  text: string,
+): KindleClippingsParseResult {
+  const parsed = filterKindleClippingsByDateRange({
+    parsed: parseKindleClippingsText(text),
+    fromTimestamp: ctx.getState().dateFilterFromTimestamp,
+    toTimestamp: ctx.getState().dateFilterToTimestamp,
+    wholeBookKeys: ctx.inputs.wholeBookKeys,
+  });
+  if (parsed.highlights.length === 0) {
+    throw new Error("No Kindle clippings were found for this date filter.");
+  }
+  return parsed;
+}
+
+/** A failed enrichment keeps the plain books. */
+function enrichBooksEffect(
+  ctx: ProcessContext,
+  parsed: KindleClippingsParseResult,
+  plain: CompiledResult,
+): Effect.Effect<CompiledResult> {
+  const { inputs } = ctx;
+  return Effect.gen(function* () {
+    const metadata = yield* Effect.tryPromise({
+      try: () => inputs.enrichBooks(parsed),
+      catch: (error) => error,
+    });
+    const books = yield* Effect.try({
+      try: () =>
+        buildCompiledResultState({
+          parsed,
+          books: metadata,
+          selectedBookKey:
+            ctx.getState().selectedBookKey ??
+            parsed.books[0]?.clientBookKey ??
+            null,
+          query: ctx.getState().query,
+        }),
+      catch: (error) => error,
+    });
+    return { books, enrichmentStatus: "complete" as const, notice: null };
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        logEnrichmentFailure(ctx, error);
+        return { ...plain, notice: ENRICHMENT_UNAVAILABLE_NOTICE };
+      }),
+    ),
+  );
+}
 
 /**
- * Parses the clippings text, enriches its books when the user wants it and
- * saves the parse time and the import.
+ * Gives `save` the import. Finishes also after the page closes. A newer import
+ * or a new start replaces it, and then there is nothing to save.
  */
-export async function processKindleClippingsText(
-  ctx: KindleClippingsLandingOperationContext & {
-    now: () => Date;
-    deps: { saveParseTime: (successfulParseAt: number) => Promise<void> };
+export function processKindleClippingsTextEffect(
+  ctx: ProcessContext,
+  options: {
+    text: string;
+    save: (processed: ProcessedImport) => Effect.Effect<void, unknown>;
   },
-  text: string,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
-  ctx.setState({ parseState: "running", parseError: null });
-  const trimmedText = text.trim();
-  if (!trimmedText) {
+  const { text, save } = options;
+  const importEffect = Effect.gen(function* () {
     ctx.setState({
-      parseState: "error",
-      parseError: "Paste or upload a My Clippings.txt file first.",
-      error: "Paste or upload a My Clippings.txt file first.",
-      status: "error",
+      sourceText: text,
+      status: "parsing",
+      error: null,
+      notice: null,
     });
-    return;
-  }
-
-  ctx.setState({
-    sourceText: text,
-    status: "parsing",
-    error: null,
-    notice: null,
-  });
-
-  try {
-    const nextParsed = parseKindleClippingsText(trimmedText);
-    const filteredParsed = filterKindleClippingsByDateRange({
-      parsed: nextParsed,
-      fromTimestamp: ctx.getState().dateFilterFromTimestamp,
-      toTimestamp: ctx.getState().dateFilterToTimestamp,
+    const parsed = yield* Effect.try({
+      try: () => parseText(ctx, text.trim()),
+      catch: (error) => error,
     });
 
-    if (filteredParsed.highlights.length === 0) {
-      ctx.setState({
-        parsed: null,
-        ...getEmptyCompiledResultState(inputs.uiCapabilities),
-        parseState: "error",
-        parseError: "No Kindle clippings were found for this date filter.",
-        error: "No Kindle clippings were found for this date filter.",
-        status: "error",
-      });
-      return;
-    }
-
-    const plainBooks = getPlainBookMetadata(filteredParsed);
-    const plainCompiledState = buildCompiledResultState({
-      parsed: filteredParsed,
-      books: plainBooks,
-      selectedBookKey: filteredParsed.books[0]?.clientBookKey ?? null,
-      query: ctx.getState().query,
-      imageSupport: inputs.imageSupport ?? null,
-      uiCapabilities: inputs.uiCapabilities,
-    });
-
+    const plain: CompiledResult = {
+      books: buildCompiledResultState({
+        parsed,
+        books: getPlainBookMetadata(parsed),
+        selectedBookKey: parsed.books[0]?.clientBookKey ?? null,
+        query: ctx.getState().query,
+      }),
+      enrichmentStatus: "not-requested",
+      notice: null,
+    };
     ctx.setState({
-      parsed: filteredParsed,
-      ...plainCompiledState,
+      parsed,
+      ...plain.books,
       bookMetadataEnrichmentStatus: "not-requested",
     });
 
-    let compiledStateForStorage = plainCompiledState;
-    let bookMetadataEnrichmentStatus: KindleClippingsToolLandingLogicState["bookMetadataEnrichmentStatus"] =
-      "not-requested";
-    let noticeForStorage: string | null = null;
-
+    let result = plain;
     if (ctx.getState().shouldEnrich) {
       ctx.setState({ status: "enriching" });
-      try {
-        const enrichedBooks = await inputs.enrichBooks(filteredParsed);
-        compiledStateForStorage = buildCompiledResultState({
-          parsed: filteredParsed,
-          books: enrichedBooks,
-          selectedBookKey:
-            ctx.getState().selectedBookKey ??
-            filteredParsed.books[0]?.clientBookKey ??
-            null,
-          query: ctx.getState().query,
-          imageSupport: inputs.imageSupport ?? null,
-          uiCapabilities: inputs.uiCapabilities,
-        });
-        ctx.setState(compiledStateForStorage);
-        bookMetadataEnrichmentStatus = "complete";
-      } catch (enrichmentError) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes after the page closes, so its enrichment failure is logged
-        ctx.deps.logger.warn("Failed to enrich Kindle clipping books", {
-          error: enrichmentError,
-        });
-        noticeForStorage = ENRICHMENT_UNAVAILABLE_NOTICE;
-        ctx.setState({
-          notice: noticeForStorage,
-          ...plainCompiledState,
-        });
-        compiledStateForStorage = plainCompiledState;
+      const enriched = yield* enrichBooksEffect(ctx, parsed, plain);
+      if (ctx.getState().parsed !== parsed) return;
+      // The user can turn the enrichment off during the wait.
+      if (ctx.getState().shouldEnrich) {
+        result = enriched;
+        ctx.setState({ ...result.books, notice: result.notice });
       }
     }
 
     const successfulParseAt = ctx.now().getTime();
+    const dateFilterFromPresetOptions =
+      getDateFilterFromPresetOptions(successfulParseAt);
     ctx.setState({
       lastSuccessfulParseAt: successfulParseAt,
-      dateFilterFromPresetOptions:
-        getDateFilterFromPresetOptions(successfulParseAt),
+      dateFilterFromPresetOptions,
       status: "success",
-      bookMetadataEnrichmentStatus,
+      bookMetadataEnrichmentStatus: result.enrichmentStatus,
     });
-    await Promise.allSettled([
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so its parse time is saved after the page closes.
-      ctx.deps.saveParseTime(successfulParseAt),
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so it is saved after the page closes.
-      ctx.deps.storeLastImportState({
-        sourceText: text,
-        parsed: filteredParsed,
-        ...compiledStateForStorage,
-        lastSuccessfulParseAt: successfulParseAt,
-        bookMetadataEnrichmentStatus,
-        dateFilterFromPresetOptions:
-          getDateFilterFromPresetOptions(successfulParseAt),
-        status: "success",
-        notice: noticeForStorage,
-      }),
-    ]);
-    ctx.setState({ parseState: "success" });
-  } catch (parseError) {
-    const message =
-      parseError instanceof Error
-        ? parseError.message
-        : "Failed to parse this clipping file.";
-    ctx.setState({
-      parseState: "error",
-      parseError: message,
-      parsed: null,
-      ...getEmptyCompiledResultState(inputs.uiCapabilities),
-      error: message,
-      status: "error",
-    });
-  }
+    return {
+      sourceText: text,
+      parsed,
+      ...result.books,
+      lastSuccessfulParseAt: successfulParseAt,
+      bookMetadataEnrichmentStatus: result.enrichmentStatus,
+      dateFilterFromPresetOptions,
+      status: "success" as const,
+      notice: result.notice,
+    };
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        ctx.setState({
+          parsed: null,
+          ...getEmptyCompiledResultState(),
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to parse this clipping file.",
+          status: "error",
+        }),
+      ),
+    ),
+    // A failed save keeps the import on the page.
+    Effect.flatMap((processed) => (processed ? save(processed) : Effect.void)),
+  );
+  return Effect.suspend(() => {
+    if (text.trim()) return importEffect;
+    const error = "Paste or upload a My Clippings.txt file first.";
+    ctx.setState({ error, status: "error" });
+    return Effect.fail(new Error(error));
+  }).pipe(Effect.uninterruptible);
 }

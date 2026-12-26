@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AgentCreateUserInput, AgentCreateUserOutput } from "../types";
 import type {
   FunctionHandlerDeps,
@@ -26,36 +27,38 @@ function constantTimeEquals(
   return diff === 0;
 }
 
-export async function agentCreateUser(
+export function agentCreateUser(
   payload: AgentCreateUserInput,
   deps: FunctionHandlerDeps,
-): Promise<AgentCreateUserOutput | Response> {
-  const { serviceToken, logic } = deps.agentCreateUserWorkflow;
-  const incomingToken = deps.request.headers.get("x-agent-service-token");
-  if (!serviceToken || !constantTimeEquals(serviceToken, incomingToken)) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    }) as never;
-  }
-
-  const result = await logic.create(payload);
-  if ("existingUserEmail" in result) {
-    return new Response(
-      JSON.stringify({
-        error: "USER_ALREADY_EXISTS",
-        message: "A user account already exists for this email.",
-        userEmail: result.existingUserEmail,
-        recoveryHint: AGENT_CREATE_USER_RECOVERY_HINT,
-      }),
-      {
-        status: 409,
+): Effect.Effect<AgentCreateUserOutput | Response, unknown> {
+  return Effect.gen(function* () {
+    const { serviceToken, logic } = deps.agentCreateUserWorkflow;
+    const incomingToken = deps.request.headers.get("x-agent-service-token");
+    if (!serviceToken || !constantTimeEquals(serviceToken, incomingToken)) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
         headers: { "Content-Type": "application/json" },
-      },
-    );
-  }
+      });
+    }
 
-  return result;
+    const result = yield* logic.create(payload);
+    if ("existingUserEmail" in result) {
+      return new Response(
+        JSON.stringify({
+          error: "USER_ALREADY_EXISTS",
+          message: "A user account already exists for this email.",
+          userEmail: result.existingUserEmail,
+          recoveryHint: AGENT_CREATE_USER_RECOVERY_HINT,
+        }),
+        {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    return result;
+  });
 }
 
 export const agentCreateUserOptions: FunctionHandlerOptions = {

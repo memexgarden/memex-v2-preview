@@ -1,13 +1,7 @@
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import {
-  afterEach,
-  beforeEach,
-  expect,
-  onTestFinished,
-  test,
-  vi,
-} from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { resolveApiRouting } from "./api-routing";
 
 const ORIGIN = "http://127.0.0.1:1";
@@ -27,6 +21,7 @@ async function createSleepingService() {
   const port = await listen(reserved);
   await new Promise((resolve) => reserved.close(resolve));
   const sent: string[] = [];
+  const logger = new MemoryLoggerService();
   const routing = resolveApiRouting(
     (name) =>
       ({
@@ -38,11 +33,13 @@ async function createSleepingService() {
   const request = routing.clientFetch((input, init) => {
     sent.push(new URL(input instanceof Request ? input.url : input).pathname);
     return fetch(input, init);
-  });
+  }, logger);
   return {
     sent,
-    call: (init?: RequestInit) =>
-      request(`${routing.serverlessFunctionsUrl}/get-view`, init),
+    logger,
+    functionsUrl: routing.serverlessFunctionsUrl,
+    call: (init?: RequestInit, query = "") =>
+      request(`${routing.serverlessFunctionsUrl}/get-view${query}`, init),
     wake: async (listener: RequestListener) => {
       const server = createServer(listener);
       onTestFinished(() => {
@@ -53,14 +50,6 @@ async function createSleepingService() {
     },
   };
 }
-
-beforeEach(() => {
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 test("an aborted call closes a ping that has no answer", async () => {
   const service = await createSleepingService();
@@ -103,6 +92,22 @@ test("a request that was refused is sent once more after the service wakes", asy
   expect(received).toEqual(["GET /ping", "POST /api/v1/functions/get-view"]);
 });
 
+test("the wake log names the function without the query of the call", async () => {
+  const service = await createSleepingService();
+  const outcome = service.call(undefined, "?token=private");
+  await vi.waitFor(() => expect(service.sent).toContain("/ping"));
+  await service.wake((_request, response) => response.end("ok"));
+  await outcome;
+
+  expect(service.logger.entries).toEqual([
+    {
+      level: "warn",
+      message: "Waking functions service",
+      fields: { url: `${service.functionsUrl}/get-view` },
+    },
+  ]);
+});
+
 test("a service that stays asleep gets a ping each 250 ms for 30 seconds", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   onTestFinished(() => {
@@ -123,7 +128,7 @@ test("a service that stays asleep gets a ping each 250 ms for 30 seconds", async
   const request = routing.clientFetch(async (input) => {
     if (String(input).endsWith("/ping")) pings += 1;
     throw refused;
-  });
+  }, new MemoryLoggerService());
   const outcome = request(`${routing.serverlessFunctionsUrl}/get-view`).catch(
     (error: unknown) => error,
   );

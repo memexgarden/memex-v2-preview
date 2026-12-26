@@ -338,6 +338,43 @@ describe("MemexEditorLogic start and pending commands", () => {
     expect(calls).toEqual([]);
   });
 
+  it("keeps a command for the next editor when its editor goes first", async () => {
+    const { globalLogic, logic, mount, wrapper } = setupEditor({
+      prepare: (global) =>
+        global.enqueuePendingEditorCommand(EDITOR_ID, {
+          target: "notes",
+          operations: [
+            {
+              type: "setDocumentContent",
+              content: doc(paragraph("Queued document")),
+            },
+            { type: "appendHtml", html: "<p>Last step</p>" },
+          ],
+        }),
+    });
+    const createEditor = () =>
+      new Editor({ ...logic.getEditorOptions(), element: wrapper });
+    const unsubscribe = logic.subscribe(() => {
+      if (!logic.state.isEditorReady) return;
+      unsubscribe();
+      queueMicrotask(() => first.destroy());
+    });
+    await logic.initialize();
+    logic.setEditorWrapper(wrapper);
+    const first = createEditor();
+    await settle();
+    expect(first.isDestroyed).toBe(true);
+    expect(globalLogic.hasPendingEditorCommands(EDITOR_ID)).toBe(true);
+
+    await mount();
+
+    expect(globalLogic.hasPendingEditorCommands(EDITOR_ID)).toBe(false);
+    expect(outline(logic.getEditorJSONState())).toEqual([
+      "paragraph:Queued document",
+      "paragraph:Last step",
+    ]);
+  });
+
   it("waits for a ready editor, and fails when it does not come in time", async () => {
     const { logic, mount } = setupEditor();
     await expect(
@@ -358,6 +395,22 @@ describe("MemexEditorLogic start and pending commands", () => {
 
     await expect(done).resolves.toBe(true);
     expect(logic.isEmpty()).toBe(false);
+  });
+
+  it("sends no message when the editor closes before it is ready", async () => {
+    const { logic, globalLogic, seenEvents } = setupEditor();
+    await logic.initialize();
+    const done = logic.executeEditorCommand({
+      target: "agent-chat",
+      requireReady: true,
+      operations: [{ type: "appendHtml", html: "<p>Question</p>" }],
+      postAction: { type: "sendAgentChatMessage" },
+    });
+    await logic.cleanup();
+
+    await expect(done).resolves.toBe(false);
+    expect(seenEvents).toEqual([]);
+    expect(globalLogic.state.activeEditorId).not.toBe(EDITOR_ID);
   });
 });
 

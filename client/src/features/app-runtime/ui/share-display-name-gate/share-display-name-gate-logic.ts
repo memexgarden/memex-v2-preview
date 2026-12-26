@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type { UserProfileBackgroundRemoteInterface } from "@/features/user-profile/logic/types";
 import {
@@ -103,19 +106,29 @@ export class ShareDisplayNameGateLogic extends SettingsLogic<
     this.currentInputs.onCancel();
   };
 
-  saveAndContinue = async (): Promise<void> => {
-    const didSave = await this.saveUserProfile({
-      requireDisplayName: true,
-      requireDisplayNameError: this.currentInputs.displayNameRequiredError,
-    });
-    if (!didSave) {
-      return;
-    }
+  saveAndContinue = (): Promise<void> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const { signal } = this;
+        const didSave = yield* cacheRead(() =>
+          this.saveUserProfile({
+            requireDisplayName: true,
+            requireDisplayNameError:
+              this.currentInputs.displayNameRequiredError,
+          }),
+        );
+        // A user who left the gate during the save does not share anything.
+        if (!didSave || signal.aborted || !this.currentInputs.isOpen) {
+          return;
+        }
 
-    await this.runSettingsTask("profileAction", async () => {
-      await this.currentInputs.onSaved();
-    });
-  };
+        yield* cacheRead(() =>
+          this.runSettingsTask("profileAction", async () => {
+            await this.currentInputs.onSaved();
+          }),
+        );
+      }),
+    );
 
   checkMemexHandleAvailability = (
     input: Parameters<

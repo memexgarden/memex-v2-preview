@@ -84,18 +84,7 @@ export function createSearchTopBar(ctx: SearchTopBarContext) {
     inputElement: HTMLInputElement,
   ): void => {
     const handled = ctx.keyboard().handleComposerInputKeyboardEvent(event);
-    if (event.key !== "ArrowDown") {
-      return;
-    }
-    if (handled instanceof Promise) {
-      void handled.then((result) => {
-        if (result === true) {
-          inputElement.blur();
-        }
-      });
-      return;
-    }
-    if (handled === true) {
+    if (event.key === "ArrowDown" && handled === true) {
       inputElement.blur();
     }
   };

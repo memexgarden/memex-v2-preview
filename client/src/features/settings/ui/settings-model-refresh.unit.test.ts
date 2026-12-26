@@ -9,6 +9,10 @@ import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtim
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { SettingsLogic } from "./logic";
+import {
+  SettingsViewLogic,
+  type SettingsViewLogicDependencies,
+} from "./settings-view-logic";
 
 type App = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
@@ -59,6 +63,10 @@ class HeldRuntime extends AiRuntimeClientService {
 
   override listConnectionsEffect() {
     return this.connections;
+  }
+
+  override async deleteConnection() {
+    throw new Error("The connection is in use");
   }
 
   override refreshConnectionModels() {
@@ -123,6 +131,29 @@ async function startRefresh() {
   await page.runtime.started.promise;
   return { ...page, refresh };
 }
+
+it("shows and reports a failed removal of a connection one time", async () => {
+  const { app, logic } = await openSettings();
+  const view = new SettingsViewLogic({
+    bgModules: app.bgModules,
+    initialInputs: {
+      settingsLogic: logic,
+    } as Partial<SettingsViewLogicDependencies> as SettingsViewLogicDependencies,
+  });
+  view.removeAiProviderConnection({ provider: "codex", id: "c1" });
+  await expect
+    .poll(() => logic.state.aiConnectionErrors)
+    .toEqual({ c1: "The connection is in use" });
+  await settled();
+  expect(
+    app.capturedErrors.filter(
+      (event) =>
+        event.type === "captureError" &&
+        event.options?.context ===
+          "settings-ai-runtime-connection-removal-failed",
+    ),
+  ).toHaveLength(1);
+});
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -218,6 +249,16 @@ describe("SettingsLogic model refresh", () => {
     await refresh;
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
     await settled();
+    expect(reports()).toHaveLength(1);
+  });
+
+  it("reports a failed list and does not show it to the next account", async () => {
+    const { app, logic, runtime, refresh, reports } = await startRefresh();
+    await app.switchTo(app.second);
+    app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+    runtime.models.reject(new Error("read failed"));
+    expect(await refresh).toBe("done");
+    expect(logic.state.aiRuntimeError).toBeNull();
     expect(reports()).toHaveLength(1);
   });
 });

@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import {
   githubRepository,
   type GithubRepository,
@@ -8,6 +10,7 @@ import {
   hasProjectLocalCiScript,
   type ReviewResult,
 } from "./pr-ready-checks.ts";
+import { requireNoConflict } from "./pr-ready-state.ts";
 const root = process.cwd();
 const command = (...args: string[]) => git({ root, args });
 export interface Pull {
@@ -73,6 +76,40 @@ export function publishedPull() {
 }
 
 const label = "remote-babysit";
+const read = (args: string) => {
+  const result = spawnSync("gh", args.split(" "), { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : undefined;
+};
+/**
+ * Where the checks of a publication run when the caller does not choose.
+ * `requireCI` finds its run by the title "Draft CI", so the workflow must give
+ * labeled drafts that title. A file in the checkout can still be disabled on
+ * GitHub, so its state counts too. Each failed read gives "local".
+ */
+export function mode(): "remote" | "local" {
+  const workflow = path.join(root, ".github/workflows/ci.yml");
+  if (
+    !existsSync(workflow) ||
+    !/^run-name:[^#\n]*'remote-babysit'[^#\n]*'Draft CI'/m.test(
+      readFileSync(workflow, "utf8"),
+    )
+  ) {
+    return "local";
+  }
+  cachedRepository ??= githubRepository(root);
+  if (!cachedRepository) {
+    return "local";
+  }
+  const repo = `${cachedRepository.owner}/${cachedRepository.name}`;
+  return read(`repo view ${repo} --json visibility --jq .visibility`) ===
+    "PUBLIC" &&
+    read(
+      `api --method GET repos/${repo}/actions/workflows/ci.yml --jq .state`,
+    ) === "active"
+    ? "remote"
+    : "local";
+}
+
 function execute(program: string, ...args: string[]) {
   const result = spawnSync(program, args, { stdio: "inherit" });
   if (result.status !== 0) {
@@ -134,7 +171,11 @@ export function remoteShip({
   update: boolean;
   reviewIfNeeded: () => void;
   review: () => ReviewResult | null | undefined;
-  signOff: (input: { pull: Pull; passed: ReviewResult }) => boolean;
+  signOff: (input: {
+    pull: Pull;
+    passed: ReviewResult;
+    checkedHead: string;
+  }) => boolean;
   warnings: () => void;
 }) {
   const { owner, name } = repository();
@@ -144,7 +185,9 @@ export function remoteShip({
   let pull = publishedPull();
   if (!pull.draft) {
     if (!update || pull.head.sha === head) {
-      fail("Remote preparation requires a draft or a new commit for pr:push.");
+      fail(
+        "Remote preparation requires a draft or a new commit for pr:push. Use --local to publish this commit with local checks.",
+      );
     }
     execute("gh", "pr", "ready", String(pull.number), "--undo", "--repo", repo);
     const draft = publishedPull();
@@ -195,6 +238,8 @@ export function remoteShip({
   }
   reviewIfNeeded();
   warnings();
+  // Main can move to a conflict during the wait for CI or the review.
+  requireNoConflict();
   const current = publishedPull();
   const passed = review();
   if (
@@ -204,9 +249,9 @@ export function remoteShip({
     command("rev-parse", "HEAD").stdout !== head ||
     command("status", "--porcelain").stdout ||
     !passed ||
-    passed.base !== command("rev-parse", "origin/main").stdout ||
+    passed.base !== command("merge-base", "HEAD", "origin/main").stdout ||
     requireCI(current) !== run ||
-    !signOff({ pull: current, passed })
+    !signOff({ pull: current, passed, checkedHead: head })
   ) {
     fail(
       "Remote publication stopped. Check the draft, CI and local review sign-off.",

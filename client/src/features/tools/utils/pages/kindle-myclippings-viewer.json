@@ -1,0 +1,138 @@
+{
+  "slug": "kindle-myclippings-viewer",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free Kindle My Clippings Viewer"
+  },
+  "description": {
+    "en": "Upload or paste your Kindle My Clippings.txt file, preview highlights and notes, enrich books with cover images and ISBNs, then export clean JSON or CSV."
+  },
+  "seoTitle": {
+    "en": "Free Kindle My Clippings.txt Viewer & Exporter | Memex"
+  },
+  "seoDescription": {
+    "en": "Parse Kindle My Clippings.txt highlights and notes in your browser. Export JSON or CSV and group highlights by book."
+  },
+  "toolType": "kindle",
+  "status": "active",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I find my Kindle My Clippings.txt file?"
+      },
+      "answer": {
+        "en": "Connect your Kindle to your computer with USB, open the Kindle drive, then look for My Clippings.txt in the documents folder."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export Kindle highlights as JSON?"
+      },
+      "answer": {
+        "en": "Yes. The JSON export groups entries by book and places highlights, notes, and bookmarks under a highlights key for each book."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export Kindle highlights as CSV?"
+      },
+      "answer": {
+        "en": "Yes. The CSV export creates one row per clipping and repeats book metadata, including enriched fields like ISBN and cover URL, on each highlight row."
+      }
+    },
+    {
+      "question": {
+        "en": "What does Google Books enrichment add?"
+      },
+      "answer": {
+        "en": "When a confident match is found, enrichment can add cover image URL, ISBN, publisher, published date, page count, language, and Google Books links."
+      }
+    },
+    {
+      "question": {
+        "en": "Are my Kindle highlights sent to the server?"
+      },
+      "answer": {
+        "en": "No. The browser parses the highlight text locally. If you enable enrichment, the browser sends each unique book's title, authors if available, and local book key to the anonymous enrichment function."
+      }
+    },
+    {
+      "question": {
+        "en": "Does it work with notes and bookmarks?"
+      },
+      "answer": {
+        "en": "Yes. Highlights, notes, and bookmarks from My Clippings.txt are preserved. Bookmarks often have no text content, so their metadata is still exported."
+      }
+    },
+    {
+      "question": {
+        "en": "What if a book cover or ISBN is missing?"
+      },
+      "answer": {
+        "en": "The export still works. Missing covers or ISBNs usually mean Google Books did not return one confident title and author match for that book."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Parse My Clippings.txt into clean book data"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Kindle stores highlights, notes, and bookmarks in a plain text file called My Clippings.txt. This viewer turns that file into structured data you can search, inspect, copy, and export without manually cleaning each clipping."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export Kindle highlights as JSON or CSV"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Choose JSON when you want books as the main entries with highlights nested under each book. Choose CSV when you want one spreadsheet row per highlight with the book metadata repeated on every row."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Enrich books with covers and ISBNs"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Optional Google Books enrichment can add cover image URLs, ISBNs, publisher, publication date, language, and page count. That makes the export more useful for catalogs, scripts, spreadsheets, and research workflows."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Private by default"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "The clipping text is parsed in your browser. When enrichment is enabled, Memex sends only unique book titles and authors to look up metadata, then attaches the returned book data locally before creating the export."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Useful for research libraries"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "A cleaned Kindle highlight export is easier to import into spreadsheets, databases, note apps, and Memex research workflows. You keep the quote, location, page, date, type, and book context together."
+      }
+    }
+  ]
+}

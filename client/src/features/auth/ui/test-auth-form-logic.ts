@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 
 import { AuthPageLogic } from "./logic";
@@ -23,6 +24,7 @@ export function createAuthFormLogic(
     updatePassword: vi.fn(async () => {}),
     fetchSignInMethodsForEmail: vi.fn(async () => [] as string[]),
     signInWithOAuth: vi.fn(async () => undefined),
+    readSessionUserId: vi.fn(() => Effect.succeed("account")),
   };
   const onSuccess = vi.fn();
   const logic = new AuthPageLogic({

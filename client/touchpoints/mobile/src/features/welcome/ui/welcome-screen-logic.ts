@@ -170,10 +170,12 @@ export class WelcomeScreenLogic extends Logic<
     const hostEnvironment = getHostEnvironment(this.ctx, deps.windowDimensions);
     const isNativeDesktop = hostEnvironment.deviceType === "desktop";
     const instance = deps.background.mobileInstance?.getInstance();
-    const buildPreload = (sharedPayload?: unknown) =>
+    const buildPreload = (
+      shell: Parameters<typeof buildWebViewPreloadScript>[0]["shell"],
+      sharedPayload?: unknown,
+    ) =>
       buildWebViewPreloadScript({
-        backgroundColor: mobileShellBackground,
-        colorTheme: deps.globalState.colorTheme,
+        shell,
         storageStatements:
           deps.background.welcome.buildWebViewPreloadStorageStatements({
             sharedPayload,
@@ -181,6 +183,10 @@ export class WelcomeScreenLogic extends Logic<
           }),
       });
     const preloadScript = buildPreload(
+      {
+        backgroundColor: mobileShellBackground,
+        colorTheme: deps.globalState.colorTheme,
+      },
       getForwardedSharePayload(this.ctx, state),
     );
     const getWebViewUserAgent = (url: string | null | undefined) =>
@@ -197,8 +203,9 @@ export class WelcomeScreenLogic extends Logic<
       state.mobileActionSidebarVisible != null &&
       deps.globalState.hasLoadedStoredColorTheme
         ? buildChildInjectedJavaScriptBeforeContentLoaded({
-            // The website gets the theme, never the shared items.
-            preloadScript: buildPreload(),
+            // The website keeps its own colours and never gets the shared
+            // items.
+            preloadScript: buildPreload(null),
             mobileContentScriptRuntimeVersion:
               getMobileContentScriptRuntimeVersion(this.ctx, state),
             savedUrl: state.childWebViewState.savedUrl,

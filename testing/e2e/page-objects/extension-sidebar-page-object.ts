@@ -32,6 +32,15 @@ export class ExtensionSidebarPageObject {
     this.saveNote = inPage.getByRole("button", "Save note");
   }
 
+  async logOut(): Promise<void> {
+    await this.actions
+      .getByRole("button", { name: "Open account menu", exact: true })
+      .click();
+    await this.inPage
+      .getByRole("menuitem", { name: "Log out", exact: true })
+      .click();
+  }
+
   /** Types a note on the current page in the notes view and saves it. */
   async addNote(text: string): Promise<void> {
     await this.noteEditor.tap();
@@ -45,6 +54,12 @@ export class ExtensionSidebarPageObject {
       .getByRole("region", "Notifications")
       .getByRole("dialog")
       .first();
+  }
+
+  notificationNamed(message: string): Locator {
+    return this.inPage
+      .getByRole("region", "Notifications")
+      .getByRole("dialog", message);
   }
 
   /**
@@ -136,6 +151,34 @@ export class ExtensionSidebarPageObject {
     return this.inPage.getByRole("textbox", { name: "Search", exact: true });
   }
 
+  /** In the notice that an old tab shows after an update of the extension. */
+  get enableAutoMode(): Locator {
+    return this.inPage.getByRole("button", "Enable Auto Mode");
+  }
+
+  /** In the card that asks for the permission for automatic updates. */
+  get grantUpdatePermission(): Locator {
+    return this.inPage.getByRole("button", "Grant Permission");
+  }
+
+  /**
+   * Opens the notes of a page from its card in the library view. The button is
+   * named "Comment" while the library has only highlights of the page.
+   */
+  async openLibraryCardNotes(title: string): Promise<void> {
+    const card = this.inPage.getByRole("article", { name: title, exact: true });
+    await card.hover();
+    await card.getByRole("button", { name: /^(View Notes|Comment)$/ }).click();
+  }
+
+  /** The highlight in a note: a click goes to it on its page. */
+  highlightInNote(quote: string): Locator {
+    return this.note(quote).getByRole("button", {
+      name: "Open text reference",
+      exact: true,
+    });
+  }
+
   /** A note in the sidebar's notes list, by (part of) its text. */
   note(text: string): Locator {
     return this.inPage.getByRole("article").filter({ hasText: text });
@@ -182,6 +225,13 @@ export class ExtensionSidebarPageObject {
 
   get notesTitle(): Locator {
     return this.inPage.getByRole("heading", { name: "Notes", exact: true });
+  }
+
+  /** The number beside the "Notes" title. */
+  notesCount(count: number): Locator {
+    return this.inPage.getByLabel(`${count} notes on this page`, {
+      exact: true,
+    });
   }
 
   get exportNotes(): Locator {

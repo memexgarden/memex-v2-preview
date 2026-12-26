@@ -1,7 +1,11 @@
+import { Effect } from "effect";
 import type {
   ViewEntity,
   ViewListItem,
 } from "@app/common/features/views/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { findIncompleteRuleCondition } from "@/features/core/ui/components/rules-designer/expression";
 import { buildLibraryViewScope } from "../utils/view-scope";
 import { normalizeErrorMessage } from "../utils/views-route-format";
@@ -14,9 +18,13 @@ function syncSavedViewToLists(
     "deps" | "getState" | "setState" | "handleOpenViewActionRequest"
   >,
   view: ViewEntity,
-  options: { placement: "top" | "preserve" },
+  options: { placement: "top" | "preserve"; signal: AbortSignal },
 ): void {
-  const currentViews = core.getState().views;
+  const cache = core.deps.viewsReader;
+  const currentViews =
+    options.signal.aborted && cache?.state.loadState === "success"
+      ? cache.state.views
+      : core.getState().views;
   const existingIndex = currentViews.findIndex(
     (candidate) => candidate.id === view.id,
   );
@@ -44,11 +52,12 @@ function syncSavedViewToLists(
     ...viewsWithoutSavedView.slice(insertionIndex),
   ];
 
+  cache?.setCachedViews?.(views);
+  if (options.signal.aborted) return;
   core.setState({
     loadState: "success",
     views,
   });
-  core.deps.viewsReader?.setCachedViews?.(views);
   core.handleOpenViewActionRequest();
 }
 
@@ -62,6 +71,7 @@ export async function saveViewsRouteEditor(
     | "deps"
     | "getState"
     | "setState"
+    | "getSignal"
     | "executeTask"
     | "handleOpenViewActionRequest"
   >,
@@ -82,89 +92,156 @@ export async function saveViewsRouteEditor(
   }
   const rules = rulesToViewExpression(state.rulesExpression);
 
-  await core.executeTask("create", async () => {
-    try {
-      const { search } = core.deps.bgModules;
-      const draft = core.getState();
-      if (draft.editingViewId) {
-        const output = await search.updateView({
-          viewId: draft.editingViewId,
-          title,
-          description: draft.descriptionDraft.trim(),
-          favicon: draft.faviconDraft,
-          scope: buildLibraryViewScope(rules.expression),
-          aiFilters: rules.aiFilters,
+  const signal = core.getSignal();
+  const userId = core.deps.globalReader.state.user?.id;
+  const viewId = state.editingViewId;
+  await core.executeTask("create", () =>
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const { search } = core.deps.bgModules;
+        const output = yield* Effect.tryPromise({
+          try: () => {
+            const input = {
+              title,
+              description: state.descriptionDraft.trim(),
+              favicon: state.faviconDraft,
+              scope: buildLibraryViewScope(rules.expression),
+              aiFilters: rules.aiFilters,
+            };
+            return viewId
+              ? search.updateView({ ...input, viewId })
+              : search.createView(input);
+          },
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
+              core.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: { context: "View save failed", errorClass: "red" },
+              });
+            }),
+          ),
+          Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
+        );
+        if (core.deps.globalReader.state.user?.id === userId) {
+          syncSavedViewToLists(core, output.view, {
+            placement: viewId ? "preserve" : "top",
+            signal,
+          });
+        }
+        if (signal.aborted) return;
+        core.setState({
+          isCreateModalOpen: false,
+          createError: null,
+          createInitialSnapshot: null,
+          editingViewId: null,
+          titleDraft: "",
+          descriptionDraft: "",
+          faviconDraft: "",
+          rulesExpression: null,
+          rulesTextError: null,
+          faviconPickerTarget: null,
         });
-        syncSavedViewToLists(core, output.view, { placement: "preserve" });
-      } else {
-        const output = await search.createView({
-          title,
-          description: draft.descriptionDraft.trim(),
-          favicon: draft.faviconDraft,
-          scope: buildLibraryViewScope(rules.expression),
-          aiFilters: rules.aiFilters,
-        });
-        syncSavedViewToLists(core, output.view, { placement: "top" });
-      }
-      core.setState({
-        isCreateModalOpen: false,
-        createError: null,
-        createInitialSnapshot: null,
-        editingViewId: null,
-        titleDraft: "",
-        descriptionDraft: "",
-        faviconDraft: "",
-        rulesExpression: null,
-        rulesTextError: null,
-        faviconPickerTarget: null,
-      });
-    } catch (error) {
-      throw new Error(normalizeErrorMessage(error));
-    }
-  });
+      }),
+    ),
+  );
 }
 
-/** Deletes a View after the user confirms, then loads the Views again. */
-export async function deleteViewsRouteView(
+function removeDeletedViewFromLists(
+  core: Pick<ViewsRouteOperationCore, "deps" | "getState" | "setState">,
+  { viewId, signal }: { viewId: string; signal: AbortSignal },
+): void {
+  const withoutView = (views: ViewListItem[]) =>
+    views.filter((view) => view.id !== viewId);
+  const cache = core.deps.viewsReader;
+  if (cache?.state.loadState === "success")
+    cache.setCachedViews(withoutView(cache.state.views));
+  if (!signal.aborted)
+    core.setState({ views: withoutView(core.getState().views) });
+}
+
+/** Runs for the account that asked, with one report of its failure. */
+function viewDeletion({
+  core,
+  view,
+  signal,
+  isSameAccount,
+}: {
+  core: Pick<
+    ViewsRouteOperationCore,
+    "deps" | "getState" | "setState" | "discardCreateModal"
+  >;
+  view: ViewListItem;
+  signal: AbortSignal;
+  isSameAccount: () => boolean;
+}): Effect.Effect<void, unknown> {
+  // The account can change while the deletion waits in the queue.
+  return Effect.suspend(() =>
+    isSameAccount()
+      ? cacheRead(() =>
+          core.deps.bgModules.search.deleteView({ viewId: view.id }),
+        )
+      : Effect.void,
+  ).pipe(
+    Effect.map(() => {
+      if (!isSameAccount()) return;
+      // The next load can keep the shown views when they change meanwhile.
+      removeDeletedViewFromLists(core, { viewId: view.id, signal });
+      if (!signal.aborted) core.discardCreateModal();
+    }),
+    Effect.catch((error) =>
+      Effect.suspend(() => {
+        core.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: { context: "View deletion failed", errorClass: "red" },
+        });
+        if (!isSameAccount()) return Effect.void;
+        const message = normalizeErrorMessage(error);
+        if (!signal.aborted) core.setState({ createError: message });
+        return Effect.fail(new Error(message));
+      }),
+    ),
+  );
+}
+
+/**
+ * Deletes a View after the user confirms, then loads the Views again. Only
+ * the account that saw the question can confirm it and sees the failure.
+ */
+export function deleteViewsRouteView(
   core: Pick<
     ViewsRouteOperationCore,
     | "deps"
     | "getSignal"
+    | "getState"
     | "setState"
     | "runQueuedMutation"
     | "confirm"
-    | "loadViews"
     | "discardCreateModal"
   >,
   view: ViewListItem,
 ): Promise<void> {
-  if (!(await core.confirm(`Delete view "${view.title}"?`))) {
-    return;
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const signal = core.getSignal();
+      const isSameAccount = trackAccount(() => core.deps.globalReader.state);
+      const isConfirmed = yield* cacheRead(() =>
+        core.confirm(`Delete view "${view.title}"?`),
+      );
+      if (!isConfirmed || !isSameAccount()) return;
 
-  core.setState({ deletingViewId: view.id, createError: null });
-  await core.runQueuedMutation("deleteView", async () => {
-    try {
-      await core.deps.bgModules.search.deleteView({
-        viewId: view.id,
-      });
-      if (core.getSignal().aborted) return;
-      core.discardCreateModal();
-      await core.loadViews({ force: true });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's view deletion is reported also after the views page closes.
-      core.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "View deletion failed",
-          errorClass: "red",
-        },
-      });
-      core.setState({ createError: normalizeErrorMessage(error) });
-      throw new Error(normalizeErrorMessage(error));
-    } finally {
-      core.setState({ deletingViewId: null });
-    }
-  });
+      core.setState({ deletingViewId: view.id, createError: null });
+      yield* cacheRead(() =>
+        core.runQueuedMutation("deleteView", () =>
+          viewDeletion({ core, view, signal, isSameAccount }),
+        ),
+      );
+      if (core.getState().deletingViewId === view.id)
+        core.setState({ deletingViewId: null });
+    }).pipe(Effect.uninterruptible),
+  );
 }

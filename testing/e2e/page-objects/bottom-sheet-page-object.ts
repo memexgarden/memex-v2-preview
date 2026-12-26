@@ -41,9 +41,9 @@ export class BottomSheetPageObject {
     return this.cardActionsSheet.getByRole("button", { name, exact: true });
   }
 
-  /** A menu item inside a named sheet, such as "Newest" in "Sort results". */
-  menuItem(sheetName: string, item: string): Locator {
-    return this.sheet(sheetName).getByRole("menuitem", {
+  /** One of several choices in a named sheet, such as "Newest" in "Sort results". */
+  menuChoice(sheetName: string, item: string): Locator {
+    return this.sheet(sheetName).getByRole("menuitemradio", {
       name: item,
       exact: true,
     });

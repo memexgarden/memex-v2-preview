@@ -179,12 +179,10 @@ export class PromptTemplatesBackgroundLogic extends LogicWithRPC<
       // Once the mirror write starts, its timestamp must finish with it.
       yield* Effect.uninterruptible(
         Effect.gen(function* () {
-          yield* Effect.promise(() => promptTemplatesMirror.putRows(rows));
-          yield* Effect.promise(() =>
-            promptTemplatesMirror.setMetadata(
-              "lastSyncCompletedAt",
-              Date.now(),
-            ),
+          yield* promptTemplatesMirror.putRows(rows);
+          yield* promptTemplatesMirror.setMetadata(
+            "lastSyncCompletedAt",
+            Date.now(),
           );
         }),
       );

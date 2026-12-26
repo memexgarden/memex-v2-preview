@@ -9,10 +9,25 @@ export default defineConfig({
   plugins: [
     react(),
     babel({
+      // Only JSX source files need generated data-testid attributes in tests;
+      // skipping plain .ts/.js modules and test files avoids running Babel on
+      // the rest of the client module graph.
+      include: /\.[jt]sx(?:$|\?)/,
+      exclude: [/[/\\]node_modules[/\\]/, /\.(?:test|spec)\.[jt]sx(?:$|\?)/],
       plugins: [
         [createUiTestIdBabelPlugin, { projectRoot: resolve(__dirname, "..") }],
       ],
     }),
+    {
+      // The build makes this module. Tests do not need the icons.
+      name: "empty-mobile-sidebar-inline-icons",
+      resolveId: (id) =>
+        id === "virtual:memex-mobile-sidebar-inline-icons" ? id : undefined,
+      load: (id) =>
+        id === "virtual:memex-mobile-sidebar-inline-icons"
+          ? "export const MOBILE_SIDEBAR_INLINE_ICONS = {};"
+          : undefined,
+    },
   ],
   resolve: {
     alias: [
@@ -53,8 +68,15 @@ export default defineConfig({
       "src/**/*.test.tsx",
       "touchpoints/{web,extension,in-page-runtimes,obsidian,bookmarklet}/**/*.test.{ts,tsx}",
     ],
+    globalSetup: ["../testing/e2e/pglite/test-server-pool.ts"],
     setupFiles: ["src/features/testing/utils/vitest-console-filter.setup.ts"],
     fileParallelism: false,
+    // CI runs four files at a time, where the defaults are too short: 1 second
+    // for a poll, 5 for the first test of a file, and 10 for beforeAll hooks
+    // that bundle with esbuild and launch Chromium.
+    expect: { poll: { timeout: 4_000 } },
+    testTimeout: 15_000,
+    hookTimeout: 30_000,
     env: {
       METADATA_SERVER_DETECTION: "none",
       VITE_MEMEX_PUBLIC_ORIGIN: "http://127.0.0.1:54321",

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TablesInsert,
   Tables,
@@ -8,14 +9,14 @@ export interface AuthStorageInterface {
     assetPath: string;
     bytes: Uint8Array;
     contentType: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   createDefaultTagPickerStructure(params: {
     tags: TablesInsert<"user_tags">[];
     folders: TablesInsert<"user_folders">[];
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   getUserInitializationProfile(
     userId: string,
-  ): Promise<AuthUserInitializationProfile | null>;
+  ): Effect.Effect<AuthUserInitializationProfile | null, unknown>;
 }
 
 export type AuthUserInitializationProfile = Pick<

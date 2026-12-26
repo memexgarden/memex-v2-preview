@@ -1,9 +1,18 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { readFile, readdir, realpath } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { isProjectPath, readVersionFile } from "./template-files.ts";
 
 export interface RegistryItem {
   name: string;
@@ -11,6 +20,22 @@ export interface RegistryItem {
   dependencies?: string[];
   registryDependencies?: string[];
   files: { path: string; target?: string; type?: string }[];
+}
+
+/**
+ * True for a template item that the project left out: `ownPaths` of
+ * `template-version.json` names each of its files, and none exists. An item
+ * with only some of its files is not left out, so the check then fails.
+ */
+function leftOut({ root, item }: { root: string; item: RegistryItem }) {
+  const ownPaths = readVersionFile({ root })?.ownPaths;
+  return (
+    item.files.length > 0 &&
+    item.files.every(
+      ({ path: file }) =>
+        isProjectPath({ ownPaths, file }) && !existsSync(path.join(root, file)),
+    )
+  );
 }
 
 export async function readRegistries(root: string) {
@@ -32,6 +57,7 @@ export async function readRegistries(root: string) {
     );
   }
   const names = new Set<string>();
+  const omitted = new Set<string>();
   const registries = [];
   for (const [filename, layer] of [
     ["registry.json", "registry"],
@@ -53,6 +79,7 @@ export async function readRegistries(root: string) {
     }
     const directory = `client/src/features/core/ui/${layer}/`;
     const sources = new Set<string>();
+    const included: RegistryItem[] = [];
     for (const item of registry.items) {
       if (names.has(item.name)) {
         throw new Error(
@@ -60,6 +87,11 @@ export async function readRegistries(root: string) {
         );
       }
       names.add(item.name);
+      if (layer === "registry" && leftOut({ root, item })) {
+        omitted.add(item.name);
+        continue;
+      }
+      included.push(item);
       for (const file of item.files) {
         if (
           !file.path.startsWith(directory) ||
@@ -70,7 +102,16 @@ export async function readRegistries(root: string) {
             `${filename}: ${file.path} must be in ${directory}. Move project items to registry.project.json and project-registry/.`,
           );
         }
-        const resolved = await realpath(path.join(root, file.path));
+        const resolved = await realpath(path.join(root, file.path)).catch(
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") {
+              throw new Error(
+                `${filename}: ${item.name} needs ${file.path}, which is missing. Restore it. A project leaves out a template item only when it has none of the item's files and "ownPaths" in template-version.json names them all.`,
+              );
+            }
+            throw error;
+          },
+        );
         const allowedDirectory = path.resolve(root, directory);
         if (!resolved.startsWith(allowedDirectory + path.sep)) {
           throw new Error(
@@ -99,13 +140,28 @@ export async function readRegistries(root: string) {
       }
     }
     if (text !== undefined) {
-      registries.push({ filename, ...registry });
+      registries.push({
+        filename,
+        ...registry,
+        items: included,
+        omitted: registry.items
+          .map((item) => item.name)
+          .filter((name) => omitted.has(name)),
+      });
     }
   }
-  await checkItemImports(
-    root,
-    registries.flatMap((registry) => registry.items),
-  );
+  const items = registries.flatMap((registry) => registry.items);
+  for (const item of items) {
+    const missing = item.registryDependencies?.find((name) =>
+      omitted.has(name),
+    );
+    if (missing) {
+      throw new Error(
+        `${item.name}: It depends on ${missing}, which the project leaves out.`,
+      );
+    }
+  }
+  await checkItemImports(root, items);
   return registries;
 }
 
@@ -162,12 +218,21 @@ async function checkItemImports(root: string, items: RegistryItem[]) {
 
 export async function buildRegistries(root: string, output: string) {
   const registries = await readRegistries(root);
-  for (const registry of registries) {
-    execFileSync(
-      "pnpm",
-      ["exec", "shadcn", "build", registry.filename, "--output", output],
-      { cwd: root, stdio: "pipe" },
-    );
+  // The CLI builds each listed item, so it gets the lists without the items
+  // that the project leaves out.
+  const temporary = await mkdtemp(path.join(os.tmpdir(), "registry-build-"));
+  try {
+    for (const { filename, omitted: _omitted, ...registry } of registries) {
+      const list = path.join(temporary, filename);
+      await writeFile(list, JSON.stringify(registry));
+      execFileSync(
+        "pnpm",
+        ["exec", "shadcn", "build", list, "--output", output],
+        { cwd: root, stdio: "pipe" },
+      );
+    }
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
   }
   return registries;
 }
@@ -185,10 +250,15 @@ if (
     values.root ?? fileURLToPath(new URL("..", import.meta.url)),
   );
   try {
-    await buildRegistries(
+    const registries = await buildRegistries(
       root,
       path.resolve(root, values.output ?? ".cache/registry"),
     );
+    for (const { filename, items, omitted } of registries) {
+      console.log(
+        `Checked ${items.length} items of ${filename}.${omitted.length ? ` The project leaves out: ${omitted.join(", ")}.` : ""}`,
+      );
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

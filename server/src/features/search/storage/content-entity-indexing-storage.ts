@@ -1,35 +1,21 @@
+import type { Effect } from "effect";
 import type { Tables } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 
-export async function updateContentEntityMetadata(
-  db: BackendDatabaseClient,
-  params: {
-    contentEntityId: string;
-    metadata: CommonJson;
-  },
-): Promise<void> {
-  const { error } = await db
-    .from("content_entities")
-    .update({ metadata: params.metadata })
-    .eq("id", params.contentEntityId);
-  if (error) {
-    throw error;
-  }
-}
-
-export async function getContentEntityMetadataByIds(
+export function getContentEntityMetadataByIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
-): Promise<Array<{ id: string; metadata: CommonJson | null }>> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, metadata")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+): Effect.Effect<Array<{ id: string; metadata: CommonJson | null }>, unknown> {
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id, metadata")
+      .in("id", batch)
+      .abortSignal(signal),
+  );
 }
 
 export async function getContentEntityUserId(
@@ -89,39 +75,25 @@ export async function findContentEntityByTypeAndExternalId(
   return data;
 }
 
-export async function getContentEntitiesForSourceContext(
+export function getContentEntitiesForSourceContext(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
-): Promise<
+): Effect.Effect<
   Array<{
     id: string;
     type: string;
     metadata: CommonJson | null;
     external_id: string | null;
-  }>
+  }>,
+  unknown
 > {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, metadata, external_id")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
-}
-
-export async function getContentEntitiesForAnnotation(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<Array<{ id: string; type: string; metadata: CommonJson | null }>> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, metadata")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id, type, metadata, external_id")
+      .in("id", batch)
+      .abortSignal(signal),
+  );
 }
 
 export async function getSelectorRows(
@@ -152,20 +124,6 @@ export async function getSelectorMetadataRows(
     throw error;
   }
   return data ?? [];
-}
-
-export async function getExistingContentEntityIds(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<string[]> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).map((row) => row.id);
 }
 
 export async function getContentEntityId(
@@ -220,27 +178,6 @@ export async function getIndexingContentEntity(
   return data;
 }
 
-export async function getRelationshipTargets(
-  db: BackendDatabaseClient,
-  sourceId: string,
-  relationshipType?: "reference",
-): Promise<string[]> {
-  let query = db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", sourceId);
-  if (relationshipType) {
-    query = query.eq("relationship_type", relationshipType);
-  }
-  const { data, error } = await query;
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).flatMap((row) =>
-    typeof row.target_id === "string" ? [row.target_id] : [],
-  );
-}
-
 export async function getRelationshipSources(
   db: BackendDatabaseClient,
   targetId: string,
@@ -257,32 +194,17 @@ export async function getRelationshipSources(
   );
 }
 
-export async function getRelationshipSourcesForTargets(
-  db: BackendDatabaseClient,
-  targetIds: string[],
-): Promise<Array<{ source_id: string | null; target_id: string }>> {
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .in("target_id", targetIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
-}
-
-export async function getRelationshipsInvolvingContentEntity(
+export function getRelationshipsInvolvingContentEntity(
   db: BackendDatabaseClient,
   contentEntityId: string,
-): Promise<Array<{ source_id: string; target_id: string }>> {
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .or(`source_id.eq.${contentEntityId},target_id.eq.${contentEntityId}`);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+): Effect.Effect<Array<{ source_id: string; target_id: string }>, unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("content_entities_relationships")
+      .select("source_id, target_id")
+      .or(`source_id.eq.${contentEntityId},target_id.eq.${contentEntityId}`)
+      .abortSignal(signal),
+  );
 }
 
 export async function getFirstRelationshipTarget(

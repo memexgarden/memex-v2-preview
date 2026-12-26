@@ -3,7 +3,9 @@ import {
   createExtensionTestAccount,
   test,
 } from "../../../extension/fixtures.ts";
+import { delaySignInLink } from "../../../extension/provider-sign-in-fixtures.ts";
 import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-in-page-object.ts";
+import { SignInPageObject } from "../../../page-objects/sign-in-page-object.ts";
 
 test("a person signs the extension into their Memex server with email and password", async ({
   app,
@@ -36,11 +38,52 @@ test("a person signs the extension into their Memex server with email and passwo
     })
     .toBeGreaterThan(0);
 
-  // Visible: the person's Memex web app is now signed in too.
+  // Visible: the person's Memex web app is now signed in too. In its own tab,
+  // because the extension closes or moves the tab of its sign-in page.
+  await browser.newTab();
   await app.open("/dashboard");
   await expect(screen.getByRole("button", "Open account menu")).toBeVisible({
     timeout: 20_000,
   });
+});
+
+test("a person who signs in on the web app is signed in to the extension too, also on a slow connection", async ({
+  app,
+  browser,
+  screen,
+  extension,
+}) => {
+  // A page that opens after the link would tell the extension too.
+  let dashboardIsOpen = () => {};
+  const dashboard = new Promise<void>((resolve) => (dashboardIsOpen = resolve));
+  await delaySignInLink(browser, 1_500, dashboard);
+  await extension.closeOnboardingTab();
+  // The page stays open after the sign-in of a new account.
+  const account = await createExtensionTestAccount(extension.namespace);
+  await extension.openOptions(browser, "auth");
+  const extensionSignIn = new ExtensionSignInPageObject(screen);
+  await expect(extensionSignIn.heading).toBeVisible();
+  const extensionPage = browser.tabs().find((tab) => tab.isActive())!;
+
+  await browser.newTab();
+  const webSignIn = new SignInPageObject(app, screen);
+  await webSignIn.goto();
+  await webSignIn.openEmailLogIn();
+  await webSignIn.signIn(account);
+  await expect(browser).toHaveURL(
+    `${extension.namespace.serverOrigin}/dashboard`,
+    { timeout: 20_000 },
+  );
+  dashboardIsOpen();
+
+  // The person opens no other Memex page after the sign-in.
+  await expect
+    .poll(async () => (await extension.storedServers()).accounts, {
+      timeout: 20_000,
+    })
+    .toEqual({ [extension.namespace.serverOrigin]: account.email });
+  await extensionPage.activate();
+  await expect(extensionSignIn.signedIn).toBeVisible();
 });
 
 test("after the sign-in, the onboarding tab the install opened moves on to the dashboard", async ({

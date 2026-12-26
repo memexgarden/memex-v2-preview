@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthPage, type AuthPageProps } from "@/features/auth/ui";
@@ -20,11 +21,11 @@ const WAITING = {
 function createLoginService(status: object = WAITING) {
   return {
     resume: () => true,
-    start: async () => status as typeof WAITING,
-    getStatus: async () => status as typeof WAITING,
-    submitCode: vi.fn(async () => status as typeof WAITING),
-    complete: async () => {},
-    cancel: vi.fn(async () => {}),
+    start: () => Effect.succeed(status as typeof WAITING),
+    getStatus: () => Effect.succeed(status as typeof WAITING),
+    submitCode: vi.fn(() => Effect.succeed(status as typeof WAITING)),
+    complete: () => Effect.void,
+    cancel: vi.fn(() => Effect.void),
     copyAndOpen: vi.fn(async () => {}),
     open: vi.fn(),
   };
@@ -37,6 +38,7 @@ async function renderPage(overrides: Partial<AuthPageProps> = {}) {
     }),
     sendPasswordResetEmail: vi.fn(async () => {}),
     updatePassword: vi.fn(async () => {}),
+    readSessionUserId: () => Effect.succeed("account"),
     fetchSignInMethodsForEmail: async () => [],
     signInWithOAuth: vi.fn(async () => undefined),
   };

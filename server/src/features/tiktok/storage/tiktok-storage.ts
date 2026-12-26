@@ -41,21 +41,4 @@ export class TiktokStorage {
       throw error;
     }
   }
-
-  async downloadImageAsset(storagePath: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }> {
-    const { data, error } = await this.deps.objectStorage.download({
-      bucket: "images",
-      path: storagePath,
-    });
-    if (error || !data) {
-      throw error ?? new Error(`Image asset not found at "${storagePath}"`);
-    }
-    return {
-      bytes: new Uint8Array(await data.arrayBuffer()),
-      contentType: data.type,
-    };
-  }
 }

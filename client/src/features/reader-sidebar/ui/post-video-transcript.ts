@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Result } from "effect";
+import { Effect, Fiber, Result } from "effect";
 import { extractTwitterVideoTranscriptGroups } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
@@ -18,8 +18,7 @@ import {
   hasUnloadedVideoTranscript,
 } from "./reader-content";
 import {
-  stopTranscriptionWatch,
-  watchTranscriptionJob,
+  watchTranscriptionJobEffect,
   type TranscriptionWatchDeps,
 } from "./transcription-job-watch";
 
@@ -32,9 +31,8 @@ const POST_JOB_LOOKUP_INTERVAL_MS = 1_000;
  */
 const POST_JOB_LOOKUP_WINDOW_MS = 15 * 60_000;
 
-type PostSaveOutcome =
-  | { ok: true; saved: SavedContentEntityWithJob }
-  | { ok: false; error: unknown };
+type PostSaveOutcome = Result.Result<SavedContentEntityWithJob, unknown>;
+type PostSaveFiber = Fiber.Fiber<PostSaveOutcome>;
 
 type PageInteractions = BackgroundModuleRemoteInterfaces["pageInteractions"];
 type ErrorHandling = Pick<
@@ -61,7 +59,6 @@ interface PostJobLookupDeps {
     "getActiveContentProcessingJobIdForContentEntity"
   >;
   errorHandling: ErrorHandling;
-  signal: AbortSignal;
 }
 
 type PostVideoTranscriptLoadDeps = PostEntityCacheDeps &
@@ -74,6 +71,7 @@ type PostVideoTranscriptLoadDeps = PostEntityCacheDeps &
         | "getActiveContentProcessingJobIdForContentEntity"
       >;
     errorHandling: ErrorHandling;
+    /** Ends with the reader; a save that fails later shows nothing. */
     signal: AbortSignal;
   };
 
@@ -87,116 +85,148 @@ export type PostVideoContentTranscriptDeps = PostVideoTranscriptLoadDeps & {
 };
 
 /** Shows the transcript of the post's video, with progress while it loads. */
-export async function showPostVideoTranscript(
+export function showPostVideoTranscriptEffect(
   deps: PostVideoContentTranscriptDeps,
   content: Extract<
     ReaderSidebarContent,
     { type: "twitter-video-transcript" | "social-video-transcript" }
   >,
   contentKey: string | null,
-): Promise<void> {
-  // The post has a video, so show progress while the post is
-  // fetched, before the transcription job reports any.
-  deps.setState({
-    transcription: {
-      stage: null,
-      completedChunks: 0,
-      totalChunks: null,
-    },
-  });
-  const transcript =
-    content.type === "twitter-video-transcript"
-      ? await loadTwitterVideoTranscript(deps, content)
-      : await loadSocialVideoTranscript(deps, content);
-  if (deps.signal.aborted || deps.getState().contentKey !== contentKey) {
-    return;
-  }
-  deps.setState({ transcription: null });
-
-  if (!transcript.length) {
+): Effect.Effect<void, unknown> {
+  const { signal } = deps;
+  return Effect.gen(function* () {
+    // The post has a video, so show progress while the post is
+    // fetched, before the transcription job reports any.
     deps.setState({
-      transcript: null,
-      showTranscript: "error",
-      error: "No transcript available",
+      transcription: {
+        stage: null,
+        completedChunks: 0,
+        totalChunks: null,
+      },
     });
-    return;
-  }
+    const transcript =
+      content.type === "twitter-video-transcript"
+        ? yield* loadTwitterVideoTranscriptEffect(deps, content)
+        : yield* loadSocialVideoTranscriptEffect(deps, content);
+    if (signal.aborted || deps.getState().contentKey !== contentKey) {
+      return;
+    }
+    deps.setState({ transcription: null });
 
-  deps.setState({
-    transcript,
-    showTranscript: "success",
+    if (!transcript.length) {
+      deps.setState({
+        transcript: null,
+        showTranscript: "error",
+        error: "No transcript available",
+      });
+      return;
+    }
+
+    deps.setState({
+      transcript,
+      showTranscript: "success",
+    });
   });
 }
 
-async function loadTwitterVideoTranscript(
+/** Reads the page of another site, so a failed search is reported and shown. */
+function selectPageVideoEffect(
+  deps: PostVideoContentTranscriptDeps,
+  findVideo: () => HTMLVideoElement | null,
+): Effect.Effect<void, unknown> {
+  const { signal } = deps;
+  return Effect.try({
+    try: () => deps.setActivePageVideoElement(findVideo()),
+    catch: (error) => error,
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        deps.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "reader-sidebar:find-post-video",
+            errorClass: "red",
+          },
+        });
+      }),
+    ),
+  );
+}
+
+function loadTwitterVideoTranscriptEffect(
   deps: PostVideoContentTranscriptDeps,
   content: Extract<ReaderSidebarContent, { type: "twitter-video-transcript" }>,
-): Promise<TranscriptSegment[]> {
+): Effect.Effect<TranscriptSegment[], unknown> {
   const tweetId = getTweetIdFromUrl(content.sourceUrl);
   if (!tweetId) {
-    throw new Error("Could not identify this post");
+    return Effect.fail(new Error("Could not identify this post"));
   }
-  deps.setActivePageVideoElement(
-    findCurrentTweetVideoElement({
-      document,
-      pageUrl: content.sourceUrl,
-    }),
-  );
+  return Effect.gen(function* () {
+    yield* selectPageVideoEffect(deps, () =>
+      findCurrentTweetVideoElement({ document, pageUrl: content.sourceUrl }),
+    );
 
-  const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
-  if (
-    currentEntity?.type === "twitter" &&
-    currentEntity.external_id === tweetId
-  ) {
-    const storedTranscript = extractTwitterVideoTranscriptGroups(
-      currentEntity.media,
-    )[0]?.segments;
-    if (storedTranscript?.length) {
-      return storedTranscript;
+    const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
+    if (
+      currentEntity?.type === "twitter" &&
+      currentEntity.external_id === tweetId
+    ) {
+      const storedTranscript = extractTwitterVideoTranscriptGroups(
+        currentEntity.media,
+      )[0]?.segments;
+      if (storedTranscript?.length) {
+        return storedTranscript;
+      }
+      if (hasUnloadedVideoTranscript(currentEntity)) {
+        return yield* readPostTranscriptEffect(deps, currentEntity.id);
+      }
     }
-    if (hasUnloadedVideoTranscript(currentEntity)) {
-      return readPostTranscript(deps, currentEntity.id);
-    }
-  }
 
-  return loadPostVideoTranscript(deps, {
-    data: { type: "twitter", external_id: tweetId },
-    contentEntityId: mapSharedContentIdDeterministicSync({
-      type: "twitter",
-      externalId: tweetId,
-    }),
+    return yield* loadPostVideoTranscriptEffect(deps, {
+      data: { type: "twitter", external_id: tweetId },
+      contentEntityId: mapSharedContentIdDeterministicSync({
+        type: "twitter",
+        externalId: tweetId,
+      }),
+    });
   });
 }
 
-async function loadSocialVideoTranscript(
+function loadSocialVideoTranscriptEffect(
   deps: PostVideoContentTranscriptDeps,
   content: Extract<ReaderSidebarContent, { type: "social-video-transcript" }>,
-): Promise<TranscriptSegment[]> {
-  deps.setActivePageVideoElement(
-    findCurrentSocialPostVideoElement({
-      document,
-      pageUrl: content.sourceUrl,
-    }),
-  );
+): Effect.Effect<TranscriptSegment[], unknown> {
+  return Effect.gen(function* () {
+    yield* selectPageVideoEffect(deps, () =>
+      findCurrentSocialPostVideoElement({
+        document,
+        pageUrl: content.sourceUrl,
+      }),
+    );
 
-  const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
-  if (
-    currentEntity != null &&
-    "media" in currentEntity &&
-    currentEntity.url === content.sourceUrl
-  ) {
-    const storedTranscript = extractTwitterVideoTranscriptGroups(
-      currentEntity.media,
-    )[0]?.segments;
-    if (storedTranscript?.length) {
-      return storedTranscript;
+    const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
+    if (
+      currentEntity != null &&
+      "media" in currentEntity &&
+      currentEntity.url === content.sourceUrl
+    ) {
+      const storedTranscript = extractTwitterVideoTranscriptGroups(
+        currentEntity.media,
+      )[0]?.segments;
+      if (storedTranscript?.length) {
+        return storedTranscript;
+      }
+      if (hasUnloadedVideoTranscript(currentEntity)) {
+        return yield* readPostTranscriptEffect(deps, currentEntity.id);
+      }
     }
-    if (hasUnloadedVideoTranscript(currentEntity)) {
-      return readPostTranscript(deps, currentEntity.id);
-    }
-  }
 
-  return loadPostVideoTranscript(deps, { data: { url: content.sourceUrl } });
+    return yield* loadPostVideoTranscriptEffect(deps, {
+      data: { url: content.sourceUrl },
+    });
+  });
 }
 
 /**
@@ -204,245 +234,218 @@ async function loadSocialVideoTranscript(
  * follows the job transcribing it so progress and the transcript so far
  * can be shown while transcription runs.
  */
-async function loadPostVideoTranscript(
+function loadPostVideoTranscriptEffect(
   deps: PostVideoTranscriptLoadDeps,
   params: {
     data: SaveContentItemInput["data"];
     /** Known before saving when the post's id is deterministic. */
     contentEntityId?: string;
   },
-): Promise<TranscriptSegment[]> {
-  const { pageInteractions, signal } = deps;
-  const contentKey = deps.getState().contentKey;
-  // Until the transcript job is done, a failed save shows in the
-  // transcript panel; afterwards it shows as a toast.
-  let isSaveFailureShownInPanel = true;
-  const save: Promise<PostSaveOutcome> = pageInteractions
-    .saveContentEntity(
-      {
-        data: params.data,
-        skipUserLibrary: true,
-        waitForFetch: true,
-      },
-      // The fetch includes downloading the post from the platform,
-      // which can take longer than the default RPC timeout.
-      { timeoutMs: 0 },
-    )
-    .then(
-      (saved): PostSaveOutcome => ({ ok: true, saved }),
-      (error: unknown): PostSaveOutcome => ({ ok: false, error }),
+): Effect.Effect<TranscriptSegment[], unknown> {
+  return Effect.gen(function* () {
+    const contentKey = deps.getState().contentKey;
+    // Until the transcript job is done, a failed save shows in the
+    // transcript panel; afterwards it shows as a toast.
+    let isSaveFailureShownInPanel = true;
+    // Rule W: the save finishes even when the reader closes meanwhile.
+    const save = yield* Effect.forkDetach(
+      savePostEffect(deps, params.data, () => isSaveFailureShownInPanel),
+      { startImmediately: true },
     );
-  void save.then((outcome) => {
-    if (outcome.ok || signal.aborted) {
-      return;
-    }
-    deps.errorHandling.events.emitDetached({
-      type: "captureError",
-      error: outcome.error,
-      options: {
-        context: "reader-sidebar:save-post-for-transcript",
-        errorClass: "red",
-      },
-    });
-    if (!isSaveFailureShownInPanel) {
-      deps.getEvents().emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          outcome.error instanceof Error
-            ? `Saving this post failed: ${outcome.error.message}`
-            : "Saving this post failed",
-      });
-    }
-  });
 
-  // The save replies only once the posts this one quotes are saved
-  // too, so a post with a known id has its job looked up by that id
-  // and followed as soon as the job starts.
-  const jobId =
-    params.contentEntityId != null
-      ? await findPostJob(deps, {
-          contentEntityId: params.contentEntityId,
-          save,
-        })
-      : null;
-  if (signal.aborted) {
-    return [];
-  }
+    // The save replies only once the posts this one quotes are saved
+    // too, so a post with a known id has its job looked up by that id
+    // and followed as soon as the job starts.
+    const jobId =
+      params.contentEntityId != null
+        ? yield* findPostJobEffect(deps, {
+            contentEntityId: params.contentEntityId,
+            save,
+          })
+        : null;
 
-  if (jobId != null && params.contentEntityId != null) {
-    const saveFailure = save.then((outcome) =>
-      outcome.ok
-        ? new Promise<never>(() => undefined)
-        : Promise.reject(outcome.error),
-    );
-    try {
-      await Promise.race([
-        watchTranscriptionJob(deps, {
-          jobId,
-          contentKey,
-        }),
+    if (jobId != null && params.contentEntityId != null) {
+      const saveFailure = Fiber.join(save).pipe(
+        Effect.flatMap((outcome) =>
+          Result.isFailure(outcome)
+            ? Effect.fail(outcome.failure)
+            : Effect.never,
+        ),
+      );
+      yield* Effect.raceFirst(
+        watchTranscriptionJobEffect(deps, { jobId, contentKey }),
         saveFailure,
-      ]);
-    } finally {
-      isSaveFailureShownInPanel = false;
-      // A newer load aborts this one and owns the current watch.
-      if (!signal.aborted) {
-        stopTranscriptionWatch(deps.handle);
-      }
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            isSaveFailureShownInPanel = false;
+          }),
+        ),
+      );
+      return yield* readPostTranscriptEffect(deps, params.contentEntityId);
     }
-    if (signal.aborted) {
+
+    const outcome = yield* Fiber.join(save);
+    if (Result.isFailure(outcome)) {
+      return yield* Effect.fail(outcome.failure);
+    }
+    if (deps.signal.aborted) {
       return [];
     }
-    return readPostTranscript(deps, params.contentEntityId);
-  }
+    const saved = outcome.success;
+    cachePostEntity(deps, saved);
 
-  const outcome = await save;
-  if (signal.aborted) {
-    return [];
-  }
-  if (!outcome.ok) {
-    throw outcome.error;
-  }
-  const saved = outcome.saved;
-  cachePostEntity(deps, saved);
+    if (hasUnloadedVideoTranscript(saved)) {
+      return yield* readPostTranscriptEffect(deps, saved.id);
+    }
+    const storedTranscript = getFirstVideoTranscript(saved);
+    const savedJobId = saved.jobId?.trim();
+    if (
+      storedTranscript.length > 0 ||
+      !savedJobId ||
+      !hasSocialPostVideoAwaitingTranscript(saved)
+    ) {
+      return storedTranscript;
+    }
 
-  if (hasUnloadedVideoTranscript(saved)) {
-    return readPostTranscript(deps, saved.id);
-  }
-  const storedTranscript = getFirstVideoTranscript(saved);
-  const savedJobId = saved.jobId?.trim();
-  if (
-    storedTranscript.length > 0 ||
-    !savedJobId ||
-    !hasSocialPostVideoAwaitingTranscript(saved)
-  ) {
-    return storedTranscript;
-  }
-
-  await watchTranscriptionJob(deps, {
-    jobId: savedJobId,
-    contentKey,
+    yield* watchTranscriptionJobEffect(deps, {
+      jobId: savedJobId,
+      contentKey,
+    });
+    return yield* readPostTranscriptEffect(deps, saved.id);
   });
-  if (signal.aborted) {
-    return [];
-  }
+}
 
-  return readPostTranscript(deps, saved.id);
+/** Saves the post and reports a failure, also after the reader closes. */
+function savePostEffect(
+  {
+    pageInteractions,
+    errorHandling,
+    getEvents,
+    signal,
+  }: PostVideoTranscriptLoadDeps,
+  data: SaveContentItemInput["data"],
+  isFailureShownInPanel: () => boolean,
+): Effect.Effect<PostSaveOutcome> {
+  return Effect.tryPromise({
+    try: () =>
+      pageInteractions.saveContentEntity(
+        {
+          data,
+          skipUserLibrary: true,
+          waitForFetch: true,
+        },
+        // The fetch includes downloading the post from the platform,
+        // which can take longer than the default RPC timeout.
+        { timeoutMs: 0 },
+      ),
+    catch: (error) => error,
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        // The save finishes after the reader closes, so report it also then.
+        errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "reader-sidebar:save-post-for-transcript",
+            errorClass: "red",
+          },
+        });
+        if (!signal.aborted && !isFailureShownInPanel()) {
+          getEvents().emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message:
+              error instanceof Error
+                ? `Saving this post failed: ${error.message}`
+                : "Saving this post failed",
+          });
+        }
+      }),
+    ),
+    Effect.result,
+  );
 }
 
 /**
  * Looks up the job enriching the post by the post's id until one is
- * found. Null when the save replies first or the load is cancelled.
+ * found. Null when the save replies first.
  */
 function findPostJobEffect(
   deps: PostJobLookupDeps,
   params: {
     contentEntityId: string;
-    save: Promise<PostSaveOutcome>;
+    save: PostSaveFiber;
   },
 ): Effect.Effect<string | null, unknown> {
   return Effect.gen(function* () {
-    let hasSaveReplied = false;
-    void params.save.then(() => {
-      hasSaveReplied = true;
-    });
-    const isSaveReplied = () => hasSaveReplied;
+    const isSaveReplied = () => params.save.pollUnsafe() !== undefined;
     const createdAfter = new Date(
       Date.now() - POST_JOB_LOOKUP_WINDOW_MS,
     ).toISOString();
-    // Rule W: params.save keeps running if this lookup is interrupted.
-    const waitForSave = Effect.as(
-      Effect.promise(() => params.save),
-      "saved" as const,
-    );
 
-    while (!isSaveReplied() && !deps.signal.aborted) {
-      const lookup = yield* Effect.result(
-        Effect.tryPromise({
-          try: () =>
-            deps.pageInteractions.getActiveContentProcessingJobIdForContentEntity(
-              {
-                contentEntityId: params.contentEntityId,
-                createdAfter,
-              },
-            ),
-          catch: (error) => error,
-        }),
-      );
-      if (Result.isFailure(lookup)) {
-        if (!deps.signal.aborted) {
-          deps.errorHandling.events.emitDetached({
-            type: "captureError",
-            error: lookup.failure,
-            options: {
-              context: "reader-sidebar:find-post-transcription-job",
-              errorClass: "red",
+    while (!isSaveReplied()) {
+      const jobId = yield* Effect.tryPromise({
+        try: () =>
+          deps.pageInteractions.getActiveContentProcessingJobIdForContentEntity(
+            {
+              contentEntityId: params.contentEntityId,
+              createdAfter,
             },
-          });
-        }
-        return yield* Effect.fail(lookup.failure);
-      }
-      if (lookup.success != null) {
-        return lookup.success;
-      }
-      if (isSaveReplied() || deps.signal.aborted) {
-        return null;
-      }
-      const winner = yield* Effect.raceFirst(
-        Effect.as(Effect.sleep(POST_JOB_LOOKUP_INTERVAL_MS), "poll" as const),
-        waitForSave,
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            deps.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "reader-sidebar:find-post-transcription-job",
+                errorClass: "red",
+              },
+            });
+          }),
+        ),
       );
-      if (winner === "saved") {
-        return null;
+      if (jobId != null) {
+        return jobId;
       }
+      // The save keeps running when this wait ends first.
+      yield* Effect.raceFirst(
+        Effect.sleep(POST_JOB_LOOKUP_INTERVAL_MS),
+        Effect.asVoid(Fiber.await(params.save)),
+      );
     }
     return null;
   });
 }
 
-async function findPostJob(
-  deps: PostJobLookupDeps,
-  params: {
-    contentEntityId: string;
-    save: Promise<PostSaveOutcome>;
-  },
-): Promise<string | null> {
-  if (deps.signal.aborted) {
-    return null;
-  }
-  const exit = await Effect.runPromiseExit(findPostJobEffect(deps, params), {
-    signal: deps.signal,
-  });
-  if (deps.signal.aborted) {
-    return null;
-  }
-  if (Exit.isSuccess(exit)) {
-    return exit.value;
-  }
-  const expected = Cause.findError(exit.cause);
-  if (Result.isSuccess(expected)) {
-    throw expected.success;
-  }
-  throw Cause.squash(exit.cause);
-}
-
-async function readPostTranscript(
+function readPostTranscriptEffect(
   deps: PostTranscriptReadDeps,
   contentEntityId: string,
-): Promise<TranscriptSegment[]> {
-  const [entity] = await deps.pageInteractions.getContentEntities({
-    contentIds: [contentEntityId],
-    includeTranscript: true,
+): Effect.Effect<TranscriptSegment[], unknown> {
+  return Effect.gen(function* () {
+    const [entity] = yield* Effect.tryPromise({
+      try: () =>
+        deps.pageInteractions.getContentEntities({
+          contentIds: [contentEntityId],
+          includeTranscript: true,
+        }),
+      catch: (error) => error,
+    });
+    if (deps.signal.aborted) {
+      return [];
+    }
+    if (!entity) {
+      return yield* Effect.fail(
+        new Error("Could not retrieve the transcript for this post"),
+      );
+    }
+    cachePostEntity(deps, entity);
+    return getFirstVideoTranscript(entity);
   });
-  if (deps.signal.aborted) {
-    return [];
-  }
-  if (!entity) {
-    throw new Error("Could not retrieve the transcript for this post");
-  }
-  cachePostEntity(deps, entity);
-  return getFirstVideoTranscript(entity);
 }
 
 function cachePostEntity(deps: PostEntityCacheDeps, entity: ContentEntity) {

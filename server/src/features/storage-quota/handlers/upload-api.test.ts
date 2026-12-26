@@ -8,7 +8,7 @@ import { createTestBackend } from "../../core/tests/api";
 import { requestJson } from "../../core/tests";
 
 // Shared with the dashboard upload scenarios. Source URLs and checksums are
-// recorded in .cache/e2e-round/files/README.md (Wikimedia Commons and arXiv).
+// recorded in testing/e2e/files/README.md (Wikimedia Commons and arXiv).
 function realFile(name: string) {
   return readFileSync(
     new URL("../../../../../.cache/e2e-round/files/" + name, import.meta.url),

@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import type {
   SharedLibraryEntryLinkListItem,
   SharedLibraryEntryLinkPermission,
@@ -5,6 +6,8 @@ import type {
   SharedResourceJoinPermission,
 } from "@app/common/features/sharing/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { submittedWrite } from "@/features/core/utils/submitted-write";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 
 type SearchModule = ExtUIContextType["bgModules"]["search"];
@@ -14,16 +17,39 @@ type GetLinkPermission = (
 
 /**
  * What the share operations of the notes list receive from
- * `NotesListViewLogic`: its signal, its state access and the two share
- * setters that also reset other share fields. The Logic keeps the state.
+ * `NotesListViewLogic`: the error handling and the global Logic for their
+ * reports, its signal, its state access and the share setters that also reset
+ * other share fields. The Logic keeps the state, and an update for a
+ * closed list waits until the list opens again.
+ *
+ * A started write finishes after the list closes, and its failure is reported
+ * one time. The next account gets neither the result nor the failure, and
+ * the Logic resets the share state when the account changes.
  */
 export interface NotesListShareCore {
+  deps: Parameters<typeof submittedWrite>[0]["deps"];
   getSignal: () => AbortSignal;
   getState: () => NotesListViewLogicState;
   setState: (updates: Partial<NotesListViewLogicState>) => void;
   setShareLink: (shareLink: SharedLibraryEntryLinkListItem | null) => void;
+  /** Changes the link that shows now, or else shows the given link changed. */
+  changeShareLink: (
+    link: SharedLibraryEntryLinkListItem,
+    changes: Partial<SharedLibraryEntryLinkListItem>,
+  ) => void;
   setSharePermission: (permission: SharedLibraryEntryLinkPermission) => void;
 }
+
+const submit = <Value>(write: () => Promise<Value>) =>
+  Effect.tryPromise({ try: write, catch: (error) => error });
+
+const messageOf = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+/** True while the user can see `shareError`. */
+const isShareErrorVisible = (
+  core: Pick<NotesListShareCore, "getSignal" | "getState">,
+) => !core.getSignal().aborted && core.getState().isShareDropdownOpen;
 
 export interface EnsureViewerShareLinkParams {
   buildEnsureInput: () => Parameters<
@@ -36,51 +62,69 @@ export interface EnsureViewerShareLinkParams {
 }
 
 /** Makes or finds the viewer link of the notes and shows it with its users. */
-export async function ensureNotesViewerShareLink(
+export const ensureNotesViewerShareLink = (
   core: Pick<
     NotesListShareCore,
-    "getSignal" | "setState" | "setShareLink" | "setSharePermission"
+    "deps" | "getSignal" | "setState" | "setShareLink" | "setSharePermission"
   >,
   params: EnsureViewerShareLinkParams,
-): Promise<SharedLibraryEntryLinkListItem | null> {
-  const signal = core.getSignal();
-  try {
-    const ensureInput = params.buildEnsureInput();
-    const link = await params.search.ensureSharedLibraryEntryLink(ensureInput);
-    if (signal.aborted) {
-      return link;
+): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
+  Effect.gen(function* () {
+    const signal = core.getSignal();
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
+    const ensured = yield* submittedWrite({
+      deps: core.deps,
+      context: "notes-list:create-share-link-failed",
+      write: submit(async () =>
+        params.search.ensureSharedLibraryEntryLink(params.buildEnsureInput()),
+      ),
+    });
+    if (!isSameAccount()) return null;
+    if (Result.isFailure(ensured)) {
+      if (!signal.aborted) {
+        core.setState({
+          shareState: "error",
+          shareError: messageOf(
+            ensured.failure,
+            "Failed to create shared viewer link",
+          ),
+        });
+      }
+      return null;
     }
 
+    const link = ensured.success;
+    if (signal.aborted) return link;
     core.setShareLink(link);
     core.setSharePermission(
       params.getLinkPermissionFromAccessMode(link.accessMode),
     );
     core.setState({ shareState: "success" });
     void params.refreshSharedNoteSourcesForCurrentContent();
-    void params.loadShareGrants(link.sharedResourceId).catch((error) => {
-      if (signal.aborted) return;
-      core.setState({
-        shareError:
-          error instanceof Error
-            ? error.message
-            : "Failed to load shared users",
-      });
-    });
+    // The dropdown shows the link and does not wait for its users.
+    yield* Effect.forkDetach(
+      submit(() => params.loadShareGrants(link.sharedResourceId)).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (signal.aborted || !isSameAccount()) return;
+            core.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "notes-list:load-share-grants-failed",
+                errorClass: "yellow",
+              },
+            });
+            core.setState({
+              shareError: messageOf(error, "Failed to load shared users"),
+            });
+          }),
+        ),
+      ),
+      { startImmediately: true },
+    );
     return link;
-  } catch (error) {
-    if (signal.aborted) {
-      return null;
-    }
-    core.setState({ shareState: "error" });
-    core.setState({
-      shareError:
-        error instanceof Error
-          ? error.message
-          : "Failed to create shared viewer link",
-    });
-    return null;
-  }
-}
+  });
 
 export interface CopyShareInviteLinkParams {
   permission?: SharedResourceJoinPermission;
@@ -93,42 +137,47 @@ export interface CopyShareInviteLinkParams {
 }
 
 /** Copies a new invite of an invite-only link, or else the public link. */
-export async function copyNotesShareInviteLink(
-  core: Pick<NotesListShareCore, "setState">,
+export const copyNotesShareInviteLink = (
+  core: Pick<NotesListShareCore, "deps" | "setState">,
   params: CopyShareInviteLinkParams,
-): Promise<void> {
-  const { permission, sharePermission } = params;
-  try {
-    const linkForCopy = await params.saveShareTitle();
-    if (!linkForCopy) {
-      return;
-    }
-
-    const shareUrl =
-      sharePermission === "invite_required"
-        ? params.buildSharedResourceInviteUrl(
-            (
-              await params.search.createSharedLibraryEntryInvite({
-                sharedResourceId: linkForCopy.sharedResourceId,
-                permission: permission!,
-              })
-            ).inviteId,
-          )
-        : params.buildPublicShareUrl(linkForCopy);
-
-    await params.clipboard.copyText(shareUrl);
-    core.setState({ isShareInviteCopied: true });
-  } catch (error) {
-    core.setState({
-      shareError:
-        error instanceof Error
-          ? error.message
-          : sharePermission === "invite_required"
-            ? "Failed to copy invite"
-            : "Failed to copy link",
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const { permission, sharePermission } = params;
+    const isInvite = sharePermission === "invite_required";
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
+    const copied = yield* submittedWrite({
+      deps: core.deps,
+      context: "notes-list:copy-share-link-failed",
+      write: Effect.gen(function* () {
+        const link = yield* submit(() => params.saveShareTitle());
+        if (!link || !isSameAccount()) return false;
+        const shareUrl = isInvite
+          ? params.buildSharedResourceInviteUrl(
+              (yield* submit(() =>
+                params.search.createSharedLibraryEntryInvite({
+                  sharedResourceId: link.sharedResourceId,
+                  permission: permission!,
+                }),
+              )).inviteId,
+            )
+          : params.buildPublicShareUrl(link);
+        if (!isSameAccount()) return false;
+        yield* submit(() => params.clipboard.copyText(shareUrl));
+        return true;
+      }),
     });
-  }
-}
+    if (!isSameAccount()) return;
+    if (Result.isFailure(copied)) {
+      core.setState({
+        shareError: messageOf(
+          copied.failure,
+          isInvite ? "Failed to copy invite" : "Failed to copy link",
+        ),
+      });
+    } else if (copied.success) {
+      core.setState({ isShareInviteCopied: true });
+    }
+  });
 
 export interface SaveShareTitleParams {
   title: string;
@@ -142,60 +191,54 @@ export interface SaveShareTitleParams {
 }
 
 /** Saves a changed link title without its outer spaces; an empty title is none. */
-export async function saveNotesShareTitle(
-  core: Pick<NotesListShareCore, "getState" | "setState" | "setShareLink">,
+export const saveNotesShareTitle = (
+  core: Pick<NotesListShareCore, "deps" | "setState" | "changeShareLink">,
   params: SaveShareTitleParams,
-): Promise<SharedLibraryEntryLinkListItem | null> {
-  const currentLink =
-    params.shareLink ?? (await params.ensureViewerShareLink());
-  if (!currentLink) {
-    return null;
-  }
+): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
+  Effect.gen(function* () {
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
+    const currentLink =
+      params.shareLink ??
+      (yield* Effect.promise(() => params.ensureViewerShareLink()));
+    if (!currentLink || !isSameAccount()) {
+      return null;
+    }
 
-  const trimmedTitle = params.title.trim();
-  const nextTitle = trimmedTitle.length > 0 ? trimmedTitle : undefined;
-  const currentTitle = currentLink.title?.trim() || undefined;
+    const trimmedTitle = params.title.trim();
+    const nextTitle = trimmedTitle.length > 0 ? trimmedTitle : undefined;
+    const currentTitle = currentLink.title?.trim() || undefined;
 
-  if (currentTitle === nextTitle) {
-    core.setState({ shareTitleInput: nextTitle ?? "" });
-    return currentLink;
-  }
+    if (currentTitle === nextTitle) {
+      core.setState({ shareTitleInput: nextTitle ?? "" });
+      return currentLink;
+    }
 
-  core.setState({ isShareTitleSaving: true });
-  core.setState({ shareError: null });
-
-  try {
-    await params.search.updateSharedLibraryEntryLinkMetadata({
-      sharedResourceId: currentLink.sharedResourceId,
-      title: nextTitle,
+    core.setState({ isShareTitleSaving: true, shareError: null });
+    const saved = yield* submittedWrite({
+      deps: core.deps,
+      context: "notes-list:save-share-title-failed",
+      write: submit(() =>
+        params.search.updateSharedLibraryEntryLinkMetadata({
+          sharedResourceId: currentLink.sharedResourceId,
+          title: nextTitle,
+        }),
+      ),
     });
+    if (!isSameAccount()) return null;
+    core.setState({ isShareTitleSaving: false });
+    if (Result.isFailure(saved)) {
+      core.setState({
+        shareTitleInput: currentLink.title ?? "",
+        shareError: messageOf(saved.failure, "Failed to update link title"),
+      });
+      return null;
+    }
 
-    const updatedLink = {
-      ...currentLink,
-      title: nextTitle,
-    };
-
-    const latestLink = core.getState().shareLink;
-    core.setShareLink(
-      latestLink?.sharedResourceId === currentLink.sharedResourceId
-        ? { ...latestLink, title: nextTitle }
-        : updatedLink,
-    );
+    core.changeShareLink(currentLink, { title: nextTitle });
     core.setState({ shareTitleInput: nextTitle ?? "" });
     params.updateSharedNoteSourceTitle(currentLink.sharedResourceId, nextTitle);
-
-    return updatedLink;
-  } catch (error) {
-    core.setState({ shareTitleInput: currentLink.title ?? "" });
-    core.setState({
-      shareError:
-        error instanceof Error ? error.message : "Failed to update link title",
-    });
-    return null;
-  } finally {
-    core.setState({ isShareTitleSaving: false });
-  }
-}
+    return { ...currentLink, title: nextTitle };
+  });
 
 export interface UpdateSharePermissionParams {
   permission: SharedLibraryEntryLinkPermission;
@@ -206,51 +249,61 @@ export interface UpdateSharePermissionParams {
 }
 
 /** Saves the link permission and restores the old one after a failure. */
-export async function updateNotesSharePermission(
-  core: Pick<
-    NotesListShareCore,
-    "getState" | "setState" | "setShareLink" | "setSharePermission"
-  >,
+export const updateNotesSharePermission = (
+  core: NotesListShareCore,
   params: UpdateSharePermissionParams,
-): Promise<void> {
-  const { permission } = params;
-  const currentLink =
-    params.shareLink ?? (await params.ensureViewerShareLink());
-  if (!currentLink) {
-    return;
-  }
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const { permission } = params;
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
+    const currentLink =
+      params.shareLink ??
+      (yield* Effect.promise(() => params.ensureViewerShareLink()));
+    if (!currentLink || !isSameAccount()) {
+      return;
+    }
 
-  core.setSharePermission(permission);
-  core.setState({ isShareInviteRoleMenuOpen: false });
-  core.setState({ isShareInviteCopied: false });
-  core.setState({ isSharePermissionSaving: true });
-  core.setState({ shareError: null });
-
-  try {
-    const result = await params.search.updateSharedLibraryEntryLinkPermission({
-      sharedResourceId: currentLink.sharedResourceId,
-      permission,
-    });
-    const latestLink = core.getState().shareLink;
-    const nextLink =
-      latestLink?.sharedResourceId === currentLink.sharedResourceId
-        ? latestLink
-        : currentLink;
-    core.setShareLink({ ...nextLink, accessMode: result.accessMode });
-  } catch (error) {
-    core.setSharePermission(
-      params.getLinkPermissionFromAccessMode(currentLink.accessMode),
-    );
+    core.setSharePermission(permission);
     core.setState({
-      shareError:
-        error instanceof Error
-          ? error.message
-          : "Failed to update share permission",
+      isShareInviteRoleMenuOpen: false,
+      isShareInviteCopied: false,
+      isSharePermissionSaving: true,
+      shareError: null,
     });
-  } finally {
+    const saved = yield* submittedWrite({
+      deps: core.deps,
+      context: "notes-list:update-share-permission-failed",
+      message:
+        "Could not change the access to your shared notes. The earlier access may still apply.",
+      isShownInline: () => isShareErrorVisible(core),
+      write: submit(() =>
+        params.search.updateSharedLibraryEntryLinkPermission({
+          sharedResourceId: currentLink.sharedResourceId,
+          permission,
+        }),
+      ),
+    });
+    if (!isSameAccount()) return;
     core.setState({ isSharePermissionSaving: false });
-  }
-}
+    if (Result.isFailure(saved)) {
+      core.setSharePermission(
+        params.getLinkPermissionFromAccessMode(currentLink.accessMode),
+      );
+      core.setState({
+        shareError: messageOf(
+          saved.failure,
+          "Failed to update share permission",
+        ),
+      });
+      return;
+    }
+
+    core.changeShareLink(currentLink, {
+      accessMode: saved.success.accessMode,
+    });
+    // The list can open again before the answer and then read the old access.
+    core.setSharePermission(permission);
+  });
 
 export interface RemoveShareGrantParams {
   grant: SharedResourceGrantListItem;
@@ -260,24 +313,43 @@ export interface RemoveShareGrantParams {
 }
 
 /** Removes a shared user from the link, one removal at a time. */
-export async function removeNotesShareGrant(
-  core: Pick<NotesListShareCore, "getState" | "setState">,
+export const removeNotesShareGrant = (
+  core: Pick<
+    NotesListShareCore,
+    "deps" | "getSignal" | "getState" | "setState"
+  >,
   params: RemoveShareGrantParams,
-): Promise<void> {
-  const { grant } = params;
-  const currentLink = params.shareLink;
-  if (!currentLink || params.removingGrantUserId != null) {
-    return;
-  }
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const { grant } = params;
+    const currentLink = params.shareLink;
+    if (!currentLink || params.removingGrantUserId != null) {
+      return;
+    }
 
-  core.setState({ removingGrantUserId: grant.userId });
-  core.setState({ shareError: null });
-
-  try {
-    await params.search.deleteSharedResourceGrant({
-      sharedResourceId: currentLink.sharedResourceId,
-      granteeUserId: grant.userId,
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
+    core.setState({ removingGrantUserId: grant.userId, shareError: null });
+    const removed = yield* submittedWrite({
+      deps: core.deps,
+      context: "notes-list:remove-share-grant-failed",
+      message:
+        "Could not remove a person from your shared notes. This person may still have access.",
+      isShownInline: () => isShareErrorVisible(core),
+      write: submit(() =>
+        params.search.deleteSharedResourceGrant({
+          sharedResourceId: currentLink.sharedResourceId,
+          granteeUserId: grant.userId,
+        }),
+      ),
     });
+    if (!isSameAccount()) return;
+    core.setState({ removingGrantUserId: null });
+    if (Result.isFailure(removed)) {
+      core.setState({
+        shareError: messageOf(removed.failure, "Failed to remove shared user"),
+      });
+      return;
+    }
     core.setState({
       shareGrants: core
         .getState()
@@ -285,12 +357,4 @@ export async function removeNotesShareGrant(
           (currentGrant) => currentGrant.userId !== grant.userId,
         ),
     });
-  } catch (error) {
-    core.setState({
-      shareError:
-        error instanceof Error ? error.message : "Failed to remove shared user",
-    });
-  } finally {
-    core.setState({ removingGrantUserId: null });
-  }
-}
+  });

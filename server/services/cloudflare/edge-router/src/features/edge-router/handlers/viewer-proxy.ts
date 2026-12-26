@@ -1,4 +1,5 @@
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
+import { runForClient } from "../../core/handlers/handler-effect";
 import type { WorkerContext } from "../types";
 import { attempt, attemptSync } from "../utils/attempt";
 import {
@@ -9,7 +10,6 @@ import {
   withViewerProxyCacheHeaders,
 } from "../utils/viewer-proxy-cache";
 import { getOriginQueue } from "../utils/origin-request-queue";
-import { SharedRequest } from "../utils/shared-request";
 
 interface Env {
   MEMEX_PUBLIC_ORIGIN?: string;
@@ -146,10 +146,6 @@ type CloudflareFetchInit = RequestInit & {
   };
 };
 
-const pendingUpstreamFetches = new Map<
-  string,
-  SharedRequest<Response, unknown>
->();
 const originRetryAfterUntilMs = new Map<string, number>();
 
 class ViewerProxyFetchError extends Error {
@@ -441,7 +437,7 @@ const fetchTarget = ({ request, targetUrl, env }: UpstreamParams) =>
 const getCacheableUpstreamResponse = Effect.fnUntraced(function* (
   params: UpstreamParams,
 ) {
-  const { request, targetUrl, env } = params;
+  const { request, targetUrl, env, context } = params;
   const { origin } = targetUrl;
   const shouldUseCache = isCacheableViewerProxyRequest(request);
   const cache = shouldUseCache ? getCacheApi() : null;
@@ -456,22 +452,6 @@ const getCacheableUpstreamResponse = Effect.fnUntraced(function* (
     if (cached) {
       return yield* attemptSync(() => withCacheStatus(cached, "hit"));
     }
-  }
-
-  const pendingKey = shouldUseCache
-    ? [
-        request.method,
-        targetUrl.toString(),
-        request.headers.get("accept") ?? "",
-        request.headers.get("accept-language") ?? "",
-      ].join("\n")
-    : null;
-  const pendingFetch = pendingKey
-    ? pendingUpstreamFetches.get(pendingKey)
-    : undefined;
-  if (pendingFetch && !pendingFetch.isAbandoned) {
-    const shared = yield* pendingFetch.join;
-    return yield* attemptSync(() => shared.clone());
   }
 
   const fetchWithCooldown = Effect.gen(function* () {
@@ -516,39 +496,28 @@ const getCacheableUpstreamResponse = Effect.fnUntraced(function* (
     return response;
   });
 
-  const upstreamFetch = yield* SharedRequest.start(
-    getOriginQueue(origin)
-      .run(fetchWithCooldown)
-      .pipe(
-        Effect.timeoutOrElse({
-          duration: VIEWER_PROXY_REQUEST_TIMEOUT_MS,
-          orElse: () =>
-            Effect.fail(
-              new ViewerProxyFetchError(
-                504,
-                "Timed out fetching viewer proxy URL",
-              ),
-            ),
-        }),
-      ),
-  );
-  if (pendingKey) {
-    pendingUpstreamFetches.set(pendingKey, upstreamFetch);
-  }
-  // The Worker must stay alive after its own client leaves. Other clients can
-  // share this fetch, and it must give its place in the queue back.
-  const forgotten = upstreamFetch.settled.then(() => {
-    if (
-      pendingKey &&
-      pendingUpstreamFetches.get(pendingKey) === upstreamFetch
-    ) {
-      pendingUpstreamFetches.delete(pendingKey);
-    }
-  });
-  params.context?.waitUntil(forgotten);
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+  // The Worker must stay alive after its client leaves, because the fetch must
+  // give its place in the queue back.
+  context?.waitUntil(finished);
 
-  const response = yield* upstreamFetch.join;
-  return yield* attemptSync(() => response.clone());
+  // Each client has its own fetch. A Worker request cannot read a response
+  // that another request started.
+  return yield* getOriginQueue(origin)
+    .run(fetchWithCooldown)
+    .pipe(
+      Effect.timeoutOrElse({
+        duration: VIEWER_PROXY_REQUEST_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(
+            new ViewerProxyFetchError(
+              504,
+              "Timed out fetching viewer proxy URL",
+            ),
+          ),
+      }),
+      Effect.ensuring(Effect.sync(finish)),
+    );
 });
 
 const fetchUpstream = Effect.fnUntraced(function* (params: {
@@ -608,19 +577,6 @@ const fetchUpstream = Effect.fnUntraced(function* (params: {
     new ViewerProxyFetchError(508, "Too many viewer proxy redirects"),
   );
 });
-
-/** The Worker answers with a promise, so the Effect runs here. */
-const runForClient = async <A, E>(
-  work: Effect.Effect<A, E>,
-  signal: AbortSignal,
-): Promise<A> => {
-  const exit = await Effect.runPromiseExit(work, { signal });
-  if (Exit.isSuccess(exit)) return exit.value;
-  if (signal.aborted && Cause.hasInterruptsOnly(exit.cause)) {
-    throw new ViewerProxyFetchError(499, "Viewer proxy client left");
-  }
-  throw Cause.squash(exit.cause);
-};
 
 /**
  * A document load (the viewer's page or a frame inside it) runs with the
@@ -1187,7 +1143,11 @@ export async function handleViewerProxyRequest(
   try {
     const result = await runForClient(
       fetchUpstream({ request, env, context, initialUrl: sourceUrl }),
-      request.signal,
+      {
+        signal: request.signal,
+        createClientLeftError: () =>
+          new ViewerProxyFetchError(499, "Viewer proxy client left"),
+      },
     );
     response = result.response;
     finalUrl = result.finalUrl;

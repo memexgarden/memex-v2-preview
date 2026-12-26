@@ -79,17 +79,20 @@ export function setupSettingsBackgroundLogic(
   const calls: string[] = [];
   const callFunction = vi.fn(async (name: string, input: object) => {
     calls.push(`function ${name} ${JSON.stringify(input)}`);
+    if (name === "refresh-openrouter-models") return { refreshed: false };
     return { settings: remote.settings, credential: { state: "saved" } };
   });
   const listConnections = vi.fn(async () => options.connections ?? []);
   const setUserSettings = vi.fn(
-    async (
+    (
       _userId: string,
       settings: UserSettings,
       _options: { preserveSensitiveSettings: boolean },
-    ) => {
-      account.settings = settings;
-    },
+    ) =>
+      Effect.sync(() => {
+        account.settings = settings;
+        return true;
+      }),
   );
   const listModels = vi.fn(
     async (params?: { modelIds?: string[]; requireTools?: boolean }) =>
@@ -105,12 +108,19 @@ export function setupSettingsBackgroundLogic(
     calls.push("uninstall dialog");
   });
   const localValues: Record<string, unknown> = {};
+  const readLocalStorage = vi.fn(async (key: string) => ({
+    [key]: localValues[key],
+  }));
   const removeItem = vi.fn();
   const deps = {
     services: {
       auth: {
         getCurrentUser: async () =>
           session.userId ? { uid: session.userId } : null,
+        getCurrentSession: async (account?: { userId: string }) =>
+          session.userId && (!account || account.userId === session.userId)
+            ? { accessToken: `token of ${session.userId}` }
+            : null,
       },
       cloudFunctions: { callFunction },
       aiRuntime: { listConnections },
@@ -134,7 +144,7 @@ export function setupSettingsBackgroundLogic(
     },
     localSettingsStorage: new SettingsLocalStorage({
       storage: {
-        get: async (key: string) => ({ [key]: localValues[key] }),
+        get: readLocalStorage,
         set: async (values: Record<string, unknown>) => {
           Object.assign(localValues, values);
         },
@@ -167,6 +177,7 @@ export function setupSettingsBackgroundLogic(
     captureError,
     updateCachedSettings,
     uninstallSelf,
+    readLocalStorage,
     removeItem,
   };
 }

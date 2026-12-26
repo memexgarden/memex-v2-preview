@@ -1,4 +1,4 @@
-import { afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import {
   assertNoUnexpectedConsoleCalls,
   installExpectedConsoleCallTracker,
@@ -7,6 +7,12 @@ import {
 } from "@app/common/features/core/utils/expected-console";
 
 installGlobalConsoleSuppression();
+
+// The same limit as `expect.poll` in vitest.config.ts. Vitest has no setting
+// for `vi.waitFor`, and its default of 1 second is too short for a busy runner.
+const { waitFor } = vi;
+vi.waitFor = (callback, options) =>
+  waitFor(callback, options ?? { timeout: 4_000 });
 
 beforeEach(() => {
   resetExpectedConsoleTestState();

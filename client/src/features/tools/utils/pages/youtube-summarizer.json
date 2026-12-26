@@ -1,0 +1,111 @@
+{
+  "slug": "youtube-summarizer",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free YouTube Video Summarizer with Timestamps"
+  },
+  "description": {
+    "en": "Paste a YouTube link to get a clear AI summary with clickable timestamps. Jump back to source moments, export to Markdown, HTML, or rich text, and share your summary by link."
+  },
+  "seoTitle": {
+    "en": "Free YouTube Summarizer with Timestamps | Memex"
+  },
+  "seoDescription": {
+    "en": "Summarize YouTube videos with clickable timestamps. Paste a link, review source-backed key points, export to Markdown, HTML, or rich text."
+  },
+  "toolType": "youtube",
+  "status": "active",
+  "mode": "summary",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I summarize a YouTube video?"
+      },
+      "answer": {
+        "en": "Paste a YouTube URL. You get a summary with timestamped references so you can jump back to key moments."
+      }
+    },
+    {
+      "question": {
+        "en": "Are summaries linked back to the video?"
+      },
+      "answer": {
+        "en": "Yes. Key points include timestamps that help you verify the summary against the original video."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I summarize long YouTube videos?"
+      },
+      "answer": {
+        "en": "Yes. You can summarize lectures, podcasts, interviews, tutorials, and demos when you want the main points without watching everything."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export the summary?"
+      },
+      "answer": {
+        "en": "Yes. You can copy or export your summary as Markdown, HTML, or rich text."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I share the summary?"
+      },
+      "answer": {
+        "en": "Yes. You can share your YouTube summary by link."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Summaries with clickable timestamps"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "You can verify every key point against the exact moment in the video. Timestamped summaries make it easier to trust the answer, cite the source, and revisit the part that matters."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Built for long videos"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Turn lectures, interviews, podcasts, demos, and tutorials into skimmable takeaways. You can review the structure of a long YouTube video before deciding what to watch in full."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export your summary anywhere"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Move summaries into Notion, Google Docs, Obsidian, reports, or research notes. You can export as Markdown, HTML, or rich text when the summary needs to become part of your own work."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Share a clean summary link"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Send the summary with source context instead of forwarding a full video. You can share the useful takeaways while keeping timestamps available for review."
+      }
+    }
+  ]
+}

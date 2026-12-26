@@ -123,7 +123,7 @@ export type ExecutedPreparedSearchOutput = {
   pageMembershipCheckApplied: boolean;
 };
 
-function executePreparedSearchEffect(
+export function executePreparedSearchEffect(
   prepared: PreparedSearchRequest,
   deps: FunctionHandlerDeps,
   options?: ExecutePreparedSearchOptions,

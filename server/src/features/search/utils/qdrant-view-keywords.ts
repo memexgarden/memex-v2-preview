@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import {
   collectPositiveViewExpressionTagIds,
@@ -5,7 +6,7 @@ import {
 } from "@app/common/features/views/types";
 import {
   hasViewExpressionQueryNode,
-  resolveViewExpressionQueries,
+  resolveViewExpressionQueriesEffect,
 } from "~/features/core/utils/qdrant-keyword-match";
 import type { SearchViewKeywordsStorageInterface } from "../storage/types";
 import type { QdrantFilter, QdrantLexicalReader } from "../types";
@@ -41,41 +42,82 @@ function buildViewQdrantFilter(params: {
  * (owner library + positive-tag items) using Qdrant for any `query` nodes and
  * `memex_search_view_expression_content_ids` in PostgreSQL for all rules.
  */
-export async function resolveViewExpressionContentEntityIds(params: {
-  viewId: string;
-  viewOwnerId: string;
-  expression: ViewExpression;
-  viewStorage: SearchViewKeywordsStorageInterface;
-  qdrant?: QdrantLexicalReader;
-  ownerLibraryIds?: string[] | Promise<string[]>;
-  refinementExpression?: ViewExpression;
-  restrictToContentEntityId?: string;
-}): Promise<string[]> {
-  const { viewStorage } = params;
-  const positiveTagIds = collectPositiveViewExpressionTagIds(params.expression);
+export const resolveViewExpressionContentEntityIds = Effect.fnUntraced(
+  function* (params: {
+    viewId: string;
+    viewOwnerId: string;
+    expression: ViewExpression;
+    viewStorage: SearchViewKeywordsStorageInterface;
+    qdrant?: QdrantLexicalReader;
+    ownerLibraryIds?: Effect.Effect<string[], unknown>;
+    refinementExpression?: ViewExpression;
+    restrictToContentEntityId?: string;
+  }): Effect.fn.Return<string[], unknown> {
+    const { viewStorage } = params;
+    const positiveTagIds = yield* Effect.try({
+      try: () => collectPositiveViewExpressionTagIds(params.expression),
+      catch: (error) => error,
+    });
 
-  if (params.restrictToContentEntityId != null) {
-    const contentEntityId = params.restrictToContentEntityId.trim();
-    if (!contentEntityId) return [];
-    const inUniverse =
-      (await viewStorage.isContentEntityInLibrary({
-        userId: params.viewOwnerId,
-        contentEntityId,
-      })) ||
-      (await viewStorage.hasAnyContentEntityTag({
-        contentEntityId,
-        tagIds: positiveTagIds,
-      }));
-    if (!inUniverse) return [];
+    if (params.restrictToContentEntityId != null) {
+      const contentEntityId = params.restrictToContentEntityId.trim();
+      if (!contentEntityId) return [];
+      const inUniverse =
+        (yield* viewStorage.isContentEntityInLibrary({
+          userId: params.viewOwnerId,
+          contentEntityId,
+        })) ||
+        (yield* viewStorage.hasAnyContentEntityTag({
+          contentEntityId,
+          tagIds: positiveTagIds,
+        }));
+      if (!inUniverse) return [];
 
-    const writerUserIds = await viewStorage.listViewWriterUserIds(
-      params.viewId,
+      const writerUserIds = yield* viewStorage.listViewWriterUserIds(
+        params.viewId,
+      );
+      const enrichedExpression = yield* resolveViewExpressionQueriesEffect({
+        expression: params.expression,
+        filter: {
+          must: [{ key: "content_id", match: { value: contentEntityId } }],
+        },
+        qdrant: params.qdrant,
+      });
+      const effectiveExpression = params.refinementExpression
+        ? {
+            type: "group",
+            operator: "AND",
+            children: [enrichedExpression, params.refinementExpression],
+          }
+        : enrichedExpression;
+      return yield* viewStorage.evaluateViewExpressionContentIds({
+        expression: effectiveExpression,
+        viewOwnerId: params.viewOwnerId,
+        tagUserIds: normalizeIds([params.viewOwnerId, ...writerUserIds]),
+        universeContentIds: [contentEntityId],
+      });
+    }
+
+    const [writerUserIds, ownerLibraryIds, taggedIds] = yield* Effect.all(
+      [
+        viewStorage.listViewWriterUserIds(params.viewId),
+        params.ownerLibraryIds ??
+          viewStorage.listUserLibraryContentIds(params.viewOwnerId),
+        viewStorage.listContentIdsByPositiveTagIds(positiveTagIds),
+      ],
+      { concurrency: "unbounded" },
     );
-    const enrichedExpression = await resolveViewExpressionQueries({
+    const ownerLibrarySet = new Set(ownerLibraryIds);
+    const universeIds = normalizeIds([...ownerLibraryIds, ...taggedIds]);
+    if (universeIds.length === 0) return [];
+
+    const enrichedExpression = yield* resolveViewExpressionQueriesEffect({
       expression: params.expression,
-      filter: {
-        must: [{ key: "content_id", match: { value: contentEntityId } }],
-      },
+      filter: buildViewQdrantFilter({
+        viewOwnerId: params.viewOwnerId,
+        ownerLibraryIds: ownerLibrarySet,
+        universeIds,
+      }),
       qdrant: params.qdrant,
     });
     const effectiveExpression = params.refinementExpression
@@ -85,62 +127,28 @@ export async function resolveViewExpressionContentEntityIds(params: {
           children: [enrichedExpression, params.refinementExpression],
         }
       : enrichedExpression;
-    return viewStorage.evaluateViewExpressionContentIds({
+    return yield* viewStorage.evaluateViewExpressionContentIds({
       expression: effectiveExpression,
       viewOwnerId: params.viewOwnerId,
       tagUserIds: normalizeIds([params.viewOwnerId, ...writerUserIds]),
-      universeContentIds: [contentEntityId],
+      universeContentIds: universeIds,
     });
-  }
-
-  const [writerUserIds, ownerLibraryIds, taggedIds] = await Promise.all([
-    viewStorage.listViewWriterUserIds(params.viewId),
-    params.ownerLibraryIds != null
-      ? params.ownerLibraryIds
-      : viewStorage.listUserLibraryContentIds(params.viewOwnerId),
-    viewStorage.listContentIdsByPositiveTagIds(positiveTagIds),
-  ]);
-  const ownerLibrarySet = new Set(ownerLibraryIds);
-  const universeIds = normalizeIds([...ownerLibraryIds, ...taggedIds]);
-  if (universeIds.length === 0) return [];
-
-  const enrichedExpression = await resolveViewExpressionQueries({
-    expression: params.expression,
-    filter: buildViewQdrantFilter({
-      viewOwnerId: params.viewOwnerId,
-      ownerLibraryIds: ownerLibrarySet,
-      universeIds,
-    }),
-    qdrant: params.qdrant,
-  });
-  const effectiveExpression = params.refinementExpression
-    ? {
-        type: "group",
-        operator: "AND",
-        children: [enrichedExpression, params.refinementExpression],
-      }
-    : enrichedExpression;
-  return viewStorage.evaluateViewExpressionContentIds({
-    expression: effectiveExpression,
-    viewOwnerId: params.viewOwnerId,
-    tagUserIds: normalizeIds([params.viewOwnerId, ...writerUserIds]),
-    universeContentIds: universeIds,
-  });
-}
+  },
+);
 
 /**
  * Resolves any saved-view keyword (`query`) rules in `filters.viewIds` and
  * `filters.scopeExpression` via Qdrant before passing filters to SQL search
  * RPCs. Views without `query` nodes remain in `filters.viewIds` untouched.
  */
-export async function resolveSearchFilterViewKeywords<
+export const resolveSearchFilterViewKeywords = Effect.fnUntraced(function* <
   TFilters extends SearchEntitiesFilters,
 >(params: {
   userId: string;
   filters: TFilters;
   viewStorage: SearchViewKeywordsStorageInterface;
   qdrant?: QdrantLexicalReader;
-}): Promise<TFilters> {
+}): Effect.fn.Return<TFilters, unknown> {
   const viewIds = normalizeIds(params.filters.viewIds);
   const scopeHasQuery = hasViewExpressionQueryNode(
     params.filters.scopeExpression,
@@ -154,7 +162,7 @@ export async function resolveSearchFilterViewKeywords<
 
   if (viewIds.length > 0) {
     const { viewStorage } = params;
-    const views = await viewStorage.listViewsByIds(viewIds);
+    const views = yield* viewStorage.listViewsByIds(viewIds);
     const queryViews = views.filter((view) =>
       hasViewExpressionQueryNode(view.expression),
     );
@@ -165,19 +173,23 @@ export async function resolveSearchFilterViewKeywords<
         .map((view) => view.id);
       const accessibleSharedViewIds =
         nonOwnedQueryViewIds.length > 0
-          ? await viewStorage.listAccessibleSharedViewIds({
+          ? yield* viewStorage.listAccessibleSharedViewIds({
               userId: params.userId,
               viewIds: nonOwnedQueryViewIds,
             })
           : new Set<string>();
 
       const ownerLibraryCache = new Map<string, string[]>();
-      const getOwnerLibrary = async (ownerId: string) => {
+      const getOwnerLibrary = (ownerId: string) => {
         const cached = ownerLibraryCache.get(ownerId);
-        if (cached) return cached;
-        const loaded = await viewStorage.listUserLibraryContentIds(ownerId);
-        ownerLibraryCache.set(ownerId, loaded);
-        return loaded;
+        if (cached) return Effect.succeed(cached);
+        return viewStorage
+          .listUserLibraryContentIds(ownerId)
+          .pipe(
+            Effect.tap((loaded) =>
+              Effect.sync(() => ownerLibraryCache.set(ownerId, loaded)),
+            ),
+          );
       };
 
       const queryViewIds = new Set(queryViews.map((view) => view.id));
@@ -189,7 +201,7 @@ export async function resolveSearchFilterViewKeywords<
         if (!canAccess) continue;
         resolvedViewUserIds.add(view.userId);
 
-        const matchedIds = await resolveViewExpressionContentEntityIds({
+        const matchedIds = yield* resolveViewExpressionContentEntityIds({
           viewId: view.id,
           viewOwnerId: view.userId,
           expression: view.expression as ViewExpression,
@@ -266,7 +278,7 @@ export async function resolveSearchFilterViewKeywords<
                 ],
               };
 
-    const resolvedScopeExpression = await resolveViewExpressionQueries({
+    const resolvedScopeExpression = yield* resolveViewExpressionQueriesEffect({
       expression: nextFilters.scopeExpression,
       filter: scopeFilter,
       qdrant: params.qdrant,
@@ -278,4 +290,4 @@ export async function resolveSearchFilterViewKeywords<
   }
 
   return nextFilters;
-}
+});

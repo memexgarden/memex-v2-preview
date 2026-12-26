@@ -1,4 +1,5 @@
 import { LANDING_DEMO_WEB_APP_ORIGIN as demo } from "../../../../common/src/features/demo-mode/types";
+import { runBoundaryEffect } from "../../../../common/src/features/core/utils/boundary-effect";
 import { MEMEX_API_KEY_HEADER } from "../../../../common/src/features/core/utils/public-endpoints";
 import { usesDashboardAskShell } from "../../../../common/src/features/self-hosting/utils/app-shell";
 import { cachedInitialSearch } from "./cache";
@@ -58,7 +59,9 @@ export default {
     const path = url.pathname;
     const forward = () => forwardRequest(request, url, backend);
     if (request.method === "POST" && searchPaths.has(path)) {
-      return cachedInitialSearch(request, env.VERSION.id, forward, ctx);
+      return runBoundaryEffect(
+        cachedInitialSearch(request, env.VERSION.id, forward, ctx),
+      );
     }
     if (
       path.startsWith("/api/") ||

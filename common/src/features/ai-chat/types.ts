@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AgentRun,
   AgentRunApproval,
@@ -315,8 +316,8 @@ export interface AIChatStorageInterface {
   getContentEntitiesByAnyIds(
     userId: string,
     ids: string[],
-  ): Promise<ContentEntity[]>;
-  resolveContentEntityId(id: string): Promise<string | null>;
+  ): Effect.Effect<ContentEntity[]>;
+  resolveContentEntityId(id: string): Effect.Effect<string | null>;
   getThreads(
     query: string,
     options?: ChatThreadQueryOptions | null,
@@ -326,16 +327,15 @@ export interface AIChatStorageInterface {
   getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: { signal?: AbortSignal },
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   getThreadEntityForUser(
     userId: string,
     threadId: string,
-  ): Promise<ChatThreadEntity | null>;
+  ): Effect.Effect<ChatThreadEntity | null, unknown>;
   getThreadReferencesForUser(params: {
     userId: string;
     threadId: string;
-  }): Promise<ContentEntity[]>;
+  }): Effect.Effect<ContentEntity[], unknown>;
   getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;

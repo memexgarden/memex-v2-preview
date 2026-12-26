@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AiRuntimeConnection } from "../core/types";
 import type { AiRuntimeConnectionCredential } from "../provider-state/types";
 
@@ -11,10 +12,10 @@ export interface ChatgptIdentity {
 }
 
 export interface ChatgptIdentityServiceInterface {
-  verifyFreshLogin(
+  verifyLogin(
     credential: string,
     startedAt: number,
-  ): Promise<ChatgptIdentity>;
+  ): Effect.Effect<ChatgptIdentity, unknown>;
 }
 
 export interface ClaudeIdentity {
@@ -25,7 +26,7 @@ export interface ClaudeIdentity {
 }
 
 export interface ClaudeIdentityServiceInterface {
-  verifyFreshLogin(credential: string): Promise<ClaudeIdentity>;
+  verifyLogin(credential: string): Effect.Effect<ClaudeIdentity, unknown>;
 }
 
 export interface GrokIdentity {
@@ -36,7 +37,7 @@ export interface GrokIdentity {
 }
 
 export interface GrokIdentityServiceInterface {
-  verifyFreshLogin(credential: string): Promise<GrokIdentity>;
+  verifyLogin(credential: string): Effect.Effect<GrokIdentity, unknown>;
 }
 
 export interface RefreshSubscriptionConnectionResult {
@@ -49,10 +50,11 @@ export interface SubscriptionCredentialLease {
   connection: AiRuntimeConnection;
   credential: string;
   signal: AbortSignal;
-  flush(): Promise<void>;
-  confirmValidation(): Promise<void>;
-  requireReauthentication(): Promise<void>;
-  close(): Promise<void>;
+  /** Saves what the provider wrote to its login file. */
+  flush: Effect.Effect<void, unknown>;
+  confirmValidation: Effect.Effect<void, unknown>;
+  requireReauthentication: Effect.Effect<void, unknown>;
+  close: Effect.Effect<void, unknown>;
 }
 
 export interface SubscriptionCredentialOwner {
@@ -61,9 +63,9 @@ export interface SubscriptionCredentialOwner {
     connectionId: string;
     connectionCredential?: AiRuntimeConnectionCredential;
     forValidation?: boolean;
-    prepare?: (path: string) => Promise<void>;
-  }): Promise<SubscriptionCredentialLease>;
-  refreshConnectionIfNeeded(params: {
+    prepare?: (path: string) => Effect.Effect<unknown, unknown>;
+  }): Effect.Effect<SubscriptionCredentialLease, unknown>;
+  refreshIfNeeded(params: {
     userId: string;
     connectionId: string;
     connectionCredential?: AiRuntimeConnectionCredential;
@@ -71,16 +73,23 @@ export interface SubscriptionCredentialOwner {
     keepAliveAfterMs?: number;
     force?: boolean;
     signal?: AbortSignal;
-  }): Promise<RefreshSubscriptionConnectionResult>;
+  }): Effect.Effect<RefreshSubscriptionConnectionResult, unknown>;
+  /** Reports its failures. The next call tries them again. */
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Effect.Effect<void>;
   shutdown(): void;
 }
 
 export interface SubscriptionTokenRefreshInput {
   provider: "claude" | "codex" | "muse";
   credential: string;
-  signal?: AbortSignal;
 }
 
 export interface SubscriptionTokenRefreshServiceInterface {
-  refresh(params: SubscriptionTokenRefreshInput): Promise<string>;
+  /**
+   * Has its own time limit and takes no signal. The provider accepts the old
+   * token only once, so a stopped request could lose the new one.
+   */
+  refresh(
+    params: SubscriptionTokenRefreshInput,
+  ): Effect.Effect<string, unknown>;
 }

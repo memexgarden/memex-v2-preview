@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
   REEL_URL,
   TWEET_ENTITY_ID,
@@ -233,10 +233,10 @@ describe("ReaderSidebarLogic post video transcript", () => {
     ).toBe(TWEET_ENTITY_ID);
     expect(
       sidebar.pageInteractions.subscribeToContentProcessingRealtime,
-    ).toHaveBeenCalledWith({
-      subscriptionId: sidebar.lastSubscriptionId(),
-      jobId: "job-1",
-    });
+    ).toHaveBeenCalledWith(
+      { subscriptionId: sidebar.lastSubscriptionId(), jobId: "job-1" },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(sidebar.logic.state.transcription).toEqual({
       stage: "transcribing",
       completedChunks: 1,
@@ -328,6 +328,32 @@ describe("ReaderSidebarLogic post video transcript", () => {
     expect(sidebar.logic.state.transcription).toBeNull();
   });
 
+  it("shows and reports a failed search for the video of a post", async () => {
+    // Reddit's page gives the address of the post; this one is malformed.
+    document.body.innerHTML =
+      '<shreddit-post permalink="http://["><video></video></shreddit-post>';
+    onTestFinished(() => document.body.replaceChildren());
+    const sidebar = createReaderSidebar({
+      readerContent: {
+        type: "social-video-transcript",
+        sourceUrl:
+          "https://www.reddit.com/r/buildinpublic/comments/1sdq3e8/grew_my_saas_to_52kmonth_in_10_months_using/",
+      },
+    });
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+    expect(sidebar.logic.state.transcription).toBeNull();
+    expect(sidebar.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        error: expect.any(TypeError),
+        options: { context: "reader-sidebar:find-post-video" },
+      },
+    ]);
+  });
+
   it("shows a failed post save in the panel and reports it", async () => {
     const sidebar = createReaderSidebar({
       readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
@@ -407,10 +433,10 @@ describe("ReaderSidebarLogic post video transcript", () => {
 
     expect(
       sidebar.pageInteractions.subscribeToContentProcessingRealtime,
-    ).toHaveBeenCalledWith({
-      subscriptionId: sidebar.lastSubscriptionId(),
-      jobId: "job-2",
-    });
+    ).toHaveBeenCalledWith(
+      { subscriptionId: sidebar.lastSubscriptionId(), jobId: "job-2" },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(sidebar.pageInteractions.getContentEntities).toHaveBeenCalledWith({
       contentIds: [reel.id],
       includeTranscript: true,
@@ -441,6 +467,27 @@ describe("ReaderSidebarLogic post video transcript", () => {
     ).toHaveBeenCalledWith({ subscriptionId: sidebar.lastSubscriptionId() });
     expect(sidebar.logic.state.showTranscript).toBe("running");
     expect(sidebar.logic.state.error).toBeNull();
+  });
+
+  it("stops a subscription that still opens when the sidebar disconnects", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    const { pageInteractions } = sidebar;
+    const subscribe = pageInteractions.subscribeToContentProcessingRealtime;
+    subscribe.mockReturnValue(new Promise(() => {}));
+
+    const initialized = sidebar.logic.initialize();
+    await waitUntil(() => subscribe.mock.calls.length === 1);
+    sidebar.logic.disconnect();
+    await initialized;
+
+    const options = subscribe.mock.lastCall?.[1];
+    expect(options?.signal?.aborted).toBe(true);
+    expect(
+      pageInteractions.unsubscribeFromContentProcessingRealtime,
+    ).toHaveBeenCalledOnce();
   });
 
   it("reports a failed job lookup, but not after the sidebar disconnects", async () => {

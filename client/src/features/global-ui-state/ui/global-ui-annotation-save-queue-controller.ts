@@ -1,3 +1,8 @@
+import { Deferred, Effect, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { captureNoteDraft } from "./note-save-draft";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import type {
   QueuedAnnotationSave,
@@ -6,7 +11,6 @@ import type {
   SaveNoteToPageRequest,
   SaveNoteToPageResult,
   UnsavedAnnotationSaveEntry,
-  UnsavedAnnotationSavesStorage,
 } from "./annotation-save-types";
 import type { ExtGlobalUIState } from "../types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
@@ -17,6 +21,7 @@ import type {
 import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import type { JSONContent } from "@tiptap/core";
 import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/utils/types";
+import { failOnThrow } from "../utils/fail-on-throw";
 import {
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,
@@ -29,23 +34,29 @@ type GlobalUIAnnotationSaveQueueControllerDeps = Pick<
   | "applyOptimisticNoteToCache"
   | "applyQueuedAnnotationSaveOptimisticState"
   | "applySavedUnsavedReferenceEntities"
-  | "beginTabBlocking"
   | "bgModules"
-  | "endTabBlocking"
+  | "buildOptimisticNoteEntity"
+  | "buildReferencedContentUnsavedReferences"
+  | "buildSelectorUnsavedReferences"
+  | "collectReferencedSelectorsFromReferenceIds"
   | "ensureValidContext"
   | "executeSaveNoteToPageRequest"
   | "getSignal"
   | "getState"
+  | "getUnsavedAnnotationSaveEntries"
+  | "hasUnsavedAnnotationSaveEntry"
+  | "holdTab"
+  | "keepDraftOfSlowSave"
   | "markOptimisticNotePersisted"
   | "plugins"
+  | "removeUnsavedAnnotationSaveEntries"
   | "services"
   | "setSharedState"
 >;
 
 /**
  * Queues the note saves: one save runs for each note at a time and the
- * latest edit waits. It also keeps the saves that failed in local storage
- * and retries them.
+ * latest edit waits. It also shows the saves that failed and retries them.
  */
 export class GlobalUIAnnotationSaveQueueController {
   constructor(
@@ -60,7 +71,17 @@ export class GlobalUIAnnotationSaveQueueController {
     return this.deps.getSignal();
   }
 
+  private key(ownerId: string, id: string) {
+    return JSON.stringify([ownerId, id]);
+  }
+
+  private lastSubmittedAt = 0;
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
+  /** Active saves that no editor waits for. */
+  private readonly slowSaves = new Set<string>();
+  /** Counts the finished saves, so a slow draft read can see a newer save. */
+  private finishedSaves = 0;
+  private readonly lastFinishedSaves = new Map<string, number>();
   private queuedAnnotationSaves: Record<
     AnnotationEntity["id"],
     QueuedAnnotationSave | undefined
@@ -104,54 +125,6 @@ export class GlobalUIAnnotationSaveQueueController {
     return hasReferencedWebHighlight ? ["annotation-web-highlight"] : [];
   }
 
-  private async getUnsavedAnnotationSaveEntries(): Promise<
-    UnsavedAnnotationSaveEntry[]
-  > {
-    const stored =
-      (await this.deps.bgModules.globalUI.getUnsavedAnnotationSaves()) as UnsavedAnnotationSavesStorage | null;
-
-    return Array.isArray(stored?.entries) ? stored.entries : [];
-  }
-
-  private async setUnsavedAnnotationSaveEntries(
-    entries: UnsavedAnnotationSaveEntry[],
-  ): Promise<void> {
-    if (entries.length === 0) {
-      await this.deps.bgModules.globalUI.clearUnsavedAnnotationSaves();
-    } else {
-      await this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
-        entries,
-      });
-    }
-  }
-
-  async upsertUnsavedAnnotationSaveEntry(
-    entry: UnsavedAnnotationSaveEntry,
-  ): Promise<void> {
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    const nextEntries = [
-      entry,
-      ...entries.filter(
-        (existing) => existing.annotationId !== entry.annotationId,
-      ),
-    ];
-    await this.setUnsavedAnnotationSaveEntries(nextEntries);
-  }
-
-  async removeUnsavedAnnotationSaveEntries(
-    annotationIds: AnnotationEntity["id"][],
-  ): Promise<void> {
-    if (annotationIds.length === 0) {
-      return;
-    }
-
-    const annotationIdSet = new Set(annotationIds);
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    await this.setUnsavedAnnotationSaveEntries(
-      entries.filter((entry) => !annotationIdSet.has(entry.annotationId)),
-    );
-  }
-
   private applyUnsavedAnnotationSaveEntryToCache(
     entry: UnsavedAnnotationSaveEntry,
   ): void {
@@ -187,189 +160,328 @@ export class GlobalUIAnnotationSaveQueueController {
     });
   }
 
-  loadUnsavedAnnotationSavesFromLocalStorage = async (): Promise<void> => {
+  loadUnsavedAnnotationSavesFromLocalStorage = (): Promise<void> => {
     const signal = this.signal;
-    try {
-      const entries = await this.getUnsavedAnnotationSaveEntries();
-      for (const entry of entries) {
-        this.applyUnsavedAnnotationSaveEntryToCache(entry);
-      }
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error(
-        "Failed to load unsaved annotation saves",
-        { error },
-      );
-    }
+    const ownerId = this.state.user?.id;
+    const finishedBeforeRead = this.finishedSaves;
+    return Effect.runPromise(
+      Effect.tryPromise({
+        try: () => this.deps.getUnsavedAnnotationSaveEntries(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((entries) => {
+          if (!ownerId || signal.aborted || this.state.user?.id !== ownerId)
+            return;
+          for (const entry of entries) {
+            const key = this.key(ownerId, entry.annotationId);
+            if (
+              entry.noteEntity.user_id === ownerId &&
+              !this.activeAnnotationSaveIds.has(key) &&
+              (this.lastFinishedSaves.get(key) ?? 0) <= finishedBeforeRead
+            )
+              this.applyUnsavedAnnotationSaveEntryToCache(entry);
+          }
+        }),
+        failOnThrow,
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted)
+              this.deps.services.logger.error(
+                "Failed to load unsaved annotation saves",
+                { error },
+              );
+          }),
+        ),
+      ),
+    );
   };
 
-  retryUnsavedAnnotationSaves = async (
-    annotationIds?: AnnotationEntity["id"][],
-  ): Promise<{
-    succeeded: AnnotationEntity["id"][];
-    failed: AnnotationEntity["id"][];
-  }> => {
-    const entries = await this.getUnsavedAnnotationSaveEntries();
-    const requestedAnnotationIds =
-      annotationIds != null ? new Set(annotationIds) : null;
-    const retryEntries =
-      requestedAnnotationIds == null
-        ? entries
-        : entries.filter((entry) =>
-            requestedAnnotationIds.has(entry.annotationId),
-          );
-    const succeeded: AnnotationEntity["id"][] = [];
-    const failed: AnnotationEntity["id"][] = [];
+  private reportRetryFailure(error: unknown) {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "global-ui-state:retry-note",
+        errorClass: "red",
+      },
+    });
+    this.deps.services.logger.error("Failed to retry unsaved annotation save", {
+      error,
+    });
+  }
 
-    for (const entry of retryEntries) {
-      try {
-        const saveResult =
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to retry these unsaved notes, so the saves must finish after cleanup.
-          await this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
-            {
-              annotationId: entry.annotationId,
-              annotationMetadata: {
-                content: entry.noteEntity.content,
-                ...(entry.noteEntity.private === true ? { private: true } : {}),
-              },
-              unsavedReferences: entry.unsavedReferences,
-              relatedContentIds: entry.relatedContentIds,
-              publicToken: entry.publicToken,
-              sharedResourceId: entry.sharedResourceId,
-              tag_ids: entry.tag_ids,
-              isUpdate: entry.isUpdate,
-              waitForPersistence: true,
-            },
-          );
-
-        if (saveResult && "processingRequestId" in saveResult) {
-          throw new Error("The note save has not finished processing.");
-        }
-        if (!this.signal.aborted) {
-          this.deps.applySavedUnsavedReferenceEntities({
-            saveResult,
-            unsavedReferences: entry.unsavedReferences,
-          });
-          this.deps.markOptimisticNotePersisted(entry.annotationId);
-        }
-        succeeded.push(entry.annotationId);
-      } catch (error) {
-        failed.push(entry.annotationId);
-        this.deps.services.logger.error(
-          "Failed to retry unsaved annotation save",
-          { error },
+  retryUnsavedAnnotationSaves = (annotationIds?: AnnotationEntity["id"][]) => {
+    const ownerId = this.state.user?.id;
+    const signal = this.signal;
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const succeeded: string[] = [];
+        const failed: string[] = [];
+        const entries = yield* Effect.tryPromise({
+          try: () => this.deps.getUnsavedAnnotationSaveEntries(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => this.reportRetryFailure(error)),
+          ),
         );
-      }
-    }
-
-    await this.removeUnsavedAnnotationSaveEntries(succeeded);
-    return { succeeded, failed };
+        for (const entry of entries) {
+          const id = entry.annotationId;
+          if (
+            !ownerId ||
+            this.state.user?.id !== ownerId ||
+            entry.noteEntity.user_id !== ownerId ||
+            (annotationIds && !annotationIds.includes(id)) ||
+            this.activeAnnotationSaveIds.has(this.key(ownerId, id))
+          )
+            continue;
+          const key = this.key(ownerId, id);
+          this.activeAnnotationSaveIds.add(key);
+          const result = yield* Effect.result(
+            Effect.gen({ self: this }, function* () {
+              if (!(yield* this.deps.hasUnsavedAnnotationSaveEntry(entry)))
+                return false;
+              const save = yield* Effect.result(
+                Effect.tryPromise({
+                  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the submitted retry survives view cleanup.
+                  try: () =>
+                    this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
+                      {
+                        expectedUserId: ownerId,
+                        retrySavedAt: entry.savedAt,
+                        annotationId: id,
+                        annotationMetadata: {
+                          content: entry.noteEntity.content,
+                          ...(entry.noteEntity.private === true
+                            ? { private: true }
+                            : {}),
+                        },
+                        unsavedReferences: entry.unsavedReferences,
+                        relatedContentIds: entry.relatedContentIds,
+                        publicToken: entry.publicToken,
+                        sharedResourceId: entry.sharedResourceId,
+                        tag_ids: entry.tag_ids,
+                        isUpdate: entry.isUpdate,
+                      },
+                    ),
+                  catch: (error) => error,
+                }),
+              );
+              if (Result.isFailure(save)) {
+                // An automatic replay can save the note while this retry waits.
+                const draft = yield* Effect.result(
+                  this.deps.hasUnsavedAnnotationSaveEntry(entry),
+                );
+                if (Result.isSuccess(draft) && !draft.success) return false;
+                return yield* Effect.fail(save.failure);
+              }
+              const saveResult = save.success;
+              if (saveResult && "processingRequestId" in saveResult) {
+                yield* this.releaseEditsBehind(key);
+                yield* waitForStoredNote(
+                  this.deps.bgModules.pageInteractions,
+                  saveResult.processingRequestId,
+                );
+              }
+              yield* this.deps.removeUnsavedAnnotationSaveEntries(entry);
+              if (
+                !signal.aborted &&
+                this.state.user?.id === ownerId &&
+                !this.queuedAnnotationSaves[key]
+              ) {
+                this.deps.applySavedUnsavedReferenceEntities({
+                  saveResult,
+                  unsavedReferences: entry.unsavedReferences,
+                });
+                this.deps.markOptimisticNotePersisted(id);
+              }
+              return true;
+            }).pipe(failOnThrow, Effect.ensuring(this.finishSave(key))),
+          );
+          if (Result.isFailure(result)) {
+            failed.push(id);
+            this.reportRetryFailure(result.failure);
+          } else if (result.success) succeeded.push(id);
+        }
+        return { succeeded, failed };
+      }),
+    );
   };
 
   private enqueueLatestAnnotationSave(
     noteId: AnnotationEntity["id"],
     request: SaveNoteToPageRequest,
-  ): Promise<SaveNoteToPageResult> {
-    const previousQueuedSave = this.queuedAnnotationSaves[noteId];
-    if (previousQueuedSave) {
-      previousQueuedSave.resolve(noteId);
-    } else {
-      this.deps.beginTabBlocking();
-    }
-
-    return new Promise((resolve, reject) => {
-      this.queuedAnnotationSaves[noteId] = {
-        request,
-        resolve,
-        reject,
-      };
+    answer: QueuedAnnotationSave["answer"],
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const key = this.key(request.ownerId, noteId);
+      const previous = this.queuedAnnotationSaves[key];
+      const releaseTab = this.deps.holdTab();
+      this.queuedAnnotationSaves[key] = { request, answer, releaseTab };
+      if (previous) {
+        previous.releaseTab();
+        yield* Deferred.succeed(previous.answer, noteId);
+      }
+      if (this.slowSaves.has(key)) yield* this.keepWaitingDraft(key);
     });
   }
 
-  private drainQueuedAnnotationSave = async (
-    noteId: AnnotationEntity["id"],
-  ): Promise<void> => {
-    const queuedSave = this.queuedAnnotationSaves[noteId];
-    if (!queuedSave) {
-      return;
-    }
+  /** The active save is slow, so the edits behind it wait on this device. */
+  private releaseEditsBehind(key: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.slowSaves.add(key);
+      return this.keepWaitingDraft(key);
+    });
+  }
 
-    delete this.queuedAnnotationSaves[noteId];
-    this.deps.endTabBlocking();
+  /** An edit behind a slow save does not hold its editor or the tab either. */
+  private keepWaitingDraft(key: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const waiting = this.queuedAnnotationSaves[key];
+      const draft = waiting?.request.draft;
+      if (!draft) return;
+      if (
+        !(yield* this.deps.keepDraftOfSlowSave(draft, { keepsPageData: true }))
+      )
+        return;
+      waiting.releaseTab();
+      yield* Deferred.succeed(waiting.answer, draft.annotationId);
+    });
+  }
 
-    try {
-      const savedNoteId = await this.runAnnotationSaveRequest(
-        queuedSave.request,
+  private finishSave(id: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.activeAnnotationSaveIds.delete(id);
+      this.slowSaves.delete(id);
+      this.lastFinishedSaves.set(id, ++this.finishedSaves);
+      const queued = this.queuedAnnotationSaves[id];
+      if (!queued) return;
+      delete this.queuedAnnotationSaves[id];
+      queued.releaseTab();
+      const exit = yield* Effect.exit(
+        this.runAnnotationSaveRequest(queued.request),
       );
-      queuedSave.resolve(savedNoteId);
-    } catch (error) {
-      queuedSave.reject(error);
-    }
-  };
+      yield* Deferred.done(queued.answer, exit);
+    });
+  }
 
-  saveNoteToPage = async (
+  /**
+   * Ends when the server has stored the note. A save with a new page or a video
+   * range can take minutes, so it ends when a local copy of the text is stored.
+   * It then continues, and a failure keeps the copy and shows a message.
+   */
+  saveNoteToPage = (
     note: JSONContent,
     targetContentId: ContentEntity["id"],
     pregeneratedId?: AnnotationEntity["id"],
     isUpdate?: boolean,
     options?: SaveNoteToPageOptions,
-  ): Promise<SaveNoteToPageResult> => {
-    if (!this.deps.ensureValidContext()) {
-      return;
-    }
-    const normalizedNote =
-      options?.skipAutoSourceReference === true ||
-      annotationReferencesSelectorTargetingContent(this.state, {
+  ): Promise<SaveNoteToPageResult> =>
+    runBoundaryEffect(
+      this.saveNote({
         note,
         targetContentId,
-      })
-        ? note
-        : ensureLeadingAnnotationSourceReference({
-            note,
-            targetContentId,
-            targetEntity: resolveCachedContentEntityByAnyId(
-              this.state,
-              targetContentId,
-            ),
-          });
-
-    const request: SaveNoteToPageRequest = {
-      note: normalizedNote,
-      targetContentId,
-      pregeneratedId,
-      isUpdate,
-      options,
-    };
-
-    if (
-      pregeneratedId != null &&
-      this.activeAnnotationSaveIds.has(pregeneratedId)
-    ) {
-      this.deps.applyQueuedAnnotationSaveOptimisticState(
-        request,
         pregeneratedId,
-      );
-      return this.enqueueLatestAnnotationSave(pregeneratedId, request);
-    }
+        isUpdate,
+        options,
+      }),
+    );
 
-    return this.runAnnotationSaveRequest(request);
-  };
-
-  private runAnnotationSaveRequest = async (
-    request: SaveNoteToPageRequest,
-  ): Promise<SaveNoteToPageResult> => {
-    const activeSaveId = request.pregeneratedId;
-    if (activeSaveId != null) {
-      this.activeAnnotationSaveIds.add(activeSaveId);
-    }
-
-    try {
-      return await this.deps.executeSaveNoteToPageRequest(request);
-    } finally {
-      if (activeSaveId != null) {
-        this.activeAnnotationSaveIds.delete(activeSaveId);
-        await this.drainQueuedAnnotationSave(activeSaveId);
+  private saveNote({
+    note,
+    targetContentId,
+    pregeneratedId,
+    isUpdate,
+    options,
+  }: Pick<
+    SaveNoteToPageRequest,
+    "note" | "targetContentId" | "pregeneratedId" | "isUpdate" | "options"
+  >): Effect.Effect<SaveNoteToPageResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.deps.ensureValidContext()) {
+        return;
       }
-    }
-  };
+      const normalizedNote =
+        options?.skipAutoSourceReference === true ||
+        annotationReferencesSelectorTargetingContent(this.state, {
+          note,
+          targetContentId,
+        })
+          ? note
+          : ensureLeadingAnnotationSourceReference({
+              note,
+              targetContentId,
+              targetEntity: resolveCachedContentEntityByAnyId(
+                this.state,
+                targetContentId,
+              ),
+            });
+
+      const ownerId = this.state.user?.id;
+      if (!ownerId) return yield* Effect.fail(new AccountChangedError());
+      const signal = this.signal;
+      this.lastSubmittedAt = Math.max(Date.now(), this.lastSubmittedAt + 1);
+      const key =
+        pregeneratedId == null ? undefined : this.key(ownerId, pregeneratedId);
+      const answer = yield* Deferred.make<SaveNoteToPageResult, unknown>();
+      const request: SaveNoteToPageRequest = {
+        ownerId,
+        submittedAt: this.lastSubmittedAt,
+        isCurrent: () =>
+          !signal.aborted &&
+          this.state.user?.id === ownerId &&
+          (key == null || !this.queuedAnnotationSaves[key]),
+        onDraftKept: (noteId) =>
+          Deferred.succeed(answer, noteId).pipe(
+            Effect.andThen(
+              key == null ? Effect.void : this.releaseEditsBehind(key),
+            ),
+          ),
+        note: normalizedNote,
+        targetContentId,
+        pregeneratedId,
+        isUpdate,
+        options,
+      };
+
+      if (
+        key != null &&
+        pregeneratedId != null &&
+        this.activeAnnotationSaveIds.has(key)
+      ) {
+        const draft = captureNoteDraft(this.deps, request, pregeneratedId);
+        this.deps.applyQueuedAnnotationSaveOptimisticState(
+          request,
+          pregeneratedId,
+        );
+        yield* this.enqueueLatestAnnotationSave(
+          pregeneratedId,
+          { ...request, draft },
+          answer,
+        );
+      } else {
+        // The accepted save outlives its caller, which can have an answer already.
+        yield* this.runAnnotationSaveRequest(request).pipe(
+          Effect.onExit((exit) => Deferred.done(answer, exit)),
+          Effect.forkDetach({ startImmediately: true, uninterruptible: true }),
+        );
+      }
+      return yield* Deferred.await(answer);
+    });
+  }
+
+  private runAnnotationSaveRequest(
+    request: SaveNoteToPageRequest,
+  ): Effect.Effect<SaveNoteToPageResult, unknown> {
+    const id =
+      request.pregeneratedId == null
+        ? undefined
+        : this.key(request.ownerId, request.pregeneratedId);
+    if (id != null) this.activeAnnotationSaveIds.add(id);
+    // A step that throws must also end the save, so that the next one starts.
+    const write = failOnThrow(this.deps.executeSaveNoteToPageRequest(request));
+    return id == null
+      ? write
+      : write.pipe(Effect.ensuring(this.finishSave(id)));
+  }
 }

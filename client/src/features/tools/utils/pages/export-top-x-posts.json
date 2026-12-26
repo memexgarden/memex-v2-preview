@@ -1,0 +1,164 @@
+{
+  "slug": "export-top-x-posts",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "How to Find and Export Your Top X/Twitter Posts"
+  },
+  "description": {
+    "en": "Choose how many top X or Twitter posts you want, copy a console snippet, and export the ranked posts as URLs or embed HTML."
+  },
+  "seoTitle": {
+    "en": "How to Find and Export Your Top X/Twitter Posts | Memex"
+  },
+  "seoDescription": {
+    "en": "Find, export, and download your top X or Twitter posts. Copy a snippet to export top tweets, most liked tweets, best posts, URLs, or X embed HTML."
+  },
+  "toolType": "x-posts",
+  "status": "active",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I get my top X posts?"
+      },
+      "answer": {
+        "en": "Open your X profile, go to Posts, choose the top or most-liked posts view, then use the Memex snippet to copy the ranked post URLs from that page."
+      }
+    },
+    {
+      "question": {
+        "en": "How do I export my top X posts?"
+      },
+      "answer": {
+        "en": "Set how many posts you want, copy the URL-list snippet, paste it into the browser console on the X tab, and the snippet copies the top post URLs to your clipboard."
+      }
+    },
+    {
+      "question": {
+        "en": "Where do I find my top X posts?"
+      },
+      "answer": {
+        "en": "You can use X's own ranked profile view, X Analytics, or advanced search operators like from:username and min_faves. This tool is designed for the ranked profile view."
+      }
+    },
+    {
+      "question": {
+        "en": "How do I download top X posts?"
+      },
+      "answer": {
+        "en": "Use the URL-list snippet to copy a newline-separated list. You can paste that list into a document, spreadsheet, CMS, or archive workflow."
+      }
+    },
+    {
+      "question": {
+        "en": "How do I view my best tweets?"
+      },
+      "answer": {
+        "en": "Best tweets usually means posts sorted by likes, reposts, replies, engagement, engagement rate, or impressions. This page focuses on exporting the posts after X has ranked them for you."
+      }
+    },
+    {
+      "question": {
+        "en": "How do I get my most liked tweets?"
+      },
+      "answer": {
+        "en": "Use X's most-liked or top-posts view, or search with operators like from:username min_faves:100. Then copy the Memex snippet to export the visible ranked results."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export my most liked tweets as embeds?"
+      },
+      "answer": {
+        "en": "Yes. Use the X embed HTML option to copy blockquote embed code for each exported post, ready for a blog or CMS HTML editor."
+      }
+    },
+    {
+      "question": {
+        "en": "What is the difference between X top posts, most liked tweets, and Twitter Analytics?"
+      },
+      "answer": {
+        "en": "Top posts are ranked by X's interface, most liked tweets focus on likes, and Twitter or X Analytics can show broader metrics like replies, reposts, impressions, clicks, engagement, and engagement rate."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Most guides for finding top tweets stop at X Analytics, Twitter advanced search, or paid analytics tools. Those methods are useful, but they often leave you manually copying post links one by one. This tool gives you a copyable console snippet for the moment after you have already reached your ranked top-posts view on X."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "How to get my top X posts"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Open X in a desktop browser, go to your profile, open Posts, and choose the top, best, or most-liked posts view available in your account. X and Twitter language changes often, so people may search for top tweets, top X posts, best tweets, best posts, or most popular tweets and mean the same workflow."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "How to export my top X posts"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Set the number of posts you want, click Get URL list, then paste the copied snippet into the browser console on the X tab. The snippet scrolls the ranked timeline, extracts unique status links, normalizes them to x.com URLs, and copies a newline-separated list."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "How to download top X posts"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "The URL-list output works like a lightweight download. Paste it into a spreadsheet, note, document, or archive. If you want to publish the posts inside a blog post, use Get as X embed HTML instead."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "How to view my best tweets"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Different tools define best tweets differently. Zoho-style reports often sort by Likes, Replies, Retweets, Engagement, and Engagement Rate. X Analytics and social tools may add impressions, link clicks, profile visits, or campaign metrics. This page focuses on exporting the posts after the ranking is already visible."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "How to get my most liked tweets with search operators"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Advanced search can still be useful when you know the threshold. Queries like from:username min_faves:100, from:username min_retweets:25, or from:username min_replies:10 can surface popular posts. The downside is that you may need to guess the right number, and exporting the results still requires another step."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export top tweets as X embed HTML"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "For republishing, roundups, launch recaps, portfolios, and migration posts, links are not always enough. The embed HTML option creates one Twitter/X embed block per post URL so you can paste the results into a CMS or blog editor that accepts HTML."
+      }
+    }
+  ]
+}

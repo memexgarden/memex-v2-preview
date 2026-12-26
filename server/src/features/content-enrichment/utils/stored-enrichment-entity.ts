@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 
 const ENRICHMENT_DONE_STATUS = "enrichment-done";
 
@@ -13,104 +15,89 @@ function toMetadataObject(metadata: unknown): Record<string, unknown> {
   return metadata as Record<string, unknown>;
 }
 
-export async function loadContentEntityForEnrichmentOutput(params: {
+/**
+ * Reads until an answer is there. An enrichment that starts with the insert
+ * can be faster than the commit of the row.
+ */
+function readUntilVisible<A>(
+  read: () => Promise<A | null>,
+): Effect.Effect<A | null, unknown> {
+  return Effect.gen(function* () {
+    for (
+      let tries = 1;
+      tries <= CONTENT_ENTITY_VISIBILITY_RETRY_ATTEMPTS;
+      tries += 1
+    ) {
+      const answer = yield* attempt(read);
+      if (answer !== null) return answer;
+      yield* Effect.sleep(100 * tries);
+    }
+    return null;
+  });
+}
+
+export function loadContentEntityForEnrichmentOutput(params: {
   deps: Pick<FunctionHandlerDeps, "storage">;
   entityId: string;
-}): Promise<ContentEntity | null> {
-  for (
-    let attempt = 0;
-    attempt < CONTENT_ENTITY_VISIBILITY_RETRY_ATTEMPTS;
-    attempt += 1
-  ) {
+}): Effect.Effect<ContentEntity | null, unknown> {
+  return readUntilVisible(async () => {
     const data = await params.deps.storage.contentEnrichment.getContentEntity(
       params.entityId,
     );
-
-    if (data?.id && typeof data.type === "string") {
-      return {
-        ...toMetadataObject(data.metadata),
-        status: data.lifecycle_status ?? undefined,
-        id: data.id,
-        type: data.type,
-      } as ContentEntity & { status?: string };
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
-  }
-
-  return null;
+    if (!data?.id || typeof data.type !== "string") return null;
+    return {
+      ...toMetadataObject(data.metadata),
+      status: data.lifecycle_status ?? undefined,
+      id: data.id,
+      type: data.type,
+    } as ContentEntity & { status?: string };
+  });
 }
 
-export async function markContentEntityEnrichmentDoneOnInsertBootstrap(params: {
+export function waitForContentEntityVisibility(params: {
   deps: Pick<FunctionHandlerDeps, "storage">;
   entityId: string;
-}): Promise<boolean> {
-  // Insert-triggered enrichment can race the enclosing transaction commit.
-  // Retry until the row is visible, then set the enrichment-done marker
-  // before the shared index handoff.
-  for (
-    let attempt = 0;
-    attempt < CONTENT_ENTITY_VISIBILITY_RETRY_ATTEMPTS;
-    attempt += 1
-  ) {
-    const contentEntityExists =
-      await params.deps.storage.contentEnrichment.hasContentEntity(
-        params.entityId,
-      );
+}): Effect.Effect<boolean, unknown> {
+  const { contentEnrichment } = params.deps.storage;
+  return readUntilVisible(async () =>
+    (await contentEnrichment.hasContentEntity(params.entityId)) ? true : null,
+  ).pipe(Effect.map((visible) => visible === true));
+}
 
-    if (!contentEntityExists) {
-      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
-      continue;
-    }
-
-    await params.deps.storage.pageInteractions.setContentEntityMetadataStatus({
+function setEnrichmentDone(params: {
+  deps: Pick<FunctionHandlerDeps, "storage">;
+  entityId: string;
+}): Effect.Effect<void, unknown> {
+  return attempt(() =>
+    params.deps.storage.pageInteractions.setContentEntityMetadataStatus({
       contentEntityId: params.entityId,
       status: ENRICHMENT_DONE_STATUS,
-    });
-
-    return true;
-  }
-
-  return false;
+    }),
+  );
 }
 
-export async function waitForContentEntityVisibility(params: {
+/** Returns false when the inserted entity never became visible. */
+export function markContentEntityEnrichmentDoneOnInsertBootstrap(params: {
   deps: Pick<FunctionHandlerDeps, "storage">;
   entityId: string;
-}): Promise<boolean> {
-  for (
-    let attempt = 0;
-    attempt < CONTENT_ENTITY_VISIBILITY_RETRY_ATTEMPTS;
-    attempt += 1
-  ) {
-    if (
-      await params.deps.storage.contentEnrichment.hasContentEntity(
-        params.entityId,
-      )
-    ) {
-      return true;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
-  }
-
-  return false;
+}): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const isVisible = yield* waitForContentEntityVisibility(params);
+    if (isVisible) yield* setEnrichmentDone(params);
+    return isVisible;
+  });
 }
 
-export async function markContentEntityEnrichmentDone(params: {
+export function markContentEntityEnrichmentDone(params: {
   deps: Pick<FunctionHandlerDeps, "storage">;
   entityId: string;
-}): Promise<void> {
-  try {
-    await params.deps.storage.pageInteractions.setContentEntityMetadataStatus({
-      contentEntityId: params.entityId,
-      status: ENRICHMENT_DONE_STATUS,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("Content entity not found")) {
-      return;
-    }
-    throw error;
-  }
+}): Effect.Effect<void, unknown> {
+  return setEnrichmentDone(params).pipe(
+    Effect.catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      return message.includes("Content entity not found")
+        ? Effect.void
+        : Effect.fail(error);
+    }),
+  );
 }

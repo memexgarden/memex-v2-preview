@@ -30,7 +30,11 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       tagId: "a",
       name: "Renamed",
     });
-    expect(folders.renameFolder).toHaveBeenCalledExactlyOnceWith("f1", "Box");
+    expect(folders.renameFolder).toHaveBeenCalledExactlyOnceWith(
+      "f1",
+      "Box",
+      undefined,
+    );
 
     await plugin.renameTagOrFolder({ id: "a", name: "  ", type: "tag" });
     expect(pageInteractions.renameTag).toHaveBeenCalledOnce();
@@ -46,9 +50,10 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       deps.loadLibraryResourcesIntoGlobalCache,
     ).toHaveBeenCalledExactlyOnceWith({ force: true, requireFullTags: true });
     expect(plugin.state.tagEntities.a.name).toBe("Alpha");
-    expect(deps.logger.error).toHaveBeenCalledWith(
-      "Failed to rename tag/folder",
-      { error: expect.any(Error) },
+    expect(deps.captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Error),
+      "tags-plugin:rename-tag",
+      "red",
     );
     expect(deps.events.emitDetached.mock.calls).toEqual([
       [shownError("Error renaming tag/folder: offline")],
@@ -188,6 +193,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       "f1",
       "box",
       7000,
+      undefined,
     );
   });
 
@@ -211,7 +217,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     ]);
   });
 
-  it("deletes a tag from each folder, and frees the child folders of a deleted folder", async () => {
+  it("deletes a tag from each folder, and keeps the child folders of a deleted folder", async () => {
     const { plugin, folders, pageInteractions } = await setupLoaded();
     await plugin.deleteTagOrFolder({ id: "a", type: "tag" });
     expect(memberIds(plugin, ROOT)).toEqual(["b", "f1"]);
@@ -221,14 +227,17 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     });
 
     await plugin.deleteTagOrFolder({ id: "f1", type: "folder" });
-    expect(memberIds(plugin, ROOT)).toEqual(["b"]);
+    expect(memberIds(plugin, ROOT)).toEqual(["b", "f2"]);
     expect(plugin.state.tagFolders.f1).toBeUndefined();
-    expect(plugin.state.tagFolders.f2.parent_id).toBe("");
+    expect(plugin.state.tagFolders.f2.parent_id).toBe(ROOT);
     expect(plugin.state.tagEntities.c).toBeDefined();
-    expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith("f1");
+    expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith(
+      "f1",
+      undefined,
+    );
   });
 
-  it("captures a failed delete or member removal and rejects without a message", async () => {
+  it("rejects a failed delete or member removal without a message, and reports only the tag", async () => {
     const { plugin, deps, folders, pageInteractions } = await setupLoaded();
     pageInteractions.deleteTag.mockRejectedValue(new Error("offline"));
     folders.removeFolderMember.mockRejectedValue(new Error("offline"));
@@ -247,10 +256,8 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
         context,
         errorClass,
       ]),
-    ).toEqual([
-      ["tags-plugin:delete-tag-or-folder", "red"],
-      ["tags-plugin:remove-folder-member", "red"],
-    ]);
+    ).toEqual([["tags-plugin:delete-tag-or-folder", "red"]]);
+    expect(deps.logger.error).not.toHaveBeenCalled();
     expect(deps.events.emitDetached).not.toHaveBeenCalled();
   });
 
@@ -265,7 +272,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     });
   });
 
-  it("reports a failed write of the user also when the plugin closed during it", async () => {
+  it("shows a failed write of the user also when the plugin closed during it", async () => {
     const { plugin, deps, folders } = await setupLoaded();
     const write = deferred<undefined>();
     folders.reorderFolderChild.mockReturnValue(write.promise);
@@ -277,10 +284,6 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     await plugin.cleanup();
     write.reject(new Error("offline"));
     await moving;
-    expect(deps.logger.error).toHaveBeenCalledWith(
-      "Failed to persist reorder",
-      { error: expect.any(Error) },
-    );
     expect(deps.events.emitDetached.mock.calls).toEqual([
       [shownError("Error moving tag/folder: offline")],
     ]);

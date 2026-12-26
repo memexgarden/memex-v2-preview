@@ -258,7 +258,8 @@ describe("transcription requests", () => {
     const limited = await transcribe();
     expect(limited.status).toBe(429);
     expect(await limited.json()).toEqual({
-      error: { message: "Rate limit reached" },
+      error: "Groq refused the transcription with status 429",
+      requestId: "request-1",
     });
     expect(limited.headers.get("x-upstream-request-id")).toBe("groq-1");
     expect(limited.headers.get("x-upstream-region")).toBe("fra");
@@ -267,7 +268,10 @@ describe("transcription requests", () => {
     failure = new GroqUpstreamError(502, "Bad gateway");
     const unreachable = await transcribe();
     expect(unreachable.status).toBe(502);
-    expect(await unreachable.json()).toEqual({ error: "Bad gateway" });
+    expect(await unreachable.json()).toEqual({
+      error: "Groq refused the transcription with status 502",
+      requestId: "request-1",
+    });
 
     failure = new Error("Stream map '0:a:0' matches no streams.");
     const silent = await transcribe();

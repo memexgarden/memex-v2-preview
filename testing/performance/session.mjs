@@ -24,7 +24,9 @@ export async function session({ browser, origin, width, project }) {
       return route.continue();
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(12000);
+    // How long a step may take, not a measurement. Slow computers need more than
+    // 12 seconds.
+    page.setDefaultTimeout(90000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.name));
 

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -50,31 +51,35 @@ function isAuthorizedWebhookRequest({
   );
 }
 
-export async function revenueCatWebhook(
+export function revenueCatWebhook(
   _payload: unknown,
   deps: FunctionHandlerDeps,
-): Promise<Response> {
-  const { logic } = deps.revenueCatWebhookWorkflow;
-  if (!isAuthorizedWebhookRequest(deps)) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
+): Effect.Effect<Response, unknown> {
+  return Effect.gen(function* () {
+    if (!isAuthorizedWebhookRequest(deps)) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    const { event } = yield* Effect.tryPromise({
+      try: async () =>
+        JSON.parse(await deps.request.text()) as {
+          event?: RevenueCatWebhookEvent;
+        },
+      catch: (error) => error,
     });
-  }
+    if (!event?.type) {
+      return Response.json(
+        { error: "Invalid RevenueCat event payload" },
+        { status: 400 },
+      );
+    }
 
-  const rawBody = await deps.request.text();
-  const { event } = JSON.parse(rawBody) as {
-    event?: RevenueCatWebhookEvent;
-  };
-  if (!event?.type) {
-    return Response.json(
-      { error: "Invalid RevenueCat event payload" },
-      { status: 400 },
-    );
-  }
-
-  await logic.process(event);
-  return Response.json({ success: true });
+    yield* deps.revenueCatWebhookWorkflow.logic.process(event);
+    return Response.json({ success: true });
+  });
 }
 
 export const revenueCatWebhookOptions: FunctionHandlerOptions = {

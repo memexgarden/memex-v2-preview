@@ -8,23 +8,9 @@ export type GetContentReferencesDeps = {
   services: Pick<FunctionHandlerDeps["services"], "crypto">;
   sharingAccessWorkflow: Pick<
     FunctionHandlerDeps["sharingAccessWorkflow"],
-    "resolvePublicSharedAccessContext"
+    "resolvePublicSharedAccessContextEffect"
   >;
 };
 
 export type GetContentReferencesContext = GetContentReferencesDeps &
   Pick<FunctionHandlerDeps, "userId">;
-
-export type SharedResourceRow = NonNullable<
-  Awaited<
-    ReturnType<
-      FunctionHandlerDeps["storage"]["sharing"]["getSharedResourceById"]
-    >
-  >
->;
-
-export type SharedGrantRow = NonNullable<
-  Awaited<
-    ReturnType<FunctionHandlerDeps["storage"]["sharing"]["getActiveGrant"]>
-  >
->;

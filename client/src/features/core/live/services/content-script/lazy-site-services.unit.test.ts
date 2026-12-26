@@ -3,6 +3,7 @@
 import { expect, it, vi } from "vitest";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { createAppRuntimeConfig } from "../../create-app-runtime-config";
 import { setupContentScriptServicesWithLazySiteLogic } from "./lazy-site-services";
 
@@ -20,6 +21,7 @@ function setup() {
       errorHandling: { events: { emitDetached } },
     } as unknown as BackgroundModuleRemoteInterfaces,
     runtimeConfig,
+    readSaveAccount: createPageStateAccountReader(() => null),
   });
   return { services, emitDetached };
 }

@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface ContentEnrichmentServiceInterface {
   fetchRemoteImageAsset(params: {
     sourceUrl: string;
@@ -9,7 +11,7 @@ export interface ContentEnrichmentServiceInterface {
     signedUploadUrl: string;
     quality: number;
     maxDimension: number;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export type RemoteImageAsset = {

@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { isArxivHost } from "../utils/content-script-host";
 
@@ -70,10 +72,7 @@ export class ArxivContentScriptLogic extends Logic<
       if (saveListItem) {
         saveListItem.button.addEventListener("click", (event) => {
           event.preventDefault();
-          void this.savePdfUrl({
-            pdfUrl,
-            button: saveListItem.button,
-          });
+          this.startSave(pdfUrl, saveListItem.button);
         });
         insertAfter.insertAdjacentElement("afterend", saveListItem.listItem);
         insertAfter = saveListItem.listItem;
@@ -91,9 +90,7 @@ export class ArxivContentScriptLogic extends Logic<
       if (viewerListItem) {
         viewerListItem.button.addEventListener("click", (event) => {
           event.preventDefault();
-          void this.deps.bgModules.webExtension.openTab({
-            url: viewerUrl,
-          });
+          this.openViewer(viewerUrl);
         });
         insertAfter.insertAdjacentElement("afterend", viewerListItem.listItem);
       }
@@ -121,9 +118,7 @@ export class ArxivContentScriptLogic extends Logic<
       memexLink.title = "View in Memex";
       memexLink.addEventListener("click", (event) => {
         event.preventDefault();
-        void this.deps.bgModules.webExtension.openTab({
-          url: viewerUrl,
-        });
+        this.openViewer(viewerUrl);
       });
 
       const insertionTarget = this.getListViewerInsertionTarget({
@@ -203,41 +198,69 @@ export class ArxivContentScriptLogic extends Logic<
     );
   }
 
-  private async savePdfUrl({
-    pdfUrl,
-    button,
-  }: {
-    pdfUrl: string;
-    button: HTMLAnchorElement;
-  }): Promise<void> {
+  private openViewer(url: string): void {
+    void runBoundaryEffect(this.openViewerEffect(url));
+  }
+
+  private openViewerEffect(url: string): Effect.Effect<void> {
+    return Effect.tryPromise({
+      try: () => this.deps.bgModules.webExtension.openTab({ url }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        this.reportFailureEffect(error, "arxiv-open-viewer"),
+      ),
+    );
+  }
+
+  private startSave(pdfUrl: string, button: HTMLAnchorElement): void {
     if (button.getAttribute("aria-busy") === "true") {
       return;
     }
     button.setAttribute("aria-busy", "true");
     button.textContent = SAVED_BUTTON_LABEL;
-    try {
-      await this.deps.bgModules.pageInteractions.saveContentEntity({
-        data: {
-          url: pdfUrl,
-        },
-      });
-    } catch (error) {
-      button.textContent = SAVE_FAILED_BUTTON_LABEL;
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still logged.
-      this.deps
-        .getServices()
-        .logger.error("Memex: Failed to save arXiv PDF", { error });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
+    void runBoundaryEffect(this.savePdfEffect(pdfUrl, button));
+  }
+
+  /** The save and the report of its failure finish also after a stop. */
+  private savePdfEffect(
+    pdfUrl: string,
+    button: HTMLAnchorElement,
+  ): Effect.Effect<void> {
+    const { bgModules, readSaveAccount } = this.deps;
+    return Effect.uninterruptible(
+      Effect.gen(function* () {
+        const { userId } = yield* readSaveAccount();
+        yield* Effect.tryPromise({
+          try: () =>
+            bgModules.pageInteractions.saveContentEntity({
+              data: { url: pdfUrl },
+              expectedUserId: userId,
+            }),
+          catch: (error) => error,
+        });
+      }),
+    ).pipe(
+      Effect.catch((error) => {
+        button.textContent = SAVE_FAILED_BUTTON_LABEL;
+        return this.reportFailureEffect(error, "arxiv-save-pdf");
+      }),
+      Effect.ensuring(Effect.sync(() => button.removeAttribute("aria-busy"))),
+      Effect.uninterruptible,
+    );
+  }
+
+  private reportFailureEffect(
+    error: unknown,
+    context: string,
+  ): Effect.Effect<void> {
+    return Effect.sync(() =>
       this.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
-        options: {
-          context: "arxiv-save-pdf",
-          errorClass: "yellow",
-        },
-      });
-    } finally {
-      button.removeAttribute("aria-busy");
-    }
+        options: { context, errorClass: "yellow" },
+      }),
+    );
   }
 }

@@ -1,16 +1,12 @@
-import { CardPanel } from "@/features/core/ui/coss/card";
-import { Card } from "@/features/core/ui/coss/card";
-import { Spinner } from "@/features/core/ui/coss/spinner";
-import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { FC } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
-import { AnimatedLandingHeroIconMarqueeBackground } from "@/features/sharing/ui/hero-icon-marquee-background";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   SharedInviteRouteLogic,
   type SharedInviteRouteLogicProps,
 } from "./shared-invite-route-logic";
+import { SharedInviteStatus } from "./shared-invite-status";
 export const SharedInviteRoute: FC<
   Pick<SharedInviteRouteLogicProps, "buildAuthRedirectPath">
 > = ({ buildAuthRedirectPath }) => {
@@ -33,32 +29,5 @@ export const SharedInviteRoute: FC<
       buildAuthRedirectPath,
     },
   });
-  return (
-    <div
-      className={cn(
-        "relative min-h-screen flex items-center justify-center p-6",
-        undefined,
-      )}
-    >
-      <SharedInviteHeroBackground />
-      {state.errorMessage ? (
-        <Card
-          className={cn("relative z-1 w-full max-w-120", undefined)}
-          style={undefined}
-        >
-          <CardPanel>
-            <span>Shared invite unavailable</span>
-            <span className={cn(undefined, "text-muted-foreground")}>
-              {state.errorMessage}
-            </span>
-          </CardPanel>
-        </Card>
-      ) : (
-        <Spinner />
-      )}
-    </div>
-  );
-};
-const SharedInviteHeroBackground: FC = () => {
-  return <AnimatedLandingHeroIconMarqueeBackground opacity={1} />;
+  return <SharedInviteStatus errorMessage={state.errorMessage} />;
 };

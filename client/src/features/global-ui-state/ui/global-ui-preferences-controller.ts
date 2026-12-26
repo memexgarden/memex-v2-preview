@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import {
   applyUIThemeToDocument,
   getSystemUITheme,
@@ -16,6 +19,7 @@ import {
   createMobileShellColorThemeChangedMessage,
   isMobileShellColorThemeSyncMessage,
 } from "@/features/mobile-browser/types";
+import { failOnThrow } from "../utils/fail-on-throw";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIPreferencesControllerDeps = Pick<
@@ -64,6 +68,10 @@ export class GlobalUIPreferencesController {
     this.unsubscribeMobileShellThemeListener = null;
   }
   private askAiDebugPreference = false;
+  /** Counts the theme choices of the person, to find one during a read. */
+  private themeChoices = 0;
+  /** Counts the saves: a toggle of the system theme stores nothing. */
+  private themeWrites = 0;
 
   private normalizeThemePreference(
     themePreference: UIThemePreference,
@@ -120,58 +128,91 @@ export class GlobalUIPreferencesController {
     });
   }
 
-  loadPersistedUIState = async () => {
-    try {
-      const askAiDebugPreference =
-        await this.deps.bgModules.globalUI.getAskAiDebugPreference();
-      if (this.signal.aborted) return;
-      this.askAiDebugPreference = askAiDebugPreference;
-    } catch (error) {
-      this.deps.reportContentProcessingError(
-        error,
-        "load-ask-ai-debug-preference",
-      );
-      if (this.signal.aborted) return;
-      this.deps.emitSharedEvent({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load the Ask AI debug preference.",
-      });
-    }
+  loadPersistedUIState = (): Promise<void> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const { signal, themeChoices } = this;
+        const showLoadError = (message: string) => {
+          if (signal.aborted) return;
+          this.deps.emitSharedEvent({
+            type: "showError",
+            errorCategory: "yellow",
+            message,
+          });
+        };
 
-    if (this.currentInputs.skipStoredThemePreferenceRead) {
-      return;
-    }
-
-    try {
-      const storedThemePreference =
-        await this.deps.bgModules.settings.getLocalSetting("ui-theme");
-      if (this.signal.aborted) return;
-      if (
-        storedThemePreference === "light" ||
-        storedThemePreference === "dark" ||
-        storedThemePreference === "system"
-      ) {
-        const themePreference = this.normalizeThemePreference(
-          storedThemePreference,
+        yield* failOnThrow(
+          cacheRead(() =>
+            this.deps.bgModules.globalUI.getAskAiDebugPreference(),
+          ).pipe(
+            Effect.tap((askAiDebugPreference) =>
+              Effect.sync(() => {
+                if (signal.aborted) return;
+                this.askAiDebugPreference = askAiDebugPreference;
+              }),
+            ),
+          ),
+        ).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              this.deps.reportContentProcessingError(
+                error,
+                "load-ask-ai-debug-preference",
+              );
+              showLoadError("Could not load the Ask AI debug preference.");
+            }),
+          ),
         );
-        const resolvedTheme = this.resolveThemePreference(themePreference);
-        this.applyTheme(resolvedTheme);
-        this.deps.setSharedState({
-          colorTheme: resolvedTheme,
-          colorThemePreference: themePreference,
-        });
-      }
-    } catch (error) {
-      this.deps.reportContentProcessingError(error, "load-theme-preference");
-      if (this.signal.aborted) return;
-      this.deps.emitSharedEvent({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load the saved theme preference.",
-      });
-    }
-  };
+
+        if (
+          signal.aborted ||
+          this.currentInputs.skipStoredThemePreferenceRead
+        ) {
+          return;
+        }
+
+        yield* failOnThrow(
+          cacheRead(() =>
+            this.deps.bgModules.settings.getLocalSetting("ui-theme"),
+          ).pipe(
+            Effect.tap((storedThemePreference) =>
+              Effect.sync(() => {
+                // A theme that the person chose during the read is newer.
+                if (signal.aborted || this.themeChoices !== themeChoices) {
+                  return;
+                }
+                if (
+                  storedThemePreference === "light" ||
+                  storedThemePreference === "dark" ||
+                  storedThemePreference === "system"
+                ) {
+                  const themePreference = this.normalizeThemePreference(
+                    storedThemePreference,
+                  );
+                  const resolvedTheme =
+                    this.resolveThemePreference(themePreference);
+                  this.applyTheme(resolvedTheme);
+                  this.deps.setSharedState({
+                    colorTheme: resolvedTheme,
+                    colorThemePreference: themePreference,
+                  });
+                }
+              }),
+            ),
+          ),
+        ).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              this.deps.reportContentProcessingError(
+                error,
+                "load-theme-preference",
+              );
+              showLoadError("Could not load the saved theme preference.");
+            }),
+          ),
+        );
+      }),
+    );
 
   setupResizeListener() {
     this.unsubscribeResizeListener?.();
@@ -259,8 +300,9 @@ export class GlobalUIPreferencesController {
       );
   }
 
-  toggleColorTheme = async () => {
+  toggleColorTheme = async (): Promise<void> => {
     const nextTheme = this.state.colorTheme === "light" ? "dark" : "light";
+    this.themeChoices += 1;
 
     if (this.state.colorThemePreference === "system") {
       this.applyTheme(nextTheme);
@@ -274,24 +316,53 @@ export class GlobalUIPreferencesController {
     await this.setColorThemePreference(nextTheme);
   };
 
-  setColorThemePreference = async (themePreference: UIThemePreference) => {
-    const normalizedThemePreference =
-      this.normalizeThemePreference(themePreference);
-    const resolvedTheme = this.resolveThemePreference(
-      normalizedThemePreference,
-    );
+  /** The theme shows at once. The write also ends after the page closes. */
+  setColorThemePreference = (
+    themePreference: UIThemePreference,
+  ): Promise<void> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        this.themeChoices += 1;
+        const write = ++this.themeWrites;
+        const normalizedThemePreference =
+          this.normalizeThemePreference(themePreference);
+        const resolvedTheme = this.resolveThemePreference(
+          normalizedThemePreference,
+        );
 
-    this.applyTheme(resolvedTheme);
-    this.deps.setSharedState({
-      colorTheme: resolvedTheme,
-      colorThemePreference: normalizedThemePreference,
-    });
-    this.syncMobileThemeToNative(resolvedTheme, normalizedThemePreference);
-    await this.deps.bgModules.settings.setLocalSetting(
-      "ui-theme",
-      normalizedThemePreference,
+        this.applyTheme(resolvedTheme);
+        this.deps.setSharedState({
+          colorTheme: resolvedTheme,
+          colorThemePreference: normalizedThemePreference,
+        });
+        this.syncMobileThemeToNative(resolvedTheme, normalizedThemePreference);
+        yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.settings.setLocalSetting(
+              "ui-theme",
+              normalizedThemePreference,
+            ),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              this.deps.reportContentProcessingError(
+                error,
+                "save-theme-preference",
+              );
+              // A newer choice has its own write.
+              if (this.themeWrites !== write) return;
+              this.deps.emitSharedEvent({
+                type: "showError",
+                errorCategory: "red",
+                message:
+                  "Could not save your theme. Your earlier theme may return at your next visit. Choose the theme again to retry.",
+              });
+            }),
+          ),
+        );
+      }),
     );
-  };
 
   isAskAiDebugEnabled(): boolean {
     return (

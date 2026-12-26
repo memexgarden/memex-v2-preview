@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type { TiktokServiceInterface } from "../../tiktok/types";
 import { loadTiktokFixture } from "../../tiktok/testing/fixtures";
 import {
@@ -64,7 +66,11 @@ export class TestTiktokService implements TiktokServiceInterface {
     this.postsById.set(params.videoId, params.payload);
   }
 
-  async fetchPostDetail(videoId: string): Promise<unknown> {
+  fetchPostDetail(videoId: string): Effect.Effect<unknown, unknown> {
+    return attempt(() => this.readFetchPostDetail(videoId));
+  }
+
+  private async readFetchPostDetail(videoId: string): Promise<unknown> {
     if (this.options.fetchPostDetail) {
       return this.options.fetchPostDetail(videoId);
     }
@@ -72,16 +78,16 @@ export class TestTiktokService implements TiktokServiceInterface {
     return this.postsById.get(videoId) ?? buildDefaultTiktokPayload(videoId);
   }
 
-  async fetchRemoteAsset(
-    _sourceUrl: string,
-  ): Promise<Awaited<ReturnType<TiktokServiceInterface["fetchRemoteAsset"]>>> {
-    return {
+  fetchRemoteAsset(): ReturnType<TiktokServiceInterface["fetchRemoteAsset"]> {
+    return Effect.succeed({
       bytes: ONE_PIXEL_PNG_BYTES,
       contentType: "image/png",
-    };
+    });
   }
 
-  async fetchSubtitle(_subtitleUrl: string): Promise<string> {
-    return "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nTest TikTok subtitle\n";
+  fetchSubtitle(): Effect.Effect<string> {
+    return Effect.succeed(
+      "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nTest TikTok subtitle\n",
+    );
   }
 }
