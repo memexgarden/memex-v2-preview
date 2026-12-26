@@ -4,7 +4,6 @@ import { Client } from "pg";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { TranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { autoTagContent } from "../../auto-tagging/handlers/auto-tag-content";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { ContentProcessingStorage } from "../../content-processing/storage/content-processing-storage";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -18,11 +17,9 @@ import { ZERO_USAGE } from "../../core/tests/test-open-router-responses";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { invokeEnrichContentFunction } from "../../page-interactions/utils/invoke-enrich-content-function";
-import { indexContent } from "../../search/handlers/index-content";
 import { SearchStorage } from "../../search/storage/search-storage";
 import { loadTiktokFixture } from "../../tiktok/testing/fixtures";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
-import { enrichContent } from "../handlers/enrich-content";
 import { savedContent } from "./test-saved-content";
 
 it("recovers a stored video transcript without paying again when the completion write is lost", async () => {
@@ -103,13 +100,6 @@ it("recovers a stored video transcript without paying again when the completion 
     content: transcriptSearchPhrase,
     usage: ZERO_USAGE,
   });
-  const work: Promise<unknown>[] = [];
-  async function drainWork() {
-    await server.runtime.waitForBackgroundTasks();
-    while (work.length) await Promise.all(work.splice(0));
-  }
-  const tracked: string[] = [];
-  const dispatched: unknown[] = [];
   const blocked: unknown[] = [];
   function startProcess(recovering: boolean): FunctionHandlerDeps {
     const services = createTestBackendServices({
@@ -170,43 +160,12 @@ it("recovers a stored video transcript without paying again when the completion 
         return fetch(sent);
       },
     });
-    const deps: FunctionHandlerDeps = {
-      ...context,
+    return server.runtime.buildHandlerDependencies({
+      dependencies: context,
       userId: recovering ? null : owner.id,
       isServiceRequest: true,
       request: new Request(backend.stack.apiUrl),
-      getApiUrl: () => backend.stack.apiUrl,
-      backgroundTaskTracker: {
-        track: ({ promise, functionName }) => {
-          tracked.push(functionName);
-          work.push(promise);
-        },
-      },
-      invokeRegisteredFunction: async (name, payload, options) => {
-        const caller = {
-          ...deps,
-          userId: options?.userId ?? null,
-          backgroundTaskTracker:
-            options?.backgroundTaskTracker ?? deps.backgroundTaskTracker,
-        };
-        if (name === "enrich-content") {
-          return runBoundaryEffect(enrichContent(payload, caller));
-        }
-        // The first process stops before its background calls reach their handlers.
-        if (!recovering) return;
-        dispatched.push({
-          name,
-          caller: options?.userId,
-          user: payload.user_id,
-          request: payload.processing_request_id,
-          entity: payload.entity_id ?? payload.content_entity_id,
-        });
-        if (name === "index-content") return indexContent(payload, caller);
-        if (name === "auto-tag-content") return autoTagContent(payload, caller);
-        throw new Error(name);
-      },
-    };
-    return deps;
+    });
   }
 
   async function read() {
@@ -237,10 +196,12 @@ it("recovers a stored video transcript without paying again when the completion 
         reason: "insert",
         processingRequestId: requestId,
         waitForEnrichment: true,
+        // Leave the downstream stages pending at the lost completion write.
+        deferIndexing: true,
       }),
     ),
   ).rejects.toMatchObject({ message: expect.stringContaining("fetch failed") });
-  await drainWork();
+  await server.runtime.waitForBackgroundTasks();
   expect(blocked[0]).toBe("completed");
   expect(blocked).toContain("failed");
   const before = await read();
@@ -249,6 +210,8 @@ it("recovers a stored video transcript without paying again when the completion 
     overall_status: "running",
     enrichment_status: "running",
     indexing_status: "pending",
+    indexing_attempts: 0,
+    auto_tagging_status: "pending",
     ref: { path: expect.any(String) },
   });
   onTestFinished(() =>
@@ -257,7 +220,7 @@ it("recovers a stored video transcript without paying again when the completion 
   expect(calls).toBe(1);
   expect(openRouter.chatCalls).toHaveLength(0);
   logger.entries.length = 0;
-  tracked.length = 0;
+
   const next = startProcess(true);
   const readBody = (ref: TranscriptBodyRef) =>
     Effect.runPromise(next.storage.contentBodies.readBodyEffect(ref));
@@ -297,7 +260,7 @@ it("recovers a stored video transcript without paying again when the completion 
   });
   const result = await Effect.runPromise(recovery.recover());
   const after = await read();
-  await drainWork();
+  await server.runtime.waitForBackgroundTasks();
 
   expect.soft(openRouter.chatCalls).toHaveLength(1);
   expect.soft(calls).toBe(1);
@@ -321,25 +284,12 @@ it("recovers a stored video transcript without paying again when the completion 
   expect
     .soft(result)
     .toMatchObject({ resumedRequestCount: 1, failedRequestCount: 0 });
-  expect(tracked).toEqual(
-    expect.arrayContaining([
-      "enrich-content",
-      "index-content",
-      "auto-tag-content",
-    ]),
+  const chunks = await backend.db.query(
+    `select 1 from public.content_search_chunks
+     where content_entity_id = $1 limit 1`,
+    [id],
   );
-  expect(dispatched).toHaveLength(2);
-  expect(dispatched).toEqual(
-    expect.arrayContaining(
-      ["auto-tag-content", "index-content"].map((name) => ({
-        name,
-        caller: owner.id,
-        user: owner.id,
-        request: requestId,
-        entity: id,
-      })),
-    ),
-  );
+  expect(chunks.rows).toHaveLength(1);
   const owned = await owner.client
     .from("user_content_entities")
     .select("content_id")

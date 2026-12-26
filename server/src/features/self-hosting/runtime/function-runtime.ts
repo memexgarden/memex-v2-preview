@@ -553,6 +553,7 @@ export function createSelfHostedFunctionRuntime({
   };
 
   return {
+    buildHandlerDependencies,
     /**
      * The client that leaves does not stop this work: the handler decides
      * whether its read stops or its accepted write finishes.
