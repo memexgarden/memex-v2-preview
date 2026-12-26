@@ -20,10 +20,7 @@ import {
   getUniqueBookEnrichmentCandidates,
   mergeKindleBookMetadata,
 } from "./kindle-book-enrichment";
-import {
-  readExistingSelectorIds,
-  type KindleNoteIds,
-} from "./existing-content";
+import { readHighlightEntities, type KindleNoteIds } from "./existing-content";
 import { normalizeKindleAnnotationText } from "./kindle-annotation-helpers";
 import {
   buildKindleAnnotationSaveInput,
@@ -156,7 +153,7 @@ export function saveKindlePayload(
   params: {
     payload: ExtractedKindlePayload;
     userId: string;
-    readContent: Parameters<typeof readExistingSelectorIds>[1];
+    readContent: Parameters<typeof readHighlightEntities>[1];
     /** Chooses the highlights to send. The others stay as they are in Memex. */
     selectHighlights: (
       highlights: KindleHighlightSave[],
@@ -207,7 +204,7 @@ function buildAnnotationItems(
   deps: Pick<KindlePayloadSaveDeps, "logger">,
   params: {
     userId: string;
-    readContent: Parameters<typeof readExistingSelectorIds>[1];
+    readContent: Parameters<typeof readHighlightEntities>[1];
     annotations: ExtractedKindlePayload["annotations"];
     saveableBooks: SaveableBook[];
     bookResults: SaveContentOutput[];
@@ -239,17 +236,25 @@ function buildAnnotationItems(
     const legacy = yield* Effect.forEach(matches, legacyNotebookIds, {
       concurrency: "unbounded",
     });
-    const existing = yield* readExistingSelectorIds(legacy, params.readContent);
+    const existing = yield* readHighlightEntities(legacy, params.readContent);
     const items = yield* Effect.forEach(
       matches,
-      (match, index) =>
-        buildKindleAnnotationSaveInput({
+      (match, index) => {
+        const ids = legacy[index];
+        const note = existing.get(ids.noteId);
+        // A shared note can appear in another account's library. Only its owner
+        // can update it when Amazon changes the quote.
+        const reuse =
+          note?.type === "annotation" &&
+          note.user_id === params.userId &&
+          (match.annotation.highlightId?.trim() ||
+            existing.has(ids.selectorId));
+        return buildKindleAnnotationSaveInput({
           ...match,
           userId: params.userId,
-          legacy: existing.has(legacy[index].selectorId)
-            ? legacy[index]
-            : undefined,
-        }).pipe(Effect.map((item) => ({ annotation: match.annotation, item }))),
+          legacy: reuse ? ids : undefined,
+        }).pipe(Effect.map((item) => ({ annotation: match.annotation, item })));
+      },
       { concurrency: "unbounded" },
     );
     if (skippedAnnotations > 0) {
