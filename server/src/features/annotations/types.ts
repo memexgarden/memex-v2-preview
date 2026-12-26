@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 
 export interface AnnotationsStorageInterface {
@@ -9,5 +10,5 @@ export interface AnnotationEnrichmentLogicInterface {
     entityId: string;
     userId: string;
     waitForEnrichment?: boolean;
-  }): Promise<EnrichContentOutput>;
+  }): Effect.Effect<EnrichContentOutput, unknown>;
 }

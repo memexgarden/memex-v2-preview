@@ -1,4 +1,5 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
+
 export function isRetryableSaveDatabaseError(error: unknown): boolean {
   let current: unknown = error;
   const seen = new Set<unknown>();
@@ -51,21 +52,22 @@ function saveLockRetryDelayMilliseconds(attempt: number): number {
   return baseDelayMs + Math.floor(Math.random() * baseDelayMs);
 }
 
-export function saveWithLockRetry(
-  save: () => Promise<string>,
+/** Tries a save again when the database was busy. A stop ends the wait. */
+export function saveWithLockRetry<A>(
+  save: Effect.Effect<A, unknown>,
   logRetry: (attempt: number, delayMs: number) => void,
-) {
-  return Effect.gen(function* () {
-    for (let attempt = 1; ; attempt += 1) {
-      const saved = yield* Effect.result(
-        Effect.tryPromise({ try: save, catch: (error) => error }),
-      );
-      if (Result.isSuccess(saved)) return saved.success;
-      if (attempt >= 5 || !isRetryableSaveDatabaseError(saved.failure))
-        return yield* Effect.fail(saved.failure);
+  attempt = 1,
+): Effect.Effect<A, unknown> {
+  return save.pipe(
+    Effect.catch((error) => {
+      if (attempt >= 5 || !isRetryableSaveDatabaseError(error)) {
+        return Effect.fail(error);
+      }
       const delayMs = saveLockRetryDelayMilliseconds(attempt);
       logRetry(attempt, delayMs);
-      yield* Effect.sleep(delayMs);
-    }
-  });
+      return Effect.interruptible(Effect.sleep(delayMs)).pipe(
+        Effect.andThen(saveWithLockRetry(save, logRetry, attempt + 1)),
+      );
+    }),
+  );
 }

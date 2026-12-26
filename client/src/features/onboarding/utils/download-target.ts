@@ -1,3 +1,4 @@
+import { getBrowserPlatform } from "@/features/core/utils/browser-platform";
 import { IconKeys } from "@/features/icons/types";
 import {
   CHROME_WEBSTORE_DOWNLOAD_URL,
@@ -42,62 +43,8 @@ const WEB_DOWNLOAD_TARGETS: Record<
   },
 };
 
-interface BrowserIdentity {
-  userAgent: string;
-  platform: string;
-  maxTouchPoints: number;
-  userAgentDataPlatform?: string;
-}
-
-function getBrowserIdentity(): BrowserIdentity {
-  if (typeof navigator === "undefined") {
-    return {
-      userAgent: "",
-      platform: "",
-      maxTouchPoints: 0,
-    };
-  }
-
-  const navigatorLike = navigator as Navigator & {
-    userAgentData?: { platform?: string };
-  };
-
-  return {
-    userAgent: navigatorLike.userAgent,
-    platform: navigatorLike.platform,
-    maxTouchPoints: navigatorLike.maxTouchPoints ?? 0,
-    userAgentDataPlatform: navigatorLike.userAgentData?.platform,
-  };
-}
-
-function isIOSUserAgent(params: BrowserIdentity): boolean {
-  const lowerUserAgent = params.userAgent.toLowerCase();
-
-  if (params.userAgentDataPlatform === "iOS") {
-    return true;
-  }
-
-  if (/ipad|iphone|ipod/.test(lowerUserAgent)) {
-    return true;
-  }
-
-  return params.platform === "MacIntel" && params.maxTouchPoints > 1;
-}
-
-function isAndroidUserAgent(params: BrowserIdentity): boolean {
-  return /android/.test(params.userAgent.toLowerCase());
-}
-
 export function getWebsiteDownloadInfo(): WebsiteDownloadInfo {
-  const browserIdentity = getBrowserIdentity();
+  const platform = getBrowserPlatform();
 
-  if (isIOSUserAgent(browserIdentity)) {
-    return WEB_DOWNLOAD_TARGETS.ios;
-  }
-
-  if (isAndroidUserAgent(browserIdentity)) {
-    return WEB_DOWNLOAD_TARGETS.android;
-  }
-
-  return WEB_DOWNLOAD_TARGETS.chrome;
+  return WEB_DOWNLOAD_TARGETS[platform === "desktop" ? "chrome" : platform];
 }

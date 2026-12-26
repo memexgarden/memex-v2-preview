@@ -23,8 +23,6 @@ import type { PromptTemplatesBackgroundLogic } from "@/features/prompt-templates
 import type { PromptTemplatesBackgroundRemoteInterface } from "@/features/prompt-templates/logic/types";
 import type { ImageSupportBackgroundLogic } from "@/features/images/logic/image-support-background-logic";
 import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
-import type { FaviconsBackgroundRemoteInterface } from "@/features/favicons/logic/types";
-import type { FaviconsBackgroundLogic } from "@/features/favicons/logic/favicons-background-logic";
 import type { EntitlementsBackgroundLogic } from "@/features/entitlements/logic/entitlements-background-logic";
 import type { EntitlementsBackgroundRemoteInterface } from "@/features/entitlements/logic/types";
 import type { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
@@ -90,7 +88,6 @@ export interface BackgroundModuleRemoteInterfaces extends Record<
   search: SearchBackgroundRemoteInterface;
   promptTemplates: PromptTemplatesBackgroundRemoteInterface;
   imageSupport: ImageSupportBackgroundRemoteInterface;
-  favicons: FaviconsBackgroundRemoteInterface;
   entitlements: EntitlementsBackgroundRemoteInterface;
   errorHandling: ErrorHandlingBackgroundRemoteInterface;
   tagPicker: TagPickerBackgroundRemoteInterface;
@@ -145,7 +142,6 @@ export interface CoreBackgroundModules extends Record<
   search: SearchBackgroundLogic;
   promptTemplates: OnDemand<PromptTemplatesBackgroundLogic>;
   imageSupport: OnDemand<ImageSupportBackgroundLogic>;
-  favicons: OnDemand<FaviconsBackgroundLogic>;
   entitlements: EntitlementsBackgroundLogic;
   errorHandling: ErrorHandlingBackgroundLogic;
   tagPicker: OnDemand<TagPickerBackgroundLogic>;

@@ -1,4 +1,6 @@
-import { runCacheRead } from "@/features/core/utils/cache-read";
+import { Cause, Effect, Exit } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { TagPickerLogicProps } from "../ui/tag-picker-logic-types";
 import { handleDragEnd } from "./tag-picker-drag-operations";
 import {
@@ -16,38 +18,43 @@ type TagPickerLifecycleOperationsDeps = Pick<
   TagPickerOperationContext,
   | "deps"
   | "runtime"
-  | "queues"
   | "getSignal"
   | "getState"
   | "setState"
   | "getInputs"
   | "getSnapshot"
-  | "runQueuedTask"
+  | "saveInOrder"
   | "executeTask"
 >;
 
-/** The first loads of the picker: preferences, tags and views together. */
-export async function loadInitialPickerData(
+/** The first loads of the picker: preferences, tags and views together. A failed load does not stop the others. */
+export function loadInitialPickerData(
   ctx: TagPickerLifecycleOperationsDeps,
 ): Promise<void> {
   const signal = ctx.getSignal();
-  await Promise.all([
-    hydratePickerPreferences(ctx).then(() => {
-      if (!signal.aborted) {
-        return runCacheRead(hydrateMissingContextualTagEntities(ctx));
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const loads = yield* Effect.all(
+        [
+          cacheRead(() => hydratePickerPreferences(ctx)).pipe(
+            Effect.andThen(hydrateMissingContextualTagEntities(ctx)),
+            Effect.exit,
+          ),
+          Effect.exit(cacheRead(() => refreshTree(ctx, { force: false }))),
+          Effect.exit(cacheRead(() => loadViews(ctx))),
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (signal.aborted) return;
+      const failed = loads.find(Exit.isFailure);
+      if (failed) {
+        ctx.deps.services.logger.error("Failed to initialize tag picker", {
+          error: Cause.squash(failed.cause),
+        });
       }
+      expandFoldersForSelectedItems(ctx);
     }),
-    refreshTree(ctx, { force: false }),
-    loadViews(ctx),
-  ]).catch((error) => {
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: an initialization failure is logged also when the page has closed.
-    ctx.deps.services.logger.error("Failed to initialize tag picker", {
-      error,
-    });
-  });
-  if (!signal.aborted) {
-    expandFoldersForSelectedItems(ctx);
-  }
+  );
 }
 
 export function cleanupTagPicker(ctx: TagPickerLifecycleOperationsDeps): void {

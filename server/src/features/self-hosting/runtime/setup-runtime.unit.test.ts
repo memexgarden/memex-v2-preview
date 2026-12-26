@@ -9,6 +9,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { InstanceSetupStorage } from "../storage/instance-setup-storage";
 import type { SelfHostedServerConfig } from "./config";
@@ -44,8 +45,13 @@ async function startServer(handler: RequestListener): Promise<string> {
 /** Holds one request to Memex Auth until the test lets it continue. */
 type Hold = { arrived: () => void; answer: Promise<void> };
 
+type AuthAnswer = { status: number; body: unknown };
+
 /** The real setup routes, files and Auth calls on a temporary installation. */
-async function setup({ adminEmails = [] as string[] } = {}) {
+async function setup({
+  adminEmails = [] as string[],
+  authAnswers = {} as Record<string, AuthAnswer>,
+} = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "memex-setup-runtime-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const stateRoot = path.join(root, "state");
@@ -64,7 +70,9 @@ async function setup({ adminEmails = [] as string[] } = {}) {
     });
     const hold = holds.get(call);
     hold?.arrived();
-    void Promise.resolve(hold?.answer).then(() => answerAuth(call, response));
+    void Promise.resolve(hold?.answer).then(() =>
+      answerAuth(call, response, authAnswers[call]),
+    );
   });
   const config = {
     allowedCorsOrigins: [],
@@ -83,13 +91,13 @@ async function setup({ adminEmails = [] as string[] } = {}) {
     database: {} as never,
   });
   const authAdmin = createInstanceAuthAdminService(config, "service-key");
-  const restart = vi.fn(async () => {});
+  const restart = vi.fn((): Effect.Effect<void, unknown> => Effect.void);
   const runtime = createSetupRuntime({
     config,
     storage,
     authAdmin,
     providerVerification: createProviderVerification(authAdmin),
-    restartService: { restart, managedBySystemd: async () => false },
+    restartService: { restart, managedBySystemd: () => Effect.succeed(false) },
   });
   const origin = await startServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -136,7 +144,11 @@ async function setup({ adminEmails = [] as string[] } = {}) {
   };
 }
 
-function answerAuth(call: string, response: ServerResponse) {
+function answerAuth(
+  call: string,
+  response: ServerResponse,
+  answer?: AuthAnswer,
+) {
   const answers: Record<string, unknown> = {
     "GET user": {
       id: "admin-1",
@@ -150,8 +162,10 @@ function answerAuth(call: string, response: ServerResponse) {
     },
     "GET setup-provider-verification": { status: "verified" },
   };
-  response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify(answers[call]));
+  response.writeHead(answer?.status ?? 200, {
+    "content-type": "application/json",
+  });
+  response.end(JSON.stringify(answer?.body ?? answers[call]));
 }
 
 it("sets up an instance from its admin to its sign-up provider", async () => {
@@ -184,6 +198,51 @@ it("sets up an instance from its admin to its sign-up provider", async () => {
   expect((await call("GET", "unknown")).status).toBe(404);
 });
 
+const EXISTING_ACCOUNT = {
+  "POST users": { status: 422, body: { message: "Email already registered" } },
+  "POST logout": { status: 200, body: {} },
+};
+
+it("makes an existing account the admin when its password is right", async () => {
+  const { authCalls, call, readEnv } = await setup({
+    authAnswers: {
+      ...EXISTING_ACCOUNT,
+      "POST token": {
+        status: 200,
+        body: {
+          access_token: "token",
+          user: { email_confirmed_at: "2026-01-01T00:00:00.000Z" },
+        },
+      },
+    },
+  });
+
+  expect((await call("POST", "admin", ADMIN)).status).toBe(201);
+  expect(await readEnv()).toContain(ADMIN.email);
+  expect(authCalls).toEqual(["POST users", "POST token", "POST logout"]);
+});
+
+it.each([
+  { authStatus: 400, status: 409, error: "setup_request_failed" },
+  { authStatus: 503, status: 502, error: "setup_failed" },
+])(
+  "does not make an existing account the admin when its sign-in gives $authStatus",
+  async ({ authStatus, status, error }) => {
+    const { call, readEnv } = await setup({
+      authAnswers: {
+        ...EXISTING_ACCOUNT,
+        "POST token": { status: authStatus, body: {} },
+      },
+    });
+
+    expect(await call("POST", "admin", ADMIN)).toMatchObject({
+      status,
+      body: { error },
+    });
+    expect(await readEnv()).toBe("");
+  },
+);
+
 it("makes one admin when the browser leaves during the claim", async () => {
   const { authCalls, call, leaveDuring, readEnv, storage } = await setup();
 
@@ -196,7 +255,7 @@ it("makes one admin when the browser leaves during the claim", async () => {
   continueAuth();
 
   await expect.poll(readEnv).toContain(ADMIN.email);
-  expect(await storage.isInstanceSetupPending()).toBe(true);
+  expect(await Effect.runPromise(storage.isInstanceSetupPending())).toBe(true);
   expect((await call("POST", "admin", ADMIN)).status).toBe(409);
   expect(authCalls).toEqual(["POST users"]);
 });
@@ -204,7 +263,7 @@ it("makes one admin when the browser leaves during the claim", async () => {
 it("keeps the settings step open when the restart fails", async () => {
   const { call, restart, storage } = await setup();
   await call("POST", "admin", ADMIN);
-  restart.mockRejectedValueOnce(new Error("no launcher"));
+  restart.mockReturnValueOnce(Effect.fail(new Error("no launcher")));
 
   const failed = await call("POST", "features", {
     socialProviderMode: "disabled",
@@ -215,7 +274,7 @@ it("keeps the settings step open when the restart fails", async () => {
     status: 500,
     body: { error: "setup_restart_failed" },
   });
-  expect(await storage.isInstanceSetupPending()).toBe(true);
+  expect(await Effect.runPromise(storage.isInstanceSetupPending())).toBe(true);
 });
 
 it("stops the provider status check when the browser leaves", async () => {

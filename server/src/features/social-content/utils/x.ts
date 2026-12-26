@@ -1,10 +1,13 @@
+import { Effect } from "effect";
 import type { TwitterProfileBioLink } from "@app/common/features/page-interactions/types";
 import type {
   TwitterAuthenticatedUserProfile,
   TwitterServiceInterface,
 } from "../../twitter/types";
+import { attemptSync } from "../../core/utils/attempt";
+import type { DirectTwitterServiceInterface } from "../../twitter/services/types";
 import { SocialContentProviderError } from "./provider-config";
-import type { SocialContentProviderServiceInterface } from "../types";
+import type { AcquireSocialContentEffect } from "../types";
 import {
   asRecord,
   asArray,
@@ -225,50 +228,6 @@ function getTwitterProfileBioLinks(
   });
 }
 
-function toTwitterProfilePayload(payload: unknown): unknown {
-  const profile = asRecord(
-    firstValue(payload, ["profile", "user", "author"]),
-  ) ??
-    asRecord(payload) ?? { username: "unknown" };
-  const handle =
-    firstString(profile, ["username", "handle", "screen_name"]) ?? "unknown";
-  const name =
-    firstString(profile, ["name", "full_name", "display_name"]) ?? handle;
-  const bioLinks = getTwitterProfileBioLinks(profile).map((link) => ({
-    url: link.short_url,
-    expanded_url: link.expanded_url,
-  }));
-
-  return {
-    result: {
-      data: {
-        user: {
-          result: {
-            rest_id: firstString(profile, ["id", "user_id"]) ?? handle,
-            core: { name, screen_name: handle },
-            avatar: {
-              image_url: firstString(profile, [
-                "profile_image_url",
-                "avatar_url",
-                "avatar.url",
-                "avatar",
-              ]),
-            },
-            legacy: {
-              description: firstString(profile, ["description", "bio"]) ?? "",
-              profile_banner_url: firstString(profile, [
-                "profile_banner_url",
-                "banner_url",
-              ]),
-              entities: { description: { urls: bioLinks } },
-            },
-          },
-        },
-      },
-    },
-  };
-}
-
 function toAuthenticatedTwitterProfile(
   payload: unknown,
 ): TwitterAuthenticatedUserProfile {
@@ -305,86 +264,63 @@ function toAuthenticatedTwitterProfile(
   };
 }
 
-export function wrapTwitterService(params: {
-  provider: SocialContentProviderServiceInterface;
-  legacy: TwitterServiceInterface;
+export function wrapTwitterService({
+  acquire,
+  direct,
+  xApiBearerToken,
+}: {
+  acquire: AcquireSocialContentEffect;
+  direct: DirectTwitterServiceInterface;
   xApiBearerToken?: string;
 }): TwitterServiceInterface {
-  const defaultCredentials = {
-    upstreamBearerToken: params.xApiBearerToken,
-  };
-  return {
-    fetchBroadcast: (broadcastId) => params.legacy.fetchBroadcast(broadcastId),
-    fetchTweet: async (tweetId, options) => {
-      if (options?.provider === "rapidapi") {
-        return params.legacy.fetchTweet(tweetId, {
-          provider: "rapidapi",
-        });
-      }
-      return toTwitterTweetPayload(
-        await params.provider.acquire(
-          "x-post",
-          { url: xPostUrl(tweetId) },
-          {
-            upstreamBearerToken:
-              options?.bearerToken ?? defaultCredentials.upstreamBearerToken,
-          },
-        ),
-        tweetId,
-      );
-    },
-    fetchUserProfileByUsername: async (username, options) => {
-      if (options?.provider === "rapidapi") {
-        return params.legacy.fetchUserProfileByUsername(username, {
-          provider: "rapidapi",
-        });
-      }
-      return toTwitterProfilePayload(
-        await params.provider.acquire(
-          "x-profile",
-          { handle: username },
-          defaultCredentials,
-        ),
-      );
-    },
-    resolveTcoUrl: (url) => params.legacy.resolveTcoUrl(url),
-    fetchPublicXUserProfileByUsername: async (username, options) => {
-      if (options?.provider === "rapidapi") {
-        return params.legacy.fetchPublicXUserProfileByUsername(username, {
-          provider: "rapidapi",
-        });
-      }
-      return toAuthenticatedTwitterProfile(
-        await params.provider.acquire(
-          "x-profile",
-          { handle: username },
-          {
-            upstreamBearerToken:
-              options?.bearerToken ?? defaultCredentials.upstreamBearerToken,
-          },
-        ),
-      );
-    },
-    fetchPublicXUserProfileByUserId: async (userId, options) =>
-      toAuthenticatedTwitterProfile(
-        await params.provider.acquire(
-          "x-profile",
-          { userId },
-          {
-            upstreamBearerToken:
-              options?.bearerToken ?? defaultCredentials.upstreamBearerToken,
-          },
-        ),
+  const acquireProfile = (
+    input: Record<string, string>,
+    bearerToken = xApiBearerToken,
+  ) =>
+    acquire("x-profile", input, { upstreamBearerToken: bearerToken }).pipe(
+      Effect.flatMap((payload) =>
+        attemptSync(() => toAuthenticatedTwitterProfile(payload)),
       ),
-    fetchAuthenticatedUserProfile: async (options) =>
-      toAuthenticatedTwitterProfile(
-        await params.provider.acquire(
-          "x-authenticated-profile",
-          {},
-          { upstreamBearerToken: options.accessToken },
+    );
+  return {
+    fetchBroadcast: (broadcastId) => direct.fetchBroadcastEffect(broadcastId),
+    fetchTweet: (tweetId, options) =>
+      options?.provider === "rapidapi"
+        ? direct.fetchTweetEffect(tweetId, { provider: "rapidapi" })
+        : attemptSync(() => xPostUrl(tweetId)).pipe(
+            Effect.flatMap((url) =>
+              acquire(
+                "x-post",
+                { url },
+                {
+                  upstreamBearerToken: options?.bearerToken ?? xApiBearerToken,
+                },
+              ),
+            ),
+            Effect.flatMap((payload) =>
+              attemptSync(() => toTwitterTweetPayload(payload, tweetId)),
+            ),
+          ),
+    resolveTcoUrl: (url) => direct.resolveTcoUrlEffect(url),
+    fetchPublicXUserProfileByUsername: (username, options) =>
+      options?.provider === "rapidapi"
+        ? direct.fetchPublicXUserProfileByUsernameEffect(username, {
+            provider: "rapidapi",
+          })
+        : acquireProfile({ handle: username }, options?.bearerToken),
+    fetchPublicXUserProfileByUserId: (userId, options) =>
+      acquireProfile({ userId }, options?.bearerToken),
+    fetchAuthenticatedUserProfile: ({ accessToken }) =>
+      acquire(
+        "x-authenticated-profile",
+        {},
+        { upstreamBearerToken: accessToken },
+      ).pipe(
+        Effect.flatMap((payload) =>
+          attemptSync(() => toAuthenticatedTwitterProfile(payload)),
         ),
       ),
     fetchRemoteImageAsset: (sourceUrl) =>
-      params.legacy.fetchRemoteImageAsset(sourceUrl),
+      direct.fetchRemoteImageAssetEffect(sourceUrl),
   };
 }

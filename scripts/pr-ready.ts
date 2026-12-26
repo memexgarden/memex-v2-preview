@@ -39,6 +39,7 @@ import {
   openPull,
   publishedPull,
   remoteShip,
+  mode,
   type Pull,
 } from "./pr-remote.ts";
 import { fail, git } from "./template-files.ts";
@@ -279,7 +280,13 @@ async function reviewAndCheck({ reuse }: { reuse: boolean }) {
     [fileURLToPath(import.meta.url), "check"],
     {
       stdio: ["ignore", output, output],
-      env: { ...process.env, PR_READY_HEAD: sourceHead },
+      // Without this, a git status of the checks locks the index for a moment,
+      // and a commit of the person at that moment fails.
+      env: {
+        ...process.env,
+        PR_READY_HEAD: sourceHead,
+        GIT_OPTIONAL_LOCKS: "0",
+      },
     },
   );
   closeSync(output);
@@ -345,8 +352,8 @@ function ship() {
   warnings();
   // Before the push and readiness change, because a ready push starts the
   // agent review at once.
-  signOff({ pull, passed: value.checks.review! });
-  pushHead(branch);
+  signOff({ pull, passed: value.checks.review!, checkedHead: value.head });
+  pushCommit({ branch, commit: value.head });
   if (pull.draft) {
     if (pull.head.sha !== value.head) {
       waitForDraftPush({
@@ -367,11 +374,12 @@ function ship() {
   console.log(pull.html_url);
 }
 // A full ref, with no -u, so that push.default cannot send the commits to
-// another branch.
-function pushHead(branch: string) {
+// another branch. The commit is the checked one, because HEAD can move during
+// the GitHub calls before the push.
+function pushCommit({ branch, commit }: { branch: string; commit: string }) {
   const pushed = spawnSync(
     "git",
-    ["push", "origin", `HEAD:refs/heads/${branch}`],
+    ["push", "origin", `${commit}:refs/heads/${branch}`],
     // The pre-push hook stops a plain push to a ready pull request. This push
     // comes after the sign-off.
     { stdio: "inherit", env: { ...process.env, PR_READY_PUSH: "1" } },
@@ -390,8 +398,8 @@ function push() {
     fail("Use a feature branch. HEAD must not be detached or on main.");
   }
   requireNoConflict();
-  const passed = recordOfHead()?.checks;
-  if (!passed?.review || !passed.check) {
+  const saved = recordOfHead();
+  if (!saved?.checks.review || !saved.checks.check) {
     fail("Run the review and the check first. They have no pass for HEAD.");
   }
   const pull = publishedPull();
@@ -400,12 +408,14 @@ function push() {
       "The pull request is a draft. A draft push starts no agent review, so push it with git push, or ship it with pnpm run pr:ship.",
     );
   }
-  if (!signOff({ pull, passed: passed.review })) {
+  if (
+    !signOff({ pull, passed: saved.checks.review, checkedHead: saved.head })
+  ) {
     fail(
       "Run the review step again, so that it checks the current title and description. A push with no sign-off starts the full agent review.",
     );
   }
-  pushHead(branch);
+  pushCommit({ branch, commit: saved.head });
   console.log(pull.html_url);
 }
 // The marker tells the agent review in CI that the review of this head passed
@@ -418,10 +428,17 @@ const skip = (reason: string): false => {
 function signOff({
   pull,
   passed,
+  checkedHead,
 }: {
   pull: Pull;
   passed: ReviewResult;
+  checkedHead: string;
 }): boolean {
+  if (head() !== checkedHead) {
+    fail(
+      `HEAD changed after the review and the checks passed at ${checkedHead}. Nothing was signed off. Run the command again to review and check the new commit.`,
+    );
+  }
   if (passed.pull !== pull.number || !passed.base || !passed.text) {
     return skip("the review did not check this pull request.");
   }
@@ -437,7 +454,7 @@ function signOff({
       "POST",
       `repos/${owner}/${name}/issues/${pull.number}/comments`,
       "-f",
-      `body=${localPassBody({ head: head(), base: passed.base, text: passed.text, ...(passed.approved?.length && { approved: passed.approved }) })}`,
+      `body=${localPassBody({ head: checkedHead, base: passed.base, text: passed.text, ...(passed.approved?.length && { approved: passed.approved }) })}`,
     ],
     { encoding: "utf8" },
   );
@@ -466,34 +483,46 @@ const others: Record<string, () => void | Promise<void>> = {
   ship,
   push,
   "push-all": async () => {
-    merge();
     await reviewAndCheck({ reuse: true });
     push();
   },
   "ship-all": async () => {
-    merge();
     await reviewAndCheck({ reuse: true });
     ship();
   },
 };
-const step = process.argv[2] ?? "all";
-if (step === "mode") {
-  // Older callers ask for the default before selecting a shipping command.
-  console.log("local");
-} else if (
-  process.argv[3] === "--remote" &&
-  (step === "ship-all" || step === "push-all")
+const [step = "all", flag, ...rest] = process.argv.slice(2);
+const publishes = step === "ship-all" || step === "push-all";
+if (
+  rest.length > 0 ||
+  (flag && !(publishes && (flag === "--local" || flag === "--remote")))
 ) {
+  fail("Use one of --local or --remote, only with pr:ship or pr:push.");
+}
+if (step === "mode") {
+  console.log(mode());
+} else if (publishes) {
+  // The merge can change the workflow, so the choice comes after it.
   merge();
-  remoteShip({
-    update: step === "push-all",
-    reviewIfNeeded,
-    review: () => recordOfHead()?.checks.review,
-    signOff,
-    warnings,
-  });
-} else if (process.argv[3]) {
-  fail("Use --remote only with pr:ship or pr:push.");
+  const selected = flag?.slice(2) ?? mode();
+  if (!flag) {
+    console.log(
+      selected === "remote"
+        ? "The checks run in draft CI on GitHub. Use --local to run them on this computer."
+        : "The checks run on this computer.",
+    );
+  }
+  if (selected === "remote") {
+    remoteShip({
+      update: step === "push-all",
+      reviewIfNeeded,
+      review: () => recordOfHead()?.checks.review,
+      signOff,
+      warnings,
+    });
+  } else {
+    await others[step]?.();
+  }
 } else if (step === "all") {
   Object.values(steps).forEach((runStep) => runStep());
 } else if (steps[step] ?? others[step]) {

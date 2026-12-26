@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://www.reddit.com/r/memex/"}
+import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { RedditContentScriptLogic } from "./reddit-content-script-logic";
 
 const PERMALINK = "https://www.reddit.com/r/memex/comments/abc/post/";
@@ -18,11 +20,18 @@ function setup(
   const captureError = vi.fn();
   const logic = new RedditContentScriptLogic({
     document,
+    readSaveAccount: createPageStateAccountReader(() => ({ id: "user-1" })),
     bgModules: {
       errorHandling: { events: { emitDetached: captureError } },
       pageInteractions: { createPageFromData },
     },
-    redditHttp: { getPostDataByPermalink },
+    redditHttp: {
+      getPostDataByPermalink: () =>
+        Effect.tryPromise({
+          try: getPostDataByPermalink,
+          catch: (error) => error,
+        }),
+    },
   } as unknown as ConstructorParameters<typeof RedditContentScriptLogic>[0]);
   document.body.innerHTML = `
     <article data-testid="reddit-post">
@@ -48,7 +57,12 @@ it("saves a bookmarked post one time for each click while it runs", async () => 
   await logic.initialize();
   await clickBookmark();
   expect(createPageFromData.mock.calls).toEqual([
-    [{ data: { title: "A post", url: PERMALINK } }],
+    [
+      {
+        data: { title: "A post", url: PERMALINK },
+        expectedUserId: "user-1",
+      },
+    ],
   ]);
 
   await logic.cleanup();

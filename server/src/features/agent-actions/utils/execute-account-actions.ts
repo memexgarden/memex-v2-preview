@@ -6,6 +6,7 @@ import {
   type MemexActionId,
 } from "@app/common/features/agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { asRecord, invoke, requireUserId } from "./action-input";
 import { ensureMcpApiKeyEffect } from "./ensure-mcp-api-key";
 import {
@@ -25,13 +26,6 @@ const ACCOUNT_ACTION_IDS = new Set<MemexActionId>([
   "library.get_content",
   "account.create_api_key",
 ]);
-
-function tryPromise<A>(tryFn: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
 
 export function isAccountActionId(actionId: string): actionId is MemexActionId {
   return ACCOUNT_ACTION_IDS.has(actionId as MemexActionId);
@@ -59,57 +53,44 @@ function executeAccountAction({
         .save(input, deps)
         .pipe(Effect.uninterruptible);
     case "settings.get":
-      return tryPromise(() =>
-        getSafeSettings(
-          deps,
-          Array.isArray(input.sections)
-            ? input.sections.filter(
-                (section): section is string => typeof section === "string",
-              )
-            : undefined,
-        ),
+      return getSafeSettings(
+        deps,
+        Array.isArray(input.sections)
+          ? input.sections.filter(
+              (section): section is string => typeof section === "string",
+            )
+          : undefined,
       );
     case "settings.update":
-      return tryPromise(() => updateSafeSettings(input, deps)).pipe(
-        Effect.uninterruptible,
-      );
+      return updateSafeSettings(input, deps).pipe(Effect.uninterruptible);
     case "settings.update_blocklist":
-      return tryPromise(() => updateSettingsBlocklist(input, deps)).pipe(
-        Effect.uninterruptible,
-      );
+      return updateSettingsBlocklist(input, deps).pipe(Effect.uninterruptible);
     case "billing.checkout":
       // Only the listed fields pass, so an agent can never set
       // useSavedCard and spend the user's saved card.
-      return tryPromise(() =>
-        invoke({
-          deps,
-          name: "checkout",
-          input: {
-            planId: input.planId,
-            ...(input.variantId !== undefined
-              ? { variantId: input.variantId }
-              : {}),
-            ...(input.payment !== undefined
-              ? { payment: asRecord(input.payment) }
-              : {}),
-          },
-        }),
-      ).pipe(Effect.uninterruptible);
+      return invoke({
+        deps,
+        name: "checkout",
+        input: {
+          planId: input.planId,
+          ...(input.variantId !== undefined
+            ? { variantId: input.variantId }
+            : {}),
+          ...(input.payment !== undefined
+            ? { payment: asRecord(input.payment) }
+            : {}),
+        },
+      }).pipe(Effect.uninterruptible);
     case "library.get_content":
-      return tryPromise(() =>
-        invoke({
-          deps,
-          name: "get-content",
-          input: { url: input.url, mode: input.mode },
-        }),
-      );
+      return invoke({
+        deps,
+        name: "get-content",
+        input: { url: input.url, mode: input.mode },
+      });
     case "account.create_api_key":
       // Rule W: creating an API key persists to user settings and finishes even if the caller disconnects.
       return Effect.gen(function* () {
-        const userId = yield* Effect.try({
-          try: () => requireUserId(deps),
-          catch: (error) => error,
-        });
+        const userId = yield* attemptSync(() => requireUserId(deps));
         // An OAuth token or API key must not widen itself to the full key.
         if (deps.authClaims == null || deps.isServiceRequest) {
           return yield* Effect.fail(
@@ -139,18 +120,12 @@ export function executeAccountActionWorkflow(
     if (deps.userId) {
       const userId = deps.userId;
       yield* Effect.ignore(
-        tryPromise(() => deps.mcpRuntimeWorkflow.touchXSyncActivity(userId)),
+        attempt(() => deps.mcpRuntimeWorkflow.touchXSyncActivity(userId)),
       );
     }
-    yield* Effect.try({
-      try: () => requireUserId(deps),
-      catch: (error) => error,
-    });
+    yield* attemptSync(() => requireUserId(deps));
     const actionId = request.actionId as MemexActionId;
-    yield* Effect.try({
-      try: () => getMemexAction(actionId),
-      catch: (error) => error,
-    });
+    yield* attemptSync(() => getMemexAction(actionId));
     const output = yield* executeAccountAction({
       actionId,
       input: asRecord(request.input),

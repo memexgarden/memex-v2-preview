@@ -2,6 +2,7 @@ import path from "node:path";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
 import { createBackgroundWorkerEnvironment } from "../../features/core/live/create-background-worker-environment";
 import { installNodeOutboundTransport } from "../../features/core/live/install-node-outbound-transport";
+import { createWorkerLockService } from "../../features/background-workers/workers/dependencies";
 import { startBackgroundWorkersRuntime } from "../../features/background-workers/workers/runtime";
 
 async function main(): Promise<void> {
@@ -23,14 +24,20 @@ async function main(): Promise<void> {
     "save-content-bulk-import",
     "x-history-import",
     "media-transcription",
-    "chat-thread-indexing",
     "x-sync-sweep",
-    "model-catalog-refresh",
     "content-body-cleanup",
-    "content-indexing-resume",
   ];
   environment.setEnabledRunnerNames(runners);
-  await startBackgroundWorkersRuntime();
+  await startBackgroundWorkersRuntime(undefined, {
+    waitForPredecessor: createWorkerLockService(
+      "memex-background-workers",
+    ).waitForPredecessor({
+      lockName: "memex-background-workers:process",
+      onClientError: (error) => {
+        console.error("[background-workers] process lock lost", error);
+      },
+    }),
+  });
 }
 
 void main().catch((error: unknown) => {

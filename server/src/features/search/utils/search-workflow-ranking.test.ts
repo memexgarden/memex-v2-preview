@@ -1,7 +1,9 @@
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { SearchFlowInput } from "../logic/types";
+import { rankByMatchEvidence } from "./rank-by-match-evidence";
 import { applyLexicalTermCoverageBoostWithDiagnostic } from "./lexical-coverage-boost";
 import {
   rerankSearchResultPage,
@@ -67,27 +69,62 @@ test("the reranker orders its block and the pages follow that order", async () =
   expect(world.inputs("rerankJev")).toHaveLength(2);
 });
 
-test("concurrent pages of one lost block share its ranking", async () => {
-  const world = createSearchWorld({
-    documents: testDocuments(9),
-    services: withJev,
-  });
-  const page = (offset: number) =>
-    runSearchFlow(
-      { ...reranked, offset, searchSessionId: "lost" },
-      world.deps(),
+test.each([[[4, 6]], [[6, 4]]])(
+  "concurrent pages of one lost block share its ranking when %j is the order",
+  async (order) => {
+    const world = createSearchWorld({
+      documents: testDocuments(9),
+      services: withJev,
+    });
+    const { searchSessionStore, rerankJev } = world.searchWorkflow;
+    const lookups = vi.spyOn(searchSessionStore, "get");
+    const reranking = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    world.searchWorkflow.rerankJev = async (...args) => {
+      reranking.resolve();
+      await release.promise;
+      return rerankJev(...args);
+    };
+    const page = (offset: number) =>
+      runSearchFlow(
+        { ...reranked, offset, searchSessionId: "lost" },
+        world.deps(),
+      );
+
+    // The other page asks for the block while the first page builds it.
+    const rebuilding = page(order[0]);
+    await reranking.promise;
+    const waiting = page(order[1]);
+    await vi.waitFor(() =>
+      expect(lookups).toHaveLastReturnedWith(
+        expect.objectContaining({
+          id: "lost",
+          state: expect.objectContaining({ status: "building" }),
+        }),
+      ),
     );
+    release.resolve();
+    const outputs = await Promise.all([rebuilding, waiting]);
 
-  const [third, fourth] = await Promise.all([page(4), page(6)]);
-
-  expect(ids(third.results)).toEqual(["doc-8", "doc-7"]);
-  expect(third.meta).toMatchObject({
-    searchSessionId: "lost",
-    searchSessionRebuilt: true,
-  });
-  expect(ids(fourth.results)).toEqual(["doc-6", "doc-5"]);
-  expect(world.inputs("rerankJev")).toHaveLength(1);
-});
+    const [third, fourth] = outputs.toSorted(
+      (a, b) => a.meta.offset - b.meta.offset,
+    );
+    expect(ids(third.results)).toEqual(["doc-8", "doc-7"]);
+    expect(ids(fourth.results)).toEqual(["doc-6", "doc-5"]);
+    // Only the page that built the block reports it.
+    expect(
+      outputs.map(({ meta }) => [
+        meta.searchSessionId,
+        meta.searchSessionRebuilt,
+        meta.searchSessionReused,
+      ]),
+    ).toEqual([
+      ["lost", true, false],
+      ["lost", undefined, true],
+    ]);
+    expect(world.inputs("rerankJev")).toHaveLength(1);
+  },
+);
 
 test("the reranker reads the matched title and the first text with content", async () => {
   const world = createSearchWorld({
@@ -221,6 +258,7 @@ test("keyword hits lead the reranked page of a one-topic query", async () => {
       deps: world.deps(),
       query: "bread",
       shouldRerank: true,
+      shouldFindGoodMatches: true,
       rerankWindow: 3,
       results,
       chunkMatches: [],
@@ -308,27 +346,45 @@ test("a result with more of the query words moves up", async () => {
   });
 });
 
+test("a result with the rarer words of the query comes first", () => {
+  const ranking = rankByMatchEvidence({
+    query: "sourdough bread",
+    results: entities([
+      { id: "a", type: "web", rankingCoveredTerms: ["bread"] },
+      { id: "b", type: "web", rankingCoveredTerms: ["bread"] },
+      { id: "c", type: "web", rankingCoveredTerms: ["bread"] },
+      { id: "d", type: "web", rankingCoveredTerms: ["sourdough"] },
+    ]),
+    isOrderedByEvidence: false,
+  });
+
+  expect(ids(ranking?.results ?? [])[0]).toBe("d");
+  expect(ranking?.goodMatchResultIds?.size).toBe(0);
+});
+
 test("an exact phrase match in both channels keeps the first place", async () => {
   const results = entities([
-    { id: "a", type: "web", rankingCoveredTerms: [] },
-    { id: "b", type: "web", rankingCoveredTerms: allTerms },
+    { id: "a", type: "web", title: "" },
+    { id: "b", type: "web", title: longQuery },
   ]);
   const boosted = async (searchableUnitCount: number) => {
-    const boost = await applyLexicalTermCoverageBoostWithDiagnostic({
-      query: longQuery,
-      results,
-      resultScores: [
-        {
-          resultId: "a",
-          contentId: "a",
-          ftsScore: 1,
-          vectorScore: 1,
-          ranking: { exactPhraseWeight: 1, searchableUnitCount },
-        },
-      ] as unknown as Parameters<
-        typeof applyLexicalTermCoverageBoostWithDiagnostic
-      >[0]["resultScores"],
-    });
+    const boost = await runBoundaryEffect(
+      applyLexicalTermCoverageBoostWithDiagnostic({
+        query: longQuery,
+        results,
+        resultScores: [
+          {
+            resultId: "a",
+            contentId: "a",
+            ftsScore: 1,
+            vectorScore: 1,
+            ranking: { exactPhraseWeight: 1, searchableUnitCount },
+          },
+        ] as unknown as Parameters<
+          typeof applyLexicalTermCoverageBoostWithDiagnostic
+        >[0]["resultScores"],
+      }),
+    );
     return boost.results;
   };
 

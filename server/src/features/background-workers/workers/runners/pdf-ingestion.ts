@@ -1,17 +1,21 @@
 import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint";
-import { backendLogger } from "../../../core/live/backend-logger";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { resolve } from "node:path";
-import { Client as PgClient } from "pg";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import { PdfIngestionLogic } from "../../../pdf-ingestion/logic/pdf-ingestion-logic";
 import { saveContentEntity } from "../../../page-interactions/handlers/save-content-entity";
-import type { PdfIngestionInitializeInput } from "../../../pdf-ingestion/types";
 import { PdfDocumentRendererService } from "../../../pdf-ingestion/services/pdf-document-renderer-service";
 import { PdfIngestionService } from "../../../pdf-ingestion/services/pdf-ingestion-service";
 import { PdfIngestionStorage } from "../../../pdf-ingestion/storage/pdf-ingestion-storage";
-import type { PdfIngestionRunnerConfig } from "../../../pdf-ingestion/types";
+import type {
+  PdfIngestionCall,
+  PdfIngestionInitializeInput,
+  PdfIngestionRunnerConfig,
+} from "../../../pdf-ingestion/types";
+import { DEFAULT_PAGE_JOB_MAX_ATTEMPTS } from "../../../pdf-ingestion/utils/pdf-page-scheduling";
+import { captureBackendSentryException } from "../../../core/errors/process-error-handler";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { createBackendServices } from "../../../core/live/backend-services";
 import { createObjectStorageService } from "../../../core/live/object-storage";
 import type { BackendDatabaseClient } from "../../../core/database/database";
@@ -24,15 +28,15 @@ import {
 import {
   getWorkerPayload,
   isWorkerPayload,
+  parsePositiveInteger,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
+import { createRunnerLogger } from "../../utils/runner-logger";
+import { createDirectWork } from "../../../core/utils/direct-work";
 
-function parsePositiveInt(
-  value: string | undefined,
-  defaultValue: number,
-): number {
-  const parsed = Number.parseInt(value ?? String(defaultValue), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultValue;
+function getTimeoutMs(name: string): number | undefined {
+  const value = parsePositiveInteger(getOptionalEnv(name), 0);
+  return value || undefined;
 }
 
 function createPdfIngestionService(
@@ -45,9 +49,6 @@ function createPdfIngestionService(
     ["MEMEX_SERVICE_ROLE_KEY", getOptionalEnv("MEMEX_SERVICE_ROLE_KEY")],
   ];
   const selectedApiKey = apiKeyCandidates.find(([, value]) => value);
-  const connectionString =
-    getOptionalEnv("PDF_INGESTION_LISTEN_DATABASE_URL") ||
-    getRequiredEnv("BACKGROUND_WORKER_DATABASE_URL");
   return new PdfIngestionService({
     logger,
     functionsUrl: resolveFunctionsEndpoint(
@@ -59,52 +60,27 @@ function createPdfIngestionService(
     ),
     functionsApiKey: selectedApiKey?.[1] ?? "",
     functionsApiKeySource: selectedApiKey?.[0] ?? "none",
-    indexTimeoutMs: parsePositiveInt(
-      getOptionalEnv("PDF_INDEX_TRIGGER_TIMEOUT_MS"),
-      15_000,
-    ),
-    autoTagTimeoutMs: parsePositiveInt(
-      getOptionalEnv("PDF_AUTO_TAG_TRIGGER_TIMEOUT_MS") ||
-        getOptionalEnv("PDF_INDEX_TRIGGER_TIMEOUT_MS"),
-      15_000,
-    ),
+    indexTimeoutMs: getTimeoutMs("PDF_INDEX_TRIGGER_TIMEOUT_MS"),
+    autoTagTimeoutMs:
+      getTimeoutMs("PDF_AUTO_TAG_TRIGGER_TIMEOUT_MS") ??
+      getTimeoutMs("PDF_INDEX_TRIGGER_TIMEOUT_MS"),
     fetchImpl: globalThis.fetch.bind(globalThis),
-    createPgClient: () =>
-      new PgClient({
-        connectionString,
-        application_name: "memex-pdf-ingestion-listener",
-      }),
   });
 }
 
 function createRunnerConfig(): PdfIngestionRunnerConfig {
-  const staleInterval =
-    process.env.PDF_INGESTION_RUNNER_STALE_INTERVAL ?? "20 minutes";
   return {
-    claimBatchSize: Number.parseInt(
-      process.env.PDF_INGESTION_RUNNER_CLAIM_BATCH_SIZE ?? "1",
-      10,
+    documentConcurrency: parsePositiveInteger(
+      process.env.PDF_INGESTION_RUNNER_CLAIM_BATCH_SIZE,
+      1,
     ),
-    staleInterval,
-    pageStaleInterval:
-      process.env.PDF_INGESTION_PAGE_STALE_INTERVAL ?? staleInterval,
-    pageJobMaxAttempts: Number.parseInt(
-      process.env.PDF_INGESTION_PAGE_MAX_ATTEMPTS ?? "5",
-      10,
+    pageJobMaxAttempts: parsePositiveInteger(
+      process.env.PDF_INGESTION_PAGE_MAX_ATTEMPTS,
+      DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
     ),
-    pageClaimBatchSize: Number.parseInt(
-      process.env.PDF_INGESTION_PAGE_CLAIM_BATCH_SIZE ?? "40",
-      10,
-    ),
-    notifyChannel:
-      getOptionalEnv("PDF_INGESTION_NOTIFY_CHANNEL") || "pdf_ingestion_pending",
-    listenEnabled:
-      getOptionalEnv("PDF_INGESTION_RUNNER_LISTEN_ENABLED") !== "false",
-    fallbackSweepMs: Number.parseInt(
-      process.env.PDF_INGESTION_RUNNER_FALLBACK_SWEEP_MS ??
-        process.env.PDF_INGESTION_RUNNER_POLL_MS ??
-        "60000",
-      10,
+    pageClaimBatchSize: parsePositiveInteger(
+      process.env.PDF_INGESTION_PAGE_CLAIM_BATCH_SIZE,
+      40,
     ),
   };
 }
@@ -118,10 +94,7 @@ function getRendererEntryPath(): string {
 
 function createLogic(
   db: BackendDatabaseClient,
-  childProcessEntryPath = getRendererEntryPath(),
-  service = createPdfIngestionService(
-    new ConsoleLoggerService({ minLevel: "info" }),
-  ),
+  childProcessEntryPath: string,
 ): PdfIngestionLogic {
   const services = createBackendServices();
   return new PdfIngestionLogic({
@@ -132,16 +105,19 @@ function createLogic(
       }),
     },
     services: {
-      pdfIngestion: service,
+      pdfIngestion: createPdfIngestionService(
+        new ConsoleLoggerService({ minLevel: "info" }),
+      ),
       pdfDocumentRenderer: new PdfDocumentRendererService({
         logger: services.logger,
         childProcessEntryPath,
       }),
       openRouter: services.openRouter,
+      workOwnership: services.workOwnership,
       logger: services.logger,
       safeOutboundRequests: services.safeOutboundRequests,
     },
-    sourceFetchTimeoutMs: parsePositiveInt(
+    sourceFetchTimeoutMs: parsePositiveInteger(
       getOptionalEnv("PDF_SOURCE_FETCH_TIMEOUT_MS"),
       60_000,
     ),
@@ -278,196 +254,93 @@ export function createPdfIngestionRunner({
   activity,
   db = createWorkerDatabaseClient(),
   childProcessEntryPath = getRendererEntryPath(),
+  consoleLike,
+  logic = createLogic(db, childProcessEntryPath),
 }: {
   activity?: BackgroundWorkerActivityReporter;
   db?: BackendDatabaseClient;
   childProcessEntryPath?: string;
+  consoleLike?: Pick<Console, "log" | "warn" | "error">;
+  logic?: Pick<PdfIngestionLogic, "createRunner" | "initializePdfSource">;
 } = {}) {
   const config = createRunnerConfig();
-  const service = createPdfIngestionService(
-    new ConsoleLoggerService({ minLevel: "info" }),
-  );
-  const logic = createLogic(db, childProcessEntryPath, service);
+  const runner = logic.createRunner(config);
+  const logger = createRunnerLogger(consoleLike);
+  const stopping = new AbortController();
 
-  if (!activity) {
-    const runner = logic.createRunner(config);
-    return {
-      start: () => runner.start(),
-      stop: () => runner.stop(),
-      async run(payload: unknown = {}) {
-        const input = getWorkerPayload(payload);
-        if (input.jobId !== undefined && typeof input.jobId !== "string")
-          throw new Error("PDF ingestion jobId must be a string");
-        return runner.run(
-          typeof input.jobId === "string" ? { jobId: input.jobId } : {},
-        );
-      },
-      initializeSource: (payload: unknown) =>
-        runner.initializeSource(normalizeInitializeInput(payload)),
-    };
-  }
-
-  const runner = logic.createRunner({
-    ...config,
-    listenEnabled: false,
-    fallbackSweepMs: 0,
-  });
-
-  let fallbackSweepTimer: ReturnType<typeof setInterval> | null = null;
-  let stopNotifications: (() => Promise<void>) | null = null;
-  let activeDrain: Promise<unknown> | null = null;
-  let drainRequested = false;
-  let stopping = false;
-
-  const runTrackedDrain = async (
-    reason: string,
-    payload: { jobId?: string },
-  ) => {
-    const finishCheck = activity.beginWorkCheck("pdf-ingestion");
-    let didWork = false;
-    let hasPendingWork = false;
-    try {
-      const result = await runner.run(payload);
-      const claimedJobs = result.mode === "single" ? 1 : result.claimed;
-      const claimedPages = result.pageResult?.claimedCount ?? 0;
-      if (claimedJobs > 0 || claimedPages > 0) {
-        didWork = true;
-      }
-      if (
-        (result.mode === "claim" && result.claimed >= config.claimBatchSize) ||
-        claimedPages >= config.pageClaimBatchSize
-      ) {
-        hasPendingWork = true;
-      }
-      return result;
-    } catch (error) {
-      backendLogger.error("[pdf-ingestion-runner] background drain failed", {
-        reason,
-        error,
-      });
-      throw error;
-    } finally {
-      activeDrain = null;
-      const shouldReschedule = !stopping && (drainRequested || hasPendingWork);
-      finishCheck({
-        didWork,
-        hasPendingWork: shouldReschedule,
-      });
-      if (shouldReschedule) {
-        drainRequested = false;
-        scheduleDrain("follow-up", {});
-      }
-    }
+  const reportFailure = async (
+    context: "pdf-ingestion:job" | "pdf-ingestion:recovery",
+    error: unknown,
+    extras?: Record<string, string>,
+  ): Promise<void> => {
+    logger.error("[pdf-ingestion-runner] work failed", {
+      context,
+      ...extras,
+      error,
+    });
+    await captureBackendSentryException(error, { context, extras });
   };
 
-  const scheduleDrain = (reason: string, payload: { jobId?: string }) => {
-    if (stopping) {
-      return;
+  const work = createDirectWork({
+    runnerName: "pdf-ingestion",
+    // The runner limits open PDFs and pages itself: a slot for a whole PDF
+    // would make small PDFs wait for a large one.
+    concurrency: Number.MAX_SAFE_INTEGER,
+    keyOf: (call: PdfIngestionCall) => call.jobId,
+    run: (call) => runner.run(call),
+    activity,
+  });
+
+  const startJob = (call: PdfIngestionCall): void => {
+    void work.submit(call).catch((error) => {
+      // An interrupted job stays unfinished, and the next start resumes it.
+      if (stopping.signal.aborted) return;
+      return reportFailure("pdf-ingestion:job", error, { jobId: call.jobId });
+    });
+  };
+
+  const resumeUnfinishedJobs = async (): Promise<{ resumed: number }> => {
+    const jobIds = await runBoundaryEffect(runner.listUnfinishedJobIds());
+    for (const jobId of jobIds) startJob({ jobId, recovery: true });
+    if (jobIds.length > 0) {
+      logger.info("[pdf-ingestion-runner] resuming unfinished jobs", {
+        jobCount: jobIds.length,
+      });
     }
-    if (activeDrain) {
-      drainRequested = true;
-      return;
-    }
-    const promise = runTrackedDrain(reason, payload);
-    activeDrain = promise;
-    void promise.catch(() => {});
+    return { resumed: jobIds.length };
   };
 
   return {
     async start() {
-      stopping = false;
-      if (
-        Number.isFinite(config.fallbackSweepMs) &&
-        config.fallbackSweepMs > 0
-      ) {
-        fallbackSweepTimer = service.startInterval(() => {
-          scheduleDrain("fallback-timer", {});
-        }, config.fallbackSweepMs);
-        backendLogger.info("[pdf-ingestion-runner] fallback sweep enabled", {
-          intervalMs: config.fallbackSweepMs,
-        });
-      }
-
-      if (config.listenEnabled) {
-        try {
-          stopNotifications = await service.startNotifications({
-            channel: config.notifyChannel,
-            onError: (error) => {
-              backendLogger.error(
-                "[pdf-ingestion-runner] listen client error",
-                { error },
-              );
-            },
-            onEnd: () => {
-              if (!stopping) {
-                backendLogger.warn(
-                  "[pdf-ingestion-runner] listen client ended",
-                );
-              }
-            },
-            onNotification: (payload) => {
-              backendLogger.info("[pdf-ingestion-runner] notify received", {
-                channel: config.notifyChannel,
-                jobId: payload,
-              });
-              scheduleDrain("notify", payload ? { jobId: payload } : {});
-            },
-          });
-          backendLogger.info("[pdf-ingestion-runner] LISTEN subscribed", {
-            channel: config.notifyChannel,
-          });
-        } catch (error) {
-          backendLogger.error(
-            "[pdf-ingestion-runner] failed to start LISTEN/NOTIFY; falling back to timer-only sweeps",
-            { error },
-          );
-          if (stopNotifications) {
-            try {
-              await stopNotifications();
-            } catch {
-              // Ignore cleanup failure here.
-            }
-            stopNotifications = null;
-          }
-        }
-      } else {
-        backendLogger.info(
-          "[pdf-ingestion-runner] LISTEN/NOTIFY disabled by env",
-        );
-      }
-
-      scheduleDrain("startup", {});
+      await resumeUnfinishedJobs().catch((error) =>
+        reportFailure("pdf-ingestion:recovery", error),
+      );
+      await runBoundaryEffect(runner.endOldJobs(), {
+        signal: stopping.signal,
+      }).catch((error) => {
+        if (stopping.signal.aborted) return;
+        return reportFailure("pdf-ingestion:recovery", error);
+      });
     },
     async stop() {
-      stopping = true;
-      drainRequested = false;
-      if (fallbackSweepTimer) {
-        service.stopInterval(fallbackSweepTimer);
-        fallbackSweepTimer = null;
-      }
-      if (stopNotifications) {
-        try {
-          await stopNotifications();
-        } catch (error) {
-          backendLogger.error(
-            "[pdf-ingestion-runner] failed to close listen client",
-            { error },
-          );
-        }
-        stopNotifications = null;
-      }
-      await Promise.allSettled([activeDrain]);
+      stopping.abort();
+      await work.stop();
     },
+    /** Without a job ID it starts the jobs that a database function queued. */
     async run(payload: unknown = {}) {
-      const input = getWorkerPayload(payload);
-      if (input.jobId !== undefined && typeof input.jobId !== "string")
+      const { jobId } = getWorkerPayload(payload);
+      if (jobId === undefined) return resumeUnfinishedJobs();
+      if (typeof jobId !== "string" || !jobId.trim())
         throw new Error("PDF ingestion jobId must be a string");
-      return runTrackedDrain(
-        "direct",
-        typeof input.jobId === "string" ? { jobId: input.jobId } : {},
-      );
+      return work.submit({ jobId: jobId.trim(), recovery: false });
     },
     initializeSource: (payload: unknown) =>
-      runner.initializeSource(normalizeInitializeInput(payload)),
+      runBoundaryEffect(
+        logic.initializePdfSource({
+          payload: normalizeInitializeInput(payload),
+          startIngestion: (jobId) => startJob({ jobId, recovery: false }),
+          pageJobMaxAttempts: config.pageJobMaxAttempts,
+        }),
+      ),
   };
 }

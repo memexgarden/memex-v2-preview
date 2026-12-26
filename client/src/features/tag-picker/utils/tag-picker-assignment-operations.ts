@@ -1,33 +1,71 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { getSelectedTagIds, isAddToContentContext } from "../ui/tree-model";
 import { TAG_PICKER_RECENT_TAG_LIMIT } from "../ui/tree-model";
 import type { TagPickerOperationContext } from "./tag-picker-operation-context";
 import type { TagPickerListMode } from "../ui/tag-picker-logic-types";
+import type { ContentEntityTags } from "@/features/page-interactions/logic/types";
+import { trackAccount } from "@/features/core/utils/track-account";
 
 type TagPickerAssignmentOperationsDeps = Pick<
   TagPickerOperationContext,
-  "deps" | "queues" | "getState" | "setState" | "getSnapshot" | "runQueuedTask"
+  "deps" | "getState" | "setState" | "getSnapshot" | "saveInOrder"
 >;
 
-export async function assignTagToContentEntities(
+export function assignTagToContentEntities(
   ctx: TagPickerAssignmentOperationsDeps,
   tagId: string,
   tagName: string | undefined,
   contentIds: string[],
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   if (contentIds.length === 0) {
-    return;
+    return Effect.void;
   }
-  await ctx.runQueuedTask(ctx.queues.assignment, "assignTags", async () => {
-    await Promise.all(
-      contentIds.map((contentId) =>
-        ctx.deps.globalLogic.plugins.tags.addTagForContentEntity({
-          tagId,
-          name: tagName,
-          contentId,
-        }),
-      ),
-    );
+  return ctx.saveInOrder(
+    "assignTags",
+    Effect.forEach(
+      contentIds,
+      (contentId) =>
+        cacheRead(() =>
+          ctx.deps.globalLogic.plugins.tags.addTagForContentEntity({
+            tagId,
+            name: tagName,
+            contentId,
+          }),
+        ),
+      { concurrency: "unbounded", discard: true },
+    ),
+  );
+}
+
+/** The failure of a submitted change is reported also when the picker has closed. */
+function captureFailure(
+  ctx: TagPickerAssignmentOperationsDeps,
+  error: unknown,
+  context: string,
+): void {
+  ctx.deps.bgModules.errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: { context, errorClass: "yellow" },
   });
+}
+
+function savePreference(
+  ctx: TagPickerAssignmentOperationsDeps,
+  context: string,
+  save: () => Promise<void>,
+): void {
+  void runBoundaryEffect(
+    ctx
+      .saveInOrder("savePreferences", cacheRead(save))
+      .pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => captureFailure(ctx, error, context)),
+        ),
+      ),
+  );
 }
 
 /** Keeps the rows where they are while tags get selected and unselected. */
@@ -67,18 +105,9 @@ export function rememberRecentTagIds(
   ].slice(0, TAG_PICKER_RECENT_TAG_LIMIT);
 
   ctx.setState({ recentTagIds });
-  void ctx
-    .runQueuedTask(ctx.queues.preferencesSave, "savePreferences", () =>
-      ctx.deps.bgModules.tagPicker.setRecentTagIds({
-        tagIds: recentTagIds,
-      }),
-    )
-    .catch((error) =>
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed preference save is logged also when the page has closed.
-      ctx.deps.services.logger.warn("Failed to persist recent tag IDs", {
-        error,
-      }),
-    );
+  savePreference(ctx, "Failed to persist recent tag IDs", () =>
+    ctx.deps.bgModules.tagPicker.setRecentTagIds({ tagIds: recentTagIds }),
+  );
 }
 
 export function selectListMode(
@@ -100,47 +129,46 @@ export function setListMode(
   listMode: TagPickerListMode,
 ) {
   ctx.setState({ listMode });
-  void ctx
-    .runQueuedTask(ctx.queues.preferencesSave, "savePreferences", () =>
-      ctx.deps.bgModules.tagPicker.setListMode({ listMode }),
-    )
-    .catch((error) =>
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed preference save is logged also when the page has closed.
-      ctx.deps.services.logger.warn("Failed to persist tag picker mode", {
-        error,
-      }),
-    );
+  savePreference(ctx, "Failed to persist tag picker mode", () =>
+    ctx.deps.bgModules.tagPicker.setListMode({ listMode }),
+  );
 }
 
-export async function reconcileContentEntityTags(
+/** The shared cache must match the server after a failed tag write, also when the picker has closed. */
+function showStoredTags(
   ctx: TagPickerAssignmentOperationsDeps,
-  contentIds: string[],
-) {
-  if (contentIds.length === 0) {
-    return;
-  }
+  tagsByContentId: Record<string, ContentEntityTags>,
+  failedTagIds: string[],
+): void {
+  ctx.deps.globalLogic.reconcileContentEntityTagCache(
+    tagsByContentId,
+    failedTagIds,
+  );
+}
 
-  try {
-    const tagsByContentId =
-      await ctx.deps.bgModules.pageInteractions.getTagsForContentIds({
-        contentIds,
-      });
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache must match the server after a failed tag write, also when the page has closed.
-    ctx.deps.globalLogic.reconcileContentEntityTagCache(tagsByContentId);
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed reconcile is reported also when the page has closed.
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "tag-picker:reconcile-content-entity-tags",
-        errorClass: "yellow",
-      },
-    });
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed reconcile is logged also when the page has closed.
-    ctx.deps.services.logger.error("Failed to reconcile content entity tags", {
-      error,
-    });
-  }
+export function reconcileContentEntityTags(
+  ctx: TagPickerAssignmentOperationsDeps,
+  { contentIds, tagIds }: { contentIds: string[]; tagIds: string[] },
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const { bgModules, globalLogic } = ctx.deps;
+    const isSameAccount = trackAccount(() => globalLogic.state);
+    return cacheRead(() =>
+      bgModules.pageInteractions.getTagsForContentIds({ contentIds }),
+    ).pipe(
+      Effect.match({
+        onSuccess: (tagsByContentId) => {
+          if (isSameAccount()) showStoredTags(ctx, tagsByContentId, tagIds);
+        },
+        onFailure: (error) => {
+          if (isSameAccount())
+            captureFailure(
+              ctx,
+              error,
+              "tag-picker:reconcile-content-entity-tags",
+            );
+        },
+      }),
+    );
+  });
 }

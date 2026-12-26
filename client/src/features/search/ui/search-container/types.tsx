@@ -13,6 +13,8 @@ export type OpenSearchResultContext = Pick<
   SearchLogicDependencies,
   "displayContext" | "dashboardViewType"
 > & {
+  /** Set on a page behind a share link, whose results are of another person. */
+  isSharedPage?: boolean;
   globalLogic: {
     readonly state: Pick<
       SearchLogicDependencies["globalLogic"]["state"],
@@ -27,7 +29,10 @@ export type OpenSearchResultContext = Pick<
  * shown, so they open the way that surface's search results do.
  */
 export const OpenSearchResultSurfaceContext = createContext<
-  Pick<OpenSearchResultContext, "displayContext" | "dashboardViewType">
+  Pick<
+    OpenSearchResultContext,
+    "displayContext" | "dashboardViewType" | "isSharedPage"
+  >
 >({});
 
 export type OpenSearchResultNavigationContext = OpenSearchResultContext & {

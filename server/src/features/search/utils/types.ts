@@ -1,3 +1,4 @@
+import type { Deferred, Effect } from "effect";
 import type { SearchRewriteResult } from "../../open-router/types";
 import type {
   JevSearchClassification,
@@ -29,6 +30,7 @@ import type {
   PreparedSearchRequest,
 } from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { SharedWork } from "./shared-work";
 
 export interface LibraryInvalidationListenerInterface {
   readonly configured: boolean;
@@ -97,9 +99,10 @@ export interface SearchSessionStoreInterface {
   coalesce(
     userId: string,
     hash: string,
-    signal: AbortSignal,
-    execute: (signal: AbortSignal) => Promise<SharedSearchExecution>,
-  ): Promise<SharedSearchExecution>;
+    execute: (
+      signal: AbortSignal,
+    ) => Effect.Effect<SharedSearchExecution, unknown>,
+  ): Effect.Effect<SharedSearchExecution, unknown>;
   isCurrent(entry: MemorySearchSession): boolean;
   setPage(
     entry: MemorySearchSession,
@@ -169,12 +172,17 @@ export type MemorySearchSession = {
   state: SearchSessionState;
   pages: Map<string, HydratedPageEntry | Promise<HydratedPageEntry>>;
   filteredViews: Map<string, SearchSessionFilteredView>;
-  blockBuilds: Map<number, Promise<void>>;
+  blockBuilds: Map<number, SharedWork<unknown>>;
   userQueryEventId?: string;
 };
 
 export type SearchSessionState =
-  | { status: "building"; promise: Promise<SearchSessionSnapshotPayloadV2> }
+  | {
+      status: "building";
+      result: Deferred.Deferred<SearchSessionSnapshotPayloadV2, unknown>;
+      /** Set when only the waiting requests keep the build alive. */
+      work?: SharedWork<unknown>;
+    }
   | { status: "ready"; payload: SearchSessionSnapshotPayloadV2 };
 
 export type SearchSessionSnapshotPayloadV2 = {
@@ -184,12 +192,18 @@ export type SearchSessionSnapshotPayloadV2 = {
     start: number;
     candidateIds: string[];
     rerankApplied: boolean;
+    /** The judge chose the good matches, in this block or in the ones before. */
+    isJudged: boolean;
+    /** No results follow this block, though the search found more. */
+    endsList: boolean;
   };
   earlierCandidateIds?: string[];
   followingBlocks?: Record<string, SearchSessionSnapshotPayloadV2>;
   nextBlockStart?: number;
   retrievalBackend?: string;
   baseResultIds: string[];
+  /** The results that match the query itself, and not only its topic. */
+  goodMatchResultIds?: string[];
   resultContentIdsByResultId: Record<string, string>;
   resultTypesByResultId: Record<string, PersistedContentEntityType>;
   resultScores: SearchRetrievalDebugResultScore[];

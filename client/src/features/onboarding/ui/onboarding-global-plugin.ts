@@ -198,6 +198,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     const work = Effect.gen({ self: this }, function* () {
       if (contentType) {
         const { applyOnboardingContentSavedEvent } = yield* loadFlow();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before applying an uninterruptible onboarding write.
         if (userId !== getCurrentUserId()) return null;
         if (
           current() &&
@@ -213,6 +214,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           );
         }
       }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before submitting an uninterruptible onboarding write.
       if (userId !== getCurrentUserId()) return null;
       const path = yield* Effect.tryPromise({
         try: write,
@@ -280,10 +282,12 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       this.setState({ refreshPathState: "pristine" });
   }
 
-  private async refreshPath(): Promise<void> {
+  private async refreshPath({ isPoll = false } = {}): Promise<void> {
     const owner = this.signal;
     const signal = this.refresh.start();
     if (signal.aborted) return;
+    // Polls run every few seconds, so only the first failure is reported.
+    const isReported = isPoll && this.state.refreshPathState === "error";
     const userId = this.deps.getCurrentUserId();
     this.setState({ refreshPathState: "running", refreshPathError: null });
     let path: OnboardingPathDoc | null = null;
@@ -313,15 +317,20 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       this.setState({ refreshPathState: "success" });
       this.applyPath(path);
     } else {
-      this.deps.logger.error("Failed to sync onboarding state", {
-        error: outcome.error,
-      });
-      this.deps.captureError(outcome.error, "Failed to sync onboarding state");
+      if (!isReported) {
+        this.deps.logger.error("Failed to sync onboarding state", {
+          error: outcome.error,
+        });
+        this.deps.captureError(
+          outcome.error,
+          "Failed to sync onboarding state",
+        );
+      }
+      // The last path stays, so the tutorial and its polls go on.
       this.setState({
         refreshPathState: "error",
         refreshPathError: outcome.message,
       });
-      this.applyPath(null);
     }
   }
 
@@ -390,7 +399,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           if (this.pollIntervalId == null) {
             this.pollIntervalId = setInterval(() => {
               if (this.state.refreshPathState !== "running")
-                void this.refreshPath();
+                void this.refreshPath({ isPoll: true });
             }, 3000);
           }
         }),

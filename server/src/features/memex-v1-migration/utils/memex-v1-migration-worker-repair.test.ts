@@ -1,8 +1,11 @@
+import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
 import { projectMemexV1Snapshot } from "./projection";
 import { MemexV1FirestoreSource } from "./source";
+import { useAccessDatabase } from "./test-migration-access";
 import type { TestMigrationBackend } from "./test-migration-backend";
+import { newProcessingRequest } from "./test-migration-database-functions";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import {
   createTestMigration,
@@ -17,6 +20,7 @@ import {
   WEB_CONTENT_ID,
 } from "./test-migration-worker";
 
+useAccessDatabase();
 afterEach(stopTestMigrationWorker);
 
 const COMPLETED = { status: "completed", stage: "completed" };
@@ -50,18 +54,20 @@ it("imports missing parent pages and their annotations only for the reviewed pla
   const { backend, worker } = createWorker(COMPLETED);
   const { annotations } = await readProjection();
   for (const annotation of annotations)
-    backend.rows("content_processing_requests").push({
-      id: annotation.id,
-      created_at: "2024-01-01T00:00:00.000Z",
-      migration_run_id: TEST_RUN_ID,
-      migration_item_id: annotation.id,
-      migration_item_kind: "annotation",
-      migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
-      overall_status: "running",
-      result_payload: {},
-    });
+    backend.rows("content_processing_requests").push(
+      newProcessingRequest({
+        id: annotation.id,
+        created_at: "2024-01-01T00:00:00.000Z",
+        migration_run_id: TEST_RUN_ID,
+        migration_item_id: annotation.id,
+        migration_item_kind: "annotation",
+        migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
+      }),
+    );
 
-  const plan = await worker.repairMissingAnnotationParents(TEST_RUN_ID);
+  const plan = await Effect.runPromise(
+    worker.repairMissingAnnotationParents(TEST_RUN_ID),
+  );
   expect(plan).toMatchObject({
     dryRun: true,
     targetAnnotations: 4,
@@ -71,19 +77,23 @@ it("imports missing parent pages and their annotations only for the reviewed pla
     contentTypes: { web: 1, youtube: 1 },
   });
   await expect(
-    worker.repairMissingAnnotationParents(TEST_RUN_ID, {
-      dryRun: false,
-      expectedPlanHash: "older plan",
-    }),
+    Effect.runPromise(
+      worker.repairMissingAnnotationParents(TEST_RUN_ID, {
+        dryRun: false,
+        expectedPlanHash: "older plan",
+      }),
+    ),
   ).rejects.toThrow("Repair plan changed");
   expect(annotationTexts(backend)).toEqual([]);
 
   // The video cannot be saved, so its two annotations stay blocked.
   expect(
-    await worker.repairMissingAnnotationParents(TEST_RUN_ID, {
-      dryRun: false,
-      expectedPlanHash: plan.planHash,
-    }),
+    await Effect.runPromise(
+      worker.repairMissingAnnotationParents(TEST_RUN_ID, {
+        dryRun: false,
+        expectedPlanHash: plan.planHash,
+      }),
+    ),
   ).toMatchObject({
     parentContentImported: 1,
     parentContentFailed: 1,
@@ -98,27 +108,31 @@ it("imports missing parent pages and their annotations only for the reviewed pla
 it("limits a missing-parent repair to the selected pages", async () => {
   const { backend, worker } = createWorker(COMPLETED);
   await expect(
-    worker.repairMissingAnnotationParents(TEST_RUN_ID, {
-      parentContentIds: [],
-    }),
+    Effect.runPromise(
+      worker.repairMissingAnnotationParents(TEST_RUN_ID, {
+        parentContentIds: [],
+      }),
+    ),
   ).rejects.toThrow("Parent content selection must not be empty");
 
   const { annotations } = await readProjection();
   for (const annotation of annotations)
-    backend.rows("content_processing_requests").push({
-      id: annotation.id,
-      created_at: "2024-01-01T00:00:00.000Z",
-      migration_run_id: TEST_RUN_ID,
-      migration_item_id: annotation.id,
-      migration_item_kind: "annotation",
-      migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
-      overall_status: "running",
-      result_payload: {},
-    });
+    backend.rows("content_processing_requests").push(
+      newProcessingRequest({
+        id: annotation.id,
+        created_at: "2024-01-01T00:00:00.000Z",
+        migration_run_id: TEST_RUN_ID,
+        migration_item_id: annotation.id,
+        migration_item_kind: "annotation",
+        migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
+      }),
+    );
   expect(
-    await worker.repairMissingAnnotationParents(TEST_RUN_ID, {
-      parentContentIds: [VIDEO_CONTENT_ID],
-    }),
+    await Effect.runPromise(
+      worker.repairMissingAnnotationParents(TEST_RUN_ID, {
+        parentContentIds: [VIDEO_CONTENT_ID],
+      }),
+    ),
   ).toMatchObject({ targetAnnotations: 2, contentTypes: { youtube: 1 } });
 });
 
@@ -143,7 +157,9 @@ it("repairs annotations with images and deletes the empty V1 annotations", async
     backend.rows("user_content_entities").some((row) => row.content_id === id);
 
   expect(
-    await worker.repairImportedAnnotations(TEST_RUN_ID, { dryRun: true }),
+    await Effect.runPromise(
+      worker.repairImportedAnnotations(TEST_RUN_ID, { dryRun: true }),
+    ),
   ).toMatchObject({
     projected: 3,
     notYetImported: 3,
@@ -154,7 +170,9 @@ it("repairs annotations with images and deletes the empty V1 annotations", async
 
   // An image-only repair leaves the empty annotation.
   expect(
-    await worker.repairImportedAnnotations(TEST_RUN_ID, { imagesOnly: true }),
+    await Effect.runPromise(
+      worker.repairImportedAnnotations(TEST_RUN_ID, { imagesOnly: true }),
+    ),
   ).toMatchObject({ repaired: 3, deletedEmpty: 0 });
   expect(emptyIds.every(isOwned)).toBe(true);
   expect(annotationTexts(backend)).toEqual([
@@ -169,7 +187,9 @@ it("repairs annotations with images and deletes the empty V1 annotations", async
     body: PNG,
     type: "image/png",
   }));
-  expect(await worker.repairImportedAnnotations(TEST_RUN_ID)).toMatchObject({
+  expect(
+    await Effect.runPromise(worker.repairImportedAnnotations(TEST_RUN_ID)),
+  ).toMatchObject({
     repaired: 3,
     deletedEmpty: 1,
     retries: 0,

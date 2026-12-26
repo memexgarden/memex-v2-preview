@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
 import { createQdrantCollectionEffect } from "../../core/utils/create-qdrant-collection";
 import {
   QDRANT_DENSE_DIMENSIONS,
@@ -8,6 +9,7 @@ import {
 import {
   denseQuantizationConfig,
   hasExpectedDenseQuantization,
+  isTenantScopedQdrantMemoryMode,
   resolveQdrantMemoryModeProfile,
 } from "../utils/qdrant-memory-mode";
 import { optionalRecord, record } from "../utils/qdrant-search-helpers";
@@ -18,8 +20,7 @@ import type {
 } from "../types";
 
 export interface QdrantCollectionDeps {
-  request: (method: string, path: string, body?: unknown) => Promise<unknown>;
-  requestEffect: (
+  request: (
     method: string,
     path: string,
     body?: unknown,
@@ -84,8 +85,8 @@ function snapshot(value: unknown): QdrantSnapshot {
   };
 }
 
-export function ensureCollectionEffect({
-  requestEffect: request,
+export function ensureCollection({
+  request,
   collectionPath,
 }: QdrantCollectionDeps): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
@@ -151,8 +152,11 @@ export function ensureCollectionEffect({
     const lexicalIndex = optionalRecord(lexical.index);
     const hnswConfig = optionalRecord(config.hnsw_config);
     const patch: Record<string, unknown> = {};
-    if (memoryProfile.mode === "tenant" && dense.on_disk !== true) {
-      // Unpinned quantization inherits the raw vector's placement.
+    if (
+      isTenantScopedQdrantMemoryMode(memoryProfile.mode) &&
+      dense.on_disk !== true
+    ) {
+      // Keep raw float32 vectors on disk in tenant modes.
       patch.vectors = { [QDRANT_DENSE_VECTOR]: { on_disk: true } };
     }
     if (
@@ -183,7 +187,9 @@ export function ensureCollectionEffect({
     }
     const schema = record(info.payload_schema, "payload schema");
     for (const [field, type] of Object.entries(PAYLOAD_INDEXES)) {
-      const tenant = field === "user_ids" && memoryProfile.mode === "tenant";
+      const tenant =
+        field === "user_ids" &&
+        isTenantScopedQdrantMemoryMode(memoryProfile.mode);
       const onDisk = !tenant && memoryProfile.payloadIndexOnDisk;
       if (schema[field] != null) {
         const existing = record(schema[field], "payload index");
@@ -224,55 +230,73 @@ export function ensureCollectionEffect({
   });
 }
 
-export async function getCollectionInfo({
+export function getCollectionInfo({
   request,
   collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantCollectionInfo> {
-  const info = record(await request("GET", collectionPath), "collection info");
-  if (typeof info.status !== "string")
-    throw new Error("Invalid Qdrant collection status");
-  const storage = extractCollectionStorageInfo(info);
-  return {
-    status: info.status,
-    optimizerStatus: info.optimizer_status,
-    pointsCount:
-      typeof info.points_count === "number" ? info.points_count : null,
-    indexedVectorsCount:
-      typeof info.indexed_vectors_count === "number"
-        ? info.indexed_vectors_count
-        : null,
-    ...(storage ? { storage } : {}),
-  };
-}
-
-export async function createSnapshot({
-  request,
-  collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantSnapshot> {
-  return snapshot(
-    await request("POST", `${collectionPath}/snapshots?wait=true`),
+}: QdrantCollectionDeps): Effect.Effect<QdrantCollectionInfo, unknown> {
+  return request("GET", collectionPath).pipe(
+    Effect.flatMap((result) =>
+      attemptSync(() => {
+        const info = record(result, "collection info");
+        if (typeof info.status !== "string")
+          throw new Error("Invalid Qdrant collection status");
+        const storage = extractCollectionStorageInfo(info);
+        return {
+          status: info.status,
+          optimizerStatus: info.optimizer_status,
+          pointsCount:
+            typeof info.points_count === "number" ? info.points_count : null,
+          indexedVectorsCount:
+            typeof info.indexed_vectors_count === "number"
+              ? info.indexed_vectors_count
+              : null,
+          ...(storage ? { storage } : {}),
+        };
+      }),
+    ),
   );
 }
 
-export async function listSnapshots({
+export function createSnapshot({
   request,
   collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantSnapshot[]> {
-  const results = await request("GET", `${collectionPath}/snapshots`);
-  if (!Array.isArray(results)) throw new Error("Invalid Qdrant snapshot list");
-  return results.map(snapshot);
+}: QdrantCollectionDeps): Effect.Effect<QdrantSnapshot, unknown> {
+  return request("POST", `${collectionPath}/snapshots?wait=true`).pipe(
+    Effect.flatMap((result) => attemptSync(() => snapshot(result))),
+    Effect.uninterruptible,
+  );
 }
 
-export async function deleteSnapshot(
+export function listSnapshots({
+  request,
+  collectionPath,
+}: QdrantCollectionDeps): Effect.Effect<QdrantSnapshot[], unknown> {
+  return request("GET", `${collectionPath}/snapshots`).pipe(
+    Effect.flatMap((results) =>
+      attemptSync(() => {
+        if (!Array.isArray(results))
+          throw new Error("Invalid Qdrant snapshot list");
+        return results.map(snapshot);
+      }),
+    ),
+  );
+}
+
+export function deleteSnapshot(
   { request, collectionPath }: QdrantCollectionDeps,
   name: string,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name === "." || name === "..")
-    throw new Error("Invalid Qdrant snapshot name");
-  const result = await request(
+    return Effect.fail(new Error("Invalid Qdrant snapshot name"));
+  return request(
     "DELETE",
     `${collectionPath}/snapshots/${encodeURIComponent(name)}?wait=true`,
+  ).pipe(
+    Effect.flatMap((result) =>
+      result === true
+        ? Effect.void
+        : Effect.fail(new Error("Qdrant snapshot deletion was not completed")),
+    ),
+    Effect.uninterruptible,
   );
-  if (result !== true)
-    throw new Error("Qdrant snapshot deletion was not completed");
 }

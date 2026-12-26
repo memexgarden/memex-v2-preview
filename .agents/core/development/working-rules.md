@@ -18,6 +18,11 @@ These rules apply to every task and every delegated brief.
 - Find the root cause before you fix a problem. Do not add a fallback, a retry,
   a default value or a swallowed error that hides a failure unless the person
   approves it.
+- Never delete a feature without confirmation from the person. A feature is
+  anything that people can use, such as a page, an action, a setting, a command
+  or an API. This includes a part of a feature, and a removal through a
+  refactor, a merge, a conflict or a template sync. Say what people lose, then
+  wait. A request that names the removal is the confirmation.
 - When the main approach is blocked, explain the blocker and the options, then
   wait. Fix clear problems that are in scope without asking.
 - Changes that you did not make belong to someone else. Never revert them.

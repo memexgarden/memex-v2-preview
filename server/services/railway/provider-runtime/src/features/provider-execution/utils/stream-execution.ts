@@ -98,15 +98,11 @@ export function streamExecution(params: {
     });
 
     const setup = Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: () =>
-          params.executionRequests.getExecution(
-            params.userId,
-            params.executionId,
-            { includeLastEventSequence: false },
-          ),
-        catch: (error) => error,
-      });
+      yield* params.executionRequests.getExecution(
+        params.userId,
+        params.executionId,
+        { includeLastEventSequence: false },
+      );
       if (isDisconnected()) {
         closeSubscriber();
         return;
@@ -129,15 +125,11 @@ export function streamExecution(params: {
         ),
         (unsubscribe) => Effect.sync(() => unsubscribe()),
       );
-      const replay = yield* Effect.tryPromise({
-        try: () =>
-          params.eventPublisher.listAfter(
-            params.userId,
-            params.executionId,
-            params.after,
-          ),
-        catch: (error) => error,
-      });
+      const replay = yield* params.eventPublisher.listAfter(
+        params.userId,
+        params.executionId,
+        params.after,
+      );
       if (isDisconnected()) {
         closeSubscriber();
         return;
@@ -145,14 +137,10 @@ export function streamExecution(params: {
       const terminal =
         replay.some(isTerminalEvent) ||
         (params.after > 0 &&
-          (yield* Effect.tryPromise({
-            try: () =>
-              params.storage.hasTerminalEventThrough({
-                userId: params.userId,
-                executionId: params.executionId,
-                sequence: params.after,
-              }),
-            catch: (error) => error,
+          (yield* params.storage.hasTerminalEventThrough({
+            userId: params.userId,
+            executionId: params.executionId,
+            sequence: params.after,
           })));
       if (isDisconnected()) {
         closeSubscriber();

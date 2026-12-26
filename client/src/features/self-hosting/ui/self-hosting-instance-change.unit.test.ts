@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import { AdminUpdateService } from "../services/admin-update-service";
@@ -38,12 +39,20 @@ describe("BackendProfilesPageLogic", () => {
         serverUpdate: { required: true, isAdmin: true, update: RUNNING },
       })),
       requestUpdate: vi.fn(async (): Promise<unknown> => ({ ok: true })),
+      changeServers: vi.fn(async (): Promise<unknown> => ({ ok: true })),
+    };
+    const permissions = {
+      contains: vi.fn(async () => false),
+      request: vi.fn(async () => true),
+      remove: vi.fn(async () => true),
     };
     vi.stubGlobal("chrome", {
+      permissions,
       runtime: {
         sendMessage: ({ action }: { action: string }) => {
           if (action === "server-update-status") return page.readStatus();
           if (action === "request-server-update") return page.requestUpdate();
+          if (action !== "list") return page.changeServers();
           return Promise.resolve({
             ok: true,
             store: { activeProfileId: page.activeProfileId, profiles: [] },
@@ -56,16 +65,15 @@ describe("BackendProfilesPageLogic", () => {
         errorHandling: { events: { emitDetached: captureError } },
       },
     } as never);
-    return { logic, page, captureError };
+    return { logic, page, permissions, captureError };
   }
 
   it("follows the server update again after a profile action fails", async () => {
     const { logic, page } = setup();
     await logic.initialize();
     await vi.advanceTimersByTimeAsync(0);
-    await logic.runProfileAction("switch:p2", async () => {
-      throw new Error("Switch failed");
-    });
+    page.changeServers.mockRejectedValue(new Error("Switch failed"));
+    await logic.runCommand("switch:p2", { action: "switch", profileId: "p2" });
     expect(logic.state.error).toBe("Switch failed");
 
     page.readStatus.mockClear();
@@ -80,12 +88,16 @@ describe("BackendProfilesPageLogic", () => {
     await vi.advanceTimersByTimeAsync(0);
     page.readStatus.mockClear();
 
-    const switched = Promise.withResolvers<void>();
-    const running = logic.runProfileAction("switch:p2", () => switched.promise);
+    const switched = Promise.withResolvers<unknown>();
+    page.changeServers.mockReturnValue(switched.promise);
+    const running = logic.runCommand("switch:p2", {
+      action: "switch",
+      profileId: "p2",
+    });
     await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     expect(page.readStatus).not.toHaveBeenCalled();
 
-    switched.resolve();
+    switched.resolve({ ok: true });
     await running;
     expect(page.readStatus).toHaveBeenCalledTimes(1);
     await logic.cleanup();
@@ -102,7 +114,7 @@ describe("BackendProfilesPageLogic", () => {
 
     const updating = logic.updateServer();
     page.activeProfileId = "p2";
-    await logic.runProfileAction("switch:p2", async () => undefined);
+    await logic.runCommand("switch:p2", { action: "switch", profileId: "p2" });
     await vi.advanceTimersByTimeAsync(0);
     const shown: unknown[] = [];
     logic.subscribe(() => shown.push(logic.state.serverUpdate?.update));
@@ -135,6 +147,65 @@ describe("BackendProfilesPageLogic", () => {
     expect(logic.state.updateServerError).toBe("Status failed");
     expect(logic.state.serverUpdateLoadError).toBeNull();
     expect(captureError).toHaveBeenCalledTimes(1);
+    await logic.cleanup();
+  });
+
+  it("reports a removal that fails after the page closes one time", async () => {
+    const { logic, page, captureError } = setup();
+    const removal = Promise.withResolvers<unknown>();
+    page.changeServers.mockReturnValue(removal.promise);
+    await logic.initialize();
+    const removing = logic.runCommand("remove:p2", {
+      action: "remove",
+      profileId: "p2",
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await logic.cleanup();
+    removal.resolve({ ok: false, error: "Removal failed" });
+    await removing;
+
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ error: new Error("Removal failed") }),
+    );
+  });
+
+  it("takes back a new access when the server is refused after the page closes", async () => {
+    const { logic, page, permissions, captureError } = setup();
+    const answer = Promise.withResolvers<unknown>();
+    page.changeServers.mockReturnValue(answer.promise);
+    await logic.initialize();
+    logic.setOrigin("beta.memex.example");
+    const adding = logic.addServer();
+    await vi.advanceTimersByTimeAsync(0);
+    await logic.cleanup();
+    answer.resolve({ ok: false, error: "Not a Memex server" });
+    await adding;
+
+    expect(permissions.remove).toHaveBeenCalledExactlyOnceWith({
+      origins: [`${ORIGIN_B}/*`],
+    });
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ error: new Error("Not a Memex server") }),
+    );
+  });
+
+  it("shows why a server was refused when the browser keeps the access", async () => {
+    const { logic, page, permissions } = setup();
+    page.changeServers.mockResolvedValue({
+      ok: false,
+      error: "Not a Memex server",
+    });
+    permissions.remove.mockRejectedValue(
+      new Error("You cannot remove required permissions."),
+    );
+    await logic.initialize();
+    logic.setOrigin("beta.memex.example");
+    await logic.addServer();
+
+    expect(logic.state).toMatchObject({
+      error: "Not a Memex server",
+      origin: "beta.memex.example",
+    });
     await logic.cleanup();
   });
 
@@ -192,9 +263,7 @@ describe("StorageCardLogic", () => {
     const logic = new StorageCardLogic({
       adminUpdate: {
         getStorage: ({ publicOrigin }: { publicOrigin: string }) =>
-          publicOrigin === ORIGIN_A
-            ? Promise.resolve(settings)
-            : new Promise(() => undefined),
+          publicOrigin === ORIGIN_A ? Effect.succeed(settings) : Effect.never,
         saveStorage,
       },
       errorHandling: { events: { emitDetached: vi.fn() } },

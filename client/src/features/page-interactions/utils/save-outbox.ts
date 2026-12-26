@@ -1,13 +1,16 @@
 import { Cause, Effect, Result } from "effect";
 import type { PageInteractionsEvent } from "../logic/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { isCloudOutage } from "@/features/core/utils/is-cloud-outage";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
-import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
+import type {
+  QueuedSaveRequest,
+  SaveRequestCounter,
+} from "@/features/save-outbox/storage/types";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
-  SaveContentItemInput,
 } from "@app/common/features/page-interactions/handlers/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import { normalizeFailureMessage } from "./normalize-failure-message";
@@ -15,6 +18,7 @@ import type {
   OperationContext,
   PageInteractionsBackgroundDeps,
 } from "./operation-context";
+import { isStoppedByOutage } from "./is-stopped-by-outage";
 import {
   isSaveContentBatchOutput,
   isSaveContentOutput,
@@ -28,6 +32,7 @@ const SAVE_OUTBOX_REPLAY_BATCH_LIMIT = 25;
 const SAVE_CONTENT_FETCH_MAX_ATTEMPTS = 3;
 const SAVE_OUTBOX_MAX_REPLAY_FAILURES = SAVE_CONTENT_FETCH_MAX_ATTEMPTS - 1;
 const SAVE_OUTBOX_STOPPED_RETRYING_AT = Number.MAX_SAFE_INTEGER;
+const SAVE_OUTBOX_MAX_PAUSE_INTERVALS = 12;
 
 export function getSaveErrorCode(error: unknown): string | undefined {
   const errorCode =
@@ -39,6 +44,14 @@ export function getSaveErrorCode(error: unknown): string | undefined {
 }
 
 type SaveContext = Pick<OperationContext, "deps" | "events">;
+
+interface SaveRequest {
+  payload: SaveContentFunctionInput;
+  source: "direct-save" | "batch-save";
+  userId: string;
+  /** The replay removes the drafts of the note up to this time. */
+  draftSavedAt?: number;
+}
 
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -55,33 +68,86 @@ export function reportFailure(
 }
 
 /**
- * Replaces the queued revisions of a note before the new one is sent. A
- * cleanup that fails later can then only repeat the newest text. The delay
- * keeps the replay away from the running save.
+ * In the web app a component can pass an entity with tracked state (see
+ * `useLogicState`). IndexedDB refuses the proxies in it, and the server gets
+ * JSON anyway.
  */
-export function stageAnnotationRevision(
+const toStoredPayload = (payload: SaveContentFunctionInput) =>
+  Effect.try({
+    try: () => JSON.parse(JSON.stringify(payload)) as SaveContentFunctionInput,
+    catch: (error) => error,
+  });
+
+function queueSaveRequest(
   deps: PageInteractionsBackgroundDeps,
-  params: { payload: SaveContentItemInput; userId: string },
+  { payload, source, userId, draftSavedAt }: SaveRequest,
+  retryDelayMs: number,
 ) {
-  return Effect.suspend(() => {
+  return Effect.gen(function* () {
     const now = Date.now();
-    return deps.storage.saveOutbox.enqueueSaveRequest({
-      ...params,
+    return yield* deps.storage.saveOutbox.enqueueSaveRequest({
       functionName: "save-content-entity",
       publicOrigin: deps.services.runtimeConfig.publicOrigin,
-      source: "direct-save",
-      now,
+      payload: yield* toStoredPayload(payload),
+      userId,
+      source,
+      now: draftSavedAt ?? now,
       attemptCount: 0,
-      nextRetryAt: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
+      nextRetryAt: now + retryDelayMs,
     });
   });
 }
 
-export function clearSavedAnnotation(
+/**
+ * Queues a save before it is sent, so that it survives the end of this
+ * background. For a note this replaces the queued revisions, and a cleanup that
+ * fails later can only repeat the newest text. The delay keeps a replay away
+ * until the sender holds the row.
+ */
+export const stageSaveRequest = (
+  deps: PageInteractionsBackgroundDeps,
+  request: SaveRequest,
+) => queueSaveRequest(deps, request, SAVE_OUTBOX_RETRY_INTERVAL_MS);
+
+/**
+ * Runs `work` while no other background can send the row. The browser frees the
+ * row when the background of its sender ends.
+ */
+export function holdSaveRequest<A>(
+  deps: PageInteractionsBackgroundDeps,
+  id: string,
+  work: Effect.Effect<A, unknown>,
+) {
+  return tryAsync(() =>
+    deps.annotationLocks.request(saveRequestLock(id), () =>
+      Effect.runPromise(work),
+    ),
+  );
+}
+
+const saveRequestLock = (id: string) => JSON.stringify(["save-request", id]);
+
+/** The first request failed. The next replay sends the save again. */
+export function releaseSaveRequest(
+  deps: PageInteractionsBackgroundDeps,
+  { id, error }: { id: string; error: unknown },
+) {
+  return Effect.suspend(() => {
+    const now = Date.now();
+    return deps.storage.saveOutbox.markSaveRequestFailed({
+      id,
+      errorMessage: normalizeFailureMessage(error),
+      now,
+      nextRetryAt: now,
+    });
+  });
+}
+
+export function clearSavedRequest(
   deps: PageInteractionsBackgroundDeps,
   id: string,
 ) {
-  const context = "page-interactions:clear-note-outbox";
+  const context = "page-interactions:clear-save-outbox";
   const outbox = deps.storage.saveOutbox;
   return Effect.gen(function* () {
     const deleted = yield* Effect.result(outbox.deleteSaveRequest(id, true));
@@ -139,37 +205,23 @@ export function publishSaveEvents({
   });
 }
 
+export function reportUnqueuedSave(
+  deps: PageInteractionsBackgroundDeps,
+  error: unknown,
+) {
+  reportFailure(deps, "page-interactions:save-outbox-enqueue", error);
+}
+
 export function enqueueFailedSaveRequest(
   deps: PageInteractionsBackgroundDeps,
-  params: {
-    payload: SaveContentFunctionInput;
-    source: "direct-save" | "batch-save";
-    userId: string;
-    errorCode?: string;
-  },
+  { errorCode, ...request }: SaveRequest & { errorCode?: string },
 ) {
   // Replaying would fail the same way until the user adds credits.
-  if (isSaveCreditsErrorCode(params.errorCode)) return Effect.void;
+  if (isSaveCreditsErrorCode(errorCode)) return Effect.void;
 
-  return Effect.suspend(() => {
-    const now = Date.now();
-    return deps.storage.saveOutbox.enqueueSaveRequest({
-      functionName: "save-content-entity",
-      publicOrigin: deps.services.runtimeConfig.publicOrigin,
-      payload: params.payload,
-      userId: params.userId,
-      source: params.source,
-      now,
-      attemptCount: 0,
-      nextRetryAt: now,
-    });
-  }).pipe(
+  return queueSaveRequest(deps, request, 0).pipe(
     Effect.asVoid,
-    Effect.catch((error) =>
-      Effect.sync(() =>
-        reportFailure(deps, "page-interactions:save-outbox-enqueue", error),
-      ),
-    ),
+    Effect.catch((error) => Effect.sync(() => reportUnqueuedSave(deps, error))),
   );
 }
 
@@ -221,6 +273,44 @@ function readSaveReply(
   }
 }
 
+/** The count that sets the pause of an outage. */
+const outageCounterOf = (row: QueuedSaveRequest): SaveRequestCounter =>
+  // Every failure of an image upload counts as an attempt.
+  row.functionName === "upload-image" ? "attemptCount" : "outageCount";
+
+/** An outage gets longer pauses without an end. Other failures stop soon. */
+function planRetry(
+  request: QueuedSaveRequest,
+  { isDown, failedAt }: { isDown: boolean; failedAt: number },
+) {
+  const { attemptCount, outageCount = 0 } = request;
+  const after = (intervals: number) =>
+    failedAt +
+    SAVE_OUTBOX_RETRY_INTERVAL_MS *
+      Math.min(SAVE_OUTBOX_MAX_PAUSE_INTERVALS, intervals);
+  if (request.functionName === "upload-image") {
+    // Asset bytes exist only on this device, so an upload never stops.
+    return {
+      counter: outageCounterOf(request),
+      nextRetryAt: after(2 ** attemptCount),
+    };
+  }
+  if (isDown) {
+    // The timer already waits one interval before the first repeat.
+    return {
+      counter: outageCounterOf(request),
+      nextRetryAt: after(2 ** outageCount - 1),
+    };
+  }
+  return {
+    counter: "attemptCount",
+    nextRetryAt:
+      attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
+        ? SAVE_OUTBOX_STOPPED_RETRYING_AT
+        : failedAt,
+  } as const;
+}
+
 export function withAnnotationWrite<A>(
   deps: PageInteractionsBackgroundDeps,
   key: { userId: string; annotationId: string },
@@ -244,42 +334,59 @@ export function withAnnotationWrite<A>(
   );
 }
 
+/**
+ * True for a save that failed and waits for its next replay. Only the pause or
+ * the lease of a replay keeps it back, and the lock of the row stops a second
+ * sender. A save without a failure can still be on its way.
+ */
+const waitsAfterFailure = (row: QueuedSaveRequest) =>
+  row.nextRetryAt !== SAVE_OUTBOX_STOPPED_RETRYING_AT &&
+  row.lastErrorMessage !== undefined;
+
+/** Returns true when the next batch has to follow now. */
 function replayQueuedSaveRequests({
   ctx,
   signal,
   userId,
+  endsPauses,
 }: {
   ctx: SaveContext;
   signal: AbortSignal;
   userId: string;
-}) {
+  endsPauses: boolean;
+}): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
     const { services, storage } = ctx.deps;
 
     // This read-write transaction leases the batch. Cleanup must not
     // interrupt a claim, a submitted request, or its final storage update.
     const now = Date.now();
-    const requests = yield* tryAsync(() =>
-      storage.saveOutbox.listDueSaveRequests({
-        userId,
-        publicOrigin: services.runtimeConfig.publicOrigin,
-        now,
-        leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
-        limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
-      }),
-    );
+    const requests = yield* storage.saveOutbox.claimSaveRequests({
+      userId,
+      publicOrigin: services.runtimeConfig.publicOrigin,
+      isDue: (row) =>
+        row.nextRetryAt <= now ||
+        isStoppedByOutage(row) ||
+        (endsPauses && waitsAfterFailure(row)),
+      leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
+      limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
+      // The next pause of these saves is then short again.
+      resetsCounter: endsPauses ? outageCounterOf : undefined,
+    });
+    let arrivedCount = 0;
+    let hasFailure = false;
 
-    for (const request of requests) {
+    for (const claimed of requests) {
       const data =
-        request.functionName === "save-content-entity" &&
-        "data" in request.payload
-          ? request.payload.data
+        claimed.functionName === "save-content-entity" &&
+        "data" in claimed.payload
+          ? claimed.payload.data
           : undefined;
       const annotationId =
         data && "type" in data && data.type === "annotation"
           ? data.id
           : undefined;
-      const replay = () =>
+      const send = (request: QueuedSaveRequest) =>
         Effect.gen(function* () {
           const session = yield* tryAsync(() =>
             services.auth.getCurrentSession({
@@ -337,26 +444,25 @@ function replayQueuedSaveRequests({
           }
 
           if (failure) {
+            hasFailure = true;
             const { error, remainingBatch } = failure;
             const failedAt = Date.now();
-            // Asset bytes exist only on this device. Back off to hourly
-            // retries so a prolonged outage cannot exhaust the save budget.
-            const nextRetryAt =
-              request.functionName === "upload-image"
-                ? failedAt +
-                  SAVE_OUTBOX_RETRY_INTERVAL_MS *
-                    Math.min(12, 2 ** request.attemptCount)
-                : request.attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
-                  ? SAVE_OUTBOX_STOPPED_RETRYING_AT
-                  : failedAt;
+            const isDown = Result.isFailure(reply) && isCloudOutage(error);
+            const errorMessage = normalizeFailureMessage(error);
             yield* storage.saveOutbox.markSaveRequestFailed({
+              ...planRetry(request, { isDown, failedAt }),
               id: request.id,
-              errorMessage: normalizeFailureMessage(error),
+              errorMessage,
               payload: remainingBatch,
               now: failedAt,
-              nextRetryAt,
             });
-            reportFailure(ctx.deps, REPLAY_CONTEXT, error);
+            // One outage can last for many repeats with the same error.
+            if (
+              !isDown ||
+              !claimed.outageCount ||
+              request.lastErrorMessage !== errorMessage
+            )
+              reportFailure(ctx.deps, REPLAY_CONTEXT, error);
           } else {
             if (annotationId && !Result.isFailure(reply)) {
               yield* ctx.deps.annotationBackups.removeDraft({
@@ -366,15 +472,34 @@ function replayQueuedSaveRequests({
               });
             }
             yield* storage.saveOutbox.deleteSaveRequest(request.id);
+            arrivedCount += 1;
           }
           yield* publishSaveEvents({ ctx, signal, userId, events });
           return true;
         });
+      const replay = () =>
+        tryAsync(() =>
+          ctx.deps.annotationLocks.request(
+            saveRequestLock(claimed.id),
+            { ifAvailable: true },
+            (lock) =>
+              Effect.runPromise(
+                Effect.gen(function* () {
+                  if (!lock) return true;
+                  // Another sender can have finished the row since the claim.
+                  const request = yield* storage.saveOutbox.getSaveRequest(
+                    claimed.id,
+                  );
+                  return request?.updatedAt === claimed.updatedAt
+                    ? yield* send(request)
+                    : true;
+                }),
+              ),
+          ),
+        );
       const keepGoing = yield* annotationId
         ? withAnnotationWrite(ctx.deps, { userId, annotationId }, (rows) => {
-            if (rows[0]?.id === request.id) {
-              if (rows[0].attemptCount !== request.attemptCount)
-                return Effect.succeed(true);
+            if (rows[0]?.id === claimed.id) {
               return Effect.gen(function* () {
                 for (const older of rows.slice(1)) {
                   yield* storage.saveOutbox.deleteSaveRequest(older.id, true);
@@ -383,7 +508,7 @@ function replayQueuedSaveRequests({
               });
             }
             return storage.saveOutbox
-              .deleteSaveRequest(request.id, true)
+              .deleteSaveRequest(claimed.id, true)
               .pipe(Effect.as(true));
           })
         : replay();
@@ -397,12 +522,23 @@ function replayQueuedSaveRequests({
         events: [{ type: "queuedSavesReplayed" }],
       });
     }
+    return (
+      endsPauses &&
+      requests.length === SAVE_OUTBOX_REPLAY_BATCH_LIMIT &&
+      arrivedCount > 0 &&
+      !hasFailure
+    );
   });
 }
+
+/** The account of the last replay. The next one skips the same account. */
+export type ReplayedAccount = { userId?: string };
 
 export function replayQueuedSaveRequestsAndReport(
   ctx: SaveContext,
   signal: AbortSignal,
+  replayed: ReplayedAccount,
+  { endsPauses = false } = {},
 ) {
   // A pending interruption can hide a failure when the claim finishes.
   // Keep reporting inside the mask and release only the account lookup.
@@ -412,8 +548,17 @@ export function replayQueuedSaveRequestsAndReport(
         tryAsync(() => ctx.deps.services.auth.getCurrentUser()),
       );
       if (signal.aborted) return yield* Effect.interrupt;
-      if (!user?.uid) return;
-      yield* replayQueuedSaveRequests({ ctx, signal, userId: user.uid });
+      if (!user?.uid || user.uid === replayed.userId) return;
+      replayed.userId = user.uid;
+      const replayBatch = () =>
+        replayQueuedSaveRequests({
+          ctx,
+          signal,
+          userId: user.uid,
+          endsPauses,
+        });
+      let mayHaveMore = yield* replayBatch();
+      while (mayHaveMore && !signal.aborted) mayHaveMore = yield* replayBatch();
     }).pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() => {

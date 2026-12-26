@@ -1,3 +1,5 @@
+import type { EnrichContentInput } from "@app/common/features/cloud-functions/services/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { ContentEnrichmentLogic } from "./content-enrichment-logic";
 
 export const stored = (metadata: object = {}, type = "reddit") => ({
@@ -61,6 +63,7 @@ export function createContentEnrichment(
       failureInbox: { recordAsyncIngestionFailure: record("failureInbox") },
     },
     services: {
+      workOwnership: { hold: (_key: string, work: unknown) => work },
       logger: {
         warn: (message: string) => warnings.push(message),
         error: () => undefined,
@@ -98,12 +101,16 @@ export function createContentEnrichment(
       },
     },
   };
+  const logic = new ContentEnrichmentLogic(deps as never);
   return {
     calls,
     inputs,
     tracked,
     captured,
     warnings,
-    logic: new ContentEnrichmentLogic(deps as never),
+    logic: {
+      enrichContent: (payload: EnrichContentInput) =>
+        runBoundaryEffect(logic.enrichContent(payload)),
+    },
   };
 }

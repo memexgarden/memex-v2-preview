@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -9,6 +10,7 @@ import {
   twoFactor,
 } from "better-auth/plugins";
 import { verifyFirebasePassword } from "./firebase-password.mjs";
+import { providerTimeLimit } from "./provider-requests.mjs";
 
 const socialSignIn = (path) =>
   path === "/callback/:id" || path === "/sign-in/social";
@@ -59,6 +61,10 @@ export const reservedEmail = (email) =>
   typeof email === "string" &&
   (/@[^@]*\.invalid$/i.test(email.trim()) ||
     /^(?:anonymous|agent)-[0-9a-f-]{36}@memex\.garden$/i.test(email.trim()));
+
+// The metadata of the account that the current sign-up creates. Better Auth
+// stores it with the account, so a failure leaves neither and a retry works.
+export const signUpMetadata = new AsyncLocalStorage();
 
 export async function createIdentity({
   pool,
@@ -137,11 +143,22 @@ export async function createIdentity({
         ],
       },
     },
-    user: { changeEmail: { enabled: true } },
+    user: {
+      changeEmail: { enabled: true },
+      additionalFields: {
+        user_metadata: {
+          type: "json",
+          required: false,
+          input: false,
+          returned: false,
+        },
+      },
+    },
     socialProviders,
     plugins: [
       anonymous({ disableDeleteAnonymousUser: true }),
       ...(providers.length ? [genericOAuth({ config: providers })] : []),
+      providerTimeLimit(),
       memexTwoFactor(),
       bearer({ requireSignature: true }),
       // Sign-in links (sign-in-link.mjs). Its HTTP endpoints are not
@@ -168,6 +185,14 @@ export async function createIdentity({
       }),
     },
     databaseHooks: {
+      user: {
+        create: {
+          async before() {
+            const metadata = signUpMetadata.getStore();
+            return metadata && { data: { user_metadata: metadata } };
+          },
+        },
+      },
       session: {
         create: {
           async before(session, ctx) {

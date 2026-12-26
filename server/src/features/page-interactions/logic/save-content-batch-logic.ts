@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -11,16 +13,23 @@ import {
   type SaveContentItemInput,
   type SaveContentReceiptOutput,
 } from "../utils/save-content-entity-shared";
-import { assertQueuedSaveContentPayload } from "~/features/core/utils/assert-queued-save-content-payload";
 import { assertReceiptModeCanRun } from "../utils/assert-receipt-mode-can-run";
-import { claimQueuedSaveContentBulkImportItem } from "../utils/claim-queued-save-content-bulk-import-item";
+import {
+  runSaveContentBulkImportItem,
+  type SaveContentBulkImportItemResult,
+  type SaveContentBulkImportItemRun,
+} from "../utils/run-save-content-bulk-import-item";
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
-import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
+import { mapMutationsWithConcurrencyEffect } from "../../core/utils/map-with-concurrency";
+import { requireSaveTurns } from "../utils/run-in-save-turn";
 import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save-task";
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
-import { triggerSaveContentBulkImportRunnerBestEffort } from "../utils/trigger-save-content-bulk-import-runner-best-effort";
+import {
+  failSaveContentBulkImport,
+  triggerSaveContentBulkImportRunner,
+} from "../utils/trigger-save-content-bulk-import-runner";
 import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
   SaveContentEntityWithProcessingRequestOperation,
@@ -28,7 +37,6 @@ import type {
   SaveBatchProcessingOperations,
   SaveBatchQueueRuntime,
   SaveBatchItem,
-  SaveQueuedItem,
 } from "./types";
 
 function getErrorCode(error: unknown): string | undefined {
@@ -41,10 +49,16 @@ function getErrorCode(error: unknown): string | undefined {
 }
 
 type SaveContentBatchLogicDeps = {
-  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  storage: Pick<
+    FunctionHandlerDeps["storage"],
+    "contentProcessing" | "pageInteractions"
+  >;
   services: Pick<
     FunctionHandlerDeps["services"],
-    "saveContentBulkImportRunner" | "logger" | "edgeRuntime"
+    | "backendSentry"
+    | "edgeRuntime"
+    | "saveContentBulkImportRunner"
+    | "workOwnership"
   >;
 };
 
@@ -56,180 +70,179 @@ export class SaveContentBatchLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async saveContentEntityBatch(
+  saveContentEntityBatch(
     payload: SaveContentBatchInput,
     runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
-  ): Promise<SaveContentBatchOutput> {
+  ): Effect.Effect<SaveContentBatchOutput, unknown> {
     if (shouldQueueSaveContentBatch(payload)) {
       return this.queueSaveContentBulkImportBatch(payload, runtime);
     }
 
-    const results = await mapWithConcurrency({
+    return mapMutationsWithConcurrencyEffect({
       items: payload.items,
       concurrency: SAVE_CONTENT_BATCH_CONCURRENCY,
-      mapper: async (item): Promise<SaveContentBatchResult> => {
-        try {
-          const result = await saveContentEntity(item);
-          return {
-            ok: true,
-            entity: result.entity,
-            isNew: result.isNew,
-          };
-        } catch (error) {
-          const errorCode = getErrorCode(error);
-          return {
-            ok: false,
-            error: getBatchSaveErrorMessage(error),
-            ...(errorCode ? { errorCode } : {}),
-          };
-        }
-      },
-    });
-
-    return { results };
+      mapper: (item) =>
+        attemptWrite(async () => saveContentEntity(item)).pipe(
+          Effect.match({
+            onSuccess: (result): SaveContentBatchResult => ({
+              ok: true,
+              entity: result.entity,
+              isNew: result.isNew,
+            }),
+            onFailure: (error): SaveContentBatchResult => {
+              const errorCode = getErrorCode(error);
+              return {
+                ok: false,
+                error: getBatchSaveErrorMessage(error),
+                ...(errorCode ? { errorCode } : {}),
+              };
+            },
+          }),
+        ),
+    }).pipe(Effect.map((results) => ({ results })));
   }
 
-  private async queueSaveContentBulkImportBatch(
+  /** An import that has a request reaches the workers or ends as failed. */
+  private queueSaveContentBulkImportBatch(
     payload: SaveContentBatchInput,
     runtime: SaveBatchQueueRuntime,
-  ): Promise<SaveContentBatchOutput> {
-    const parentRequest = await runtime.createRequest({
-      payload,
-      source: SAVE_CONTENT_BULK_IMPORT_SOURCE,
-      status: "running",
-      currentStage: "fetch",
-      resultPayload: {
-        totalItems: payload.items.length,
-        queuedItems: 0,
-        processedItems: 0,
-        failedItems: 0,
-      },
-    });
-
-    const queuedItems = await mapWithConcurrency({
-      items: payload.items,
-      concurrency: SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY,
-      mapper: async (item, index) => {
-        return runtime.createQueuedChild({
-          parentRequestId: parentRequest.id,
-          payload: item,
-          source: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
-          userId: runtime.userId,
+  ): Effect.Effect<SaveContentBatchOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const parentRequest = yield* attempt(() =>
+        runtime.createRequest({
+          payload,
+          source: SAVE_CONTENT_BULK_IMPORT_SOURCE,
+          status: "running",
+          currentStage: "fetch",
           resultPayload: {
-            batchIndex: index,
+            totalItems: payload.items.length,
+            queuedItems: 0,
+            processedItems: 0,
+            failedItems: 0,
           },
-        });
-      },
-    });
+        }),
+      );
+      const importRun = {
+        deps: this.deps,
+        parentRequestId: parentRequest.id,
+        failStage: runtime.failStage,
+      };
 
-    await runtime.patchResult({
-      requestId: parentRequest.id,
-      resultPatch: {
-        queuedItems: queuedItems.length,
-      },
-    });
-    await triggerSaveContentBulkImportRunnerBestEffort({
-      deps: this.deps,
-      parentRequestId: parentRequest.id,
-      requestedCount: queuedItems.length,
-    });
+      const queuedItems = yield* this.queueBulkImportItems({
+        items: payload.items,
+        parentRequestId: parentRequest.id,
+        runtime,
+      }).pipe(
+        Effect.tapError((error) =>
+          failSaveContentBulkImport({ ...importRun, error }).pipe(
+            // The caller gets the first error.
+            Effect.catch((failure) =>
+              Effect.sync(() => {
+                this.deps.services.backendSentry.captureException(failure, {
+                  context: "save-content-bulk-import:record-failure",
+                  extras: { parentRequestId: parentRequest.id },
+                });
+              }),
+            ),
+          ),
+        ),
+      );
+      yield* triggerSaveContentBulkImportRunner(importRun);
 
-    const processingRequestIds = queuedItems.map((item) => item.id);
-
-    return {
-      results: queuedItems.map((item): SaveContentBatchResult => ({
-        ok: true,
-        queued: true,
-        processingRequestId: item.id,
-        parentProcessingRequestId: parentRequest.id,
-      })),
-      bulkImport: {
-        parentProcessingRequestId: parentRequest.id,
-        processingRequestIds,
-      },
-    };
+      return {
+        results: queuedItems.map((item): SaveContentBatchResult => ({
+          ok: true,
+          queued: true,
+          processingRequestId: item.id,
+          parentProcessingRequestId: parentRequest.id,
+        })),
+        bulkImport: {
+          parentProcessingRequestId: parentRequest.id,
+          processingRequestIds: queuedItems.map((item) => item.id),
+        },
+      };
+    }).pipe(Effect.uninterruptible);
   }
 
-  async processQueuedSaveContentBulkImportItem(params: {
-    failStage: SaveBatchProcessingOperations["failStage"];
-    itemRequestId: string;
-    claimUserId?: string;
-    staleAfterMs: number;
-    saveContentEntityWithProcessingRequest: SaveQueuedItem;
-  }): Promise<{
-    claimed: boolean;
-    failed: boolean;
-    parentRequestId?: string;
-  }> {
-    const claimedItem = await claimQueuedSaveContentBulkImportItem({
-      deps: this.deps,
-      itemRequestId: params.itemRequestId,
-      claimUserId: params.claimUserId,
-      staleAfterMs: params.staleAfterMs,
-    });
-    if (!claimedItem) {
-      return { claimed: false, failed: false };
-    }
-
-    try {
-      assertQueuedSaveContentPayload(claimedItem.original_payload);
-      await params.saveContentEntityWithProcessingRequest({
-        payload: withForcedRetryProcessing(claimedItem.original_payload),
-        userId: claimedItem.user_id,
-        processingRequestId: claimedItem.id,
-      });
-      return {
-        claimed: true,
-        failed: false,
-        parentRequestId: claimedItem.parent_request_id ?? undefined,
-      };
-    } catch (error) {
-      await params.failStage({
-        requestId: claimedItem.id,
-        error,
-      });
-      return {
-        claimed: true,
-        failed: true,
-        parentRequestId: claimedItem.parent_request_id ?? undefined,
-      };
-    }
+  private queueBulkImportItems(params: {
+    items: SaveContentBatchInput["items"];
+    parentRequestId: string;
+    runtime: SaveBatchQueueRuntime;
+  }): Effect.Effect<{ id: string }[], unknown> {
+    const { items, parentRequestId, runtime } = params;
+    return mapMutationsWithConcurrencyEffect({
+      items,
+      concurrency: SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY,
+      mapper: (item, index) =>
+        attempt(() =>
+          runtime.createQueuedChild({
+            parentRequestId,
+            payload: item,
+            source: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+            userId: runtime.userId,
+            resultPayload: {
+              batchIndex: index,
+            },
+          }),
+        ),
+    }).pipe(
+      Effect.tap((queuedItems) =>
+        attempt(() =>
+          runtime.patchResult({
+            requestId: parentRequestId,
+            resultPatch: { queuedItems: queuedItems.length },
+          }),
+        ),
+      ),
+    );
   }
 
-  async refreshSaveContentBulkImportParent(params: {
+  processQueuedSaveContentBulkImportItem(
+    params: SaveContentBulkImportItemRun,
+  ): Effect.Effect<SaveContentBulkImportItemResult, unknown> {
+    return runSaveContentBulkImportItem(this.deps, params);
+  }
+
+  refreshSaveContentBulkImportParent(params: {
     operations: Pick<
       SaveBatchProcessingOperations,
       "completePipeline" | "patchResult"
     >;
     parentRequestId: string;
-  }): Promise<void> {
-    const summary = await summarizeSaveContentBulkImportChildren({
-      deps: this.deps,
-      parentRequestId: params.parentRequestId,
-    });
-    const resultPatch = {
-      totalItems: summary.total,
-      processedItems: summary.processed,
-      failedItems: summary.failed,
-      pendingItems: summary.pending,
-    };
-
-    if (summary.total > 0 && summary.pending === 0) {
-      await params.operations.completePipeline({
-        requestId: params.parentRequestId,
-        resultPatch,
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const summary = yield* summarizeSaveContentBulkImportChildren({
+        deps: this.deps,
+        parentRequestId: params.parentRequestId,
       });
-      return;
-    }
+      const resultPatch = {
+        totalItems: summary.total,
+        processedItems: summary.processed,
+        failedItems: summary.failed,
+        pendingItems: summary.pending,
+      };
 
-    await params.operations.patchResult({
-      requestId: params.parentRequestId,
-      resultPatch,
+      if (summary.total > 0 && summary.pending === 0) {
+        yield* attemptWrite(() =>
+          params.operations.completePipeline({
+            requestId: params.parentRequestId,
+            resultPatch,
+          }),
+        );
+        return;
+      }
+
+      yield* attemptWrite(() =>
+        params.operations.patchResult({
+          requestId: params.parentRequestId,
+          resultPatch,
+        }),
+      );
     });
   }
 
-  async saveContentEntityReceipt(
+  saveContentEntityReceipt(
     payload: SaveContentItemInput,
     runtime: {
       createRequest: SaveBatchProcessingOperations["createRequest"];
@@ -239,31 +252,34 @@ export class SaveContentBatchLogic extends Logic<
         processingRequestId: string;
       }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
     },
-  ): Promise<SaveContentReceiptOutput> {
-    assertReceiptModeCanRun(payload);
+  ): Effect.Effect<SaveContentReceiptOutput, unknown> {
+    const { services } = this.deps;
+    return Effect.gen(function* () {
+      yield* attemptSync(() => assertReceiptModeCanRun(payload));
+      yield* requireSaveTurns(payload, services);
 
-    const processingRequest = await runtime.createRequest({
-      payload,
-      retryFailedMatchingPayload: true,
-      source: getSaveContentProcessingRequestSource(payload),
-    });
-    const retryPayload = processingRequest.retried
-      ? withForcedRetryProcessing(payload)
-      : payload;
+      const processingRequest = yield* attemptWrite(() =>
+        runtime.createRequest({
+          payload,
+          retryFailedMatchingPayload: true,
+          source: getSaveContentProcessingRequestSource(payload),
+        }),
+      );
+      const retryPayload = processingRequest.retried
+        ? withForcedRetryProcessing(payload)
+        : payload;
 
-    scheduleReceiptModeSaveTask({
-      edgeRuntime: this.deps.services.edgeRuntime,
-      promise: runtime.save({
-        payload: retryPayload,
+      scheduleReceiptModeSaveTask({
+        edgeRuntime: services.edgeRuntime,
+        promise: runtime.save({
+          payload: retryPayload,
+          processingRequestId: processingRequest.id,
+        }),
+        backgroundTaskTracker: runtime.backgroundTaskTracker,
         processingRequestId: processingRequest.id,
-      }),
-      backgroundTaskTracker: runtime.backgroundTaskTracker,
-      processingRequestId: processingRequest.id,
-    });
+      });
 
-    return {
-      ok: true,
-      processingRequestId: processingRequest.id,
-    };
+      return { ok: true as const, processingRequestId: processingRequest.id };
+    }).pipe(Effect.uninterruptible);
   }
 }

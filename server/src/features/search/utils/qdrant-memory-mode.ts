@@ -9,7 +9,7 @@ const QDRANT_DENSE_QUANTIZATION_CONFIG = {
   },
 } as const;
 
-type QdrantMemoryMode = "disk" | "tenant" | "balanced" | "ram";
+type QdrantMemoryMode = "disk" | "tenant" | "tenant-ram" | "balanced" | "ram";
 
 interface QdrantMemoryModeProfile {
   mode: QdrantMemoryMode;
@@ -20,6 +20,12 @@ interface QdrantMemoryModeProfile {
   payloadIndexOnDisk: boolean;
 }
 
+export function isTenantScopedQdrantMemoryMode(
+  mode: QdrantMemoryMode,
+): boolean {
+  return mode === "tenant" || mode === "tenant-ram";
+}
+
 export function resolveQdrantMemoryModeProfile(): QdrantMemoryModeProfile {
   const raw = getEnv("MEMEX_PERF_QDRANT_MEMORY_MODE").trim().toLowerCase();
   if (!raw || raw === "tenant") {
@@ -28,6 +34,19 @@ export function resolveQdrantMemoryModeProfile(): QdrantMemoryModeProfile {
     return {
       mode: "tenant",
       quantizationAlwaysRam: false,
+      onDiskPayload: true,
+      sparseIndexOnDisk: false,
+      hnswOnDisk: false,
+      payloadIndexOnDisk: true,
+    };
+  }
+  if (raw === "tenant-ram") {
+    // Keep tenant-scoped HNSW, lexical index, and int8 quantized vectors in RAM
+    // while leaving raw float32 vectors, point payloads, and non-tenant payload
+    // indexes on disk.
+    return {
+      mode: "tenant-ram",
+      quantizationAlwaysRam: true,
       onDiskPayload: true,
       sparseIndexOnDisk: false,
       hnswOnDisk: false,
@@ -65,7 +84,7 @@ export function resolveQdrantMemoryModeProfile(): QdrantMemoryModeProfile {
     };
   }
   throw new Error(
-    `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${raw}": expected disk, tenant, balanced, or ram`,
+    `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${raw}": expected disk, tenant, tenant-ram, balanced, or ram`,
   );
 }
 

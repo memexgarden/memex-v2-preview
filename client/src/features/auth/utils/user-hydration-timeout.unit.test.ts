@@ -1,9 +1,18 @@
 import { Cause, Effect, Exit } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  withUserHydrationTimeout,
-  withUserHydrationTimeoutEffect,
-} from "./user-hydration-timeout";
+import { withUserHydrationTimeoutEffect } from "./user-hydration-timeout";
+
+const withUserHydrationTimeout = <A>(
+  operation: Promise<A>,
+  description: string,
+) =>
+  runBoundaryEffect(
+    withUserHydrationTimeoutEffect(
+      Effect.tryPromise({ try: () => operation, catch: (error) => error }),
+      description,
+    ),
+  );
 
 describe("withUserHydrationTimeout", () => {
   beforeEach(() => {

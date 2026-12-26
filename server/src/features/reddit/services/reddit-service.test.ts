@@ -1,4 +1,5 @@
 // The posts and the subreddit are captured Reddit3 responses.
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   loadRedditFixture,
@@ -298,11 +299,14 @@ it("reads the rate limit headers", () => {
   `);
 });
 
+const resolveShareUrl = (url: string) =>
+  Effect.runPromise(createService().resolveShareUrl(url));
+
 it("follows a share link to its post", async () => {
   responses[shareUrl] = () => redirected(postUrl);
 
-  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
-  expect(await createService().resolveShareUrl(postUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(postUrl)).toBe(postUrl);
   expect(requests).toEqual([{ url: shareUrl, redirect: "follow" }]);
 });
 
@@ -314,19 +318,69 @@ it("reads the redirect header when the followed share link stays a share link", 
       headers: { location: "/r/videos/comments/1r46b4r/title/" },
     });
 
-  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(shareUrl)).toBe(postUrl);
+});
+
+it("closes the pages of a share link, also when a close hangs or fails", async () => {
+  const closed: string[] = [];
+  const closes: Record<string, () => Promise<void>> = {
+    follow: () => new Promise(() => undefined),
+    manual: () => Promise.reject(new Error("The connection was reset")),
+  };
+  const openPage = (name: string, url: string, headers?: HeadersInit) => {
+    const response = new Response(
+      new ReadableStream({
+        cancel: () => {
+          closed.push(name);
+          return closes[name]();
+        },
+      }),
+      { headers },
+    );
+    Object.defineProperty(response, "url", { value: url });
+    return response;
+  };
+  responses[`follow ${shareUrl}`] = () => openPage("follow", shareUrl);
+  responses[`manual ${shareUrl}`] = () =>
+    openPage("manual", shareUrl, { location: postUrl });
+
+  expect(await resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(closed).toEqual(["follow", "manual"]);
 });
 
 it("reports a share link that does not lead to a post", async () => {
   responses[shareUrl] = () => redirected("https://www.reddit.com/login", 200);
 
-  await expect(createService().resolveShareUrl(shareUrl)).rejects.toThrow(
+  await expect(resolveShareUrl(shareUrl)).rejects.toThrow(
     `Reddit share URL did not resolve to a post URL: ${shareUrl}`,
   );
   responses = {};
-  await expect(createService().resolveShareUrl(shareUrl)).rejects.toThrow(
+  await expect(resolveShareUrl(shareUrl)).rejects.toThrow(
     `Failed to resolve Reddit share URL: refused ${shareUrl}`,
   );
+});
+
+it("stops a share link that does not answer", async () => {
+  vi.useFakeTimers();
+  try {
+    let request: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", (_url: string, { signal }: RequestInit) => {
+      request = signal;
+      return new Promise((_resolve, reject) =>
+        signal?.addEventListener("abort", () =>
+          reject(new Error("This operation was aborted")),
+        ),
+      );
+    });
+    const expected = expect(resolveShareUrl(shareUrl)).rejects.toThrow(
+      "Failed to resolve Reddit share URL: This operation was aborted",
+    );
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expected;
+    expect(request?.aborted).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("takes the audio with the highest bitrate from the video manifests", async () => {
@@ -350,7 +404,7 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
         "https://v.redd.it/three/DASH_720.mp4",
         "https://example.com/one.mp4",
         undefined,
-      ].map((url) => service.resolveVideoAudioFileUrl(url)),
+      ].map((url) => Effect.runPromise(service.resolveVideoAudioFileUrl(url))),
     ),
   ).toEqual([
     "https://v.redd.it/one/CMAF_AUDIO_128.mp4",
@@ -363,19 +417,19 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
 
 it("takes the type of a remote asset from its bytes", async () => {
   const service = createService();
+  const fetchAsset = (sourceUrl: string) =>
+    Effect.runPromise(service.fetchRemoteAsset(sourceUrl));
   const url = "https://i.redd.it/file";
   const mp4 = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 1]);
   responses[url] = () => new Response(mp4);
-  expect(await service.fetchRemoteAsset(url)).toEqual({
+  expect(await fetchAsset(url)).toEqual({
     bytes: mp4,
     contentType: "video/mp4",
   });
   responses[url] = () => new Response(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]));
-  expect((await service.fetchRemoteAsset(url)).contentType).toBe("video/webm");
+  expect((await fetchAsset(url)).contentType).toBe("video/webm");
   responses[url] = () => new Response("text");
-  await expect(service.fetchRemoteAsset(url)).rejects.toThrow(
-    "not a supported media type",
-  );
+  await expect(fetchAsset(url)).rejects.toThrow("not a supported media type");
   responses[url] = () => new Response("", { status: 404 });
-  await expect(service.fetchRemoteAsset(url)).rejects.toThrow("status 404");
+  await expect(fetchAsset(url)).rejects.toThrow("status 404");
 });

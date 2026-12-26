@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { createHighlightAnimatorServices } from "./create-highlight-animator-services";
 
 afterEach(() => {
@@ -18,9 +20,10 @@ it("loads a page with a fetch that refuses another receiver, as in a browser", a
   const { proxy } = createHighlightAnimatorServices();
   const url = "https://memex.garden/";
 
-  const frame = await proxy.fetchFrameHtml(url, new AbortController().signal);
-  const resource = await proxy.fetchResource(url);
+  const [frame, resource] = await runBoundaryEffect(
+    Effect.all([proxy.fetchFrameHtml(url), proxy.fetchResource(url)]),
+  );
 
-  expect(await frame.text()).toBe(`Page of ${url}`);
-  expect(await resource.text()).toBe(`Page of ${url}`);
+  expect(frame).toEqual({ ok: true, status: 200, text: `Page of ${url}` });
+  expect(await resource?.text()).toBe(`Page of ${url}`);
 });

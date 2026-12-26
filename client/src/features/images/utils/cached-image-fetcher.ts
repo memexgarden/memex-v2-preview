@@ -105,7 +105,7 @@ export class CachedImageFetcher {
       if (count < this.cacheLimit) return;
       const oldest = yield* this.storage.getOldestImages(10);
       for (const image of oldest) {
-        yield* cacheRead(() => this.storage.deleteImage(image.url));
+        yield* this.storage.deleteImage(image.url);
       }
     });
   }
@@ -207,7 +207,7 @@ export class CachedImageFetcher {
       if (!read || !image) return yield* Effect.interrupt;
       const updated = { ...image, lastAccessed: Date.now() };
       yield* cacheRead(() => {
-        read.cacheWrite = this.storage.cacheImage(updated);
+        read.cacheWrite = runCacheRead(this.storage.cacheImage(updated));
         return read.cacheWrite;
       });
       yield* this.httpService.assertCacheAccess(url);
@@ -247,7 +247,7 @@ export class CachedImageFetcher {
     // A submitted IndexedDB put must finish before the delete.
     const invalidation = Effect.runPromise(
       cacheRead(() => Promise.allSettled(writes)).pipe(
-        Effect.andThen(() => cacheRead(() => this.storage.deleteImage(url))),
+        Effect.andThen(this.storage.deleteImage(url)),
         Effect.ensuring(
           Effect.sync(() => {
             this.invalidations.delete(url);

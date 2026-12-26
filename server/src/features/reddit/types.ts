@@ -1,9 +1,10 @@
+import type { Effect } from "effect";
 import type {
   RedditContentEntity,
   SubredditContentEntity,
 } from "@app/common/features/page-interactions/types";
 
-export interface RedditFetchResponse {
+interface RedditFetchResponse {
   data: {
     children: {
       data: RedditContentEntity;
@@ -125,15 +126,26 @@ export type RedditRemoteAsset = {
 };
 
 export interface RedditServiceInterface {
-  fetchRedditPost(permalink: string): Promise<RedditFetchResponse>;
-  fetchPostByUrl(url: string): Promise<FetchRedditPostByUrlResult>;
-  fetchSubredditByName(name: string): Promise<FetchSubredditByNameResult>;
-  fetchRemoteAsset(sourceUrl: string): Promise<RedditRemoteAsset>;
+  fetchPostByUrl(
+    url: string,
+  ): Effect.Effect<FetchRedditPostByUrlResult, unknown>;
+  fetchSubredditByName(
+    name: string,
+  ): Effect.Effect<FetchSubredditByNameResult, unknown>;
+  fetchRemoteAsset(
+    sourceUrl: string,
+  ): Effect.Effect<RedditRemoteAsset, unknown>;
   resolveVideoAudioFileUrl(
     videoUrl: string | undefined,
-  ): Promise<string | undefined>;
-  resolveShareUrl(url: string): Promise<string>;
+  ): Effect.Effect<string | undefined, unknown>;
+  resolveShareUrl(url: string): Effect.Effect<string, unknown>;
 }
+
+/** Requests that go to Reddit without the social content provider. */
+export interface DirectRedditServiceInterface extends Pick<
+  RedditServiceInterface,
+  "fetchRemoteAsset" | "resolveVideoAudioFileUrl" | "resolveShareUrl"
+> {}
 
 export type UnsavedRedditContentEntity = Omit<
   RedditContentEntity,

@@ -13,4 +13,6 @@ export interface SettingsPageProps {
   viewLogic: SettingsViewLogic;
   viewState: SettingsViewLogicState;
   settings: ReturnType<typeof hydrateUserSettingsFromStorage>;
+  /** Hides what only works with a keyboard or in the browser extension. */
+  isPhoneApp: boolean;
 }

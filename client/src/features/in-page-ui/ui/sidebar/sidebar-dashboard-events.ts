@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   SidebarLogicDependencies,
@@ -71,12 +72,22 @@ function hasEditorCommandRequest(dashboardEvents: ExtUIEvent[]): boolean {
   });
 }
 
+/** One step of a sidebar event. A throw and a rejection both become a failure. */
+export function sidebarStep<A>(
+  step: () => A | Promise<A>,
+): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({
+    try: async () => step(),
+    catch: (error) => error,
+  });
+}
+
 /**
  * Opens the sidebar and gives the events to its Dashboard. The first editor
  * request before the Dashboard is ready goes in as its initial batch; other
  * events wait in the queue until the Dashboard is ready.
  */
-export async function emitSidebarDashboardEvents(
+export function emitSidebarDashboardEventsEffect(
   deps: SidebarDashboardEventDeps,
   {
     dashboardEvents,
@@ -87,66 +98,70 @@ export async function emitSidebarDashboardEvents(
     forceOpen?: boolean;
     openSidebar?: boolean;
   },
-) {
-  const { signal, queue } = deps;
-  if (signal.aborted) {
-    return;
-  }
-  if (deps.getState().isTagPickerOpen) {
-    deps.setState({ isTagPickerOpen: false });
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { signal, queue } = deps;
+    if (signal.aborted) {
+      return;
+    }
+    if (deps.getState().isTagPickerOpen) {
+      deps.setState({ isTagPickerOpen: false });
+    }
 
-  const hasInitialEditorCommandRequest =
-    !queue.isReady &&
-    deps.getState().initialDashboardEventBatch == null &&
-    hasEditorCommandRequest(dashboardEvents);
+    const hasInitialEditorCommandRequest =
+      !queue.isReady &&
+      deps.getState().initialDashboardEventBatch == null &&
+      hasEditorCommandRequest(dashboardEvents);
 
-  let initialDashboardEventBatch:
-    SidebarLogicState["initialDashboardEventBatch"] | undefined;
+    let initialDashboardEventBatch:
+      SidebarLogicState["initialDashboardEventBatch"] | undefined;
 
-  if (hasInitialEditorCommandRequest) {
-    queue.initialBatchId += 1;
-    initialDashboardEventBatch = {
-      id: queue.initialBatchId,
-      events: dashboardEvents,
-    };
-  }
+    if (hasInitialEditorCommandRequest) {
+      queue.initialBatchId += 1;
+      initialDashboardEventBatch = {
+        id: queue.initialBatchId,
+        events: dashboardEvents,
+      };
+    }
 
-  if (!openSidebar) {
-    deps.setState({
-      isDashboardRuntimePreloaded: true,
-      ...(initialDashboardEventBatch ? { initialDashboardEventBatch } : {}),
-    });
-  } else if (deps.getState().mode !== "sidebar") {
-    await deps.setMode("sidebar", {
-      force: forceOpen,
-      state: initialDashboardEventBatch
-        ? { initialDashboardEventBatch }
-        : undefined,
-    });
-  } else if (initialDashboardEventBatch) {
-    deps.setState({ initialDashboardEventBatch });
-  }
+    if (!openSidebar) {
+      deps.setState({
+        isDashboardRuntimePreloaded: true,
+        ...(initialDashboardEventBatch ? { initialDashboardEventBatch } : {}),
+      });
+    } else if (deps.getState().mode !== "sidebar") {
+      yield* sidebarStep(() =>
+        deps.setMode("sidebar", {
+          force: forceOpen,
+          state: initialDashboardEventBatch
+            ? { initialDashboardEventBatch }
+            : undefined,
+        }),
+      );
+    } else if (initialDashboardEventBatch) {
+      deps.setState({ initialDashboardEventBatch });
+    }
 
-  if (signal.aborted) {
-    return;
-  }
-  if (openSidebar && deps.getState().mode !== "sidebar") {
-    return;
-  }
+    if (signal.aborted) {
+      return;
+    }
+    if (openSidebar && deps.getState().mode !== "sidebar") {
+      return;
+    }
 
-  if (hasInitialEditorCommandRequest) {
-    return;
-  }
+    if (hasInitialEditorCommandRequest) {
+      return;
+    }
 
-  if (!queue.isReady) {
-    queue.pendingEvents.push(...dashboardEvents);
-    return;
-  }
+    if (!queue.isReady) {
+      queue.pendingEvents.push(...dashboardEvents);
+      return;
+    }
 
-  for (const dashboardEvent of dashboardEvents) {
-    deps.getInputs().events.emitDetached(dashboardEvent);
-  }
+    for (const dashboardEvent of dashboardEvents) {
+      deps.getInputs().events.emitDetached(dashboardEvent);
+    }
+  });
 }
 
 /** The sidebar Dashboard has mounted: it takes the waiting events now. */

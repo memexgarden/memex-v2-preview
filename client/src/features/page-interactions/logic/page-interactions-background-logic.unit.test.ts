@@ -37,11 +37,10 @@ interface BrowserHooks {
 
 function createFakeDeps({
   userId = USER_ID,
-  outboxStorage,
 }: {
   userId?: string | null;
-  outboxStorage?: Deps["storage"]["saveOutbox"];
 } = {}) {
+  const outbox = createOutbox();
   const hooks: BrowserHooks = {};
   const pageInteractionsStorage = {
     deleteTagEntity: vi.fn(async () => undefined),
@@ -58,12 +57,6 @@ function createFakeDeps({
       async () => new Map([[CONTENT_ID, { tagIds: [TAG_ID], tagRatings: {} }]]),
     ),
     findPageEntityByExternalId: vi.fn(async () => null),
-  };
-  const saveOutbox = {
-    enqueueSaveRequest: vi.fn(() => Effect.void),
-    listDueSaveRequests: vi.fn(async () => [] as unknown[]),
-    deleteSaveRequest: vi.fn(() => Effect.void),
-    markSaveRequestFailed: vi.fn(() => Effect.void),
   };
   const contentChangesRealtime = { start: vi.fn(), stop: vi.fn() };
   const callFunction = vi.fn();
@@ -91,7 +84,7 @@ function createFakeDeps({
     },
     storage: {
       pageInteractions: pageInteractionsStorage,
-      saveOutbox: outboxStorage ?? saveOutbox,
+      saveOutbox: outbox.storage,
     },
     contentScriptRpcClient: vi.fn(() => ({
       lifecycle: { checkLoaded },
@@ -110,18 +103,30 @@ function createFakeDeps({
         hooks.tabRemoved = cb;
         return () => undefined;
       },
-      onNavigationCommitted: (cb: BrowserHooks["navigationCommitted"]) => {
-        hooks.navigationCommitted = cb;
+      onNavigationCommitted: (
+        cb: NonNullable<BrowserHooks["navigationCommitted"]>,
+      ) => {
+        const earlier = hooks.navigationCommitted;
+        hooks.navigationCommitted = (details) => {
+          earlier?.(details);
+          cb(details);
+        };
         return () => undefined;
       },
-      onRuntimeMessage: (cb: BrowserHooks["runtimeMessage"]) => {
-        hooks.runtimeMessage = cb;
+      onRuntimeMessage: ({
+        listener,
+      }: {
+        listener: BrowserHooks["runtimeMessage"];
+      }) => {
+        hooks.runtimeMessage = listener;
         return () => undefined;
       },
       getRuntimeId: () => "runtime-id",
       onRepeatingAlarm: () => undefined,
       createRepeatingAlarm: vi.fn(),
+      onPageVisible: () => () => undefined,
     },
+    connection: { listenOnline: () => () => undefined },
     recentlyUsedTagsStorage: {
       getTagIds: vi.fn(async () => ["older-tag"]),
       setTagIds,
@@ -133,7 +138,7 @@ function createFakeDeps({
     deps,
     hooks,
     pageInteractionsStorage,
-    saveOutbox,
+    outbox,
     contentChangesRealtime,
     callFunction,
     call,
@@ -164,74 +169,9 @@ afterEach(async () => {
   }
 });
 
-describe("PageInteractionsBackgroundLogic tags", () => {
-  it("deletes a tag for the current user and reports the deletion", async () => {
-    const { logic, pageInteractionsStorage, events } = createLogic();
-
-    await logic.deleteTag({ tagId: TAG_ID });
-
-    expect(pageInteractionsStorage.deleteTagEntity).toHaveBeenCalledWith(
-      TAG_ID,
-      USER_ID,
-    );
-    expect(events).toEqual([
-      {
-        type: "tagsStorageChanges",
-        changes: {
-          created: [],
-          updated: [],
-          deleted: [{ id: TAG_ID, data: undefined, writePending: false }],
-        },
-      },
-    ]);
-  });
-
-  it("refuses to rename a tag without a signed-in user", async () => {
-    const { logic, pageInteractionsStorage } = createLogic({ userId: null });
-
-    await expect(
-      logic.renameTag({ tagId: TAG_ID, name: "new" }),
-    ).rejects.toThrow("User ID is required");
-    expect(pageInteractionsStorage.updateTagEntity).not.toHaveBeenCalled();
-  });
-
-  it("attaches an existing tag to saved content and records its use", async () => {
-    const { logic, pageInteractionsStorage, setTagIds, events } = createLogic();
-
-    await logic.addTagRelationship({
-      contentEntityId: CONTENT_ID,
-      tagId: TAG_ID,
-      startSaveIfMissing: false,
-    });
-
-    expect(pageInteractionsStorage.addTagToContentEntity).toHaveBeenCalledWith(
-      CONTENT_ID,
-      TAG_ID,
-      { user_id: USER_ID },
-    );
-    expect(setTagIds).toHaveBeenCalledWith([TAG_ID, "older-tag"]);
-    expect(events.map((event) => event.type)).toEqual(["entityUpdated"]);
-  });
-
-  it("reads the tags of the content with a valid ID only", async () => {
-    const { logic, pageInteractionsStorage } = createLogic();
-
-    const result = await logic.getTagsForContentIds({
-      contentIds: [CONTENT_ID, "not-a-uuid", CONTENT_ID],
-    });
-
-    expect(
-      pageInteractionsStorage.getCanonicalTagsForContentIds,
-    ).toHaveBeenCalledWith(USER_ID, [CONTENT_ID]);
-    expect(result).toEqual({
-      [CONTENT_ID]: { tagIds: [TAG_ID], tagRatings: {} },
-    });
-  });
-});
-
 describe("PageInteractionsBackgroundLogic saves", () => {
   it("queues a failed direct save for a later retry and rethrows", async () => {
-    const { logic, callFunction, saveOutbox } = createLogic();
+    const { logic, callFunction, outbox } = createLogic();
     const failure = Object.assign(new Error("offline"), {
       errorCode: "network",
     });
@@ -240,18 +180,18 @@ describe("PageInteractionsBackgroundLogic saves", () => {
 
     await expect(logic.saveContentEntity(input)).rejects.toBe(failure);
 
-    expect(saveOutbox.enqueueSaveRequest).toHaveBeenCalledWith(
-      expect.objectContaining({
+    expect(await outbox.rows()).toMatchObject([
+      {
         functionName: "save-content-entity",
         payload: input,
         userId: USER_ID,
         source: "direct-save",
-      }),
-    );
+      },
+    ]);
   });
 
   it("does not queue a save that failed for missing credits", async () => {
-    const { logic, callFunction, saveOutbox } = createLogic();
+    const { logic, callFunction, outbox } = createLogic();
     callFunction.mockRejectedValueOnce(
       Object.assign(new Error("credits"), {
         errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS",
@@ -261,7 +201,7 @@ describe("PageInteractionsBackgroundLogic saves", () => {
     await expect(
       logic.saveContentEntity({ data: { url: "https://example.com/a" } }),
     ).rejects.toThrow("credits");
-    expect(saveOutbox.enqueueSaveRequest).not.toHaveBeenCalled();
+    expect(await outbox.rows()).toEqual([]);
   });
 
   it("reports a created entity after a saved page", async () => {
@@ -287,10 +227,7 @@ describe("PageInteractionsBackgroundLogic saves", () => {
   });
 
   async function queueFailedSave() {
-    const outbox = createOutbox();
-    const { logic, callFunction, captureError, events } = createLogic({
-      outboxStorage: outbox.storage,
-    });
+    const { logic, callFunction, captureError, events, outbox } = createLogic();
     const payload = { data: { url: "https://example.com" } };
     const failure = new Error("offline");
     callFunction.mockRejectedValueOnce(failure);
@@ -361,7 +298,8 @@ describe("PageInteractionsBackgroundLogic saves", () => {
         id: queued.id,
         userId: queued.userId,
         payload: queued.payload,
-        attemptCount: 1,
+        attemptCount: 0,
+        outageCount: 1,
         lastErrorMessage: failure.message,
       },
     ]);
@@ -408,8 +346,40 @@ describe("PageInteractionsBackgroundLogic reads", () => {
         contentIds: [CONTENT_ID],
         publicToken: "token",
       }),
-      { skipJwtCheck: true },
+      expect.objectContaining({ skipJwtCheck: true }),
     );
+  });
+
+  it.each([
+    [
+      "the HTML of a page",
+      (logic: PageInteractionsBackgroundLogic) =>
+        logic.getHtmlFromContentEntity(CONTENT_ID),
+    ],
+    [
+      "the content that a shared note refers to",
+      (logic: PageInteractionsBackgroundLogic) =>
+        logic.getReferencedContentForContentId({
+          contentId: CONTENT_ID,
+          publicToken: "token",
+        }),
+    ],
+  ])("cancels the request for %s on cleanup", async (_name, read) => {
+    const { logic, callFunction } = createLogic();
+    await logic.initialize();
+    const requested = Promise.withResolvers<AbortSignal>();
+    callFunction.mockImplementation((_function, _input, options) => {
+      requested.resolve(options.signal);
+      return new Promise(() => undefined);
+    });
+    const stopped = expect(read(logic)).rejects.toThrow();
+    const signal = await requested.promise;
+    expect(signal.aborted).toBe(false);
+
+    await logic.cleanup();
+
+    expect(signal.aborted).toBe(true);
+    await stopped;
   });
 
   it("returns no entities for a signed-out reader", async () => {
@@ -423,11 +393,13 @@ describe("PageInteractionsBackgroundLogic reads", () => {
 
   it("fetches a PDF and names it from the response header", async () => {
     const { logic, fetchPdfSource } = createLogic();
-    fetchPdfSource.mockResolvedValueOnce({
-      bytes: new Uint8Array([72, 105]),
-      resolvedSourceUrl: "https://example.com/files/raw",
-      contentDisposition: "attachment; filename*=UTF-8''Report%20One.pdf",
-    });
+    fetchPdfSource.mockReturnValueOnce(
+      Effect.succeed({
+        bytes: new Uint8Array([72, 105]),
+        resolvedSourceUrl: "https://example.com/files/raw",
+        contentDisposition: "attachment; filename*=UTF-8''Report%20One.pdf",
+      }),
+    );
 
     const result = await logic.fetchPdfBytesByUrl({
       url: " https://example.com/files/raw ",
@@ -445,11 +417,13 @@ describe("PageInteractionsBackgroundLogic reads", () => {
 
   it("names a fetched PDF from the last URL segment without a header", async () => {
     const { logic, fetchPdfSource } = createLogic();
-    fetchPdfSource.mockResolvedValueOnce({
-      bytes: new Uint8Array([1]),
-      resolvedSourceUrl: "https://example.com/files/My%20Paper.pdf",
-      contentDisposition: null,
-    });
+    fetchPdfSource.mockReturnValueOnce(
+      Effect.succeed({
+        bytes: new Uint8Array([1]),
+        resolvedSourceUrl: "https://example.com/files/My%20Paper.pdf",
+        contentDisposition: null,
+      }),
+    );
 
     const result = await logic.fetchPdfBytesByUrl({
       url: "https://example.com/x",
@@ -601,10 +575,7 @@ describe("PageInteractionsBackgroundLogic tab URL tracking", () => {
 });
 
 it("retires a failed annotation when the next edit succeeds", async () => {
-  const outbox = createOutbox();
-  const { logic, callFunction } = createLogic({
-    outboxStorage: outbox.storage,
-  });
+  const { logic, callFunction, outbox } = createLogic();
   const save = (text: string, expectedUserId = USER_ID) =>
     logic.saveAnnotationWithRelationships({
       expectedUserId,

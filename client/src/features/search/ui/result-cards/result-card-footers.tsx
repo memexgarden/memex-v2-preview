@@ -46,6 +46,7 @@ export const deriveResultCardFooters = ({
   selectionMode,
   isMultiSelected,
   isTouchDevice,
+  hasCollapseButton,
   handleSelectShortcutPointerDown,
   handleSelectShortcutClick,
   notesAction,
@@ -196,6 +197,7 @@ export const deriveResultCardFooters = ({
     shouldRenderDatePillInMetadataFooterForList,
     hasMedia,
     tagsElement,
+    hasCollapseButton,
     logic,
   });
   const renderedChildren =

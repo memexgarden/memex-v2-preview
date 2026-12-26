@@ -8,6 +8,8 @@ import type { Locator, Screen } from "e2e";
 export class ExtensionSignInPageObject {
   readonly heading: Locator;
   readonly continueWithEmail: Locator;
+  /** A provider that a server offers without a key of its own. */
+  readonly continueWithProvider: Locator;
   readonly switchToLogIn: Locator;
   readonly email: Locator;
   readonly password: Locator;
@@ -20,6 +22,10 @@ export class ExtensionSignInPageObject {
   constructor(readonly screen: Screen) {
     this.heading = screen.getByRole("heading", "Welcome to Memex");
     this.continueWithEmail = screen.getByRole("button", "Continue with email");
+    this.continueWithProvider = screen.getByRole(
+      "button",
+      "Continue with ChatGPT",
+    );
     this.switchToLogIn = screen.getByRole(
       "button",
       "Already have an account? Log in",

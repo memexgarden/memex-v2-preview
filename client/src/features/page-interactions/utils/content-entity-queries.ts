@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
@@ -11,6 +13,28 @@ import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
 import { requireCurrentUserId } from "./require-current-user-id";
+
+function readPageInfo(
+  ctx: OperationContext,
+  signal: AbortSignal,
+  { externalId, normalizedUrl }: { externalId: string; normalizedUrl?: string },
+) {
+  return Effect.gen(function* () {
+    const { pageInteractions } = ctx.deps.storage;
+    const userId = yield* cacheRead(() => requireCurrentUserId(ctx.deps));
+    if (signal.aborted) return yield* Effect.interrupt;
+    const libraryEntity =
+      yield* pageInteractions.findContentInUserLibraryByExternalIdEffect(
+        externalId,
+        { user_id: userId, includeFullText: false },
+      );
+    if (libraryEntity || !normalizedUrl) return libraryEntity;
+    if (signal.aborted) return yield* Effect.interrupt;
+    return yield* pageInteractions.getPageInfo(normalizedUrl, {
+      user_id: userId,
+    });
+  });
+}
 
 export async function getContentInfoByExternalId(
   ctx: OperationContext,
@@ -26,22 +50,7 @@ export async function getContentInfoByExternalId(
 > {
   const existingEntity = await ctx.withRpcReadSignal((signal) =>
     runRpcRead(
-      Effect.gen(function* () {
-        const { pageInteractions } = ctx.deps.storage;
-        const userId = yield* Effect.tryPromise({
-          try: () => requireCurrentUserId(ctx.deps),
-          catch: (error) => error,
-        });
-        const libraryEntity =
-          yield* pageInteractions.findContentInUserLibraryByExternalIdEffect(
-            externalId,
-            { user_id: userId, includeFullText: false },
-          );
-        if (libraryEntity || !normalizedUrl) return libraryEntity;
-        return yield* pageInteractions.getPageInfo(normalizedUrl, {
-          user_id: userId,
-        });
-      }),
+      readPageInfo(ctx, signal, { externalId, normalizedUrl }),
       signal,
     ),
   );
@@ -66,43 +75,40 @@ export async function getContentInfoByExternalId(
   return { page: null, unsaved: true };
 }
 
-export async function getHtmlFromContentEntity(
+export function getHtmlFromContentEntity(
   ctx: OperationContext,
   contentId: string,
-) {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  const [entityByContentId] = await getContentEntities(ctx, {
-    contentIds: [contentId],
-    includeHtml: true,
-  });
-  const libraryContentId = entityByContentId
-    ? null
-    : await ctx.deps.storage.pageInteractions.getUserContentIdForLibraryEntryId(
-        { userId, libraryEntryId: contentId },
-      );
-  const contentEntity =
-    entityByContentId ??
-    (libraryContentId
-      ? (
-          await getContentEntities(ctx, {
-            contentIds: [libraryContentId],
+): Promise<string | undefined> {
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        const userId = yield* cacheRead(() => requireCurrentUserId(ctx.deps));
+        const readEntity = (id: string) =>
+          readContentEntities(ctx, {
+            contentIds: [id],
             includeHtml: true,
-          })
-        )[0]
-      : undefined);
-
-  if (!contentEntity) {
-    throw new Error(`Content entity not found for ID: ${contentId}`);
-  }
-
-  if (contentEntity.type === "web" || contentEntity.type === "claude") {
-    return (contentEntity as PageEntity).html;
-  }
-  return undefined;
+          }).pipe(Effect.map((entities) => entities.at(0)));
+        let entity = yield* readEntity(contentId);
+        if (!entity) {
+          const libraryContentId = yield* cacheRead(() =>
+            ctx.deps.storage.pageInteractions.getUserContentIdForLibraryEntryId(
+              { userId, libraryEntryId: contentId },
+            ),
+          );
+          if (libraryContentId) entity = yield* readEntity(libraryContentId);
+        }
+        if (!entity) {
+          return yield* Effect.fail(
+            new Error(`Content entity not found for ID: ${contentId}`),
+          );
+        }
+        return entity.type === "web" || entity.type === "claude"
+          ? (entity as PageEntity).html
+          : undefined;
+      }),
+      signal,
+    ),
+  );
 }
 
 export async function getPageTags(
@@ -155,67 +161,89 @@ export async function getTagsForContentIds(
   return result;
 }
 
-export async function getContentEntities(
-  ctx: OperationContext,
-  params: {
-    contentIds: string[];
-    includeHtml?: boolean;
-    includeTranscript?: boolean;
-    includeSelectors?: boolean;
-    publicNoteId?: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  },
-): Promise<ContentEntity[]> {
-  if (
-    params.publicToken?.trim() ||
-    params.publicNoteId?.trim() ||
-    params.sharedResourceId?.trim()
-  ) {
-    const entities = await ctx.deps.services.cloudFunctions.callFunction(
-      "get-content-entities",
-      {
-        contentIds: params.contentIds,
-        includeHtml: params.includeHtml,
-        includeTranscript: params.includeTranscript,
-        publicNoteId: params.publicNoteId,
-        publicToken: params.publicToken,
-        sharedResourceId: params.sharedResourceId,
-      },
-      params.publicNoteId?.trim()
-        ? { skipJwtCheck: true }
-        : getPublicTokenReadCallOptions(params.publicToken),
-    );
-    return entities.map((entity) => normalizeContentEntityForClient(entity));
-  }
+interface GetContentEntitiesParams {
+  contentIds: string[];
+  includeHtml?: boolean;
+  includeTranscript?: boolean;
+  includeSelectors?: boolean;
+  publicNoteId?: string;
+  publicToken?: string;
+  sharedResourceId?: string;
+}
 
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    return [];
-  }
-  // Stored HTML, full text and transcripts live in private object
-  // storage; only the get-content-entities function loads them.
-  if (params.includeHtml === true || params.includeTranscript === true) {
-    const entities = await ctx.deps.services.cloudFunctions.callFunction(
-      "get-content-entities",
-      {
-        contentIds: params.contentIds,
-        includeHtml: params.includeHtml,
-        includeTranscript: params.includeTranscript,
-      },
-      { captureError: true },
+export function getContentEntities(
+  ctx: OperationContext,
+  params: GetContentEntitiesParams,
+): Promise<ContentEntity[]> {
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(readContentEntities(ctx, params), signal),
+  );
+}
+
+function readContentEntities(
+  ctx: OperationContext,
+  params: GetContentEntitiesParams,
+): Effect.Effect<ContentEntity[], unknown> {
+  const { auth, cloudFunctions } = ctx.deps.services;
+  return Effect.gen(function* () {
+    if (
+      params.publicToken?.trim() ||
+      params.publicNoteId?.trim() ||
+      params.sharedResourceId?.trim()
+    ) {
+      return yield* cacheRead((signal) =>
+        cloudFunctions.callFunction(
+          "get-content-entities",
+          {
+            contentIds: params.contentIds,
+            includeHtml: params.includeHtml,
+            includeTranscript: params.includeTranscript,
+            publicNoteId: params.publicNoteId,
+            publicToken: params.publicToken,
+            sharedResourceId: params.sharedResourceId,
+          },
+          {
+            ...(params.publicNoteId?.trim()
+              ? { skipJwtCheck: true }
+              : getPublicTokenReadCallOptions(params.publicToken)),
+            signal,
+          },
+        ),
+      );
+    }
+
+    const userId = (yield* cacheRead(() => auth.getCurrentUser()))?.uid;
+    if (!userId) return [];
+    // Stored HTML, full text and transcripts live in private object
+    // storage; only the get-content-entities function loads them.
+    if (params.includeHtml === true || params.includeTranscript === true) {
+      return yield* cacheRead((signal) =>
+        cloudFunctions.callFunction(
+          "get-content-entities",
+          {
+            contentIds: params.contentIds,
+            includeHtml: params.includeHtml,
+            includeTranscript: params.includeTranscript,
+          },
+          { captureError: true, signal },
+        ),
+      );
+    }
+    return yield* cacheRead(() =>
+      ctx.deps.storage.pageInteractions.getContentEntitiesByIds(
+        params.contentIds,
+        { user_id: userId, includeSelectors: params.includeSelectors },
+      ),
     );
-    return entities.map((entity) => normalizeContentEntityForClient(entity));
-  }
-  const entities =
-    await ctx.deps.storage.pageInteractions.getContentEntitiesByIds(
-      params.contentIds,
-      {
-        user_id: userId,
-        includeSelectors: params.includeSelectors,
-      },
-    );
-  return entities.map((entity) => normalizeContentEntityForClient(entity));
+  }).pipe(
+    Effect.flatMap((entities) =>
+      Effect.try({
+        try: () =>
+          entities.map((entity) => normalizeContentEntityForClient(entity)),
+        catch: (error) => error,
+      }),
+    ),
+  );
 }
 
 export async function getCurrentUserLibraryEntryIdForContentId(
@@ -252,15 +280,25 @@ export async function getCurrentUserContentIdForLibraryEntryId(
   });
 }
 
-export async function updateSelector(
+export function updateSelector(
   ctx: OperationContext,
-  params: { selector: SelectorEntity },
+  params: { selector: SelectorEntity; expectedUserId?: string },
 ): Promise<void> {
-  const userId = await requireCurrentUserId(ctx.deps);
-  await ctx.deps.storage.pageInteractions.updateSelector({
-    userId,
-    selector: params.selector,
-  });
+  const request = <A>(run: () => Promise<A>) =>
+    Effect.tryPromise({ try: run, catch: (error) => error });
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* request(() =>
+        requireCurrentUserId(ctx.deps, params.expectedUserId),
+      );
+      yield* request(() =>
+        ctx.deps.storage.pageInteractions.updateSelector({
+          userId,
+          selector: params.selector,
+        }),
+      );
+    }),
+  );
 }
 
 export async function getSelectorsByEntityIds(

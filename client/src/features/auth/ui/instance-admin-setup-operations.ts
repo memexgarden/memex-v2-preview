@@ -1,3 +1,6 @@
+import type { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { AuthPageProps } from "@/features/auth/ui";
 
 /** Creates the first admin account of a self-hosted instance from the sign-in page. */
@@ -8,15 +11,14 @@ export function createInstanceAdminSetup({
   reportError,
 }: {
   service: {
-    setupState(params: {
-      publicOrigin: string;
-      signal: AbortSignal;
-    }): Promise<{ needsAdmin: boolean }>;
+    setupState(
+      publicOrigin: string,
+    ): Effect.Effect<{ needsAdmin: boolean }, unknown>;
     createSetupAdmin(params: {
       publicOrigin: string;
       email: string;
       password: string;
-    }): Promise<void>;
+    }): Effect.Effect<void, unknown>;
   };
   publicOrigin: string;
   getSignal: () => AbortSignal;
@@ -25,12 +27,11 @@ export function createInstanceAdminSetup({
   return {
     needsAdmin: async () => {
       try {
-        return (
-          await service.setupState({
-            publicOrigin,
-            signal: getSignal(),
-          })
-        ).needsAdmin;
+        const { needsAdmin } = await runCacheRead(
+          service.setupState(publicOrigin),
+          getSignal(),
+        );
+        return needsAdmin;
       } catch (error) {
         if (!getSignal().aborted)
           reportError(error, "Load instance setup state");
@@ -39,11 +40,9 @@ export function createInstanceAdminSetup({
     },
     createAdmin: async (email, password) => {
       try {
-        await service.createSetupAdmin({
-          publicOrigin,
-          email,
-          password,
-        });
+        await runBoundaryEffect(
+          service.createSetupAdmin({ publicOrigin, email, password }),
+        );
       } catch (error) {
         reportError(error, "Create instance admin account");
         throw error;

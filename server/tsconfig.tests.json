@@ -1,4 +1,8 @@
 {
   "extends": "./tsconfig.checker.json",
+  "compilerOptions": {
+    // Node runs the E2E tools as they are, so their imports name `.ts` files.
+    "allowImportingTsExtensions": true
+  },
   "exclude": []
 }

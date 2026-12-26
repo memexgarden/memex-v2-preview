@@ -3,6 +3,7 @@ import { isFetchTransportError } from "@/features/core/utils/is-fetch-transport-
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
+import { withoutPageSaves } from "./without-page-saves";
 
 export async function listFailedUrlInboxEntries(
   ctx: OperationContext,
@@ -103,4 +104,29 @@ export async function deleteFailedUrlInboxEntryByNormalizedUrl(
       userId,
     },
   );
+}
+
+/** Stops this device from sending the failed save of a page again. */
+export function discardQueuedPageSaves(
+  ctx: OperationContext,
+  params: { normalizedUrl: string },
+): Promise<void> {
+  return Effect.runPromise(discardQueuedPageSavesEffect(ctx, params));
+}
+
+function discardQueuedPageSavesEffect(
+  { deps }: OperationContext,
+  { normalizedUrl }: { normalizedUrl: string },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const userId = yield* Effect.tryPromise({
+      try: () => requireCurrentUserId(deps),
+      catch: (error) => error,
+    });
+    yield* deps.storage.saveOutbox.rewriteContentSaves({
+      publicOrigin: deps.services.runtimeConfig.publicOrigin,
+      rewrite: (payload) => withoutPageSaves(payload, normalizedUrl),
+      userId,
+    });
+  });
 }

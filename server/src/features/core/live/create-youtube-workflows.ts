@@ -6,6 +6,7 @@ import {
   hasStoredImageAssetPath,
   uploadRemoteProfileImageAssetFromSources,
 } from "~/features/social/utils/profile-assets";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { splitFunctionDeps } from "./workflows-helpers";
 import type {
   FunctionHandlerDeps,
@@ -44,10 +45,6 @@ export function createYoutubeTranscriptWorkflow(): YoutubeTranscriptWorkflow {
       createYoutubeTranscriptDataLogic(deps).hydrateStoredYoutubeTranscript(
         entity,
       ),
-    hydrateStoredTranscriptEffect: (entity, deps) =>
-      createYoutubeTranscriptDataLogic(
-        deps,
-      ).hydrateStoredYoutubeTranscriptEffect(entity),
     getMetadata: (deps, ...params) =>
       createYoutubeTranscriptDataLogic(deps).getYoutubeMetadataData(
         deps.userId,
@@ -67,10 +64,16 @@ export function createYoutubeTranscriptWorkflow(): YoutubeTranscriptWorkflow {
         getEdgeRuntimeWaitUntil: () => deps.services.edgeRuntime.getWaitUntil(),
       }).execute(payload, requestContext);
     },
-    summarizeTranscript: (input, { services, contentSummaryWorkflow }) =>
-      new YoutubeTranscriptSummaryLogic({
-        services,
-        contentSummaryWorkflow,
-      }).summarizeTranscript(input),
+    summarizeTranscript: (
+      { signal, ...input },
+      { services, contentSummaryWorkflow },
+    ) =>
+      runBoundaryEffect(
+        new YoutubeTranscriptSummaryLogic({
+          services,
+          contentSummaryWorkflow,
+        }).summarizeTranscript(input),
+        { signal },
+      ),
   };
 }

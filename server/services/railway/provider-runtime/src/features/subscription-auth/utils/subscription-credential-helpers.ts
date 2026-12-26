@@ -1,3 +1,6 @@
+import { Effect, Fiber } from "effect";
+import { untilAborted } from "../../core/utils/attempt";
+
 export function sleepWithSignal(
   ms: number,
   signal?: AbortSignal,
@@ -27,36 +30,11 @@ export function sleepWithSignal(
   });
 }
 
-export function awaitWithSignal<T>(
-  promise: Promise<T>,
+/** The caller can leave. The shared work continues for the other callers. */
+export function joinWithSignal<A>(
+  fiber: Fiber.Fiber<A, unknown>,
   signal?: AbortSignal,
-): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) {
-    return Promise.reject(
-      signal.reason instanceof Error
-        ? signal.reason
-        : new Error("Operation aborted"),
-    );
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new Error("Operation aborted"),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
+): Effect.Effect<A, unknown> {
+  const joined = Fiber.join(fiber);
+  return signal ? untilAborted(signal, joined) : joined;
 }

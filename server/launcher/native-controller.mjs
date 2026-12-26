@@ -81,6 +81,7 @@ export function createNativeServiceController(spec, ctx) {
       clientSocket.destroy();
       return;
     }
+    ctx.recordActivity?.(spec.name);
 
     if (!child) {
       const currentServer = server;
@@ -325,7 +326,11 @@ export function createNativeServiceController(spec, ctx) {
       logInfo(
         `Stopping native service "${spec.name}" (PID ${activeChild.pid})...`,
       );
-      yield* stopProcessGroup(activeChild.pid, spec.stopSignal);
+      yield* stopProcessGroup(
+        activeChild.pid,
+        spec.stopSignal,
+        spec.stopWindowMs,
+      );
     }
     yield* Effect.ignore(io(() => rm(spec.pidFile, { force: true })));
     state = "stopped";

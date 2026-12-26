@@ -1,11 +1,10 @@
-import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
+import type { Effect } from "effect";
 import type { ContentBillingWorkflow as ContentBillingMethods } from "../../entitlements/types";
 import type {
   McpOAuthClientSource,
   McpRequestAuthOperations,
 } from "../../mcp-server/types";
 import type { FunctionHandlerDeps } from "./types";
-import type { YoutubeTranscriptDataLogicInterface } from "../../youtube/types";
 import type {
   DiscoverMemexActionsInput,
   MemexActionCard,
@@ -30,27 +29,12 @@ export type McpRuntimeWorkflow = {
   shareLinkOrigin: string;
   listActiveClientSourcesForUser(
     userId: string,
-  ): Promise<McpOAuthClientSource[]>;
+  ): Effect.Effect<McpOAuthClientSource[], unknown>;
   ensureSharedLibraryEntryLink: SharedLibraryEntryLinkOperations["ensureSharedLibraryEntryLink"];
   executeAction: (
     input: ExecuteMemexActionInput,
     deps: FunctionHandlerDeps,
   ) => Promise<ExecuteMemexActionOutput>;
-  getFormattedYoutubeTranscript: (
-    deps: FunctionHandlerDeps,
-    ...params: Tail<
-      Parameters<
-        YoutubeTranscriptDataLogicInterface["getFormattedYoutubeTranscript"]
-      >
-    >
-  ) => ReturnType<
-    YoutubeTranscriptDataLogicInterface["getFormattedYoutubeTranscript"]
-  >;
-  getYoutubeTranscriptData: (
-    deps: FunctionHandlerDeps,
-    youtubeId: string,
-    language?: string,
-  ) => Promise<YoutubeContentEntity>;
   /** True when a caller that disconnects may release the action. */
   isReadAction: (actionId: string) => boolean;
   isFeatureEnabledForUser: FeatureFlagOperations["isFeatureEnabledForUser"];

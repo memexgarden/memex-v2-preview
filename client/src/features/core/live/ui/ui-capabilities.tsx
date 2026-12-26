@@ -231,6 +231,8 @@ export type ExtUICapabilities = {
     services: DashboardServices;
     /** The page's stored dashboard values. Null where the page holds none. */
     getPageLocalStorage: () => PageLocalStorageInterface | null;
+    /** The account of the page's stored session, before the user has loaded. */
+    getStoredUserId: () => string | undefined;
   };
   aiRuntime: {
     hasConnectedAIProvider: typeof hasConnectedAIProvider;

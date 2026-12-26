@@ -6,6 +6,7 @@ import {
   buildCitationRepairPrompt,
   canonicalizeAnswer,
 } from "./execution-citations";
+import { ProviderToolExecutionError } from "./execution-failure";
 import type { ExecutionLatencyRecorder } from "./execution-latency";
 import {
   publishProviderEvents,
@@ -134,14 +135,10 @@ export function readProviderOutput(
         try: () => handleFrame(output.line),
         catch: (error) => error,
       });
-      yield* Effect.tryPromise({
-        try: () =>
-          publishProviderEvents(events, {
-            ...context,
-            execution,
-            classifiesMessagePhases: protocol.classifiesMessagePhases,
-          }),
-        catch: (error) => error,
+      yield* publishProviderEvents(events, {
+        ...context,
+        execution,
+        classifiesMessagePhases: protocol.classifiesMessagePhases,
       });
       const repairs = yield* Effect.try({
         try: startsRepairTurn,
@@ -198,6 +195,11 @@ export function assertProviderCompleted(params: {
             ...turn.unresolvedToolCalls,
           ].join(", ")}`,
         ),
+      );
+    }
+    if (turn.toolsUnreachable && terminalStatus !== "cancelled") {
+      return yield* Effect.fail(
+        new ProviderToolExecutionError("mcp_failed", turn.providerErrorMessage),
       );
     }
     if (terminalStatus !== "completed" || turn.providerErrorMessage) {

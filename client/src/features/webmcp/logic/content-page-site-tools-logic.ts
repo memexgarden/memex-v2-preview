@@ -49,6 +49,7 @@ interface ContentPageSiteToolsLogicDeps {
     }): VideoMetadata;
     getVideoTranscriptionLookupKeys(metadata: VideoMetadata): string[];
   };
+  getUserId(): string | undefined;
   highlightPassages: (params: {
     passages: SiteToolHighlightPassage[];
     color: number;
@@ -132,14 +133,15 @@ export class ContentPageSiteToolsLogic extends Logic<
           toWebMcpToolResult(
             await this.deps.bgModules.pageInteractions.saveCurrentPage({
               waitForEnrichment: input.waitForEnrichment !== false,
+              expectedUserId: this.deps.getUserId(),
             }),
           ),
       },
       {
         name: "memex_get_current_transcript",
-        title: "Get current media transcript with Memex",
+        title: "Transcribe current page video with Memex",
         description:
-          "Return an existing Memex transcript for the current page video, or transcribe it when needed.",
+          "Transcribe the video of the current page with Memex and return the transcript. Each call starts a new transcription and uses credits, also for a video that Memex already transcribed.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -148,7 +150,7 @@ export class ContentPageSiteToolsLogic extends Logic<
         annotations: {
           readOnlyHint: false,
           destructiveHint: false,
-          idempotentHint: true,
+          idempotentHint: false,
           openWorldHint: true,
         },
         execute: async () =>
@@ -313,12 +315,6 @@ function transcribeVideoEffect({
 }): Effect.Effect<MediaTranscription, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const existingTranscription = yield* Effect.tryPromise({
-        try: () => mediaTranscription.findExistingTranscription(identifiers),
-        catch: (error) => error,
-      });
-      if (existingTranscription != null) return existingTranscription;
-
       // Only page-local blob: sources need extraction in the browser.
       const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
         video,

@@ -19,7 +19,6 @@ import type {
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
-import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type {
@@ -28,24 +27,11 @@ import type {
 } from "@app/common/features/core/database/database.types";
 
 export interface ChatThreadIndexingStorageInterface {
-  claimJobs(params?: {
-    limit?: number;
-    leaseDuration?: string;
-  }): Promise<ChatThreadIndexingJob[]>;
-  finishJob(params: {
-    threadId: string;
-    claimId: string;
-    succeeded: boolean;
-    errorMessage?: string;
-    retryDelay?: string;
-  }): Promise<boolean>;
-}
-
-export interface ChatThreadIndexingJob {
-  thread_id: string;
-  claim_id: string;
-  claim_revision: number;
-  attempts: number;
+  /** Every write to a chat that search can show moves this time. */
+  getThreadChangedAt(threadId: string): Effect.Effect<string | null, unknown>;
+  listThreadIdsChangedSince(
+    changedSince: string,
+  ): Effect.Effect<string[], unknown>;
 }
 
 export interface SearchStorageInterface {
@@ -56,19 +42,6 @@ export interface SearchStorageInterface {
   probeLibraryInvalidationConnection(
     query: (sql: string) => Promise<unknown>,
   ): Promise<unknown>;
-  getBrowseTags(visibleTagIds: string[]): Promise<TagEntity[]>;
-  getBrowseReferences(
-    userId: string,
-    pageIds: string[],
-    includeNotes: SearchIncludeNotesOption | undefined,
-    projection: SearchResultProjection,
-  ): Promise<{
-    referencedEntities: ContentEntity[];
-    referencesByResultId: Record<
-      string,
-      { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
-    >;
-  }>;
   getSavedSocialTargetIds(sourceLibraryId: string): Promise<string[]>;
   getSocialBacklinks(
     userId: string,
@@ -81,6 +54,19 @@ export interface SearchStorageInterface {
       { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
     >;
   }>;
+  /** The library items with this external ID and one of these types, newest first. */
+  listLibraryCopies(params: {
+    userId: string;
+    types: Tables<"content_entities">["type"][];
+    externalId: string;
+  }): Effect.Effect<
+    {
+      id: string;
+      type: Tables<"content_entities">["type"];
+      ownerId: string | null;
+    }[],
+    unknown
+  >;
   getRankedPageEntities(
     userId: string,
     ids: string[],
@@ -104,10 +90,6 @@ export interface SearchStorageInterface {
   markQdrantSearchContentIndexed(params: {
     contentId: string;
     revision: number;
-  }): Promise<void>;
-  updateContentEntityMetadata(params: {
-    contentEntityId: string;
-    metadata: CommonJson;
   }): Promise<void>;
   getSearchChunks(params: {
     contentEntityId: string;
@@ -147,15 +129,16 @@ export interface SearchStorageInterface {
       }>;
     }>
   >;
-  getPrimarySearchChunkAnchors(searchChunkIds: string[]): Promise<
+  getPrimarySearchChunkAnchors(searchChunkIds: string[]): Effect.Effect<
     Array<{
       search_chunk_id: string;
       selector_content_entity_id: string;
-    }>
+    }>,
+    unknown
   >;
   getContentEntityMetadataByIds(
     contentEntityIds: string[],
-  ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
+  ): Effect.Effect<Array<{ id: string; metadata: CommonJson | null }>, unknown>;
   getContentEntityUserId(contentEntityId: string): Promise<string | null>;
   deletePdfEmbeddingJobs(entityId: string): Promise<void>;
   createPdfEmbeddingJobs(
@@ -187,9 +170,11 @@ export interface SearchStorageInterface {
       started_at?: string | null;
       finished_at?: string | null;
       last_error?: string | null;
-      next_retry_at?: string | null;
     };
   }): Promise<void>;
+  listPdfProcessingRequestIds(
+    entityId: string,
+  ): Effect.Effect<string[], unknown>;
   getContentEntityIdentity(contentEntityId: string): Promise<{
     id: string;
     type: string;
@@ -203,41 +188,38 @@ export interface SearchStorageInterface {
     metadata: CommonJson | null;
     lifecycle_status: string | null;
   } | null>;
-  getPdfDocumentPages(contentEntityId: string): Promise<
+  getPdfDocumentPages(contentEntityId: string): Effect.Effect<
     Array<{
       page_number: number;
       text: string | null;
-    }>
+    }>,
+    unknown
   >;
-  countPdfDocumentPages(contentEntityId: string): Promise<number>;
   enqueueNamedEntityIndexingJob(params: {
     entityId: string;
     userId: string;
     indexingGenerationId: string;
     maxAttempts: number;
-  }): Promise<void>;
+  }): Promise<string>;
   getRelationshipSources(targetId: string): Promise<string[]>;
   getRelationshipsInvolvingContentEntity(
     contentEntityId: string,
-  ): Promise<Array<{ source_id: string; target_id: string }>>;
-  getContentEntitiesForSourceContext(contentEntityIds: string[]): Promise<
+  ): Effect.Effect<Array<{ source_id: string; target_id: string }>, unknown>;
+  getContentEntitiesForSourceContext(contentEntityIds: string[]): Effect.Effect<
     Array<{
       id: string;
       type: string;
       metadata: CommonJson | null;
       external_id: string | null;
-    }>
+    }>,
+    unknown
   >;
-  getContentEntitiesForAnnotation(
-    contentEntityIds: string[],
-  ): Promise<Array<{ id: string; type: string; metadata: CommonJson | null }>>;
   getSelectorRows(
     selectorIds: string[],
   ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
   getSelectorMetadataRows(
     selectorIds: string[],
   ): Promise<Array<{ metadata: CommonJson | null }>>;
-  getExistingContentEntityIds(contentEntityIds: string[]): Promise<string[]>;
   getContentEntityId(contentEntityId: string): Promise<string | null>;
   getFirstRelationshipTarget(sourceId: string): Promise<string | null>;
   getContentEntityTypeAndMetadata(
@@ -292,19 +274,6 @@ export interface SearchStorageInterface {
     last_error_chunk_id: string;
     total: number;
   }>;
-  listUnfinishedContentIndexingRequests(params: {
-    updatedSince: string;
-    excludedSource: string;
-    excludedSourcePattern: string;
-  }): Promise<
-    Array<{
-      id: string;
-      content_entity_id: string;
-      content_type: string | null;
-      user_id: string | null;
-      created_at: string;
-    }>
-  >;
   listRunningContentIndexingEntityIds(
     entityIds: string[],
   ): Promise<Set<string>>;
@@ -317,7 +286,7 @@ export interface SearchStorageInterface {
   ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
   getSearchChunkTexts(
     searchChunkIds: string[],
-  ): Promise<Array<{ id: string; text: string }>>;
+  ): Effect.Effect<Array<{ id: string; text: string }>, unknown>;
   deleteSearchChunks(searchChunkIds: string[]): Promise<void>;
   upsertManualSelectorSearchChunk(params: {
     searchChunk: TablesInsert<"content_search_chunks">;
@@ -338,6 +307,9 @@ export interface SearchStorageInterface {
     keepSelectorContentIds: string[];
     pruneStaleSelectorRows: boolean;
   }): Promise<void>;
+  deleteContentIndexSelectors(
+    contentIds: string[],
+  ): Effect.Effect<void, unknown>;
   hasPriorContentIndexRows(params: {
     parentContentEntityId: string;
     pruneStaleSelectorRows: boolean;
@@ -398,27 +370,27 @@ export interface SearchStorageInterface {
 export type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
 
 export interface QdrantSearchStorageInterface {
-  getCollectionName(): string;
   getSyncTarget(): string;
-  ensureCollection(): Promise<void>;
+  ensureCollection(): Effect.Effect<void, unknown>;
   upsertPoints(
     points: QdrantPoint[],
     updateMode?: "upsert" | "insert_only",
-  ): Promise<void>;
-  syncPoints(points: QdrantPoint[]): Promise<void>;
-  getExistingPointIds(ids: string[]): Promise<Set<string>>;
-  getDenseVectors(ids: string[]): Promise<Map<string, number[]>>;
-  updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  syncPoints(points: QdrantPoint[]): Effect.Effect<void, unknown>;
+  updateDenseVectors(
+    updates: QdrantDenseVectorUpdate[],
+  ): Effect.Effect<string[], unknown>;
+  deleteDenseVector(id: string): Effect.Effect<void, unknown>;
   deleteContentPoints(
     contentId: string,
     keepPointIds?: string[],
     maxRevision?: number,
-  ): Promise<void>;
-  deletePoints(ids: string[]): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  deletePoints(ids: string[]): Effect.Effect<void, unknown>;
   setPayload(
     filter: QdrantFilter,
     payload: Partial<QdrantPayload>,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   /**
    * Updates payload fields for all points of one content entity without
    * touching or re-uploading dense or sparse vectors.
@@ -427,64 +399,66 @@ export interface QdrantSearchStorageInterface {
     contentId: string,
     payload: { user_ids: string[]; revision?: number },
     options?: { maxRevision?: number },
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   queryBatch(
     queries: QdrantSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchHit[][]>;
+  ): Effect.Effect<QdrantSearchHit[][], unknown>;
   /**
    * Chunk ids and scores only. Reading point payloads is what makes Qdrant
    * reach the disk when its memory-mapped payload pages went cold.
    */
   queryChunkScores(
     query: QdrantSearchQuery,
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantChunkScore[]>;
+  ): Effect.Effect<QdrantChunkScore[], unknown>;
+  queryChunkScoresBatch(
+    queries: QdrantSearchQuery[],
+  ): Effect.Effect<QdrantChunkScore[][], unknown>;
   queryGroups(
     query: QdrantGroupedSearchQuery,
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchGroup[]>;
+  ): Effect.Effect<QdrantSearchGroup[], unknown>;
   queryGroupsBatch(
     queries: QdrantGroupedSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchGroup[][]>;
-  getCollectionInfo(): Promise<QdrantCollectionInfo>;
-  getMemoryMetrics(): Promise<Record<string, number>>;
-  getMetrics(): Promise<string>;
-  countPoints(filter?: QdrantFilter): Promise<number>;
-  createSnapshot(): Promise<QdrantSnapshot>;
-  listSnapshots(): Promise<QdrantSnapshot[]>;
-  deleteSnapshot(name: string): Promise<void>;
-  warmLibraryIndex(filter: QdrantFilter, signal: AbortSignal): Promise<void>;
+  ): Effect.Effect<QdrantSearchGroup[][], unknown>;
+  getCollectionInfo(): Effect.Effect<QdrantCollectionInfo, unknown>;
+  getMemoryMetrics(): Effect.Effect<Record<string, number>, unknown>;
+  getMetrics(): Effect.Effect<string, unknown>;
+  countPoints(filter?: QdrantFilter): Effect.Effect<number, unknown>;
+  createSnapshot(): Effect.Effect<QdrantSnapshot, unknown>;
+  listSnapshots(): Effect.Effect<QdrantSnapshot[], unknown>;
+  deleteSnapshot(name: string): Effect.Effect<void, unknown>;
+  warmLibraryIndex(filter: QdrantFilter): Effect.Effect<void, unknown>;
   warmConnection(options?: {
     timeoutMs?: number;
-    signal?: AbortSignal;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export interface SearchViewKeywordsStorageInterface {
-  listViewsByIds(viewIds: string[]): Promise<ViewExpressionLookupRow[]>;
+  listViewsByIds(
+    viewIds: string[],
+  ): Effect.Effect<ViewExpressionLookupRow[], unknown>;
   listAccessibleSharedViewIds(params: {
     userId: string;
     viewIds: string[];
-  }): Promise<Set<string>>;
-  listViewWriterUserIds(viewId: string): Promise<string[]>;
-  listUserLibraryContentIds(userId: string): Promise<string[]>;
-  listContentIdsByPositiveTagIds(tagIds: string[]): Promise<string[]>;
+  }): Effect.Effect<Set<string>, unknown>;
+  listViewWriterUserIds(viewId: string): Effect.Effect<string[], unknown>;
+  listUserLibraryContentIds(userId: string): Effect.Effect<string[], unknown>;
+  listContentIdsByPositiveTagIds(
+    tagIds: string[],
+  ): Effect.Effect<string[], unknown>;
   isContentEntityInLibrary(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   hasAnyContentEntityTag(params: {
     contentEntityId: string;
     tagIds: string[];
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   evaluateViewExpressionContentIds(params: {
     expression: unknown;
     viewOwnerId: string;
     tagUserIds: string[];
     universeContentIds: string[];
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export interface ViewExpressionLookupRow {

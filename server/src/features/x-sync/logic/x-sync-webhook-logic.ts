@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { UserXApiAccess } from "../../twitter/types";
+import { attempt } from "../../core/utils/attempt";
 import type { XSyncApiServiceInterface } from "../types";
 import type { XSyncStorageInterface } from "../storage/types";
 
@@ -17,17 +19,22 @@ export class XSyncWebhookLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getConsumerSecret(webhookKey: string): Promise<string | undefined> {
-    // Webhooks on a user's own app are checked with that app's secret.
-    const connection =
-      await this.deps.storage.xSync.getConnectionByWebhookKey(webhookKey);
-    // Keys that are gone or unusable leave the webhook unanswered.
-    const access = connection
-      ? await this.deps.resolveXApiAccess(connection.userId).catch(() => null)
-      : null;
-    return access?.source === "own_keys"
-      ? access.keys.oauth1?.apiKeySecret
-      : undefined;
+  getConsumerSecret(
+    webhookKey: string,
+  ): Effect.Effect<string | undefined, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Webhooks on a user's own app are checked with that app's secret.
+      const connection =
+        yield* this.deps.storage.xSync.getConnectionByWebhookKey(webhookKey);
+      if (!connection) return undefined;
+      // Keys that are gone or unusable leave the webhook unanswered.
+      const access = yield* attempt(() =>
+        this.deps.resolveXApiAccess(connection.userId),
+      ).pipe(Effect.catch(() => Effect.succeed(null)));
+      return access?.source === "own_keys"
+        ? access.keys.oauth1?.apiKeySecret
+        : undefined;
+    });
   }
 
   getCrcResponseToken(crcToken: string, consumerSecret?: string): string {

@@ -32,8 +32,7 @@ export const ErrorBox: React.FC<Props> = (props) => {
       shadowRoot: context.shadowRoot,
       onListening: props.onListening,
       onOpenHelpDesk: props.onOpenHelpDesk,
-      readHelpDeskToken: () =>
-        context.globalLogic.state.user?.featurebaseJwtToken,
+      readUser: () => context.globalLogic.state.user,
     },
   });
   return null;

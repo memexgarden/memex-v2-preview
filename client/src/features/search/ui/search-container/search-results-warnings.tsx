@@ -19,7 +19,7 @@ function ResultsWarning({
   children: ReactNode;
 }) {
   return (
-    <div className="box-border flex w-full justify-center pb-3">
+    <div className="box-border flex w-full justify-center px-2.5 pb-3">
       <Alert
         role="status"
         aria-live="polite"
@@ -58,7 +58,7 @@ export function SearchResultsWarnings({
 }: Pick<
   SearchLogicState,
   "searchQualityWarning" | "searchPaginationWarning"
-> & { onSetUpAiSearch: () => void }) {
+> & { onSetUpAiSearch?: () => void }) {
   const setup = searchQualityWarning && SETUP_WARNINGS[searchQualityWarning];
   return (
     <>
@@ -66,11 +66,13 @@ export function SearchResultsWarnings({
         <ResultsWarning
           testId="search-setup-warning"
           action={
-            <AlertAction>
-              <Button size="xs" variant="outline" onClick={onSetUpAiSearch}>
-                {setup.action}
-              </Button>
-            </AlertAction>
+            onSetUpAiSearch && (
+              <AlertAction>
+                <Button size="xs" variant="outline" onClick={onSetUpAiSearch}>
+                  {setup.action}
+                </Button>
+              </AlertAction>
+            )
           }
         >
           {setup.message}

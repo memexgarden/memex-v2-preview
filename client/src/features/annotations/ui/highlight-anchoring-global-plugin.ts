@@ -1,9 +1,10 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
+import { LatestRequest } from "@/features/core/logic/latest-request";
 import { getAnnotationMentionUsersForSelector } from "../utils/highlight-mention-users";
 import { PageHighlights } from "./page-highlights";
 import {
-  isSelectorOnCurrentPage,
   findAnnotationsBySelectorId,
+  isSelectorOnCurrentPage,
 } from "../utils/selector-context";
 import type {
   HighlightAnchoringGlobalLogicPluginDependencies,
@@ -11,7 +12,7 @@ import type {
 } from "../ui/highlight-anchoring-types";
 import { createHighlightRenderInputs } from "../ui/highlight-render-inputs";
 import { createPageHighlightSelector } from "../ui/create-page-highlight-selector";
-import { openSelectorPage } from "../ui/open-selector-page";
+import { jumpToHighlight, reportJumpFailure } from "../ui/jump-to-highlight";
 import { saveMovedDrawingSelectorEffect } from "../ui/save-moved-drawing-selector";
 import { selectRenderedHighlight } from "../ui/select-rendered-highlight";
 import { startUnanchoredHighlightRetries } from "../ui/unanchored-highlight-retry";
@@ -52,6 +53,7 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
   HighlightAnchoringGlobalLogicPluginState
 > {
   private readonly pageHighlights = new PageHighlights();
+  private readonly jumps = new LatestRequest(() => this.signal);
   private unanchoredHighlightRetryGeneration = 0;
   private stopUnanchoredHighlightRetries: (() => void) | null = null;
 
@@ -98,7 +100,7 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
           this.reportRenderFailure,
         );
       } else if (e.type === "scrollToHighlight") {
-        this.anchorAndScrollToSelector(e.contentId);
+        void this.anchorAndScrollToSelector(e.contentId);
       } else if (e.type === "removeHighlight") {
         this.removeHighlight(e.contentId);
       } else if (e.type === "clearRenderedHighlights") {
@@ -339,6 +341,7 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
         yield* annotations.renderHighlights(inputs);
       if (signal.aborted) {
         for (const highlights of newlyRenderedHighlights.values()) {
+          // oxlint-disable-next-line architecture/logic-signal -- Cleanup after abort: remove highlights rendered before the plugin stopped.
           annotations.removeHighlights(highlights);
         }
         return;
@@ -404,28 +407,27 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
     );
   }
 
-  async addHighlight(
+  addHighlight(
     selection: Selection | Range,
     shouldRender: boolean = true,
     color: number = 1,
     content?: JSONContent,
   ): Promise<TextSelectorEntity | null> {
-    const selector = await createPageHighlightSelector({
-      annotations: this.deps.annotations,
-      color,
-      content,
-      globalState: this.globalState,
-      selection,
-    });
-    if (!selector) {
-      return null;
-    }
-
-    if (shouldRender) {
-      await this.renderHighlights([selector]);
-    }
-
-    return selector;
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const selector = yield* createPageHighlightSelector({
+          annotations: this.deps.annotations,
+          color,
+          content,
+          globalState: this.globalState,
+          selection,
+        });
+        if (selector && shouldRender) {
+          yield* this.renderHighlightsEffect([selector]);
+        }
+        return selector;
+      }),
+    );
   }
 
   removeHighlight(selectorId: string) {
@@ -443,14 +445,6 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
     this.setState({
       renderedHighlights: nextRenderedHighlights,
     });
-  }
-
-  async deleteHighlight(selectorId: string) {
-    const annotation = this.findAnnotationBySelectorId(selectorId);
-    if (!annotation) {
-      return;
-    }
-    await this.deps.deleteAnnotation(annotation.id);
   }
 
   selectHighlight(selectorId: string, searchRoot?: ParentNode): Range | null {
@@ -478,55 +472,65 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
     }
   }
 
+  /** Shows and reports its own failures. A newer jump stops an older one. */
   async anchorAndScrollToSelector(contentId: string): Promise<void> {
-    if (this.signal.aborted) return;
-    const selector = this.globalState.contentEntities[contentId] as
-      SelectorEntity | undefined;
+    const { deps, signal } = this;
+    if (signal.aborted) return;
+    const isReaderJump = () =>
+      deps.browser.hasViewerIntegration() || deps.hasReaderDocument();
+    await Effect.runPromiseExit(
+      jumpToHighlight({
+        deps,
+        contentId,
+        signal,
+        isOnCurrentPage: (selector) => this.isOnCurrentPage(selector),
+        findPlaced: () => this.findPlacedHighlights(contentId),
+        isPlacingHighlights: () => this.stopUnanchoredHighlightRetries !== null,
+        isHiddenByFilter: (selector) =>
+          this.getVisibleSelectorsForCurrentMode([selector]).length === 0,
+        isReaderJump,
+        isMemexPage: () => this.shouldSkipMemexPageAnchoring(),
+        render: (selector) =>
+          this.renderHighlightsEffect([selector], {
+            allowTextChunkSelectors: true,
+          }),
+        scrollTo: (highlights) => this.scrollToHighlights(highlights),
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (isReaderJump()) this.reportRenderFailure(Cause.squash(cause));
+            else if (!signal.aborted) reportJumpFailure(deps, cause);
+          }),
+        ),
+      ),
+      { signal: this.jumps.start() },
+    );
+  }
 
-    if (!selector || selector.type !== "selector") {
-      this.deps.services.logger.error("Selector not found", { contentId });
-      return;
-    }
+  isOnCurrentPage(selector: SelectorEntity): boolean {
+    const { contentEntities, currentContentEntity } = this.globalState;
+    return isSelectorOnCurrentPage({
+      cache: contentEntities,
+      currentContentEntityId: currentContentEntity,
+      selector,
+    });
+  }
 
-    const currentContentEntityId = this.globalState.currentContentEntity;
+  private findPlacedHighlights(
+    contentId: string,
+  ): HighlightElement[] | undefined {
+    const rendered = this.state.renderedHighlights.get(contentId);
+    // A page that draws its text again drops the old highlight nodes.
     if (
-      !isSelectorOnCurrentPage({
-        cache: this.globalState.contentEntities,
-        currentContentEntityId,
-        selector,
-      })
+      this.deps.browser.hasViewerIntegration()
+        ? rendered?.length
+        : rendered?.some((node) => node.isConnected)
     ) {
-      if (this.deps.isExtensionContextInvalid()) {
-        return;
-      }
-
-      return openSelectorPage({
-        deps: this.deps,
-        getContentEntities: () => this.globalState.contentEntities,
-        selector,
-        signal: this.signal,
-      });
+      return rendered;
     }
-    const { renderedHighlights } = this.state;
-    let highlights = renderedHighlights?.get(contentId);
-
-    if (!highlights || highlights.length === 0) {
-      const annotation = this.findAnnotationBySelectorId(contentId);
-      if (annotation) {
-        highlights = this.deps.annotations.findHighlightsByContentId(contentId);
-      }
-    }
-
-    if (!highlights || highlights.length === 0) {
-      await this.renderHighlights([selector], {
-        allowTextChunkSelectors: true,
-      });
-      highlights = this.state.renderedHighlights.get(contentId);
-    }
-
-    if (highlights && highlights.length > 0 && !this.signal.aborted) {
-      this.scrollToHighlights(highlights);
-    }
+    if (!this.findAnnotationBySelectorId(contentId)) return undefined;
+    const found = this.deps.annotations.findHighlightsByContentId(contentId);
+    return found.length > 0 ? found : undefined;
   }
 
   findAnnotationBySelectorId(selectorId: string): AnnotationEntity | null {

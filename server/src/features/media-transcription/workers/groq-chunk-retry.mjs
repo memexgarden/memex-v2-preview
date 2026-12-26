@@ -1,13 +1,6 @@
 import { Duration, Effect, Result } from "effect";
 
-function tryPromise(tryFn) {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
-
-function transcribeChunkBufferWithGroqRetryEffect({
+export function transcribeChunkBufferWithGroqRetryEffect({
   audioBuffer,
   backpressureStatuses,
   chunkIndex,
@@ -38,19 +31,17 @@ function transcribeChunkBufferWithGroqRetryEffect({
 
     while (attempt < rateLimitMaxAttempts) {
       const outcome = yield* Effect.result(
-        tryPromise(() =>
-          transcribeChunkBufferWithGroq({
-            audioBuffer,
-            chunkIndex,
-            contentType,
-            fileName,
-            groqApiKey,
-            includeWordTimestamps,
-            preserveSourceEncoding,
-            requestId,
-            timeoutMs,
-          }),
-        ),
+        transcribeChunkBufferWithGroq({
+          audioBuffer,
+          chunkIndex,
+          contentType,
+          fileName,
+          groqApiKey,
+          includeWordTimestamps,
+          preserveSourceEncoding,
+          requestId,
+          timeoutMs,
+        }),
       );
       if (Result.isSuccess(outcome)) {
         return outcome.success;
@@ -102,6 +93,15 @@ function transcribeChunkBufferWithGroqRetryEffect({
       yield* Effect.sleep(Duration.millis(Math.min(15_000, backoffMs)));
     }
 
+    // Memex sends the whole media again after a transient status, so only a
+    // final refusal keeps its own.
+    if (
+      isGroqUpstreamError(lastError) &&
+      !isTransientHttpStatus(lastError.status)
+    ) {
+      return yield* Effect.fail(lastError);
+    }
+
     return yield* Effect.fail(
       createStageError(
         "groq-chunk-transcription-retry-exhausted",
@@ -116,9 +116,4 @@ function transcribeChunkBufferWithGroqRetryEffect({
       ),
     );
   });
-}
-
-// Promise boundary for the legacy Promise-based callers of the worker.
-export function transcribeChunkBufferWithGroqRetry(params) {
-  return Effect.runPromise(transcribeChunkBufferWithGroqRetryEffect(params));
 }

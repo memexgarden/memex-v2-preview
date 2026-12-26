@@ -71,6 +71,7 @@ export interface SettingsLogicState {
   unlinkXProfileError: string | null;
   restorePurchaseResult: MobileRestorePurchaseBridgeResult | null;
   kindleManualSyncError: string | null;
+  kindleManualSyncNotice: string | null;
   openRouterKeyError: string | null;
   xDeveloperCredentialStatus: XDeveloperCredentialStatus | null;
   xDeveloperCredentialError: string | null;
@@ -102,6 +103,8 @@ export interface SettingsLogicState {
     mode: "connection-required" | "connection-failed";
   } | null;
   aiRuntimeValidatingConnections: Record<string, boolean>;
+  /** The failed removal of a linked account, by connection. */
+  aiConnectionErrors: Record<string, string>;
   aiRuntimeState: TaskState;
   aiRuntimeError: string | null;
 }

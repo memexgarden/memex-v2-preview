@@ -1,23 +1,26 @@
 export function buildWebViewPreloadScript(params: {
-  backgroundColor: string;
-  colorTheme: "light" | "dark";
+  /**
+   * The background that a Memex page shows until its own styles load. Null
+   * for a website: the inline colours would win over the site's own styles
+   * and leave, for example, its light text on our light background.
+   */
+  shell: { backgroundColor: string; colorTheme: "light" | "dark" } | null;
   storageStatements: string;
 }): string {
-  const backgroundColor = JSON.stringify(params.backgroundColor);
-  const colorTheme = JSON.stringify(params.colorTheme);
+  const shell = JSON.stringify(params.shell);
   return `(() => {
   try {
-    const initialBackgroundColor = ${backgroundColor};
-    const initialColorTheme = ${colorTheme};
+    const shell = ${shell};
 
     const applyInitialBackground = () => {
+      if (!shell) return;
       if (document.documentElement) {
-        document.documentElement.dataset.memexTheme = initialColorTheme;
-        document.documentElement.style.backgroundColor = initialBackgroundColor;
-        document.documentElement.style.colorScheme = initialColorTheme;
+        document.documentElement.dataset.memexTheme = shell.colorTheme;
+        document.documentElement.style.backgroundColor = shell.backgroundColor;
+        document.documentElement.style.colorScheme = shell.colorTheme;
       }
       if (document.body) {
-        document.body.style.backgroundColor = initialBackgroundColor;
+        document.body.style.backgroundColor = shell.backgroundColor;
       }
     };
 
@@ -42,14 +45,13 @@ export function buildWebViewPreloadScript(params: {
         document.documentElement.style.width = '100%';
         document.documentElement.style.maxWidth = '100%';
         document.documentElement.style.overflowX = 'hidden';
-        document.documentElement.style.backgroundColor = initialBackgroundColor;
       }
       if (document.body) {
         document.body.style.width = '100%';
         document.body.style.maxWidth = '100%';
         document.body.style.overflowX = 'hidden';
-        document.body.style.backgroundColor = initialBackgroundColor;
       }
+      applyInitialBackground();
     };
 
 ${params.storageStatements}

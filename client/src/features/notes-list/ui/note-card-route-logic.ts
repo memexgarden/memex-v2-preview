@@ -32,11 +32,14 @@ export class NoteCardRouteLogic extends Logic<
       Effect.gen({ self: this }, function* () {
         const entities = yield* Effect.tryPromise({
           try: () =>
-            this.deps.pageInteractions.getContentEntities({
-              contentIds: [this.deps.noteId],
-              publicNoteId: this.deps.noteId,
-              publicToken: this.deps.publicToken,
-            }),
+            this.deps.pageInteractions.getContentEntities(
+              {
+                contentIds: [this.deps.noteId],
+                publicNoteId: this.deps.noteId,
+                publicToken: this.deps.publicToken,
+              },
+              { signal },
+            ),
           catch: (error) => error,
         });
         if (signal.aborted) return;

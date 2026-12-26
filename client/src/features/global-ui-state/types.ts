@@ -72,6 +72,8 @@ export interface ExtGlobalUIState {
   colorThemePreference: UIThemePreference;
   user: UserDoc | null;
   hasAuthSession: boolean | null;
+  /** How many accounts this page has left. The dashboard starts again for each. */
+  accountChangeCount: number;
   currentUserPublicProfileLoadState: TaskState;
   currentUserPublicProfileLoadError: string | null;
   saveContentBulkImportPollState: TaskState;
@@ -111,6 +113,7 @@ export interface ExtGlobalUIState {
   kindleImportNotebookSyncButton?: {
     lastSyncAt?: string | null;
     marketplaceDomain?: string;
+    notice?: string | null;
     status?: "pristine" | "running" | "success" | "error";
     syncsPerDay: number;
   } | null;

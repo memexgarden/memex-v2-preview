@@ -7,7 +7,10 @@ import {
   buildSharedReadPath,
 } from "@app/common/features/core/utils/content/shared-link-url";
 import type { ToolPageDependencies } from "../tool-page-dependencies";
-import { openToolSession } from "../../utils/open-tool-session";
+import {
+  runInToolSession,
+  type ToolSession,
+} from "../../utils/open-tool-session";
 import { normalizeWebsiteToolUrl } from "../../utils/website-tool-url";
 
 function buildWebsiteToolViewerUrl(input: {
@@ -73,39 +76,45 @@ export class WebsiteToolLandingLogic extends Logic<
   private openSessionEffect(
     autoOpenUrl: string | null,
   ): Effect.Effect<void, Error> {
-    return Effect.gen({ self: this }, function* () {
-      const { pageInteractions } = yield* openToolSession(
-        this.currentInputs.loadWebPlatform,
-      );
-      if (!autoOpenUrl) {
-        return;
-      }
+    const openLink = Effect.fnUntraced(
+      { self: this },
+      function* ({ bgModules: { pageInteractions }, userId }: ToolSession) {
+        if (!autoOpenUrl) {
+          return;
+        }
 
-      const savedEntity = yield* Effect.tryPromise({
-        try: () =>
-          pageInteractions.saveContentEntity({
-            data: { url: autoOpenUrl, title: autoOpenUrl },
-          }),
-        catch: (error) => error,
-      });
-      if (this.signal.aborted) return;
-      const libraryEntryId = yield* Effect.tryPromise({
-        try: () =>
-          pageInteractions.getCurrentUserLibraryEntryIdForContentId({
-            contentEntityId: savedEntity.id,
-          }),
-        catch: (error) => error,
-      });
-      if (!this.signal.aborted) {
-        yield* Effect.try({
-          try: () => {
-            this.currentInputs.window.location.href = buildSharedReadPath({
-              contentId: libraryEntryId ?? savedEntity.id,
-            });
-          },
+        const savedEntity = yield* Effect.tryPromise({
+          try: () =>
+            pageInteractions.saveContentEntity({
+              data: { url: autoOpenUrl, title: autoOpenUrl },
+              ...(userId !== undefined && { expectedUserId: userId }),
+            }),
           catch: (error) => error,
         });
-      }
+        if (this.signal.aborted) return;
+        const libraryEntryId = yield* Effect.tryPromise({
+          try: () =>
+            pageInteractions.getCurrentUserLibraryEntryIdForContentId({
+              contentEntityId: savedEntity.id,
+            }),
+          catch: (error) => error,
+        });
+        if (!this.signal.aborted) {
+          yield* Effect.try({
+            try: () => {
+              this.currentInputs.window.location.href = buildSharedReadPath({
+                contentId: libraryEntryId ?? savedEntity.id,
+              });
+            },
+            catch: (error) => error,
+          });
+        }
+      },
+    );
+    return runInToolSession({
+      loadWebPlatform: this.currentInputs.loadWebPlatform,
+      failureContext: "Failed to open a link in the website tool",
+      work: openLink,
     }).pipe(
       Effect.mapError((error) => {
         console.warn(

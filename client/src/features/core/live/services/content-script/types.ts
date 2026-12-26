@@ -7,6 +7,7 @@ import type {
   AnnotationsServiceInterface,
 } from "@/features/annotations/services/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ReadSaveAccount } from "@/features/core/utils/save-account";
 import type { SharedServices } from "../shared/types";
 import type { IconsServiceInterface } from "@/features/icons/services/icons-service";
 import type { TwitterContentScriptLogic } from "@/features/twitter/ui/twitter-content-script-logic";
@@ -20,7 +21,6 @@ import type { LinkedInContentScriptLogic } from "@/features/linkedin/ui/linkedin
 import type { InstagramContentScriptLogic } from "@/features/instagram/ui/instagram-content-script-logic";
 import type { PdfSourceServiceInterface } from "@/features/content-viewer/services/types";
 import type { KindleImportBridgeServiceInterface } from "@/features/kindle-import/services/types";
-import type { SubstackImportBridgeServiceInterface } from "@/features/substack-import/services/types";
 import type {
   BrowserLocationServiceInterface,
   ExtensionUninstallBridgeServiceInterface,
@@ -43,7 +43,6 @@ export type UIServices = SharedServices & {
   icons: IconsServiceInterface;
   audioExtraction: AudioExtractionServiceInterface;
   kindleImportBridge: KindleImportBridgeServiceInterface;
-  substackImportBridge: SubstackImportBridgeServiceInterface;
   extensionUninstallBridge: ExtensionUninstallBridgeServiceInterface;
   browserLocation: BrowserLocationServiceInterface;
   browserFile: BrowserFileServiceInterface;
@@ -84,5 +83,6 @@ export interface ContentScriptServicesDeps extends Omit<
   UIServicesDeps,
   "getServices"
 > {
+  readSaveAccount: ReadSaveAccount;
   getServices(): ContentScriptServices;
 }

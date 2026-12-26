@@ -1,11 +1,11 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
+import { untilAborted } from "../../core/utils/attempt";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "../../core/utils/common-runtime-values";
-import type {
-  AiRuntimeEncryptedConnectionCredential,
-  StartExecutionAttemptParams,
-} from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { addEarlierTurns } from "./earlier-turns";
 import { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
   publishFinalAnswer,
@@ -38,18 +38,22 @@ import {
   readProviderOutput,
   type ActiveExecution,
 } from "./provider-output";
+import type { ChatIndexingServiceInterface } from "../services/types";
+import { keepSessionLease, SessionLeaseLostError } from "./session-lease";
+import { startChatIndexing } from "./start-chat-indexing";
+import { startWhenSessionIsFree } from "./stopped-execution";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 
 export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
   storage: ProviderLaunchDeps["storage"] &
     Parameters<typeof saveExecutionCheckpoint>[0] &
     Parameters<typeof saveCompletedChat>[0] &
-    Parameters<typeof releaseExecutionResources>[0] & {
-      startExecutionAttempt(
-        params: StartExecutionAttemptParams,
-      ): Promise<AiRuntimeEncryptedConnectionCredential>;
-    };
+    Parameters<typeof releaseExecutionResources>[0] &
+    Pick<AiRuntimeStorageInterface, "renewSessionLease" | "updateExecution"> &
+    Parameters<typeof startWhenSessionIsFree>[0] &
+    Parameters<typeof addEarlierTurns>[0];
   events: ExecutionEventSink;
+  chatIndexing: ChatIndexingServiceInterface;
 }
 
 /** What the attempt shares with the owner of the running executions. */
@@ -60,8 +64,11 @@ export interface ExecutionAttemptControl {
   /** Sends a pending Stop to the newly started process at most once. */
   dispatchPendingStop(active: ActiveExecution): void;
   /** Aborts the signal when the user disconnected the provider. */
-  verifyConnection(): Promise<void>;
+  verifyConnection(): Effect.Effect<void, unknown>;
+  /** Looks for a Stop that another replica saved. */
+  findStop(): Effect.Effect<void, unknown>;
   onProviderStarted(active: ActiveExecution): void;
+  onLeaseLost(error: SessionLeaseLostError): void;
   onAttemptEnded(params: { retrying: boolean }): void;
 }
 
@@ -77,8 +84,10 @@ export function runExecutionAttempt(
   params: AttemptRetryOptions & {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
-    persistInitialChat: () => Promise<void>;
+    persistInitialChat: Effect.Effect<void, unknown>;
     signal: AbortSignal;
+    /** Aborts at a Stop or a shutdown, before the provider starts. */
+    stopSignal: AbortSignal;
   },
 ): Effect.Effect<void, unknown> {
   return Effect.scoped(
@@ -119,14 +128,10 @@ export function runExecutionAttempt(
           if (pendingLaunch) {
             yield* Effect.promise(() => pendingLaunch!.catch(() => undefined));
           }
-          yield* Effect.tryPromise({
-            try: () =>
-              releaseExecutionResources(deps.storage, {
-                executionId: execution.id,
-                sessionId: session.id,
-                resources,
-              }),
-            catch: (error) => error,
+          yield* releaseExecutionResources(deps.storage, {
+            executionId: execution.id,
+            sessionId: session.id,
+            resources,
           });
         }).pipe(Effect.orDie),
       );
@@ -138,25 +143,19 @@ export function runExecutionAttempt(
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           if (!chatSaved && !retrying) {
-            yield* Effect.tryPromise({
-              try: () => persistInitialChat(),
-              catch: (error) => error,
+            yield* persistInitialChat;
+            yield* deps.storage.persistChatExecution({
+              execution: chatExecution,
+              session,
+              assistantText,
+              reasoningText: answer?.reasoningText ?? "",
+              result: undefined,
+              committedStateGeneration: session.stateGeneration,
+              nativeSessionId: turn.nativeSessionId,
+              persistencePhase: "final",
+              sourceEffects: getStateChanges(),
             });
-            yield* Effect.tryPromise({
-              try: () =>
-                deps.storage.persistChatExecution({
-                  execution: chatExecution,
-                  session,
-                  assistantText,
-                  reasoningText: answer?.reasoningText ?? "",
-                  result: undefined,
-                  committedStateGeneration: session.stateGeneration,
-                  nativeSessionId: turn.nativeSessionId,
-                  persistencePhase: "final",
-                  sourceEffects: getStateChanges(),
-                }),
-              catch: (error) => error,
-            });
+            startChatIndexing(deps.chatIndexing, execution, session);
           }
         }).pipe(Effect.orDie),
       );
@@ -174,32 +173,44 @@ export function runExecutionAttempt(
           },
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () => persistInitialChat(),
-          catch: (error) => error,
-        });
+        yield* persistInitialChat;
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        const stored = yield* Effect.tryPromise({
-          try: () =>
-            deps.storage.startExecutionAttempt({
-              userId: execution.userId,
-              connectionId: execution.connectionId,
-              sessionId: session.id,
-              executionId: execution.id,
-              expectedGeneration: session.stateGeneration,
-              leaseToken: resources.leaseToken,
-            }),
-          catch: (error) => error,
+        const lease = {
+          sessionId: session.id,
+          executionId: execution.id,
+          expectedGeneration: session.stateGeneration,
+          leaseToken: resources.leaseToken,
+        };
+        const stop = combineSignals(signal, params.stopSignal);
+        const stored = yield* startWhenSessionIsFree(deps.storage, {
+          userId: execution.userId,
+          connectionId: execution.connectionId,
+          ...lease,
+          signal: stop,
         });
         resources.sessionLeased = true;
+        yield* Effect.forkScoped(
+          keepSessionLease(deps.storage, {
+            lease,
+            isLeased: () => resources.sessionLeased,
+            onLost: (error) => control.onLeaseLost(error),
+          }),
+        );
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        execution = { ...execution, status: "running" };
+        execution = {
+          ...execution,
+          request: yield* untilAborted(
+            stop,
+            addEarlierTurns(deps.storage, { execution, session }),
+          ),
+          status: "running",
+        };
         const runningEvents = new ExecutionEventWriter(deps.events, execution);
         events = runningEvents;
         events.appendLive({ type: "status", status: "running" });
@@ -216,31 +227,34 @@ export function runExecutionAttempt(
         const { active, provider, startedAt, timeoutMs } =
           yield* Effect.tryPromise({
             try: (effectSignal) => {
-              const launchPromise = launchProvider(deps, {
-                execution,
-                session,
-                stored,
-                sources: registry,
-                authenticationRetry,
-                resources,
-                latency,
-                onSourceEffect: async (effect) => {
-                  runningEvents.appendLive({
-                    type: "source_effect",
-                    effect: {
-                      protocolVersion:
-                        AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-                      contentEntityIds: effect.contentEntityIds,
-                      contentProcessingRequestIds:
-                        effect.contentProcessingRequestIds,
-                    },
-                  });
-                  answerStream.replaceSources(registry.packets);
-                },
-                assertNotCancelled,
-                verifyConnection: () => control.verifyConnection(),
-                signal: combineSignals(signal, effectSignal),
-              });
+              const launchPromise = runRuntimeEffect(
+                launchProvider(deps, {
+                  execution,
+                  session,
+                  stored,
+                  sources: registry,
+                  authenticationRetry,
+                  resources,
+                  latency,
+                  onSourceEffect: async (effect) => {
+                    runningEvents.appendLive({
+                      type: "source_effect",
+                      effect: {
+                        protocolVersion:
+                          AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+                        contentEntityIds: effect.contentEntityIds,
+                        contentProcessingRequestIds:
+                          effect.contentProcessingRequestIds,
+                      },
+                    });
+                    answerStream.replaceSources(registry.packets);
+                  },
+                  assertNotCancelled,
+                  verifyConnection: () => control.verifyConnection(),
+                  signal: combineSignals(signal, effectSignal),
+                  stopSignal: params.stopSignal,
+                }),
+              );
               pendingLaunch = launchPromise;
               return launchPromise.finally(() => {
                 if (pendingLaunch === launchPromise) {
@@ -293,77 +307,66 @@ export function runExecutionAttempt(
         assistantText = finalAnswer.text;
         responseCompleted = true;
 
-        const checkpoint = yield* Effect.tryPromise({
-          try: (effectSignal) =>
-            saveExecutionCheckpoint(deps.storage, {
-              execution,
-              session,
-              process: active.process,
-              provider,
-              resources,
-              turn,
-              events,
-              latency,
-              authenticationRetry,
-              signal: combineSignals(signal, effectSignal),
-            }),
-          catch: (error) => error,
+        const checkpoint = yield* saveExecutionCheckpoint(deps.storage, {
+          execution,
+          session,
+          process: active.process,
+          provider,
+          resources,
+          turn,
+          events,
+          latency,
+          authenticationRetry,
+          signal,
         });
-        const result = yield* Effect.tryPromise({
-          try: () =>
-            saveCompletedChat(deps.storage, {
-              execution,
-              session,
-              finalAnswer,
-              reasoningText: answerStream.reasoningText,
-              checkpoint,
-              nativeSessionId: turn.nativeSessionId,
-              getStateChanges,
-              persistInitialChat,
-              latency,
-            }),
-          catch: (error) => error,
-        });
-        chatSaved = true;
+        const result = yield* saveCompletedChat(deps.storage, {
+          execution,
+          session,
+          finalAnswer,
+          reasoningText: answerStream.reasoningText,
+          checkpoint,
+          nativeSessionId: turn.nativeSessionId,
+          getStateChanges,
+          latency,
+        }).pipe(
+          Effect.tap(() => {
+            chatSaved = true;
+            return Effect.void;
+          }),
+          Effect.uninterruptible,
+        );
+        startChatIndexing(deps.chatIndexing, execution, session);
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () => events.append({ type: "completed", result }),
-          catch: (error) => error,
-        });
+        yield* events.append({ type: "completed", result });
         yield* Effect.tryPromise({
           try: () => events.flush(),
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () =>
-            deps.storage.updateExecution({
-              userId: execution.userId,
-              executionId: execution.id,
-              status: "completed",
-              result,
-            }),
-          catch: (error) => error,
+        yield* deps.storage.updateExecution({
+          userId: execution.userId,
+          executionId: execution.id,
+          status: "completed",
+          result,
         });
         latency.record("completed");
       });
 
       yield* attemptBody.pipe(
+        // The database refuses the start and the approvals of a cancelled run,
+        // so a saved Stop can be the reason of the failure.
+        Effect.tapError(() => Effect.ignore(control.findStop())),
         Effect.catch((error) =>
           Effect.gen(function* () {
-            const failure = yield* Effect.tryPromise({
-              try: () =>
-                resolveAttemptFailure({
-                  error,
-                  resources,
-                  turn,
-                  latency,
-                  isCancellationPending,
-                  signal,
-                }),
-              catch: (reason) => reason,
+            const failure = yield* resolveAttemptFailure({
+              error,
+              resources,
+              turn,
+              latency,
+              isCancellationPending,
+              signal,
             });
             const retryError = getRetryError(failure, {
               retryRateLimit: params.retryRateLimit,
@@ -387,21 +390,19 @@ export function runExecutionAttempt(
             };
             if (!responseCompleted) {
               // A stopped run keeps the answer text that already streamed.
-              assistantText = failure.cancelled
-                ? (answer?.streamedText ?? "")
-                : "";
+              assistantText =
+                failure.cancelled ||
+                failure.error instanceof SessionLeaseLostError
+                  ? (answer?.streamedText ?? "")
+                  : "";
             }
-            yield* Effect.tryPromise({
-              try: () =>
-                reportAttemptFailure(deps.storage, {
-                  execution,
-                  failure,
-                  responseCompleted,
-                  sourceCount: sources?.packets.length ?? 0,
-                  events,
-                  subscriptionLease: resources.subscriptionLease,
-                }),
-              catch: (reason) => reason,
+            yield* reportAttemptFailure(deps.storage, {
+              execution,
+              failure,
+              responseCompleted,
+              sourceCount: sources?.packets.length ?? 0,
+              events,
+              subscriptionLease: resources.subscriptionLease,
             });
           }),
         ),

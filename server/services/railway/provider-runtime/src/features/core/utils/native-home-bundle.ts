@@ -3,6 +3,8 @@ import {
   IncompleteSubscriptionCredentialError,
   InvalidSubscriptionCredentialError,
 } from "../../provider-state/types";
+import { attempt } from "./attempt";
+import { runRuntimeEffect } from "./runtime-scope";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
@@ -12,49 +14,71 @@ interface NativeHomeBundle {
   files: Array<{ path: string; content: string }>;
 }
 
-export async function serializeNativeHome(root: string): Promise<string> {
-  const files: NativeHomeBundle["files"] = [];
-  const visit = async (directory: string): Promise<void> => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile()) {
-        files.push({
-          path: relative(root, path),
-          content: (await readFile(path)).toString("base64"),
-        });
+export function serializeNativeHome(root: string): Promise<string> {
+  const visit = (
+    directory: string,
+  ): Effect.Effect<NativeHomeBundle["files"], unknown> =>
+    Effect.gen(function* () {
+      const files: NativeHomeBundle["files"] = [];
+      const entries = yield* attempt(() =>
+        readdir(directory, { withFileTypes: true }),
+      );
+      for (const entry of entries) {
+        const path = join(directory, entry.name);
+        if (entry.isDirectory()) files.push(...(yield* visit(path)));
+        else if (entry.isFile()) {
+          const content = yield* attempt(() => readFile(path));
+          files.push({
+            path: relative(root, path),
+            content: content.toString("base64"),
+          });
+        }
       }
-    }
-  };
-  await visit(root);
-  return JSON.stringify({ version: 1, files } satisfies NativeHomeBundle);
+      return files;
+    });
+  return runRuntimeEffect(
+    visit(root).pipe(
+      Effect.map((files) =>
+        JSON.stringify({ version: 1, files } satisfies NativeHomeBundle),
+      ),
+    ),
+  );
 }
 
-export async function restoreNativeHomeBundle(
+export function restoreNativeHomeBundle(
   serialized: string,
   destination: string,
 ): Promise<void> {
-  const bundle = JSON.parse(serialized) as NativeHomeBundle;
-  if (bundle.version !== 1 || !Array.isArray(bundle.files)) {
-    throw new Error("Subscription credential bundle is invalid");
-  }
-  for (const file of bundle.files) {
-    if (
-      !file.path ||
-      file.path.startsWith("/") ||
-      file.path.split(/[\\/]/).includes("..")
-    ) {
-      throw new Error("Subscription credential bundle contains an unsafe path");
-    }
-    const target = join(destination, file.path);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, Buffer.from(file.content, "base64"));
-  }
+  return runRuntimeEffect(
+    Effect.gen(function* () {
+      const { files } = yield* attempt(() => readBundle(serialized));
+      const isUnsafe = ({ path }: NativeHomeBundle["files"][number]) =>
+        !path || path.startsWith("/") || path.split(/[\\/]/).includes("..");
+      if (files.some(isUnsafe)) {
+        return yield* Effect.fail(
+          new Error("Subscription credential bundle contains an unsafe path"),
+        );
+      }
+      for (const file of files) {
+        const target = join(destination, file.path);
+        yield* attempt(() => mkdir(dirname(target), { recursive: true }));
+        yield* attempt(() =>
+          writeFile(target, Buffer.from(file.content, "base64")),
+        );
+      }
+    }),
+  );
 }
 
 function readBundle(serialized: string): NativeHomeBundle {
-  const bundle = JSON.parse(serialized) as NativeHomeBundle;
-  if (bundle.version !== 1 || !Array.isArray(bundle.files)) {
+  let bundle: NativeHomeBundle | null;
+  try {
+    bundle = JSON.parse(serialized) as NativeHomeBundle | null;
+  } catch {
+    // The message of the parser can quote the credential.
+    throw new Error("Subscription credential bundle is invalid");
+  }
+  if (bundle?.version !== 1 || !Array.isArray(bundle.files)) {
     throw new Error("Subscription credential bundle is invalid");
   }
   return bundle;
@@ -212,6 +236,67 @@ export function captureMuseCredential(
   });
 }
 
+const CLI_LOGINS = {
+  grok: {
+    path: "auth.json",
+    isComplete: (login: object) =>
+      Object.values(login).some((entry) => hasText(entry?.key)),
+  },
+  kimi: {
+    path: "credentials/kimi-code.json",
+    isComplete: (login: object) =>
+      "access_token" in login && hasText(login.access_token),
+  },
+};
+
+function hasText(value: unknown): boolean {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/** Takes only the login, because the CLI also writes caches in its home. */
+export function captureCliLogin(params: {
+  provider: keyof typeof CLI_LOGINS;
+  serialized: string;
+  nativeHome: string;
+}): Effect.Effect<string, unknown> {
+  const { provider, serialized, nativeHome } = params;
+  const { path, isComplete } = CLI_LOGINS[provider];
+  return captureCredentialFile({
+    provider,
+    path,
+    serialized,
+    nativeHome,
+    update: ({ bundle, content, credentials }) => {
+      if (
+        !credentials ||
+        typeof credentials !== "object" ||
+        !isComplete(credentials)
+      ) {
+        throw new InvalidSubscriptionCredentialError(
+          `${provider} subscription credentials are invalid`,
+        );
+      }
+      const existing = bundle.files.find((file) => file.path === path);
+      if (existing?.content === content) return serialized;
+      return JSON.stringify({
+        version: bundle.version,
+        files: [
+          ...bundle.files.filter((file) => file !== existing),
+          { path, content },
+        ],
+      } satisfies NativeHomeBundle);
+    },
+  }).pipe(
+    Effect.mapError((error) =>
+      error instanceof Error && "code" in error && error.code === "ENOENT"
+        ? new InvalidSubscriptionCredentialError(
+            `${provider} subscription credentials were removed`,
+          )
+        : error,
+    ),
+  );
+}
+
 export interface ClaudeOAuthCredential {
   accessToken?: string;
   refreshToken: string;
@@ -243,15 +328,7 @@ function parseJwtExpMs(token: unknown): number | undefined {
 export function readClaudeOAuthCredential(
   serialized: string,
 ): ClaudeOAuthCredential {
-  let bundle: NativeHomeBundle;
-  try {
-    bundle = JSON.parse(serialized) as NativeHomeBundle;
-  } catch {
-    throw new Error("Subscription credential bundle is invalid");
-  }
-  if (bundle.version !== 1 || !Array.isArray(bundle.files)) {
-    throw new Error("Subscription credential bundle is invalid");
-  }
+  const bundle = readBundle(serialized);
   const file = bundle.files.find((entry) => entry.path === ".credentials.json");
   if (!file) {
     throw new Error(
@@ -317,10 +394,7 @@ export function replaceClaudeOAuthCredential(
     scopes?: string[];
   },
 ): string {
-  const bundle = JSON.parse(serialized) as NativeHomeBundle;
-  if (bundle.version !== 1 || !Array.isArray(bundle.files)) {
-    throw new Error("Subscription credential bundle is invalid");
-  }
+  const bundle = readBundle(serialized);
   const existing = bundle.files.find(
     (entry) => entry.path === ".credentials.json",
   );
@@ -395,17 +469,13 @@ function codexCredentialExpiresAt(serialized: string): number | undefined {
     if (!file) return undefined;
     const auth = JSON.parse(Buffer.from(file.content, "base64").toString()) as {
       tokens?: { access_token?: unknown };
-      last_refresh?: unknown;
     };
     const accessExpMs = parseJwtExpMs(auth.tokens?.access_token);
-    const lastRefreshMs =
-      typeof auth.last_refresh === "string"
-        ? Date.parse(auth.last_refresh)
-        : NaN;
+    const renewedAt = codexTokensRenewedAt(serialized);
     const proactiveRefreshAt =
-      Number.isFinite(lastRefreshMs) && lastRefreshMs > 0
-        ? lastRefreshMs + CODEX_PROACTIVE_REFRESH_INTERVAL_MS
-        : undefined;
+      renewedAt === undefined
+        ? undefined
+        : renewedAt + CODEX_PROACTIVE_REFRESH_INTERVAL_MS;
     if (accessExpMs !== undefined && proactiveRefreshAt !== undefined) {
       return Math.min(accessExpMs, proactiveRefreshAt);
     }
@@ -453,6 +523,25 @@ export function readSubscriptionRefreshToken(
         : undefined;
     }
     return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** When Codex got these tokens, at the login or at a renewal. */
+export function codexTokensRenewedAt(serialized: string): number | undefined {
+  try {
+    const bundle = JSON.parse(serialized) as NativeHomeBundle;
+    const file = bundle.files?.find((entry) => entry.path === "auth.json");
+    if (!file) return undefined;
+    const auth = JSON.parse(Buffer.from(file.content, "base64").toString()) as {
+      last_refresh?: unknown;
+    };
+    const renewedAt =
+      typeof auth.last_refresh === "string"
+        ? Date.parse(auth.last_refresh)
+        : NaN;
+    return renewedAt > 0 ? renewedAt : undefined;
   } catch {
     return undefined;
   }

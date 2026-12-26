@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { Editor, type JSONContent } from "@tiptap/react";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
@@ -20,6 +22,12 @@ import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transport
 import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import { createImageSupportBackground } from "@/features/core/live/create-image-support-background";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+import { setupStorage } from "@/features/core/live/storage";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import { MemexEditorLogic } from "./memex-editor-logic";
 import type { MemexEditorLogicProps } from "../types";
 
@@ -42,6 +50,7 @@ const video: YoutubeContentEntity = {
 };
 
 const EDITOR_ID = "test-editor";
+const OFFLINE_ORIGIN = "http://127.0.0.1:54321";
 
 type BackgroundAnswers = Record<
   string,
@@ -208,6 +217,7 @@ function setupImages(options?: {
   inputs?: Partial<MemexEditorLogicProps>;
   generateId?: () => Promise<string>;
   upload?: () => Promise<void>;
+  imageSupport?: BackgroundAnswers[string];
 }) {
   const uploads: Record<string, unknown>[] = [];
   const setup = setupEditor({
@@ -216,15 +226,54 @@ function setupImages(options?: {
       pageInteractions: {
         generateContentId: options?.generateId ?? (async () => IMAGE_ID),
       },
-      imageSupport: {
+      imageSupport: options?.imageSupport ?? {
         uploadImage: async (upload: Record<string, unknown>) => {
           uploads.push(upload);
           await options?.upload?.();
+          return { userId: "test-user" };
         },
       },
     },
   });
   return { ...setup, uploads };
+}
+
+/** The real image module. Its account server does not answer. */
+async function createOfflineImageSupport() {
+  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: OFFLINE_ORIGIN });
+  const transport = new DirectRpcTransport();
+  const rpc = {
+    contentScriptRpcClient:
+      createRpcClient<ContentScriptRemoteInterface>(transport),
+    optionsScriptRpcClient:
+      createRpcClient<OptionsScriptRemoteInterface>(transport),
+  };
+  const db = createClient<CommonDatabase>(OFFLINE_ORIGIN, "offline");
+  const services = setupBackgroundTestServices({
+    ...rpc,
+    webExtAPIs,
+    db,
+    getPublishableKey: () => "offline",
+    getApiUrl: () => OFFLINE_ORIGIN,
+    getFunctionsUrl: () => OFFLINE_ORIGIN,
+  });
+  const getCurrentUser = vi
+    .spyOn(services.auth, "getCurrentUser")
+    .mockRejectedValue(new Error("The account server is offline"));
+  const logic = await createImageSupportBackground({
+    ...rpc,
+    webExtAPIs,
+    services,
+    storage: setupStorage({ database: createDatabaseService(db) }),
+  });
+  onTestFinished(async () => {
+    await logic.cleanup();
+    transport.destroy();
+  });
+  return {
+    getCurrentUser,
+    module: { uploadImage: logic.remoteInterface.uploadImage.bind(logic) },
+  };
 }
 
 const imageAttrs = (editor: Editor) =>
@@ -275,10 +324,9 @@ describe("MemexEditorLogic images", () => {
 
     gate.resolve();
     await done;
-    // Without a signed-in user there is no public URL for the image.
     expect(imageAttrs(editor)).toMatchObject({
       contentId: IMAGE_ID,
-      imageUrl: null,
+      imageUrl: expect.stringContaining(`test-user/${IMAGE_ID}`),
       renderType: "big",
       comment: "",
     });
@@ -317,29 +365,19 @@ describe("MemexEditorLogic images", () => {
   });
 
   it("marks the image when the upload fails", async () => {
+    const imageSupport = await createOfflineImageSupport();
     const { logic, mount } = setupImages({
-      upload: async () => {
-        throw new Error("Upload refused");
-      },
+      imageSupport: imageSupport.module,
     });
     const editor = await mount();
 
-    await logic
-      .getEditorRef()
-      .insertImageFromBase64(`data:image/png;base64,${IMAGE_BASE64}`);
+    await logic.insertAndUploadImage({ file: imageFile() });
+    expect(imageSupport.getCurrentUser).toHaveBeenCalled();
     expect(imageAttrs(editor)).toMatchObject({
       contentId: IMAGE_ID,
       imageUrl: null,
       comment: "Upload failed",
     });
-  });
-
-  it("ignores a base64 text that is no data URL", async () => {
-    const { logic, mount, uploads } = setupImages();
-    await mount();
-    await logic.insertImageFromBase64(IMAGE_BASE64);
-    expect(uploads).toEqual([]);
-    expect(logic.isEmpty()).toBe(true);
   });
 
   it("reports and shows that the image got no ID", async () => {
@@ -407,6 +445,36 @@ describe("MemexEditorLogic images", () => {
     gate.resolve();
     await done;
     expect(uploads).toEqual([expect.objectContaining({ id: IMAGE_ID })]);
+  });
+
+  it("shows and reports that the editor closed before the image had an ID", async () => {
+    const gate = deferred();
+    const { errors, logic, mount, seenEvents, uploads } = setupImages({
+      generateId: async () => {
+        await gate.promise;
+        return IMAGE_ID;
+      },
+    });
+    const editor = await mount();
+
+    const done = logic.insertAndUploadImage({ file: imageFile() });
+    editor.destroy();
+    gate.resolve();
+    await done;
+    expect(errors).toEqual([
+      expect.objectContaining({
+        type: "captureError",
+        options: {
+          context: "Memex editor closed before the image insertion",
+          errorClass: "red",
+        },
+      }),
+    ]);
+    expect(seenEvents.at(-1)).toMatchObject({
+      type: "showError",
+      message: "Could not insert the image. Please try again.",
+    });
+    expect(uploads).toEqual([]);
   });
 
   it("keeps the address of a page image that the user drops as a file", async () => {

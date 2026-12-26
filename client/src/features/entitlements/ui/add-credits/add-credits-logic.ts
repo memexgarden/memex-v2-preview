@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Exit, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   APP_STORE_CREDIT_PACKS,
@@ -171,6 +172,7 @@ export class AddCreditsLogic extends Logic<
     if (!planId || !purchaseId) {
       return;
     }
+    const buyerId = this.accountId;
 
     // Rule W: the charge and the entitlement sync finish after the view closes.
     await this.executeTask("purchase", () =>
@@ -187,6 +189,11 @@ export class AddCreditsLogic extends Logic<
         });
         if (result.status === "payment_link") {
           if (this.signal.aborted) return;
+          // The payment page belongs to the account that chose the pack.
+          if (this.accountId !== buyerId) {
+            this.setState({ step: "packs" });
+            return;
+          }
           this.setState({
             step: "checkout",
             checkoutUrl: result.checkoutUrl,
@@ -199,15 +206,9 @@ export class AddCreditsLogic extends Logic<
             new Error(`Unexpected checkout status ${result.status}`),
           );
         }
-        const entitlement = result.entitlement ?? null;
         // The credits are already added; the global state shows them
         // even when this view has closed.
-        yield* Effect.tryPromise({
-          try: () => this.deps.globalLogic.syncEntitlementsState(entitlement),
-          catch: (error) => error,
-        });
-        if (this.signal.aborted) return;
-        this.showSuccess(entitlement);
+        yield* this.showPaidBalanceEffect(buyerId, result.entitlement ?? null);
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
@@ -240,179 +241,313 @@ export class AddCreditsLogic extends Logic<
   private async checkSavedCardAndContinue(
     planId: CreditPackPlanId,
   ): Promise<void> {
-    await this.executeTask("purchase", async () => {
+    const signal = this.signal;
+    await this.executeTask("purchase", () =>
+      this.savedCardOrCheckoutEffect(planId),
+    );
+    if (!signal.aborted && this.state.step === "waiting") {
+      await this.waitForCheckoutPayment();
+    }
+  }
+
+  private savedCardOrCheckoutEffect(
+    planId: CreditPackPlanId,
+  ): Effect.Effect<void, unknown> {
+    const signal = this.signal;
+    const buyerId = this.accountId;
+    return Effect.gen({ self: this }, function* () {
       this.setState({ checkingPlanId: planId });
-      let savedCard: SavedCard | null;
-      try {
-        ({ card: savedCard } =
-          await this.deps.bgModules.entitlements.getSavedCard());
-      } catch (error) {
-        this.captureError(error, "add-credits-load-saved-card");
-        throw new Error("Could not check your saved card. Please try again.");
-      } finally {
-        this.setState({ checkingPlanId: null });
-      }
-      if (this.signal.aborted) return;
+      const { card: savedCard } = yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.entitlements.getSavedCard(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureError(error, "add-credits-load-saved-card"),
+          ),
+        ),
+        Effect.mapError(
+          () => new Error("Could not check your saved card. Please try again."),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => this.setState({ checkingPlanId: null })),
+        ),
+      );
+      // The card belongs to the account that asked for it.
+      if (signal.aborted || this.accountId !== buyerId) return;
       if (savedCard) {
         this.setState({ savedCard, step: "confirm" });
         return;
       }
 
-      // The tab opens right after the check, while the browser still
+      this.setState({ step: "waiting", waitingFor: "checkout" });
+      yield* this.openCheckoutTabEffect(planId, buyerId);
+    });
+  }
+
+  private openCheckoutTabEffect(
+    planId: CreditPackPlanId,
+    buyerId: string | undefined,
+  ): Effect.Effect<void, unknown> {
+    return Effect.acquireUseRelease(
+      // The tab opens right after the card check, while the browser still
       // links it to the tap; when it blocks the tab anyway, the
       // `checkout` step's button opens the Stripe page.
-      const checkoutWindow = this.deps.window.open("", "_blank");
-      this.setState({ step: "waiting", waitingFor: "checkout" });
-      await this.loadCheckoutInto(planId, checkoutWindow);
-    });
-    if (this.state.step === "waiting") {
-      await this.waitForCheckoutPayment();
-    }
+      Effect.sync(() => this.deps.window.open("", "_blank")),
+      (checkoutWindow) =>
+        this.createCheckoutUrlEffect(planId).pipe(
+          Effect.flatMap((checkoutUrl) =>
+            Effect.try({
+              try: () => {
+                if (this.accountId !== buyerId) {
+                  checkoutWindow?.close();
+                  this.setState({ step: "packs" });
+                  return;
+                }
+                if (!checkoutWindow || checkoutWindow.closed) {
+                  this.setState({
+                    step: "checkout",
+                    checkoutUrl,
+                    checkoutReason: null,
+                  });
+                  return;
+                }
+                checkoutWindow.opener = null;
+                checkoutWindow.location.href = checkoutUrl;
+              },
+              catch: (error) => error,
+            }),
+          ),
+        ),
+      (checkoutWindow, exit) =>
+        Effect.sync(() => {
+          if (Exit.isFailure(exit)) checkoutWindow?.close();
+        }),
+    );
   }
 
-  private async loadCheckoutInto(
+  private createCheckoutUrlEffect(
     planId: CreditPackPlanId,
-    checkoutWindow: Window | null,
-  ): Promise<void> {
-    let checkoutUrl: string;
-    try {
-      const result = await this.deps.bgModules.entitlements.checkout({
-        planId,
-      });
-      if (result.status !== "payment_link") {
-        throw new Error(`Unexpected checkout status ${result.status}`);
-      }
-      checkoutUrl = result.checkoutUrl;
-    } catch (error) {
-      checkoutWindow?.close();
-      this.captureError(error, "add-credits-create-checkout");
-      this.setState({ step: "packs" });
-      throw new Error("Could not open the payment page. Please try again.");
-    }
-    if (this.signal.aborted) {
-      checkoutWindow?.close();
-      return;
-    }
-    if (!checkoutWindow || checkoutWindow.closed) {
-      this.setState({
-        step: "checkout",
-        checkoutUrl,
-        checkoutReason: null,
-      });
-      return;
-    }
-    checkoutWindow.opener = null;
-    checkoutWindow.location.href = checkoutUrl;
+  ): Effect.Effect<string, Error> {
+    return Effect.tryPromise({
+      try: async () => {
+        const result = await this.deps.bgModules.entitlements.checkout({
+          planId,
+        });
+        if (result.status !== "payment_link") {
+          throw new Error(`Unexpected checkout status ${result.status}`);
+        }
+        return result.checkoutUrl;
+      },
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          this.captureError(error, "add-credits-create-checkout");
+          this.setState({ step: "packs" });
+        }),
+      ),
+      Effect.mapError(
+        () => new Error("Could not open the payment page. Please try again."),
+      ),
+    );
   }
 
-  private async waitForCheckoutPayment(): Promise<void> {
-    const signal = this.signal;
+  private waitForCheckoutPayment(): Promise<void> {
     const waitId = ++this.checkoutWaitId;
     this.setState({ step: "waiting", waitingFor: "checkout" });
-    const startedAt = Date.now();
-    const previousMicros = getTotalUsageBalanceMicros(
-      this.deps.globalLogic.state.user?.entitlements ?? null,
+    return runBoundaryEffect(
+      this.checkoutPaymentEffect(waitId).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            this.captureError(error, "add-credits-checkout-sync");
+            if (waitId !== this.checkoutWaitId) return;
+            this.setState({
+              step: "packs",
+              purchaseState: "error",
+              purchaseError:
+                "Your payment went through, but we could not load your new credits. They will appear shortly.",
+            });
+          }),
+        ),
+      ),
     );
+  }
 
-    while (Date.now() - startedAt < CHECKOUT_WAIT_TIMEOUT_MS) {
-      await new Promise<void>((resolve) =>
-        this.deps.window.setTimeout(resolve, CHECKOUT_POLL_INTERVAL_MS),
-      );
-      if (this.signal.aborted || waitId !== this.checkoutWaitId) return;
+  private checkoutPaymentEffect(waitId: number): Effect.Effect<void, unknown> {
+    const signal = this.signal;
+    const buyerId = this.accountId;
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const startedAt = Date.now();
+        const previousMicros = this.shownBalanceMicros;
 
-      let entitlements: UsageEntitlement | null;
-      try {
-        entitlements =
-          await this.deps.bgModules.entitlements.getFreshEntitlements();
-      } catch (error) {
-        if (signal.aborted) return;
-        // A failed read is retried on the next poll.
-        this.deps.services.logger.warn(
-          "Failed to read credits after checkout",
-          { error },
-        );
-        continue;
-      }
-      if (this.signal.aborted || waitId !== this.checkoutWaitId) return;
-      if (getTotalUsageBalanceMicros(entitlements) > previousMicros) {
-        await this.deps.globalLogic.syncEntitlementsState(entitlements);
-        if (this.signal.aborted) return;
-        this.showSuccess(entitlements);
-        return;
-      }
-    }
+        while (Date.now() - startedAt < CHECKOUT_WAIT_TIMEOUT_MS) {
+          yield* Effect.sleep(CHECKOUT_POLL_INTERVAL_MS);
+          if (signal.aborted || waitId !== this.checkoutWaitId) return;
 
-    if (waitId === this.checkoutWaitId) {
-      this.setState({
-        step: "packs",
-        purchaseState: "error",
-        purchaseError:
-          "We stopped waiting for the payment. If you paid, your credits will appear shortly.",
-      });
-    }
+          const read = yield* this.readFreshEntitlementsEffect().pipe(
+            Effect.result,
+          );
+          if (signal.aborted || waitId !== this.checkoutWaitId) return;
+          if (Result.isFailure(read)) {
+            // A failed read is retried on the next poll.
+            this.deps.services.logger.warn(
+              "Failed to read credits after checkout",
+              { error: read.failure },
+            );
+            continue;
+          }
+          if (
+            this.accountId !== buyerId ||
+            getTotalUsageBalanceMicros(read.success) > previousMicros
+          ) {
+            yield* this.showPaidBalanceEffect(buyerId, read.success);
+            return;
+          }
+        }
+
+        if (waitId !== this.checkoutWaitId) return;
+        this.setState({
+          step: "packs",
+          purchaseState: "error",
+          purchaseError:
+            "We stopped waiting for the payment. If you paid, your credits will appear shortly.",
+        });
+      }),
+    );
   }
 
   /** The app's store sheet is the confirm step; this view shows loading and success. */
-  private async buyInMobileApp(): Promise<void> {
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("purchase", async () => {
-      this.setState({ step: "waiting", waitingFor: "payment" });
-      const previousMicros = getTotalUsageBalanceMicros(
-        this.deps.globalLogic.state.user?.entitlements ?? null,
+  private buyInMobileApp(): Promise<void> {
+    return this.executeTask("purchase", () => this.mobilePurchaseEffect());
+  }
+
+  // Rule W: the user bought these credits, so the new balance is stored also
+  // when the view closes during the read. Only the wait for the store ends with
+  // the view. From then on the global Logic takes care of the purchase.
+  private mobilePurchaseEffect(): Effect.Effect<void, unknown> {
+    const signal = this.signal;
+    const buyerId = this.accountId;
+    const failSync = (error: unknown) =>
+      this.failMobilePurchaseEffect(
+        error,
+        "add-credits-mobile-purchase-sync",
+        "Your purchase went through, but we could not load your new credits. They will appear shortly.",
       );
-      const result = await this.deps.globalLogic.requestUpgradeFlow({
-        source: UPGRADE_SOURCE,
-        showResultOverlay: false,
-      });
-      if (this.signal.aborted) return;
-      if (result.status === "cancelled") {
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen({ self: this }, function* () {
+        this.setState({ step: "waiting", waitingFor: "payment" });
+        const previousMicros = this.shownBalanceMicros;
+        const result = yield* restore(
+          Effect.tryPromise({
+            try: (viewSignal) =>
+              this.deps.globalLogic.requestUpgradeFlow({
+                source: UPGRADE_SOURCE,
+                showResultOverlay: false,
+                signal: viewSignal,
+              }),
+            catch: (error) => error,
+          }),
+        );
+        if (signal.aborted) return;
+        // The account that signed in later does not see how the purchase ended.
+        if (this.accountId !== buyerId) {
+          if (result.status === "error") {
+            this.captureError(
+              new Error(result.error ?? "The purchase did not complete"),
+              "add-credits-mobile-purchase",
+            );
+          }
+          this.setState({ step: "packs" });
+          return;
+        }
+        if (result.status === "cancelled") {
+          this.setState({ step: "packs" });
+          return;
+        }
+        if (result.status !== "purchased" && result.status !== "restored") {
+          return yield* this.failMobilePurchaseEffect(
+            new Error(
+              "error" in result && result.error
+                ? result.error
+                : "The purchase did not complete",
+            ),
+            "add-credits-mobile-purchase",
+          );
+        }
+
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < NATIVE_PURCHASE_WAIT_TIMEOUT_MS) {
+          if (signal.aborted) return;
+          const entitlements = yield* this.readFreshEntitlementsEffect().pipe(
+            Effect.catch(failSync),
+          );
+          if (
+            this.accountId !== buyerId ||
+            getTotalUsageBalanceMicros(entitlements) > previousMicros
+          ) {
+            yield* this.showPaidBalanceEffect(buyerId, entitlements).pipe(
+              Effect.catch(failSync),
+            );
+            return;
+          }
+          yield* Effect.sleep(CHECKOUT_POLL_INTERVAL_MS);
+        }
+        if (signal.aborted) return;
+
+        return yield* this.failMobilePurchaseEffect(
+          new Error(
+            "Your purchase went through, but the credits have not arrived yet. They will appear shortly.",
+          ),
+          "add-credits-mobile-purchase-sync",
+        );
+      }),
+    );
+  }
+
+  private failMobilePurchaseEffect(
+    error: unknown,
+    context: string,
+    message?: string,
+  ): Effect.Effect<never, unknown> {
+    return Effect.suspend(() => {
+      this.captureError(error, context);
+      this.setState({ step: "packs" });
+      return Effect.fail(message == null ? error : new Error(message));
+    });
+  }
+
+  private get accountId(): string | undefined {
+    return this.deps.globalLogic.state.user?.id;
+  }
+
+  private get shownBalanceMicros(): number {
+    return getTotalUsageBalanceMicros(
+      this.deps.globalLogic.state.user?.entitlements ?? null,
+    );
+  }
+
+  private readFreshEntitlementsEffect() {
+    return Effect.tryPromise({
+      try: () => this.deps.bgModules.entitlements.getFreshEntitlements(),
+      catch: (error) => error,
+    });
+  }
+
+  /** The balance belongs to the buyer, so an account that signed in later never gets it. */
+  private showPaidBalanceEffect(
+    buyerId: string | undefined,
+    entitlements: UsageEntitlement | null,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.accountId !== buyerId) {
         this.setState({ step: "packs" });
         return;
       }
-      if (result.status !== "purchased" && result.status !== "restored") {
-        const error = new Error(
-          "error" in result && result.error
-            ? result.error
-            : "The purchase did not complete",
-        );
-        this.captureError(error, "add-credits-mobile-purchase");
-        this.setState({ step: "packs" });
-        throw error;
-      }
-
-      const startedAt = Date.now();
-      while (Date.now() - startedAt < NATIVE_PURCHASE_WAIT_TIMEOUT_MS) {
-        if (this.signal.aborted) return;
-        let entitlements: UsageEntitlement | null;
-        try {
-          entitlements =
-            await this.deps.bgModules.entitlements.getFreshEntitlements();
-        } catch (error) {
-          this.captureError(error, "add-credits-mobile-purchase-sync");
-          this.setState({ step: "packs" });
-          throw new Error(
-            "Your purchase went through, but we could not load your new credits. They will appear shortly.",
-          );
-        }
-        if (getTotalUsageBalanceMicros(entitlements) > previousMicros) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user bought these credits, so the new balance is stored also when the view closes during the read.
-          await this.deps.globalLogic.syncEntitlementsState(entitlements);
-          if (this.signal.aborted) return;
-          this.showSuccess(entitlements);
-          return;
-        }
-        await new Promise<void>((resolve) =>
-          this.deps.window.setTimeout(resolve, CHECKOUT_POLL_INTERVAL_MS),
-        );
-      }
+      yield* this.deps.globalLogic.syncEntitlementsState(entitlements);
       if (this.signal.aborted) return;
-
-      const error = new Error(
-        "Your purchase went through, but the credits have not arrived yet. They will appear shortly.",
-      );
-      this.captureError(error, "add-credits-mobile-purchase-sync");
-      this.setState({ step: "packs" });
-      throw error;
+      this.showSuccess(entitlements);
     });
   }
 

@@ -1,7 +1,12 @@
 import { Effect } from "effect";
 import type { ViewSharingLinkListItem } from "@app/common/features/views/types";
-import { normalizeErrorMessage } from "../utils/views-route-format";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { trackAccount } from "@/features/core/utils/track-account";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
+
+const REMOVAL_FAILED =
+  "Could not remove the link of your View. The link may still work.";
 
 type AccessChangeCore = Pick<
   ViewsRouteOperationCore,
@@ -15,6 +20,67 @@ type AccessChangeCore = Pick<
   | "getSharingView"
 >;
 
+/** Compares the account and the open share modal with those at this call. */
+function trackShareModal(core: AccessChangeCore) {
+  const signal = core.getSignal();
+  const generation = core.getShareModalGeneration();
+  return {
+    isSameAccount: trackAccount(() => core.deps.globalReader.state),
+    isOpen: () =>
+      !signal.aborted && generation === core.getShareModalGeneration(),
+  };
+}
+
+/**
+ * The write of an access change with one report of its failure. The open
+ * modal shows the message itself. After it closed, the user still gets it,
+ * because the earlier access can still apply. The next account gets nothing,
+ * and a change that still waits in the queue does not run for it.
+ */
+function accessChange({
+  core,
+  modal,
+  context,
+  message,
+  write,
+  showFailure,
+}: {
+  core: AccessChangeCore;
+  modal: ReturnType<typeof trackShareModal>;
+  context: string;
+  message: string;
+  write: () => Promise<unknown>;
+  showFailure: () => void;
+}): Effect.Effect<void, unknown> {
+  return Effect.suspend(() =>
+    modal.isSameAccount()
+      ? Effect.tryPromise({ try: write, catch: (error) => error })
+      : Effect.void,
+  ).pipe(
+    Effect.asVoid,
+    Effect.catch((error) =>
+      Effect.suspend(() => {
+        core.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: { context, errorClass: "red" },
+        });
+        if (!modal.isSameAccount()) return Effect.void;
+        if (modal.isOpen()) {
+          showFailure();
+        } else {
+          core.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message,
+          });
+        }
+        return Effect.fail(new Error(message));
+      }),
+    ),
+  );
+}
+
 /** Turns access without a key on or off; the switch moves at once. */
 export async function setViewsRoutePublicAccess(
   core: AccessChangeCore,
@@ -25,96 +91,73 @@ export async function setViewsRoutePublicAccess(
     return;
   }
 
-  const signal = core.getSignal();
-  const generation = core.getShareModalGeneration();
+  const modal = trackShareModal(core);
   const wasPublic = core.getState().isSharingViewPublic;
   core.setState({
     isSharingViewPublic: isPublic,
     sharePublicAccessError: null,
   });
   await core.runQueuedMutation("sharePublicAccess", () =>
-    Effect.tryPromise({
-      try: () =>
+    accessChange({
+      core,
+      modal,
+      context: "View access without a key update failed",
+      message:
+        "Could not change the access to your View. The earlier access may still apply.",
+      write: () =>
         core.deps.bgModules.libraryResources.setViewPublic({
           viewId: view.id,
           isPublic,
         }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's change of access without a key is reported also after the views page closes.
-          core.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "View access without a key update failed",
-              errorClass: "red",
-            },
-          });
-          if (
-            !signal.aborted &&
-            generation === core.getShareModalGeneration() &&
-            core.getState().isSharingViewPublic === isPublic
-          ) {
-            core.setState({ isSharingViewPublic: wasPublic });
-          }
-        }),
-      ),
-      Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-    ),
+      showFailure: () => {
+        if (core.getState().isSharingViewPublic === isPublic) {
+          core.setState({ isSharingViewPublic: wasPublic });
+        }
+      },
+    }),
   );
 }
 
 /** Removes a share link after the user confirms, then loads the Views again. */
-export async function deleteViewsRouteShareLink(
+export function deleteViewsRouteShareLink(
   core: AccessChangeCore,
   link: ViewSharingLinkListItem,
 ): Promise<void> {
-  const signal = core.getSignal();
-  const generation = core.getShareModalGeneration();
-  if (
-    !(await core.confirm(
-      "Remove this sharing link? Everyone using it will lose access to this View, but their contributions will stay.",
-    ))
-  ) {
-    return;
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const modal = trackShareModal(core);
+      const isConfirmed = yield* cacheRead(() =>
+        core.confirm(
+          "Remove this sharing link? Everyone using it will lose access to this View, but their contributions will stay.",
+        ),
+      );
+      // Only the account that saw the question can confirm it.
+      if (!isConfirmed || !modal.isSameAccount()) return;
 
-  core.setState({
-    deletingSharedViewLinkId: link.sharedResourceId,
-    shareCreationError: null,
-    sharingIdentityError: null,
-    deleteSharedViewLinkError: null,
-  });
-  await core.runQueuedMutation("deleteSharedViewLink", () =>
-    Effect.tryPromise({
-      try: () =>
-        core.deps.bgModules.search.deleteSharedViewLink({
-          sharedResourceId: link.sharedResourceId,
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed removal even after cleanup.
-          core.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "View link deletion failed",
-              errorClass: "red",
-            },
-          });
-          if (!signal.aborted && generation === core.getShareModalGeneration())
-            core.setState({
-              shareCreationError: normalizeErrorMessage(error),
-            });
-        }),
-      ),
-      Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-    ),
+      core.setState({
+        deletingSharedViewLinkId: link.sharedResourceId,
+        shareCreationError: null,
+        sharingIdentityError: null,
+        deleteSharedViewLinkError: null,
+      });
+      yield* cacheRead(() =>
+        core.runQueuedMutation("deleteSharedViewLink", () =>
+          accessChange({
+            core,
+            modal,
+            context: "View link deletion failed",
+            message: REMOVAL_FAILED,
+            write: () =>
+              core.deps.bgModules.search.deleteSharedViewLink({
+                sharedResourceId: link.sharedResourceId,
+              }),
+            showFailure: () =>
+              core.setState({ shareCreationError: REMOVAL_FAILED }),
+          }),
+        ),
+      );
+      if (core.getState().deletingSharedViewLinkId === link.sharedResourceId)
+        core.setState({ deletingSharedViewLinkId: null });
+    }).pipe(Effect.uninterruptible),
   );
-  if (core.getState().deletingSharedViewLinkId === link.sharedResourceId)
-    core.setState({ deletingSharedViewLinkId: null });
 }

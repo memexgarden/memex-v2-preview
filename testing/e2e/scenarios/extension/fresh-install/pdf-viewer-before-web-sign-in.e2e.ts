@@ -4,9 +4,10 @@ import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-
 
 // The web app takes the extension's sign-in over through this request.
 const SIGN_IN_LINK_RESTORE = "**/api/v1/auth/extension-link/session";
-// A stable arXiv PDF, and the paper's own title from its first page.
+// A stable arXiv PDF, and the paper's own title from its first page. The reader
+// shows the file name until the server has read the title.
 const PDF_URL = "https://arxiv.org/pdf/1706.03762";
-const PAPER_TITLE = "Attention Is All You Need";
+const PAPER_TITLE = /^(?:Attention Is All You Need|1706\.03762v\d+\.pdf)$/;
 
 test("a PDF opened through the extension viewer link before the web app has the sign-in still shows in the reader", async ({
   browser,
@@ -40,6 +41,9 @@ test("a PDF opened through the extension viewer link before the web app has the 
   const signIn = new ExtensionSignInPageObject(screen);
   await expect(signIn.heading).toBeVisible();
   await signIn.logInWithEmail(extensionUser.email, extensionUser.password);
+  // The login ends by opening the web app in this tab. Leaving earlier would
+  // let it replace the reader.
+  await browser.waitForURL(new RegExp(`^${extension.namespace.serverOrigin}/`));
   await expect.poll(() => refusedRestores).toBeGreaterThan(0);
   restorePhase = "hold";
 
@@ -50,9 +54,7 @@ test("a PDF opened through the extension viewer link before the web app has the 
   await expect.poll(() => heldReaderRestores).toBe(1);
   releaseRestores();
 
-  await expect(screen.getByText(PAPER_TITLE).first()).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(browser).toHaveTitle(PAPER_TITLE, { timeout: 30_000 });
   await expect(browser).toHaveURL(
     new RegExp(`^${extension.namespace.serverOrigin}/read/`),
   );

@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { attempt } from "./operation.mjs";
+
 // The web, extension and native clients use this JSON contract when persisting
 // a session. The identity and authorization fields come from database records.
 export function authJson(body, status = 200, extraHeaders = {}) {
@@ -28,8 +31,10 @@ export function invalidSession() {
   return authError(401, "session_not_found", "Session expired. Sign in again.");
 }
 
-export async function nativeError(response) {
-  const body = await response.json().catch(() => null);
+export const nativeError = Effect.fnUntraced(function* (response) {
+  const body = yield* attempt(() => response.json()).pipe(
+    Effect.orElseSucceed(() => null),
+  );
   const code =
     typeof body?.code === "string" ? body.code.toLowerCase() : "auth_error";
   const message =
@@ -40,7 +45,7 @@ export async function nativeError(response) {
   if (response.headers.has("retry-after"))
     headers["retry-after"] = response.headers.get("retry-after");
   return authJson({ code, message }, response.status, headers);
-}
+});
 
 export function isUuid(value) {
   return (

@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import { isAPIError } from "better-auth/api";
-import { makeSignature } from "better-auth/crypto";
+import { attempt, issueSession } from "./operation.mjs";
 import {
   authError,
   authJson,
@@ -30,10 +31,10 @@ export function createSignInLinks({
   accessSession,
   sessionResponse,
 }) {
-  async function issue(request) {
+  const issue = Effect.fnUntraced(function* (request) {
     // accessSession refuses a 2FA user's session that has not verified
     // its second factor, so a link always comes from a verified session.
-    const active = await accessSession(request);
+    const active = yield* accessSession(request);
     if (!active) return invalidSession();
     if (active.readOnlyDemo) return readOnlyDemoError();
     if (active.user.is_anonymous) {
@@ -44,15 +45,17 @@ export function createSignInLinks({
       );
     }
     const expiresAt = Math.floor(Date.now() / 1000) + lifetimeSeconds;
-    const { token } = await auth.api.generateOneTimeToken({
-      headers: new Headers({ authorization: `Bearer ${active.bearer}` }),
-    });
+    const { token } = yield* attempt(() =>
+      auth.api.generateOneTimeToken({
+        headers: new Headers({ authorization: `Bearer ${active.bearer}` }),
+      }),
+    );
     // The token travels in the fragment, which browsers never send to a server.
     const url = `${publicOrigin}${pagePath}#${tokenParam}=${encodeURIComponent(token)}`;
     return authJson({ url, expires_at: expiresAt });
-  }
+  });
 
-  async function exchange(request, input) {
+  const exchange = Effect.fnUntraced(function* (request, input) {
     if (
       typeof input.token !== "string" ||
       !input.token ||
@@ -64,15 +67,18 @@ export function createSignInLinks({
         "A sign-in link token is required.",
       );
     }
-    let source;
-    try {
-      source = await auth.api.verifyOneTimeToken({
-        body: { token: input.token },
-      });
-    } catch (error) {
+    const source = yield* attempt(() =>
+      auth.api.verifyOneTimeToken({ body: { token: input.token } }),
+    ).pipe(
       // The plugin answers BAD_REQUEST for an unknown, used or expired
       // token and for a source session that has ended.
-      if (!isAPIError(error) || error.status !== "BAD_REQUEST") throw error;
+      Effect.catch((error) =>
+        isAPIError(error) && error.status === "BAD_REQUEST"
+          ? Effect.succeed(null)
+          : Effect.fail(error),
+      ),
+    );
+    if (!source) {
       return authError(
         401,
         invalidCode,
@@ -80,32 +86,20 @@ export function createSignInLinks({
       );
     }
     if (source.user.isAnonymous) return invalidSession();
-    const ctx = await auth.$context;
-    const created = await ctx.internalAdapter.createSession(
-      source.user.id,
-      false,
-      {
-        ipAddress: request.headers.get("x-forwarded-for") || "",
-        userAgent: request.headers.get("user-agent") || "",
-      },
-    );
-    let sessionIssued = false;
-    try {
-      const bearer = `${created.token}.${await makeSignature(created.token, ctx.secret)}`;
+    return yield* issueSession({
+      auth,
+      request,
+      userId: source.user.id,
       // A second factor carries over only from a session that verified
       // it; sessionResponse refuses a 2FA user without one.
-      const response = await sessionResponse(
-        bearer,
-        source.session.memexProvider,
-        source.session.memexMfaVerified === true,
-      );
-      sessionIssued = response.ok;
-      return response;
-    } finally {
-      if (!sessionIssued)
-        await ctx.internalAdapter.deleteSession(created.token);
-    }
-  }
+      respond: (bearer) =>
+        sessionResponse(
+          bearer,
+          source.session.memexProvider,
+          source.session.memexMfaVerified === true,
+        ),
+    });
+  });
 
   return { issue, exchange };
 }

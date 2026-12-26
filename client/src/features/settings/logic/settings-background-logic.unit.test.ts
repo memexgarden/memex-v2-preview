@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ACTION_RIBBON_ORDER,
@@ -56,7 +57,7 @@ describe("SettingsBackgroundLogic refresh", () => {
     ]);
     expect(settings.hideScrollbars.config.enabled).toBe(true);
     expect(context.updateCachedSettings.mock.calls).toEqual([
-      [{ userId: USER_ID, settings }],
+      [{ userId: USER_ID, settings, isSave: false }],
     ]);
     expect(context.emitted).toEqual([
       { type: "settingsChanged", userId: USER_ID, settings },
@@ -165,17 +166,20 @@ describe("SettingsBackgroundLogic refresh", () => {
 });
 
 describe("SettingsBackgroundLogic saves", () => {
-  it("returns the saved settings with the joined values of the request", async () => {
+  it("returns the saved settings with the cached connections and the joined values of the request", async () => {
     const context = setupSettingsBackgroundLogic({
       cached: {
         id: USER_ID,
-        settings: settingsWith({ mcpConnected: MCP_CONNECTED }),
+        settings: settingsWith({
+          mcpConnected: MCP_CONNECTED,
+          aiChat: { aiProviderConnections: [runtimeConnection("live")] },
+        }),
       },
     });
     const request = settingsWith({
       hideScrollbars: true,
       aiChat: {
-        aiProviderConnections: [runtimeConnection("live")],
+        aiProviderConnections: [runtimeConnection("earlier")],
         selectedModelDetails: [model("a/one")],
       },
     });
@@ -199,7 +203,7 @@ describe("SettingsBackgroundLogic saves", () => {
 
   it("fails when the stored settings differ from the request", async () => {
     const context = setupSettingsBackgroundLogic();
-    context.setUserSettings.mockImplementationOnce(async () => undefined);
+    context.setUserSettings.mockReturnValueOnce(Effect.succeed(true));
 
     await expect(
       context.logic.updateSettingsForSettingsRoute(
@@ -265,7 +269,10 @@ describe("SettingsBackgroundLogic saves", () => {
 
   it("tells every tab about the uninstall only after the dialog", async () => {
     const context = setupSettingsBackgroundLogic();
-    await context.logic.uninstallSelf();
+    const uninstall = context.logic.uninstallSelf();
+    // Chrome opens the dialog only during the click of the user.
+    expect(context.calls).toEqual(["uninstall dialog"]);
+    await uninstall;
     expect(context.calls).toEqual(["uninstall dialog", "uninstall event"]);
 
     const cancelled = setupSettingsBackgroundLogic();
@@ -424,6 +431,13 @@ describe("SettingsBackgroundLogic OpenRouter models", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows an empty list when no OpenRouter key exists", async () => {
+    const { logic } = setupSettingsBackgroundLogic();
+    expect(
+      await logic.fetchOpenRouterModels(undefined, { requireTools: true }),
+    ).toEqual([]);
   });
 
   it("reads again after a failed read", async () => {

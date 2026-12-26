@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TranscriptionQuality,
   ElevenLabsCredentialStatus,
@@ -17,7 +18,7 @@ export type TranscriptionCharge = {
   // known up front and the duration that was actually transcribed.
   complete(params?: {
     transcribedDurationSeconds?: number | null;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 };
 
 export interface PrepareTranscriptionChargeInput {
@@ -32,7 +33,7 @@ export interface PrepareTranscriptionChargeInput {
 export interface TranscriptionWorkflow {
   prepareTranscriptionCharge(
     input: PrepareTranscriptionChargeInput,
-  ): Promise<TranscriptionCharge>;
+  ): Effect.Effect<TranscriptionCharge, unknown>;
   manageElevenLabsKey(
     userId: string,
     input: ManageElevenLabsKeyInput,

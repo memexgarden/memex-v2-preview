@@ -1,8 +1,45 @@
 import { createHash } from "node:crypto";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import type { SharingStorageInterface } from "../storage/types";
 import { SharingLogic } from "./sharing-logic";
 
 type Answers = Record<string, unknown>;
+
+const EFFECT_METHODS = new Set<string>([
+  "createSharedResourceInvite",
+  "recordSharedResourceVisit",
+  "getSharedResourceGrant",
+  "promoteActiveSharedResourceGrant",
+  "createSharedResourceGrantIfMissing",
+  "getActiveSharedResourceInviteById",
+  "getPublicSharedLibraryEntryResourceByLibraryEntryId",
+  "revokeOwnedSharedResourceGrant",
+  "getSharedResourceById",
+  "getSharedResourceByPublicTokenHash",
+  "getActiveGrant",
+  "listGrantedLibraryEntryResourcesForContent",
+  "listGrantedLibraryEntryResourcesForExternalId",
+  "listOwnedLibraryEntryResourcesForContent",
+  "listOwnedLibraryEntryResourcesForExternalId",
+  "listOwnedViewResources",
+  "listGrantedViewResources",
+  "getContentEntityIdentity",
+  "listOwnedPublicSharedResources",
+  "getShareableContentEntityById",
+  "getUserLibraryEntryIdForContentId",
+  "getPublicAnnotationById",
+  "getOwnedPublicSharedLibraryEntryResourceByContentId",
+  "getContentEntityReferenceContentIds",
+  "listPrivateAnnotationIds",
+  "getOwnerTagEntitiesByIds",
+  "listSharedResourcesByIds",
+  "listActiveWriterGrantsForResource",
+  "listActiveGrantsForResources",
+  "listActiveGrantsForResource",
+  "listSharedResourceVisitsForUser",
+] satisfies (keyof SharingStorageInterface)[]);
 
 /**
  * SharingLogic over fakes that record each call as `<name> <arguments>`. An
@@ -21,15 +58,24 @@ export function createSharingLogic(options: {
   const answer =
     (name: string, value: unknown) =>
     async (...args: unknown[]): Promise<unknown> => {
-      calls.push(`${name} ${JSON.stringify(args).slice(1, -1)}`);
+      const inputs = args.filter((arg) => !(arg instanceof AbortSignal));
+      calls.push(`${name} ${JSON.stringify(inputs).slice(1, -1)}`);
       return typeof value === "function" ? value(...args) : value;
     };
   const fake = (name: string, answers: Answers = {}) =>
     new Proxy(
       {},
       {
-        get: (_target, method: string) =>
-          answer(`${name}.${method}`, answers[method] ?? null),
+        get: (_target, method: string) => {
+          const run = answer(`${name}.${method}`, answers[method] ?? null);
+          const isEffect =
+            name === "user" ||
+            (name === "sharing" && EFFECT_METHODS.has(method));
+          return isEffect
+            ? (...args: unknown[]) =>
+                Effect.tryPromise({ try: () => run(...args), catch: (e) => e })
+            : run;
+        },
       },
     );
   const userId = options.userId === undefined ? "owner" : options.userId;
@@ -76,10 +122,13 @@ export function createSharingLogic(options: {
 
 export async function runSharing<T>(
   options: Parameters<typeof createSharingLogic>[0],
-  operation: (logic: SharingLogic) => Promise<T>,
+  operation: (logic: SharingLogic) => Promise<T> | Effect.Effect<T, unknown>,
 ): Promise<{ calls: string[]; result: T | string }> {
   const { logic, calls } = createSharingLogic(options);
-  const result = await operation(logic).catch((error: Error) => String(error));
+  const work = operation(logic);
+  const result = await (
+    Effect.isEffect(work) ? runBoundaryEffect(work) : work
+  ).catch((error: Error) => String(error));
   return { calls, result };
 }
 

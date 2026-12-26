@@ -1,98 +1,92 @@
 import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { awaitAccountChange } from "./await-account-change";
-import { commitCurrentUser } from "./commit-current-user";
+import { checkSessionWithoutProfile } from "./check-session-without-profile";
+import { commitCurrentUserEffect } from "./commit-current-user";
 import {
   hydrateCurrentUser,
   type HydrationContext,
 } from "./hydrate-current-user";
 import type { AuthOperationContext } from "./operation-context";
-import {
-  isCachedCurrentUserStale,
-  readUserDoc,
-  readUserDocEffect,
-} from "./read-user-doc";
-import {
-  withUserHydrationTimeout,
-  withUserHydrationTimeoutEffect,
-} from "./user-hydration-timeout";
+import { isCachedCurrentUserStale, readUserDocEffect } from "./read-user-doc";
+import { withUserHydrationTimeoutEffect } from "./user-hydration-timeout";
 
-export async function getCurrentUser(
+type GetCurrentUserOptions = {
+  refreshIfStale?: boolean;
+};
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+export function getCurrentUser(
   context: HydrationContext,
   openIfNotLoggedIn = false,
-  options: {
-    refreshIfStale?: boolean;
-  } = {},
-): Promise<UserDoc | null> {
-  const { auth, currentUser } = context;
-  const authUser = await auth.getCurrentUser();
-  if (!authUser) {
-    await clearSignedOutUser(context, openIfNotLoggedIn);
-    return null;
-  }
-  const pendingHydration = currentUser.getPendingHydrationFor(authUser.uid);
-  if (pendingHydration) {
-    const hydratedUser = await withUserHydrationTimeout(
-      pendingHydration,
-      "Auth current user hydration",
-    );
-    if (hydratedUser?.id === authUser.uid) {
-      return hydratedUser;
+  options: GetCurrentUserOptions = {},
+): Effect.Effect<UserDoc | null, unknown> {
+  const { auth, authSession, currentUser } = context;
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => auth.getCurrentUser());
+    if (!authUser) {
+      yield* clearSignedOutUser(context, openIfNotLoggedIn);
+      return null;
     }
+    const pendingHydration = currentUser.getPendingHydrationFor(authUser.uid);
+    if (pendingHydration) {
+      const hydratedUser = yield* withUserHydrationTimeoutEffect(
+        call(() => pendingHydration),
+        "Auth current user hydration",
+      );
+      if (hydratedUser?.id === authUser.uid) {
+        return hydratedUser;
+      }
+      if (currentUser.user && currentUser.user.id === authUser.uid) {
+        return currentUser.user;
+      }
+      return null;
+    }
+    const shouldRevalidateCachedUser = options.refreshIfStale !== false;
     if (currentUser.user && currentUser.user.id === authUser.uid) {
+      if (shouldRevalidateCachedUser) {
+        revalidateInBackground(context, authUser, currentUser.user);
+      }
       return currentUser.user;
     }
-    return null;
-  }
-  const shouldRevalidateCachedUser = options.refreshIfStale !== false;
-  if (currentUser.user && currentUser.user.id === authUser.uid) {
-    if (shouldRevalidateCachedUser) {
-      revalidateInBackground(context, authUser, currentUser.user);
+    const signal = authSession.profileSignal(authUser.uid);
+    const restoredUser = yield* currentUser.restore(authUser, signal);
+    if (signal.aborted) {
+      return authSession.authUser === undefined
+        ? yield* Effect.fail(signal.reason)
+        : yield* getCurrentUser(context, openIfNotLoggedIn, options);
     }
-    return currentUser.user;
-  }
-  const restoredUser = await currentUser.restore(authUser);
-  if (restoredUser) {
-    if (shouldRevalidateCachedUser) {
-      revalidateInBackground(context, authUser, restoredUser);
+    if (restoredUser) {
+      if (shouldRevalidateCachedUser) {
+        revalidateInBackground(context, authUser, restoredUser);
+      }
+      return restoredUser;
     }
-    return restoredUser;
-  }
-  currentUser.setHydratedAuthUserId(undefined);
-  const user = await withUserHydrationTimeout(
-    hydrateCurrentUser(context, authUser),
-    "Auth current user hydration",
-  );
-  if (user?.id === authUser.uid) {
-    return user;
-  }
-  return null;
+    currentUser.setHydratedAuthUserId(undefined);
+    const user = yield* withUserHydrationTimeoutEffect(
+      call(() => hydrateCurrentUser(context, authUser)),
+      "Auth current user hydration",
+    );
+    return user?.id === authUser.uid ? user : null;
+  });
 }
 
 /** Reads the profile again, also when the one in memory can be current. */
 export function refreshCurrentUser(
   context: HydrationContext,
   openIfNotLoggedIn = false,
-): Promise<UserDoc | null> {
-  return Effect.runPromise(
-    refreshCurrentUserEffect(context, openIfNotLoggedIn),
-  );
-}
-
-function refreshCurrentUserEffect(
-  context: HydrationContext,
-  openIfNotLoggedIn: boolean,
 ): Effect.Effect<UserDoc | null, unknown> {
   const { auth, authSession, currentUser } = context;
-  const call = <A>(work: () => Promise<A>) =>
-    Effect.tryPromise({ try: work, catch: (error) => error });
   return Effect.gen(function* () {
     const authUser = yield* call(() => auth.getCurrentUser());
     if (!authUser) {
-      yield* call(() => clearSignedOutUser(context, openIfNotLoggedIn));
+      yield* clearSignedOutUser(context, openIfNotLoggedIn);
       return null;
     }
     const signal = authSession.profileSignal(authUser.uid);
@@ -110,7 +104,7 @@ function refreshCurrentUserEffect(
     if (signal.aborted) {
       return authSession.authUser === undefined
         ? yield* Effect.fail(signal.reason)
-        : yield* refreshCurrentUserEffect(context, openIfNotLoggedIn);
+        : yield* refreshCurrentUser(context, openIfNotLoggedIn);
     }
     if (user) {
       currentUser.setUser(user);
@@ -127,18 +121,17 @@ function refreshCurrentUserEffect(
 }
 
 /** Loads the profile of the session; null when it belongs to another user. */
-export async function hydrateCurrentUserProfile(
+export function hydrateCurrentUserProfile(
   context: HydrationContext & Pick<AuthOperationContext, "getCurrentAuthUser">,
-): Promise<UserDoc | null> {
-  const authUser = await context.getCurrentAuthUser();
-  const user = await withUserHydrationTimeout(
-    hydrateCurrentUser(context, authUser),
-    "Auth current user profile hydration",
-  );
-  if (authUser && user?.id !== authUser.uid) {
-    return null;
-  }
-  return user;
+): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => context.getCurrentAuthUser());
+    const user = yield* withUserHydrationTimeoutEffect(
+      call(() => hydrateCurrentUser(context, authUser)),
+      "Auth current user profile hydration",
+    );
+    return authUser && user?.id !== authUser.uid ? null : user;
+  });
 }
 
 export function readCurrentUserMemexHandle({
@@ -162,63 +155,77 @@ export function readCurrentUserMemexHandle({
 }
 
 /** The user in memory, after the profile read that runs now. */
-export async function getCachedCurrentUser({
+export function getCachedCurrentUser({
   currentUser,
-}: Pick<AuthOperationContext, "currentUser">): Promise<UserDoc | null> {
-  const { pendingHydration, user } = currentUser;
-  if (pendingHydration != null) {
-    return withUserHydrationTimeout(
-      pendingHydration,
+}: Pick<AuthOperationContext, "currentUser">): Effect.Effect<
+  UserDoc | null,
+  unknown
+> {
+  return Effect.suspend(() => {
+    const { pendingHydration, user } = currentUser;
+    if (pendingHydration == null) return Effect.succeed(user);
+    return withUserHydrationTimeoutEffect(
+      call(() => pendingHydration),
       "Auth cached current user hydration",
     );
-  }
-  return user;
+  });
 }
 
-async function clearSignedOutUser(
+function clearSignedOutUser(
   {
     currentUser,
     extensionBrowser,
   }: Pick<AuthOperationContext, "currentUser" | "extensionBrowser">,
   openSignIn: boolean,
-): Promise<void> {
-  await currentUser.clear();
-  if (openSignIn && extensionBrowser.hasTabMethod("create")) {
-    await extensionBrowser.createTab({
-      url: getMemexUrl("/auth"),
-    });
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* call(() => currentUser.clear());
+    if (openSignIn && extensionBrowser.hasTabMethod("create")) {
+      yield* call(() =>
+        extensionBrowser.createTab({ url: getMemexUrl("/auth") }),
+      );
+    }
+  });
 }
 
 function revalidateInBackground(
   context: Pick<
     AuthOperationContext,
-    "auth" | "logger" | "userStorage" | "currentUser" | "events"
+    "auth" | "authSession" | "logger" | "userStorage" | "currentUser" | "events"
   >,
   authUser: AuthUser,
   cachedUser: UserDoc,
 ): void {
-  const { auth, logger, currentUser } = context;
+  const { auth, authSession, logger, currentUser } = context;
   if (currentUser.isRevalidating(authUser.uid)) {
     return;
   }
-  const revalidation = (async () => {
-    const isStale = await Effect.runPromise(
-      isCachedCurrentUserStale(context, authUser, cachedUser),
-    );
-    if (!isStale) {
-      return;
-    }
-    const freshUser = await readUserDoc(context, authUser);
-    if (!freshUser || freshUser.id !== authUser.uid) {
-      return;
-    }
-    const currentAuthUser = await auth.getCurrentUser();
-    if (currentAuthUser?.uid !== authUser.uid) {
-      return;
-    }
-    await commitCurrentUser(context, { user: freshUser });
-  })();
+  const signal = authSession.profileSignal(authUser.uid);
+  const revalidation = runBoundaryEffect(
+    Effect.gen(function* () {
+      const isStale = yield* isCachedCurrentUserStale(
+        context,
+        authUser,
+        cachedUser,
+      );
+      if (!isStale) {
+        return;
+      }
+      const freshUser = yield* readUserDocEffect(context, authUser);
+      if (!freshUser) {
+        yield* checkSessionWithoutProfile(context, authUser.uid);
+        return;
+      }
+      if (freshUser.id !== authUser.uid) {
+        return;
+      }
+      const currentAuthUser = yield* call(() => auth.getCurrentUser());
+      if (currentAuthUser?.uid !== authUser.uid) {
+        return;
+      }
+      yield* commitCurrentUserEffect(context, { user: freshUser, signal });
+    }),
+  );
   currentUser.startRevalidation(authUser.uid, revalidation);
   void revalidation
     .catch((error) => {

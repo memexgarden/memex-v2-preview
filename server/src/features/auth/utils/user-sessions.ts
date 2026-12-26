@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import {
   isDemoUserId,
@@ -44,39 +45,57 @@ function transferableSession(
   };
 }
 
-export async function signInToLandingDemo(
+export function signInToLandingDemo(
   userId: string,
   deps: FunctionHandlerDeps,
-): Promise<AuthSessionPayload> {
-  if (!isDemoUserId(userId)) throw new Error("Unknown landing demo account");
-  const { user, error: lookupError } =
-    await deps.services.authAdmin.getUserById(userId);
-  if (
-    lookupError ||
-    user?.email !== LANDING_DEMO_ACCOUNT_EMAIL ||
-    user.app_metadata.account_type !== "demo_readonly"
-  ) {
-    throw new Error("The read-only landing demo account is unavailable");
-  }
-  const localFixture =
-    getEnv("MEMEX_LANDING_DEMO") !== "true" &&
-    userId === LOCAL_LANDING_DEMO_OWNER_USER_ID &&
-    isLocalLandingDemoApiUrl(deps.getApiUrl());
-  const password =
-    getEnv("LANDING_DEMO_PASSWORD") ||
-    (localFixture ? "memex-local-demo-password" : "");
-  if (!password) throw new Error("The landing demo password is not configured");
+): Effect.Effect<AuthSessionPayload, unknown> {
+  return Effect.gen(function* () {
+    if (!isDemoUserId(userId)) {
+      return yield* Effect.fail(new Error("Unknown landing demo account"));
+    }
+    const { user, error: lookupError } = yield* Effect.tryPromise({
+      try: () => deps.services.authAdmin.getUserById(userId),
+      catch: (error) => error,
+    });
+    if (
+      lookupError ||
+      user?.email !== LANDING_DEMO_ACCOUNT_EMAIL ||
+      user.app_metadata.account_type !== "demo_readonly"
+    ) {
+      return yield* Effect.fail(
+        new Error("The read-only landing demo account is unavailable"),
+      );
+    }
+    const localFixture =
+      getEnv("MEMEX_LANDING_DEMO") !== "true" &&
+      userId === LOCAL_LANDING_DEMO_OWNER_USER_ID &&
+      isLocalLandingDemoApiUrl(deps.getApiUrl());
+    const password =
+      getEnv("LANDING_DEMO_PASSWORD") ||
+      (localFixture ? "memex-local-demo-password" : "");
+    if (!password) {
+      return yield* Effect.fail(
+        new Error("The landing demo password is not configured"),
+      );
+    }
 
-  const session = await publicAuth(deps)("password", {
-    email: LANDING_DEMO_ACCOUNT_EMAIL,
-    password,
+    const session = yield* Effect.tryPromise({
+      try: async () =>
+        publicAuth(deps)("password", {
+          email: LANDING_DEMO_ACCOUNT_EMAIL,
+          password,
+        }),
+      catch: (error) => error,
+    });
+    if (
+      session.user.id !== userId ||
+      session.user.email !== LANDING_DEMO_ACCOUNT_EMAIL ||
+      session.user.app_metadata.account_type !== "demo_readonly"
+    ) {
+      return yield* Effect.fail(
+        new Error("The read-only landing demo account could not sign in"),
+      );
+    }
+    return transferableSession(session);
   });
-  if (
-    session.user.id !== userId ||
-    session.user.email !== LANDING_DEMO_ACCOUNT_EMAIL ||
-    session.user.app_metadata.account_type !== "demo_readonly"
-  ) {
-    throw new Error("The read-only landing demo account could not sign in");
-  }
-  return transferableSession(session);
 }

@@ -3,7 +3,6 @@ import { VideoService } from "@/features/video/services/video-service";
 import { AudioExtractionService } from "@/features/media-transcription/services/audio-extraction-service";
 import { PdfSourceService } from "@/features/content-viewer/services/pdf-source-service";
 import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
-import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { VoiceCaptureService } from "@/features/voice-input/services/voice-capture-service";
 import { getFunctionsUrl, getApiUrl } from "@/features/core/utils/api-url";
 import { getImportBridgeDeps } from "./import-bridge-deps";
@@ -26,7 +25,6 @@ export function buildUIServices(deps: UIServicesDeps): UIServices {
       logger: sharedServices.logger,
     }),
     kindleImportBridge: new KindleImportBridgeService(importBridgeDeps),
-    substackImportBridge: new SubstackImportBridgeService(importBridgeDeps),
     voiceCapture: new VoiceCaptureService(),
   };
 }

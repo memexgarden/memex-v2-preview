@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import {
@@ -21,7 +22,7 @@ import {
   type ErrorHandlingReport,
 } from "@/features/error-handling/services/callback-error-handling-service";
 import type { FrontendAuthService } from "@/features/core/types";
-import { withAuthTimeout } from "../utils/with-auth-timeout";
+import { withAuthTimeoutEffect } from "../utils/with-auth-timeout";
 import { AuthGlobalPlugin } from "./auth-global-plugin";
 
 type AuthListener = (user: AuthUser | null) => void;
@@ -126,10 +127,8 @@ describe("AuthGlobalPlugin session lifecycle", () => {
     await cancelRun(obsolete.initP);
     obsolete.read.reject(AbortSignal.abort().reason);
     const { initP, read } = await startRun();
-    const cause = await withAuthTimeout(
-      Promise.withResolvers<never>().promise,
-      "Auth session lookup",
-      0,
+    const cause = await Effect.runPromise(
+      withAuthTimeoutEffect(Effect.never, "Auth session lookup", 0),
     ).catch((error: unknown) => error);
     const timeout = deserializeRpcError(serializeRpcError(cause).error);
     read.reject(timeout);

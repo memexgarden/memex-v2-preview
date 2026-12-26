@@ -8,7 +8,6 @@ import {
   END_OF_NOW_DAY,
   NOW_MS,
   THINKING_KEY,
-  UI_CAPABILITIES,
   createLandingLogic,
   createPersistence,
   deferred,
@@ -66,9 +65,8 @@ describe("KindleClippingsToolLandingLogic start and restore", () => {
       books: [],
       canExport: false,
       selectedBook: null,
-      visibleClippingEntities: [],
+      visibleClippings: [],
     });
-    expect(logic.state.resultCardContext.uiCapabilities).toBe(UI_CAPABILITIES);
 
     await logic.initialize();
 
@@ -110,9 +108,7 @@ describe("KindleClippingsToolLandingLogic start and restore", () => {
     expect(logic.state.visibleBooks.map((book) => book.title)).toEqual([
       "Atomic Habits",
     ]);
-    expect(
-      logic.state.visibleClippingEntities.map(({ entity }) => entity.text),
-    ).toEqual([
+    expect(logic.state.visibleClippings.map(({ content }) => content)).toEqual([
       "You do not rise to the level of your goals. You fall to the level of your systems.",
     ]);
   });

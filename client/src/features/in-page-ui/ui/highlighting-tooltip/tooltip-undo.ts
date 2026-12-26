@@ -1,12 +1,18 @@
-import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
+import { Cause, Effect, Exit, Fiber } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
+import { trackAccount } from "@/features/core/utils/track-account";
+import {
+  findAnnotationsForSelector,
+  getCacheWithoutEntities,
+} from "../../utils/highlight-ownership";
 import type { HighlightHistoryItem } from "./floating-style-types";
 import type { HighlightingTooltipCore } from "./tooltip-core";
 import { reportHighlightError } from "./tooltip-error-report";
 
 type TooltipUndoContext = Pick<
   HighlightingTooltipCore,
-  "deps" | "getState" | "setState" | "getSignal" | "getInputs" | "executeTask"
+  "deps" | "getState" | "setState" | "getInputs" | "executeTask"
 >;
 
 /**
@@ -36,48 +42,95 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     );
     const selector = selectorEntities[item.selectorId];
 
-    if (selector) {
-      ctx.deps.globalLogic.plugins.highlightAnchoring.renderHighlights([
-        selector,
-      ]);
+    const { highlightAnchoring } = ctx.deps.globalLogic.plugins;
+    // A late failure can arrive after the page changed.
+    if (selector && highlightAnchoring.isOnCurrentPage(selector)) {
+      highlightAnchoring.renderHighlights([selector]);
     }
 
     highlightHistory.push(item);
   };
 
-  const deleteHighlightPermanently = async (item: HighlightHistoryItem) => {
-    const { noteId } = item;
-    await ctx.deps.bgModules.pageInteractions.deleteAnnotation({
-      annotationContentId: noteId,
-    });
+  const deleteNoteEffect = (
+    noteId: string,
+    userId: string | undefined,
+  ): Effect.Effect<void, unknown> =>
+    Effect.tryPromise({
+      try: () =>
+        ctx.deps.bgModules.pageInteractions.deleteAnnotation({
+          annotationContentId: noteId,
+          expectedUserId: userId,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.asVoid);
 
-    const contentEntities = {
-      ...(ctx.deps.globalLogic.state.contentEntities ?? {}),
-    };
-    delete contentEntities[noteId];
-
-    const referencesByContentEntityId = {
-      ...ctx.deps.globalLogic.state.referencesByContentEntityId,
-    };
-    for (const contentId of Object.keys(referencesByContentEntityId)) {
-      const refs = referencesByContentEntityId[contentId];
-      referencesByContentEntityId[contentId] = {
-        contentEntityIds: filterContentEntityReferences(
-          refs.contentEntityIds,
-          (reference) => reference.id !== noteId,
-        ),
-        tagIds: refs.tagIds,
-      };
-    }
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted note leaves the global cache also after the tooltip closes.
-    ctx.deps.globalLogic.replaceContentEntityCache(
+  /** The page draws each highlight of the cache, so an unused one goes too. */
+  const removeFromCache = ({
+    noteId,
+    selectorId,
+  }: HighlightHistoryItem): void => {
+    const { globalLogic } = ctx.deps;
+    const { state } = globalLogic;
+    const isUsedElsewhere = findAnnotationsForSelector(state, selectorId).some(
+      ({ id }) => id !== noteId,
+    );
+    const deletedIds = new Set(
+      isUsedElsewhere ? [noteId] : [noteId, selectorId],
+    );
+    const { contentEntities, referencesByContentEntityId } =
+      getCacheWithoutEntities({ state, deletedIds });
+    globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,
+      deletedIds,
     );
   };
 
-  const executePendingDeletes = async () => {
+  const reportDeleteFailures = (
+    failures: unknown[],
+    isSameAccount: () => boolean,
+  ): AggregateError => {
+    const error = new AggregateError(failures, "Could not delete highlights.");
+    reportHighlightError(ctx, {
+      error,
+      context: "highlighting-tooltip:delete-pending-highlights",
+      message: "Could not delete highlights.",
+      isSameAccount,
+    });
+    return error;
+  };
+
+  /**
+   * Rule W: the started deletes and their report finish also after the tooltip
+   * closes. A highlight that is still stored comes back to its page.
+   */
+  const deleteUndoneHighlights = (
+    items: HighlightHistoryItem[],
+  ): Effect.Effect<void, unknown> =>
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const userId = ctx.deps.globalLogic.state.user?.id;
+        const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
+        const failures: unknown[] = [];
+        for (let item = items.shift(); item; item = items.shift()) {
+          const undone = item;
+          const exit = yield* Effect.exit(
+            deleteNoteEffect(undone.noteId, userId).pipe(
+              Effect.andThen(Effect.sync(() => removeFromCache(undone))),
+            ),
+          );
+          if (Exit.isFailure(exit)) {
+            failures.push(Cause.squash(exit.cause));
+            if (isSameAccount()) restoreHighlight(item);
+          }
+        }
+        if (failures.length > 0) {
+          yield* Effect.fail(reportDeleteFailures(failures, isSameAccount));
+        }
+      }),
+    );
+
+  const executePendingDeletes = (): void => {
     const { pendingDeletes } = ctx.getState();
     clearUndoTimers();
     if (pendingDeletes.length === 0) {
@@ -91,37 +144,9 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       undoCountdown: 0,
     });
 
-    const signal = ctx.getSignal();
-    await ctx.executeTask("deletePendingHighlights", async () => {
-      const failures: unknown[] = [];
-      for (
-        let item = highlightsToDelete.shift();
-        item;
-        item = highlightsToDelete.shift()
-      ) {
-        try {
-          await deleteHighlightPermanently(item);
-        } catch (error) {
-          failures.push(error);
-          if (!signal.aborted) {
-            restoreHighlight(item);
-          }
-        }
-      }
-
-      if (failures.length > 0) {
-        const error = new AggregateError(
-          failures,
-          "Could not delete highlights.",
-        );
-        reportHighlightError(ctx, {
-          error,
-          context: "highlighting-tooltip:delete-pending-highlights",
-          message: "Could not delete highlights.",
-        });
-        throw error;
-      }
-    });
+    void ctx.executeTask("deletePendingHighlights", () =>
+      deleteUndoneHighlights(highlightsToDelete),
+    );
   };
 
   const startCountdown = () => {
@@ -207,25 +232,34 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     executeImmediateDelete: () => {
       executePendingDeletes();
     },
-    /** Deletes the pending highlights at once, without the countdown. */
-    flushPendingDeletes: async () => {
-      const flushPendingHighlights = (async () => {
-        const { pendingDeletes } = ctx.getState();
-
-        if (pendingDeletes.length === 0) {
-          return;
-        }
-
-        for (const item of pendingDeletes) {
-          await ctx.deps.bgModules.pageInteractions.deleteAnnotation({
-            annotationContentId: item.noteId,
-          });
-        }
-      })();
-      await ctx.executeTask("flushPendingHighlights", async () => {
-        await flushPendingHighlights;
+    /**
+     * The close of the tooltip deleted the pending highlights, but a closed
+     * Logic keeps its state, so the next start takes them out.
+     */
+    forgetFlushedDeletes: () => {
+      ctx.setState({
+        isUndoTooltipVisible: false,
+        pendingDeletes: [],
+        undoCountdown: 0,
       });
-      await flushPendingHighlights;
     },
+    /** Deletes the pending highlights at once, without the countdown. */
+    flushPendingDeletes: () =>
+      runBoundaryEffect(
+        Effect.gen(function* () {
+          // A closed Logic starts no Effect task, so the deletes have their own
+          // fiber. The task only shows their state.
+          const deleting = yield* Effect.forkDetach(
+            deleteUndoneHighlights([...ctx.getState().pendingDeletes]),
+            { startImmediately: true },
+          );
+          yield* Effect.promise(() =>
+            ctx.executeTask("flushPendingHighlights", () =>
+              Fiber.join(deleting),
+            ),
+          );
+          yield* Fiber.await(deleting);
+        }),
+      ),
   };
 }

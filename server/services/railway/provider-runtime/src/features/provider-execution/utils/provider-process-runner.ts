@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type {
   ProcessExecutor,
   ProcessLaunchSpec,
@@ -14,7 +16,9 @@ export interface ProviderProcessRunSpec {
 }
 
 export interface ProviderProcessRunner {
-  start(spec: ProviderProcessRunSpec): Promise<RuntimeProcessHandle>;
+  start(
+    spec: ProviderProcessRunSpec,
+  ): Effect.Effect<RuntimeProcessHandle, unknown>;
 }
 
 /**
@@ -25,23 +29,33 @@ export interface ProviderProcessRunner {
 export class RailwayProviderProcessRunner implements ProviderProcessRunner {
   constructor(private readonly processes: ProcessExecutor) {}
 
-  async start(spec: ProviderProcessRunSpec): Promise<RuntimeProcessHandle> {
-    const handle = await this.processes.start({
-      ...spec.process,
-      env: {
-        ...spec.process.env,
-        HOME: spec.nativeHome,
-        XDG_CONFIG_HOME: `${spec.nativeHome}/.config`,
-        XDG_CACHE_HOME: `${spec.nativeHome}/.cache`,
-        XDG_DATA_HOME: `${spec.nativeHome}/.local/share`,
-      },
-    });
+  start(
+    spec: ProviderProcessRunSpec,
+  ): Effect.Effect<RuntimeProcessHandle, unknown> {
+    return attempt(() =>
+      this.processes.start({
+        ...spec.process,
+        env: {
+          ...spec.process.env,
+          HOME: spec.nativeHome,
+          XDG_CONFIG_HOME: `${spec.nativeHome}/.config`,
+          XDG_CACHE_HOME: `${spec.nativeHome}/.cache`,
+          XDG_DATA_HOME: `${spec.nativeHome}/.local/share`,
+        },
+      }),
+    ).pipe(Effect.map((handle) => this.withTimeout(handle, spec.timeoutMs)));
+  }
+
+  private withTimeout(
+    handle: RuntimeProcessHandle,
+    timeoutMs: number | undefined,
+  ): RuntimeProcessHandle {
     let timedOut = false;
-    const timeout = spec.timeoutMs
+    const timeout = timeoutMs
       ? setTimeout(() => {
           timedOut = true;
           handle.cancel();
-        }, spec.timeoutMs)
+        }, timeoutMs)
       : undefined;
     timeout?.unref();
 

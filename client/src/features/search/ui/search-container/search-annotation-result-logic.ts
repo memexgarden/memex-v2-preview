@@ -1,4 +1,6 @@
-import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Effect, Result } from "effect";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   AnnotationEntity,
   ContentEntity,
@@ -129,7 +131,6 @@ export const buildDirectReplyNotesStack = (params: {
 
 export interface SearchAnnotationResultLogicState {
   isEditingAnnotation: boolean;
-  saveAnnotationState: TaskState;
   saveAnnotationError: string | null;
 }
 
@@ -145,6 +146,9 @@ interface SearchAnnotationResultLogicDependencies {
   editorId: string;
   replyParentContentEntityId?: ContentEntity["id"];
 }
+
+const readErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 const isEmptyTrailingTextBlock = (node: JSONContent | undefined): boolean => {
   if (!node) {
@@ -198,14 +202,13 @@ export class SearchAnnotationResultLogic extends Logic<
   SearchAnnotationResultLogicDeps,
   SearchAnnotationResultLogicState
 > {
-  private pendingSave: Promise<void> = Promise.resolve();
+  private newestEdit = 0;
 
   constructor(deps: SearchAnnotationResultLogicDeps) {
     super({
       deps,
       initialState: {
         isEditingAnnotation: false,
-        saveAnnotationState: "pristine",
         saveAnnotationError: null,
       },
     });
@@ -220,88 +223,121 @@ export class SearchAnnotationResultLogic extends Logic<
     this.setState({ isEditingAnnotation: false });
   };
 
-  saveEditedAnnotation = async (
+  /**
+   * The global save keeps the order of the edits of one note, and it shows and
+   * reports a failed save. The card shows the result of the newest edit.
+   */
+  saveEditedAnnotation = (
     content: JSONContent,
     options?: { saveAsPrivate?: boolean },
-  ) => {
-    const inputs = this.currentInputs;
-    // Runs at once, so the editor closes while an earlier save is still open.
-    const preparedSave = (async () => {
-      const contentEntitiesById =
-        inputs.contentEntitiesById ?? inputs.globalState?.contentEntities ?? {};
-      const referencesByContentEntityId =
-        inputs.referencesByContentEntityId ??
-        inputs.globalState?.referencesByContentEntityId ??
-        {};
-      const annotationEntity = contentEntitiesById[inputs.annotationId];
-      if (annotationEntity?.type !== "annotation") {
-        throw new Error("Annotation not found in cache");
-      }
-
-      const replyParentContentEntityId =
-        inputs.replyParentContentEntityId ??
-        getReplyParentContentEntityId({
-          contentId: annotationEntity.id,
-          referencesByContentEntityId,
-        });
-      const targetContentId =
-        replyParentContentEntityId ??
-        resolveAnnotationEditTargetId({
-          annotation: annotationEntity,
-          contentEntities: contentEntitiesById,
-          referencesByContentEntityId,
-        });
-      if (!targetContentId) {
-        throw new Error("Referenced content for annotation not found");
-      }
-
-      const cleanedContent = removeTrailingEmptyTextBlocks(content);
-      const annotationId = inputs.annotationId;
-      const saveOptions =
-        replyParentContentEntityId != null || options?.saveAsPrivate === true
-          ? {
-              ...(replyParentContentEntityId != null
-                ? { skipAutoSourceReference: true }
-                : {}),
-              ...(options?.saveAsPrivate === true ? { private: true } : {}),
-            }
-          : undefined;
-      this.setState({ isEditingAnnotation: false });
-      return () =>
-        this.deps.globalLogic.saveNoteToPage(
-          cleanedContent,
-          targetContentId,
-          annotationId,
-          true,
-          saveOptions,
-        );
-    })();
-    // The queued save below reports a failed preparation.
-    preparedSave.catch(() => undefined);
-    const runSave = async () => {
-      try {
-        const saveNote = await preparedSave;
-        await saveNote();
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's edit is saved also after cleanup, so its failure is still reported.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-results:save-annotation",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-    };
-    const save = this.pendingSave.then(async () => {
-      const write = runSave();
-      await this.executeTask("saveAnnotation", () => write);
-      // Wait for the reported write even if the task skips it after cleanup.
-      await write.catch(() => undefined);
-    });
-    this.pendingSave = save;
-    await save;
+  ): Promise<void> => {
+    const edit = ++this.newestEdit;
+    const signal = this.signal;
+    const { globalLogic } = this.deps;
+    const userId = globalLogic.state.user?.id;
+    return runBoundaryEffect(
+      this.saveAnnotation(content, options).pipe(
+        Effect.result,
+        Effect.map((saved) => {
+          if (
+            signal.aborted ||
+            edit !== this.newestEdit ||
+            globalLogic.state.user?.id !== userId
+          ) {
+            return;
+          }
+          this.setState({
+            saveAnnotationError: Result.isFailure(saved)
+              ? readErrorMessage(saved.failure)
+              : null,
+          });
+        }),
+        Effect.uninterruptible,
+      ),
+    );
   };
+
+  private saveAnnotation(
+    content: JSONContent,
+    options: { saveAsPrivate?: boolean } | undefined,
+  ): Effect.Effect<void, unknown> {
+    const { errorHandling } = this.deps.bgModules;
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ saveAnnotationError: null });
+      const save = yield* Effect.try({
+        try: () => this.prepareSave(content, options),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed annotation save preparation even after the view closes.
+            errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search-results:save-annotation",
+                errorClass: "red",
+              },
+            }),
+          ),
+        ),
+      );
+      yield* Effect.tryPromise({ try: save, catch: (error) => error });
+    });
+  }
+
+  private prepareSave(
+    content: JSONContent,
+    options: { saveAsPrivate?: boolean } | undefined,
+  ): () => Promise<unknown> {
+    const inputs = this.currentInputs;
+    const contentEntitiesById =
+      inputs.contentEntitiesById ?? inputs.globalState?.contentEntities ?? {};
+    const referencesByContentEntityId =
+      inputs.referencesByContentEntityId ??
+      inputs.globalState?.referencesByContentEntityId ??
+      {};
+    const annotationEntity = contentEntitiesById[inputs.annotationId];
+    if (annotationEntity?.type !== "annotation") {
+      throw new Error("Annotation not found in cache");
+    }
+
+    const replyParentContentEntityId =
+      inputs.replyParentContentEntityId ??
+      getReplyParentContentEntityId({
+        contentId: annotationEntity.id,
+        referencesByContentEntityId,
+      });
+    const targetContentId =
+      replyParentContentEntityId ??
+      resolveAnnotationEditTargetId({
+        annotation: annotationEntity,
+        contentEntities: contentEntitiesById,
+        referencesByContentEntityId,
+      });
+    if (!targetContentId) {
+      throw new Error("Referenced content for annotation not found");
+    }
+
+    const cleanedContent = removeTrailingEmptyTextBlocks(content);
+    const annotationId = inputs.annotationId;
+    const saveOptions =
+      replyParentContentEntityId != null || options?.saveAsPrivate === true
+        ? {
+            ...(replyParentContentEntityId != null
+              ? { skipAutoSourceReference: true }
+              : {}),
+            ...(options?.saveAsPrivate === true ? { private: true } : {}),
+          }
+        : undefined;
+    this.setState({ isEditingAnnotation: false });
+    return () =>
+      this.deps.globalLogic.saveNoteToPage(
+        cleanedContent,
+        targetContentId,
+        annotationId,
+        true,
+        saveOptions,
+      );
+  }
 }

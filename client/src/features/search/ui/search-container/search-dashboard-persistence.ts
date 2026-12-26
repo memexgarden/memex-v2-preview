@@ -2,6 +2,7 @@ import { Effect, Result } from "effect";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchSourceParams } from "./search-source-params";
 import { isPersistedDashboardContentScope } from "./filter-sidebar-model";
+import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage/search-storage";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
 
 /** What the dashboard persistence reads from the SearchLogic. */
@@ -20,6 +21,8 @@ export function createSearchDashboardPersistence(
     typeof ctx.deps.bgModules.dashboard.persistStateCachePatch
   >[0];
 
+  const getPageUserId = () => ctx.deps.globalLogic.state.user?.id;
+
   const reportDashboardPreferenceSaveFailure = (error: unknown): void => {
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
@@ -29,31 +32,41 @@ export function createSearchDashboardPersistence(
         errorClass: "yellow",
       },
     });
-    ctx.deps.globalLogic.events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not save your search preferences.",
-    });
   };
 
   /** Rule W: the save and the report of its failure finish also after the page closes. */
-  const saveDashboardPreferences = (patch: DashboardStatePatch): void => {
+  const saveAfterClose = (
+    save: () => Promise<void>,
+    reportFailure: (error: unknown) => void,
+  ): void => {
     void Effect.runPromise(
       Effect.uninterruptible(
         Effect.gen(function* () {
           const saved = yield* Effect.result(
-            Effect.tryPromise({
-              try: () =>
-                ctx.deps.bgModules.dashboard.persistStateCachePatch(patch),
-              catch: (error) => error,
-            }),
+            Effect.tryPromise({ try: save, catch: (error) => error }),
           );
           if (Result.isSuccess(saved)) return;
-          yield* Effect.promise(async () =>
-            reportDashboardPreferenceSaveFailure(saved.failure),
-          );
+          yield* Effect.sync(() => reportFailure(saved.failure));
         }),
       ),
+    );
+  };
+
+  const reportCacheSaveFailure = (context: string) => (error: unknown) =>
+    ctx.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
+    });
+
+  const saveDashboardPreferences = (
+    patch: DashboardStatePatch,
+    reportFailure = reportDashboardPreferenceSaveFailure,
+  ): void => {
+    const userId = getPageUserId();
+    saveAfterClose(
+      () => ctx.deps.bgModules.dashboard.persistStateCachePatch(patch, userId),
+      reportFailure,
     );
   };
 
@@ -68,11 +81,6 @@ export function createSearchDashboardPersistence(
         context: "search-results:preload-result-cards",
         errorClass: "yellow",
       },
-    });
-    ctx.getInputs().events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not load the search result cards.",
     });
   };
 
@@ -149,36 +157,41 @@ export function createSearchDashboardPersistence(
     delete replayParams.reuseSearchSession;
     delete replayParams.searchRequestId;
 
-    void ctx.deps.bgModules.dashboard
-      .persistBootSearchParams(canReplay ? replayParams : null)
-      .catch((error: unknown) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the boot request is stored for the next page load also after cleanup, so its failure is still reported.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-boot-params-persist-failed",
-            errorClass: "yellow",
-          },
-        });
-      });
+    const userId = getPageUserId();
+    saveAfterClose(
+      () =>
+        ctx.deps.bgModules.dashboard.persistBootSearchParams(
+          canReplay ? replayParams : null,
+          userId,
+        ),
+      reportCacheSaveFailure("search-boot-params-persist-failed"),
+    );
   };
 
   /** Keeps the grid column limit in the dashboard state cache, which the dashboard reads before its first render. */
-  const persistDashboardGridMaxColumnCount = (gridMaxColumnCount: number) => {
-    void ctx.deps.bgModules.dashboard
-      .persistStateCachePatch({ search: { gridMaxColumnCount } })
-      .catch((error: unknown) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's column limit is saved also after cleanup, so its failure is still reported.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-grid-column-count-cache-persist-failed",
-            errorClass: "yellow",
-          },
-        });
-      });
+  const persistDashboardGridMaxColumnCount = (gridMaxColumnCount: number) =>
+    saveDashboardPreferences(
+      { search: { gridMaxColumnCount } },
+      reportCacheSaveFailure("search-grid-column-count-cache-persist-failed"),
+    );
+
+  const persistDashboardViewMode = (viewMode: "list" | "grid") => {
+    if (
+      ctx.getInputs().displayContext === "dashboard" &&
+      ctx.getInputs().persistDashboardViewMode !== false
+    ) {
+      saveDashboardPreferences({ search: { viewMode } });
+    }
+    if (shouldPersistDashboardResultViewMode()) {
+      saveAfterClose(
+        () =>
+          ctx.deps.bgModules.dashboard.setPersistedValue(
+            DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
+            viewMode,
+          ),
+        reportDashboardPreferenceSaveFailure,
+      );
+    }
   };
 
   const shouldPersistDashboardResultViewMode = (): boolean => {
@@ -213,6 +226,7 @@ export function createSearchDashboardPersistence(
     persistDashboardSearchState,
     persistBootSearchParams,
     persistDashboardGridMaxColumnCount,
+    persistDashboardViewMode,
     shouldPersistDashboardResultViewMode,
     persistDashboardFilterSidebarState,
   };

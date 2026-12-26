@@ -1,10 +1,7 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
-import {
-  createRecordingDatabase,
-  pages,
-  type RecordedQuery,
-} from "./test-recording-database";
+import { createRecordingDatabase, pages } from "./test-recording-database";
 
 const DB_ERROR = new Error("database down");
 
@@ -36,9 +33,6 @@ function storageWith(answers: Parameters<typeof createRecordingDatabase>[0]) {
   const { db, takeQueries } = createRecordingDatabase(answers);
   return { storage: new AutoTaggingStorage({ db }), takeQueries };
 }
-
-const ids = (count: number, prefix = "c") =>
-  Array.from({ length: count }, (_, index) => `${prefix}${index}`);
 
 describe("AutoTaggingStorage rules", () => {
   it("reads the active rules with their tag names and relevance rubric", async () => {
@@ -74,7 +68,7 @@ describe("AutoTaggingStorage rules", () => {
       ],
     });
 
-    const rules = await storage.getActiveRules("u1");
+    const rules = await Effect.runPromise(storage.getActiveRules("u1"));
 
     expect(rules.map(({ id }) => id)).toEqual(["r1", "r2"]);
     expect(rules[0]).toMatchObject({
@@ -99,10 +93,10 @@ describe("AutoTaggingStorage rules", () => {
     });
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | eq(enabled, true)",
-        "user_tags | select(id, name) | in(id, ["t1","t2","gone"])",
-        "view_ai_filter_artifacts | select(auto_tagging_rule_id, view_id, ai_filter_id) | in(auto_tagging_rule_id, ["r1","r2","no-tag","deleted-tag"])",
-        "views | select(id, revision, ai_filters) | in(id, ["v1"])",
+        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | eq(enabled, true) | abortSignal({})",
+        "user_tags | select(id, name) | in(id, ["t1","t2","gone"]) | abortSignal({})",
+        "view_ai_filter_artifacts | select(auto_tagging_rule_id, view_id, ai_filter_id) | in(auto_tagging_rule_id, ["r1","r2","no-tag","deleted-tag"]) | abortSignal({})",
+        "views | select(id, revision, ai_filters) | in(id, ["v1"]) | abortSignal({})",
       ]
     `);
   });
@@ -114,114 +108,28 @@ describe("AutoTaggingStorage rules", () => {
       ],
     });
     expect(
-      await storage.getEnabledRulesByIds({ userId: "u1", ruleIds: [" "] }),
+      await Effect.runPromise(
+        storage.getEnabledRulesByIds({ userId: "u1", ruleIds: [" "] }),
+      ),
     ).toEqual([]);
     expect(takeQueries()).toEqual([]);
     expect(
-      await storage.getEnabledRulesByIds({
-        userId: "u1",
-        ruleIds: [" r1 ", "r1"],
-      }),
+      await Effect.runPromise(
+        storage.getEnabledRulesByIds({
+          userId: "u1",
+          ruleIds: [" r1 ", "r1"],
+        }),
+      ),
     ).toEqual([]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | in(id, ["r1"]) | eq(enabled, true)",
+        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | in(id, ["r1"]) | eq(enabled, true) | abortSignal({})",
       ]
     `);
   });
 });
 
 describe("AutoTaggingStorage tags", () => {
-  it("groups tag IDs by library row and by content, in chunks of 500", async () => {
-    const answerTags = (query: RecordedQuery) =>
-      query.calls.some(({ args }) => args.includes("content_entity_id"))
-        ? [
-            { content_entity_id: "c0", tag_id: "t1" },
-            { content_entity_id: "c0", tag_id: "t2" },
-            { content_entity_id: "c1", tag_id: null },
-          ]
-        : [{ user_library_id: "l0", tag_id: "t1" }];
-    const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: answerTags,
-    });
-    expect(await storage.getTagIdsByUserLibraryIds(["l0", "l0", " "])).toEqual(
-      new Map([["l0", new Set(["t1"])]]),
-    );
-    expect(takeQueries()).toEqual([
-      'user_content_entity_tags | select(user_library_id, tag_id) | in(user_library_id, ["l0"])',
-    ]);
-    expect(
-      await storage.getTagIdsByContentEntityIds({
-        userId: "u1",
-        contentEntityIds: ids(501),
-      }),
-    ).toEqual(new Map([["c0", new Set(["t1", "t2"])]]));
-    const queries = takeQueries();
-    expect(queries).toHaveLength(2);
-    expect(queries[1]).toBe(
-      'user_content_entity_tags | select(content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c500"])',
-    );
-  });
-
-  it("reads revisions by content and tag, and the newest relevance", async () => {
-    const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: [
-        { content_entity_id: "c1", tag_id: "t1", classification_revision: 2 },
-        {
-          content_entity_id: "c1",
-          tag_id: "t2",
-          classification_revision: null,
-        },
-      ],
-      view_ai_filter_classifications: [
-        {
-          content_entity_id: "c1",
-          classification_revision: 1,
-          relevance_score: 5,
-        },
-        {
-          content_entity_id: "c1",
-          classification_revision: 3,
-          relevance_score: 2,
-        },
-        {
-          content_entity_id: "c1",
-          classification_revision: 2,
-          relevance_score: 4,
-        },
-      ],
-    });
-    expect(
-      await storage.getTagClassificationRevisionsByContentEntityIds({
-        userId: "u1",
-        contentEntityIds: ["c1"],
-        tagIds: ["t1", "t2"],
-      }),
-    ).toEqual(
-      new Map([
-        [
-          "c1",
-          new Map([
-            ["t1", 2],
-            ["t2", null],
-          ]),
-        ],
-      ]),
-    );
-    expect(
-      await storage.getRelevanceClassificationsByContentEntityIds({
-        ruleId: "r1",
-        contentEntityIds: ["c1"],
-      }),
-    ).toEqual(new Map([["c1", { revision: 3, relevanceScore: 2 }]]));
-    expect(takeQueries()).toMatchInlineSnapshot(`
-      [
-        "user_content_entity_tags | select(content_entity_id, tag_id, classification_revision) | eq(user_id, u1) | in(content_entity_id, ["c1"]) | in(tag_id, ["t1","t2"])",
-        "view_ai_filter_classifications | select(content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"])",
-      ]
-    `);
-  });
-
   it("stores classifications and removes tags, and skips empty writes", async () => {
     const { storage, takeQueries } = storageWith({});
     const target = { userId: "u1", contentEntityId: "c1" };
@@ -230,7 +138,9 @@ describe("AutoTaggingStorage tags", () => {
       classifications: [],
     });
     await storage.removeTagsFromContentEntity({ ...target, tagIds: [] });
-    await storage.addTagsToContentEntity({ ...target, tagIds: [] });
+    await Effect.runPromise(
+      storage.addTagsToContentEntity({ ...target, tagIds: [] }),
+    );
     expect(takeQueries()).toEqual([]);
 
     await storage.removeTagsFromContentEntity({ ...target, tagIds: ["t1"] });
@@ -262,17 +172,19 @@ describe("AutoTaggingStorage tags", () => {
     const { storage, takeQueries } = storageWith({
       user_content_entities: [{ id: null }, { id: "l1" }],
     });
-    await storage.addTagsToContentEntity({
-      userId: "u1",
-      contentEntityId: "c1",
-      tagIds: ["plain", "ai", "plain", "revised"],
-      tagConfidences: { ai: 90 },
-      tagReasons: { ai: "why", plain: "not stored" },
-      tagClassificationRevisions: { revised: 4 },
-    });
+    await Effect.runPromise(
+      storage.addTagsToContentEntity({
+        userId: "u1",
+        contentEntityId: "c1",
+        tagIds: ["plain", "ai", "plain", "revised"],
+        tagConfidences: { ai: 90 },
+        tagReasons: { ai: "why", plain: "not stored" },
+        tagClassificationRevisions: { revised: 4 },
+      }),
+    );
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id) | eq(user_id, u1) | eq(content_id, c1)",
+        "user_content_entities | select(id) | eq(user_id, u1) | eq(content_id, c1) | abortSignal({})",
         "user_content_entity_tags | upsert([{"user_library_id":"l1","user_id":"u1","content_entity_id":"c1","tag_id":"plain"}], {"onConflict":"user_id,tag_id,content_entity_id","ignoreDuplicates":true})",
         "user_content_entity_tags | upsert([{"user_library_id":"l1","user_id":"u1","content_entity_id":"c1","tag_id":"ai","confidence":90,"reason":"why"},{"user_library_id":"l1","user_id":"u1","content_entity_id":"c1","tag_id":"revised","classification_revision":4}], {"onConflict":"user_id,tag_id,content_entity_id"})",
       ]
@@ -282,15 +194,19 @@ describe("AutoTaggingStorage tags", () => {
   it("reports a failed write of either tag group", async () => {
     const { storage } = storageWith({ user_content_entity_tags: DB_ERROR });
     const write = { userId: "u1", contentEntityId: "c1", tagIds: ["t1"] };
-    await expect(storage.addTagsToContentEntity(write)).rejects.toBe(DB_ERROR);
     await expect(
-      storage.addTagsToContentEntity({ ...write, tagConfidences: { t1: 1 } }),
+      Effect.runPromise(storage.addTagsToContentEntity(write)),
+    ).rejects.toBe(DB_ERROR);
+    await expect(
+      Effect.runPromise(
+        storage.addTagsToContentEntity({ ...write, tagConfidences: { t1: 1 } }),
+      ),
     ).rejects.toBe(DB_ERROR);
   });
 });
 
 describe("AutoTaggingStorage backfill targets", () => {
-  it("reads folders, views, shares and the content of an expression", async () => {
+  it("reads folders, views and shares", async () => {
     const { storage, takeQueries } = storageWith({
       user_folders: [
         { id: "f1", user_id: "u1", members: [{ id: "t1" }] },
@@ -299,56 +215,52 @@ describe("AutoTaggingStorage backfill targets", () => {
       views: [{ id: "v1", user_id: "u1", scope: { expression: { a: 1 } } }],
       shared_resources: [{ id: "s1" }],
       shared_resource_grants: [{ id: "g1" }],
-      "rpc:memex_search_view_expression_content_ids": [
-        { content_id: "c1" },
-        { content_id: null },
-        { content_id: "c1" },
-      ],
     });
-    expect(await storage.listBackfillFolderRows(["f1", "f2"])).toEqual([
+    expect(
+      await Effect.runPromise(storage.listBackfillFolderRows(["f1", "f2"])),
+    ).toEqual([
       { id: "f1", userId: "u1", members: [{ id: "t1" }] },
       { id: "f2", userId: null, members: [] },
     ]);
-    expect(await storage.getBackfillView("v1")).toEqual({
+    expect(await Effect.runPromise(storage.getBackfillView("v1"))).toEqual({
       id: "v1",
       userId: "u1",
       expression: { a: 1 },
     });
-    expect(await storage.getSharedViewResourceId("v1")).toBe("s1");
+    expect(await Effect.runPromise(storage.getSharedViewResourceId("v1"))).toBe(
+      "s1",
+    );
     expect(
-      await storage.hasActiveSharedViewGrant({
-        userId: "u2",
-        sharedResourceId: "s1",
-      }),
+      await Effect.runPromise(
+        storage.hasActiveSharedViewGrant({
+          userId: "u2",
+          sharedResourceId: "s1",
+        }),
+      ),
     ).toBe(true);
-    expect(
-      await storage.listViewExpressionContentEntityIds({
-        expression: { a: 1 },
-        viewOwnerId: "u1",
-        tagUserIds: ["u1", " u2 ", "u1"],
-        universeContentEntityIds: ["c1", "c1"],
-      }),
-    ).toEqual(["c1"]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_folders | select(id, user_id, members) | in(id, ["f1","f2"])",
-        "views | select(id, user_id, scope) | eq(id, v1) | maybeSingle()",
-        "shared_resources | select(id) | eq(resource_type, view) | eq(view_id, v1) | maybeSingle()",
-        "shared_resource_grants | select(id) | eq(shared_resource_id, s1) | eq(grantee_user_id, u2) | is(revoked_at, null) | maybeSingle()",
-        "rpc:memex_search_view_expression_content_ids | args({"p_expression":{"a":1},"p_view_owner_id":"u1","p_tag_user_ids":["u1","u2"],"p_universe_content_ids":["c1","c1"]})",
+        "user_folders | select(id, user_id, members) | in(id, ["f1","f2"]) | abortSignal({})",
+        "views | select(id, user_id, scope) | eq(id, v1) | abortSignal({}) | maybeSingle()",
+        "shared_resources | select(id) | eq(resource_type, view) | eq(view_id, v1) | abortSignal({}) | maybeSingle()",
+        "shared_resource_grants | select(id) | eq(shared_resource_id, s1) | eq(grantee_user_id, u2) | is(revoked_at, null) | abortSignal({}) | maybeSingle()",
       ]
     `);
   });
 
   it("gives null or false for a missing view, share or grant", async () => {
     const { storage } = storageWith({});
-    expect(await storage.getBackfillView("v1")).toBeNull();
-    expect(await storage.getSharedViewResourceId("v1")).toBeNull();
+    expect(await Effect.runPromise(storage.getBackfillView("v1"))).toBeNull();
     expect(
-      await storage.hasActiveSharedViewGrant({
-        userId: "u2",
-        sharedResourceId: "s1",
-      }),
+      await Effect.runPromise(storage.getSharedViewResourceId("v1")),
+    ).toBeNull();
+    expect(
+      await Effect.runPromise(
+        storage.hasActiveSharedViewGrant({
+          userId: "u2",
+          sharedResourceId: "s1",
+        }),
+      ),
     ).toBe(false);
   });
 
@@ -363,15 +275,18 @@ describe("AutoTaggingStorage backfill targets", () => {
       user_content_entity_tags: pages(2, row),
       ai_runtime_connections: pages(1, row),
     });
-    const content = await storage.listTagTargetContentEntityIds({
-      userId: "u1",
-      tagIds: ["t1"],
-    });
+    const content = await Effect.runPromise(
+      storage.listTagTargetContentEntityIds({
+        userId: "u1",
+        tagIds: ["t1"],
+      }),
+    );
     expect(content).toHaveLength(1002);
-    const connections = await storage.listConnectedAiRuntimeConnections({
-      userId: "u1",
-      connectedSince: "2026-01-01",
-    });
+    const connections = await Effect.runPromise(
+      storage.listConnectedAiRuntimeConnections({
+        userId: "u1",
+      }),
+    );
     expect(connections).toHaveLength(1001);
     expect(connections.slice(0, 2)).toEqual([
       { userId: "u0", connectedAt: "updated" },
@@ -379,10 +294,10 @@ describe("AutoTaggingStorage backfill targets", () => {
     ]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(0, 999)",
-        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(1000, 1999)",
-        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | gte(validated_at, 2026-01-01) | range(0, 999)",
-        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | gte(validated_at, 2026-01-01) | range(1000, 1999)",
+        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(0, 999) | abortSignal({})",
+        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(1000, 1999) | abortSignal({})",
+        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(0, 999) | abortSignal({})",
+        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(1000, 1999) | abortSignal({})",
       ]
     `);
   });

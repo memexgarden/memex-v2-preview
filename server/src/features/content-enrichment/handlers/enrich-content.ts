@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -6,18 +7,31 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
+import { holdContentProcessingEffect } from "../../core/utils/content-processing-ownership";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 
-export async function enrichContent(
+export function enrichContent(
   payload: EnrichContentInput,
   deps: FunctionHandlerDeps,
-): Promise<EnrichContentOutput> {
-  const enrichment =
-    await deps.contentEnrichmentRequestWorkflow.createLogic(deps);
-  // A billing exemption is only honoured for the worker credential.
-  return enrichment.enrichContent(
-    deps.isServiceRequest ? payload : { ...payload, skipBilling: undefined },
+): Effect.Effect<EnrichContentOutput, unknown> {
+  const enrich = attempt(() =>
+    deps.contentEnrichmentRequestWorkflow.createLogic(deps),
+  ).pipe(
+    Effect.flatMap((enrichment) =>
+      enrichment.enrichContent(
+        // A billing exemption is only honoured for the worker credential.
+        deps.isServiceRequest
+          ? payload
+          : { ...payload, skipBilling: undefined },
+      ),
+    ),
   );
+  return holdContentProcessingEffect({
+    deps,
+    requestId: payload.processingRequestId,
+    work: enrich,
+  });
 }
 
 export const enrichContentOptions: FunctionHandlerOptions = {

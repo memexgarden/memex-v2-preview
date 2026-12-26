@@ -6,7 +6,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { git, pullRequest, setup, withPull } from "./pr-ship-fixture.ts";
+import {
+  assertOnlyCheckedHead,
+  git,
+  pullRequest,
+  setup,
+  withPull,
+} from "./pr-ship-fixture.ts";
 
 const meeting = (t: TestContext) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "pr-ship-meet-"));
@@ -124,9 +130,19 @@ test("a commit during the review and the checks gives the new HEAD no pass", (t)
     ...withPull,
     COMMIT_DURING: "run review:local",
   });
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 1, result.output);
   assert.match(result.output, /HEAD or the working tree changed/);
   noPassFor(x);
+});
+
+test("the checks do not lock the index, so a commit during them cannot fail", (t) => {
+  const x = setup(t);
+  const result = x.run("ship-all", {
+    ...withPull,
+    ...meeting(t),
+    STALE_INDEX: "1",
+  });
+  assert.equal(result.status, 0, result.output);
 });
 
 test("a commit or an edit during the checks gives the new HEAD no check pass", (t) => {
@@ -150,7 +166,7 @@ test("a commit during the review alone gives the new HEAD no review pass", (t) =
     ...withPull,
     COMMIT_DURING: "run review:local",
   });
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 1, result.output);
   assert.match(result.output, /HEAD or the working tree changed/);
   noPassFor(x);
 });
@@ -225,4 +241,41 @@ test("ship-all pushes nothing when main moves to a conflict, and the next run me
   assert.match(merged.output, /file\.txt\nResolve the files/);
   assert.ok(git(x.root, "rev-parse", "MERGE_HEAD"));
   assert.equal(count(x.calls(), "run review:local"), 1, x.calls());
+});
+
+test("ship never signs off or pushes a commit made during its GitHub calls", (t) => {
+  // The first call comes before the sign-off, and the second one posts it.
+  for (const COMMIT_GH of ["/issues?", "/comments "]) {
+    const x = setup(t);
+    const checked = git(x.root, "rev-parse", "HEAD");
+    assert.equal(x.run("review", withPull).status, 0);
+    assert.equal(x.run("check").status, 0);
+    const result = x.run("ship", { COMMIT_GH });
+    assertOnlyCheckedHead({
+      x,
+      result,
+      checked,
+      refused: COMMIT_GH !== "/comments ",
+    });
+  }
+});
+
+test("push never signs off or pushes a commit made during its GitHub calls", (t) => {
+  // The first call comes before the sign-off, and the second one posts it.
+  for (const COMMIT_GH of ["/pulls?", "/comments "]) {
+    const x = setup(t);
+    const checked = git(x.root, "rev-parse", "HEAD");
+    assert.equal(x.run("review", withPull).status, 0);
+    assert.equal(x.run("check").status, 0);
+    const result = x.run("push", {
+      COMMIT_GH,
+      PULLS: pullRequest(false, "old"),
+    });
+    assertOnlyCheckedHead({
+      x,
+      result,
+      checked,
+      refused: COMMIT_GH !== "/comments ",
+    });
+  }
 });

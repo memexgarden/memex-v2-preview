@@ -191,17 +191,6 @@ export const getTweetDisplayText = (entity: TweetContentEntity): string =>
   decodeHTML(entity.text)
     ?.replace(/https:\/\/t\.co\/\w+/g, "")
     .trim() ?? "";
-export const shouldShowResultCardUnsortedPill = (params: {
-  hasTags: boolean;
-  disableActions?: boolean;
-  uploadStatusPill: React.ReactNode;
-  isFakeEntity: boolean;
-  isCompletedPendingImage: boolean;
-}): boolean =>
-  !params.disableActions &&
-  !params.hasTags &&
-  params.uploadStatusPill == null &&
-  (!params.isFakeEntity || params.isCompletedPendingImage);
 export const trimNonEmptyString = (
   value?: string | null,
 ): string | undefined => {

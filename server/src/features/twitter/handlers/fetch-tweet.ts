@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FetchTweetInput,
   FetchTweetOutput,
@@ -7,13 +8,13 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 
-export async function fetchTweet(
+export function fetchTweet(
   payload: FetchTweetInput,
   deps: FunctionHandlerDeps,
-): Promise<FetchTweetOutput> {
+): Effect.Effect<FetchTweetOutput, unknown> {
   const { tweetId } = payload;
   if (!tweetId) {
-    throw new Error("tweetId is required");
+    return Effect.fail(new Error("tweetId is required"));
   }
 
   return deps.twitterWorkflow.fetchTweet(tweetId, deps.userId);

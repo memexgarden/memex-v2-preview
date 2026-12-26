@@ -1,5 +1,6 @@
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   BOT_HANDLE,
   createTestMentionWorld,
@@ -33,10 +34,12 @@ function tweetContentId(tweetId: string) {
 
 async function processMention(world: TestMentionWorld, tweetId: string) {
   const logic = new ProcessTwitterMentionLogic(world.deps);
-  return logic.execute({
-    payload: { tweetId },
-    context: {} as Parameters<typeof logic.execute>[0]["context"],
-  });
+  return runBoundaryEffect(
+    logic.execute({
+      payload: { tweetId },
+      context: {} as Parameters<typeof logic.execute>[0]["context"],
+    }),
+  );
 }
 
 it("returns missing and writes nothing for a mention without a stored row", async () => {
@@ -170,6 +173,7 @@ it("answers a bare mention without a parent post with annotate guidance", async 
   expect(world.writes).toEqual([
     "mention:claim",
     "user:user-author-1",
+    "mention:update",
     "post:9001",
     "mention:replied",
     "save:twitter:9001",
@@ -232,6 +236,7 @@ it("answers a bare mention under a post with a contributable share link", async 
     "mention:update",
     `share-link:${targetId}:user-known`,
     "share-permission:collaborate",
+    "mention:update",
     "post:9001",
     "mention:replied",
     "save:twitter:9001",

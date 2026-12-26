@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -9,6 +10,8 @@ import { expect } from "vitest";
 import type { TestBackend, TestUser } from "../../core/tests/api";
 
 export const PACK_ID = "credit-pack-1000";
+export const SAVED_CARD_EVENT =
+  "webhook-payment-intent-succeeded-saved-card-already-processed";
 const LISTEN_EVENTS = [
   "checkout.session.completed",
   "payment_intent.succeeded",
@@ -157,6 +160,27 @@ export async function findStripeEvent(
       intervalMs: 2_000,
     },
   );
+}
+
+/** Reads recorded data as if Stripe had made it for this user and this case. */
+export function createReplay(userId: string) {
+  const suffix = randomUUID().replaceAll("-", "");
+  return (name: string): string => {
+    const capture = JSON.parse(
+      readFileSync(
+        path.join(import.meta.dirname, `../testing/captures/${name}.json`),
+        "utf8",
+      ),
+    ) as { request: { body?: string }; outcome: { body: string } };
+    const body = name.startsWith("webhook-")
+      ? capture.request.body!
+      : capture.outcome.body;
+    const recordedUserId = body.match(/"user_id":\s*"([0-9a-f-]{36})"/)![1]!;
+    return body
+      .replaceAll(recordedUserId, userId)
+      .replaceAll(/\b(evt|pi|ch|cs_test)_[A-Za-z0-9]+/g, `$&${suffix}`)
+      .replaceAll(/\btest-[0-9a-f-]{36}/g, `test-${suffix}`);
+  };
 }
 
 export async function creditState(backend: TestBackend, user: TestUser) {

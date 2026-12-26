@@ -9,7 +9,7 @@
 ## Normal production flow
 
 4. `POST /transcribe` with valid auth and valid URL calls the direct in-process transcription handler and returns `200` with transcript payload.
-5. Groq upstream errors are passed through with status/body and upstream correlation headers (`x-upstream-request-id`, `x-upstream-region`, `x-upstream-cf-ray`).
+5. A final refusal by Groq keeps its status. The body names the status and the request ID, not the text of Groq, and the headers keep the upstream correlation headers (`x-upstream-request-id`, `x-upstream-region`, `x-upstream-cf-ray`).
 
 ## Fixture test mode flow
 

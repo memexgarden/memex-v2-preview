@@ -3,7 +3,8 @@ import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-roo
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { KindleImportStatus } from "@app/common/features/books/types";
-import { forceKindleImportSync } from "../start-login-flow";
+import { getKindleSyncNotice } from "../../utils/kindle-held-highlights";
+import { forceKindleImportSyncEffect } from "../start-login-flow";
 import type { KindleNotebookSyncButtonProps } from "./notebook-sync-button";
 
 const KINDLE_NOTEBOOK_LOGO_SELECTOR = 'img[alt="Kindle"]';
@@ -14,6 +15,7 @@ export interface NotebookSyncButtonLogicState {
   shadowRoot: ShadowRoot | null;
   lastSyncAt: string | null;
   syncStatus: KindleImportStatus;
+  syncNotice: string | null;
   requestSyncState: TaskState;
   requestSyncError: string | null;
 }
@@ -62,6 +64,7 @@ export class NotebookSyncButtonLogic extends Logic<
         shadowRoot: null,
         lastSyncAt: props.lastSyncAt ?? null,
         syncStatus: props.status ?? "pristine",
+        syncNotice: props.notice ?? null,
         requestSyncState: "pristine",
         requestSyncError: null,
       },
@@ -76,6 +79,7 @@ export class NotebookSyncButtonLogic extends Logic<
     this.setState({
       lastSyncAt: this.currentInputs.lastSyncAt ?? null,
       syncStatus: this.currentInputs.status ?? "pristine",
+      syncNotice: this.currentInputs.notice ?? null,
     });
     this.registerCleanup(
       this.deps.bgModules.kindleImport.events.listen((event) => {
@@ -87,12 +91,16 @@ export class NotebookSyncButtonLogic extends Logic<
         const nextSyncStatus =
           event.state.settings?.status ??
           (event.state.isSyncing ? "running" : "pristine");
+        const syncNotice = getKindleSyncNotice(event.state.settings);
         this.setState({
           ...(nextLastSyncAt ? { lastSyncAt: nextLastSyncAt } : {}),
           syncStatus: nextSyncStatus,
-          ...(nextSyncStatus === "success" &&
-          nextLastSyncAt &&
-          nextLastSyncAt !== this.state.lastSyncAt
+          syncNotice,
+          // A sync with a notice succeeds without a new sync time.
+          ...(syncNotice ||
+          (nextSyncStatus === "success" &&
+            nextLastSyncAt &&
+            nextLastSyncAt !== this.state.lastSyncAt)
             ? { requestSyncError: null }
             : {}),
         });
@@ -121,11 +129,13 @@ export class NotebookSyncButtonLogic extends Logic<
   protected onInputsChange(previous: typeof this.currentInputs): void {
     if (
       previous.lastSyncAt !== this.currentInputs.lastSyncAt ||
-      previous.status !== this.currentInputs.status
+      previous.status !== this.currentInputs.status ||
+      previous.notice !== this.currentInputs.notice
     ) {
       this.setState({
         lastSyncAt: this.currentInputs.lastSyncAt ?? null,
         syncStatus: this.currentInputs.status ?? "pristine",
+        syncNotice: this.currentInputs.notice ?? null,
         ...(this.currentInputs.status === "success"
           ? { requestSyncError: null }
           : {}),
@@ -147,28 +157,31 @@ export class NotebookSyncButtonLogic extends Logic<
     if (this.state.requestSyncState === "running") return;
     const signal = this.signal;
     const { bridgeService, marketplaceDomain } = this.currentInputs;
+    const { bgModules } = this.deps;
     this.setState({ syncStatus: "running" });
     void this.executeTask("requestSync", () =>
-      Effect.tryPromise({
-        try: () =>
-          forceKindleImportSync({
-            bgModules: this.deps.bgModules,
-            bridgeService,
-            marketplaceDomain,
+      forceKindleImportSyncEffect({
+        bgModules,
+        bridgeService,
+        marketplaceDomain,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed Kindle sync even after the content script stops.
+            bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "kindle-import:notebook-sync",
+                errorClass: "yellow",
+              },
+            });
+            if (!signal.aborted) this.setState({ syncStatus: "error" });
           }),
-        catch: (error) => {
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "kindle-import:notebook-sync",
-              errorClass: "yellow",
-            },
-          });
-          if (!signal.aborted) this.setState({ syncStatus: "error" });
-          return error;
-        },
-      }).pipe(Effect.uninterruptible),
+        ),
+        Effect.asVoid,
+        Effect.uninterruptible,
+      ),
     );
   };
 

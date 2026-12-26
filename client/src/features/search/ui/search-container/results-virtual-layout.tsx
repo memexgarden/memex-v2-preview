@@ -17,9 +17,14 @@ import {
   type SearchResultsVirtualLayoutParams,
 } from "./results-virtual-layout-types";
 import {
+  firstMovedItem,
+  getSectionKeys,
+  getSectionTitleResizes,
+  placeSectionTitles,
+} from "./search-results-sections";
+import {
   buildGridNavigationItems,
   buildGridPaginationSkeletonItems,
-  getVirtualItemSizeKey,
   isMeasuredGridItemHeight,
   resolveGridPaginationBatches,
   selectMountedVirtualItems,
@@ -45,8 +50,11 @@ export function useSearchResultsVirtualLayout(
     maxMountedVirtualResultItems,
     scrollContainerElement,
     getResultsListItemKey,
-    getGridItemHeightMeasurementKey,
+    resultVirtualListItemKeys,
   } = params;
+  const cardLayouts = paneLogic.cardLayouts.read(params.cardLayoutInputs);
+  const getGridItemHeightMeasurementKey = cardLayouts.measurementKeyOf;
+  const hasExactGridItemHeight = cardLayouts.isExact;
   const virtualResultItemElementsByKeyRef = useRef(
     new Map<string, HTMLDivElement>(),
   );
@@ -65,18 +73,16 @@ export function useSearchResultsVirtualLayout(
   >({});
   /** The result keys of the last committed, fully measured grid. */
   const committedGridKeysRef = useRef<string[]>([]);
+  /** The results above the last section title that the layout placed. */
+  const placedSectionKeysRef = useRef<string[]>([]);
   const lastHandledNavigationScrollRequestKeyRef = useRef<number | null>(null);
-  const resultVirtualListItemKeys = resultVirtualListItems.map(({ item }) =>
-    getResultsListItemKey(item),
-  );
-  const { detectedBatch, detectedItemKeys, activeBatch } =
-    resolveGridPaginationBatches({
-      isGrid: resultsViewMode === "grid",
-      resultVirtualListItems,
-      itemKeys: resultVirtualListItemKeys,
-      committedKeys: committedGridKeysRef.current,
-      pendingBatch: params.pendingBatch,
-    });
+  const { detectedBatch, activeBatch } = resolveGridPaginationBatches({
+    isGrid: resultsViewMode === "grid",
+    resultVirtualListItems,
+    itemKeys: resultVirtualListItemKeys,
+    committedKeys: committedGridKeysRef.current,
+    pendingBatch: params.pendingBatch,
+  });
   const gridPaginationPreloadItems =
     activeBatch == null
       ? []
@@ -91,7 +97,7 @@ export function useSearchResultsVirtualLayout(
           ) {
             return false;
           }
-          return !params.hasExactGridItemHeight(item);
+          return !hasExactGridItemHeight(item);
         });
   const shouldHoldActiveBatch =
     activeBatch != null && gridPaginationPreloadItems.length > 0;
@@ -99,12 +105,6 @@ export function useSearchResultsVirtualLayout(
     shouldHoldActiveBatch && activeBatch != null
       ? resultVirtualListItems.slice(0, activeBatch.startIndex)
       : resultVirtualListItems;
-  const appendedOffsetByKey = new Map(
-    (activeBatch?.itemKeys ?? detectedItemKeys).map((key, index) => [
-      key,
-      index,
-    ]),
-  );
   const skeletonItems = buildGridPaginationSkeletonItems({
     activeBatch,
     shouldHoldActiveBatch,
@@ -121,9 +121,6 @@ export function useSearchResultsVirtualLayout(
     ...visibleResultItems,
     ...skeletonItems,
   ];
-  const getVirtualizerItemSizeKey = (
-    virtualListItem: SearchResultsVirtualItem,
-  ) => getVirtualItemSizeKey(virtualListItem, params);
   const { state: paginationBatchState } = useLogic({
     LogicClass: SearchGridPaginationBatchLogic,
     deps: {
@@ -136,17 +133,12 @@ export function useSearchResultsVirtualLayout(
       activeBatch,
       shouldHoldActiveBatch,
       resultVirtualListItemKeys,
-      isGrid: resultsViewMode === "grid",
-      layoutKey,
-      warmUpcomingGridHeights: params.warmUpcomingGridHeights,
     },
   });
   const isHeightModelReady = paginationBatchState.isHeightModelReady;
   // Effect: prunes the measured-height and element-ref caches of DOM result items that left the list.
   useEffect(() => {
-    const currentKeySet = new Set(
-      resultVirtualListItems.map(({ item }) => getResultsListItemKey(item)),
-    );
+    const currentKeySet = new Set(resultVirtualListItemKeys);
     const currentMeasurementKeySet = new Set(
       resultVirtualListItems.map(({ item }) =>
         getGridItemHeightMeasurementKey(item),
@@ -164,14 +156,22 @@ export function useSearchResultsVirtualLayout(
     });
   }, [
     resultVirtualListItems,
-    getResultsListItemKey,
+    resultVirtualListItemKeys,
     getGridItemHeightMeasurementKey,
   ]);
+  const listItems = virtualListItems.map((virtualListItem) =>
+    virtualListItem.kind === "result" ? virtualListItem.item : undefined,
+  );
   const estimateVirtualItemSize = (index: number): number =>
-    params.estimateItemSize(virtualListItems[index], {
+    cardLayouts.heightOf(virtualListItems[index], {
       heightsByKey: measuredGridItemHeightsByKeyRef.current,
-      appendedOffsetByKey,
+      layoutKey,
     });
+  const getVirtualizerItemKey = paneLogic.cardLayouts.keepItemKeys(
+    virtualListItems.map(cardLayouts.keyOf),
+    virtualListItems.map((_, index) => estimateVirtualItemSize(index)),
+    params.gapPx,
+  );
   // oxlint-disable-next-line react/incompatible-library -- TanStack useVirtualizer is isolated in this hook so React Compiler skips only this hook and receives plain values in the results pane
   const resultVirtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: virtualListItems.length,
@@ -206,12 +206,7 @@ export function useSearchResultsVirtualLayout(
       pendingScrollOffsetRef.current = null;
       elementScroll(offset, options, instance);
     },
-    getItemKey: (index) => {
-      const virtualListItem = virtualListItems[index];
-      return virtualListItem == null
-        ? index
-        : getVirtualizerItemSizeKey(virtualListItem);
-    },
+    getItemKey: getVirtualizerItemKey,
     estimateSize: estimateVirtualItemSize,
     gap: params.gapPx,
     lanes: params.lanes,
@@ -226,6 +221,7 @@ export function useSearchResultsVirtualLayout(
         element,
         entry,
         params,
+        getGridItemHeightMeasurementKey,
         virtualListItems,
         resultVirtualizerRef,
         measuredGridItemHeightsByKeyRef,
@@ -257,6 +253,7 @@ export function useSearchResultsVirtualLayout(
   }, []);
   // Effect: refreshes the virtualizer's computed sizes and observes mounted estimates when the grid layout changes.
   useLayoutEffect(() => {
+    placedSectionKeysRef.current = [];
     resultVirtualizer.measure();
     resultVirtualizer.getVirtualItems();
     virtualResultItemElementsByKeyRef.current.forEach((element, key) => {
@@ -275,6 +272,33 @@ export function useSearchResultsVirtualLayout(
     handleResultCardHeightMayChange,
   ]);
   const virtualItems = resultVirtualizer.getVirtualItems();
+  // Effect: starts the cards below each section title on one line, for new sections and after a card above got another height, before the browser paints.
+  useLayoutEffect(() => {
+    const sectionKeys = getSectionKeys(listItems, getResultsListItemKey);
+    const from = firstMovedItem(placedSectionKeysRef.current, sectionKeys);
+    placedSectionKeysRef.current = sectionKeys;
+    if (params.lanes === 1) return;
+    // The list moved the scroll position when the card changed. Each title
+    // would move it again.
+    resultVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
+    if (from != null) {
+      placeSectionTitles({
+        virtualizer: resultVirtualizer,
+        items: listItems,
+        from,
+      });
+      resultVirtualizer.options.onChange(resultVirtualizer, false);
+    } else {
+      getSectionTitleResizes({
+        items: listItems,
+        measurements: resultVirtualizer.measurementsCache,
+        gapPx: params.gapPx,
+      }).forEach(({ index, size }) =>
+        resultVirtualizer.resizeItem(index, size),
+      );
+    }
+    resultVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = undefined;
+  });
   const mountedVirtualItems = selectMountedVirtualItems({
     virtualItems,
     virtualListItems,
@@ -285,7 +309,7 @@ export function useSearchResultsVirtualLayout(
     viewportStart: resultVirtualizer.scrollOffset ?? 0,
     viewportHeight: resultVirtualizer.scrollRect?.height ?? 0,
     estimateSize: estimateVirtualItemSize,
-    getSizeKey: getVirtualizerItemSizeKey,
+    getSizeKey: getVirtualizerItemKey,
   });
   const gridRearrangePositions = buildGridRearrangePositions({
     resultsViewMode,
@@ -296,15 +320,15 @@ export function useSearchResultsVirtualLayout(
     virtualListItems,
     getResultsListItemKey,
   });
-  const estimatedVirtualResultsListHeight = virtualListItems.reduce(
-    (totalHeight, _item, index) =>
-      totalHeight +
-      estimateVirtualItemSize(index) +
-      (index > 0 ? params.gapPx : 0),
-    0,
-  );
   const virtualResultsListHeight =
-    resultVirtualizer.getTotalSize() || estimatedVirtualResultsListHeight;
+    resultVirtualizer.getTotalSize() ||
+    virtualListItems.reduce(
+      (totalHeight, _item, index) =>
+        totalHeight +
+        estimateVirtualItemSize(index) +
+        (index > 0 ? params.gapPx : 0),
+      0,
+    );
   const gridNavigationItems =
     resultsViewMode !== "grid"
       ? []
@@ -348,7 +372,7 @@ export function useSearchResultsVirtualLayout(
       if (
         virtualListItem?.kind !== "result" ||
         "listItemType" in virtualListItem.item ||
-        params.hasExactGridItemHeight(virtualListItem.item)
+        hasExactGridItemHeight(virtualListItem.item)
       ) {
         return true;
       }
@@ -375,17 +399,14 @@ export function useSearchResultsVirtualLayout(
     if (
       shouldHoldResultsForMeasuredVirtualItems ||
       !hasVirtualItems ||
-      visibleResultItemCount !== resultVirtualListItems.length
+      visibleResultItemCount !== resultVirtualListItemKeys.length
     ) {
       return;
     }
-    committedGridKeysRef.current = resultVirtualListItems.map(({ item }) =>
-      getResultsListItemKey(item),
-    );
+    committedGridKeysRef.current = resultVirtualListItemKeys;
   }, [
-    getResultsListItemKey,
     hasVirtualItems,
-    resultVirtualListItems,
+    resultVirtualListItemKeys,
     resultsViewMode,
     shouldHoldResultsForMeasuredVirtualItems,
     visibleResultItemCount,
@@ -462,7 +483,8 @@ export function useSearchResultsVirtualLayout(
     virtualResultsListHeight,
     hasVirtualItems,
     visibleResultItemCount,
-    resultVirtualListItemKeys,
+    getGridItemHeightMeasurementKey,
+    hasExactGridItemHeight,
     activeGridPaginationResultBatch: activeBatch,
     gridPaginationPreloadItems,
     shouldHoldGridPaginationResultBatch: shouldHoldActiveBatch,

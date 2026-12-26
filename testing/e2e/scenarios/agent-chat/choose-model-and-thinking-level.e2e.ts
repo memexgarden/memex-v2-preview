@@ -1,8 +1,9 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readUserSettings,
+  serviceRows,
   signIn,
   test,
   type TestAccount,
@@ -10,7 +11,7 @@ import {
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Memex's default chat model, as the live OpenRouter catalog names it.
+// Memex's default chat model, as the recorded OpenRouter catalog names it.
 const DEFAULT_MODEL = "DeepSeek V4 Flash 0423";
 
 // The picker's reasoning levels, as the app labels them.
@@ -28,7 +29,7 @@ async function connectOpenRouter(
   settings: SettingsAiPageObject,
 ): Promise<void> {
   await settings.goto();
-  await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
 }
 
@@ -77,7 +78,8 @@ async function openOpenRouterModels(
   await ask.openModelPicker();
   if (options.tab !== false) {
     await ask.openProviderTab("OpenRouter");
-    await expect(ask.modelRows.first()).toBeVisible({ timeout: 30_000 });
+    // The selected model shows alone until the list is loaded.
+    await expect(ask.modelRows.nth(1)).toBeVisible({ timeout: 30_000 });
   }
   return { account, ask };
 }
@@ -421,7 +423,7 @@ describe("choose Standard or Fast", () => {
 const OPENROUTER_CATALOG_READ = "**/rpc/list_available_openrouter_models";
 
 describe("refresh the model lists", () => {
-  test("Refresh on the OpenRouter tab reloads its catalog, then shows the list again", async ({
+  test("Refresh on the OpenRouter tab refreshes the shared catalog, then shows the list again", async ({
     app,
     browser,
     screen,
@@ -433,7 +435,15 @@ describe("refresh the model lists", () => {
       screen,
       accounts,
     });
-    const before = (await ask.visibleModelRows()).map((row) => row.name);
+    const latestCatalog = async () =>
+      (
+        await serviceRows<{ refreshed_at: string }>("openrouter_models", {
+          select: "refreshed_at",
+          order: "refreshed_at.desc",
+          limit: "1",
+        })
+      )[0]!.refreshed_at;
+    const refreshedBefore = Date.parse(await latestCatalog());
     // Holds the reload until the pending state was seen, then lets the
     // real request through unchanged.
     let releaseRead: () => void = () => {};
@@ -451,13 +461,13 @@ describe("refresh the model lists", () => {
     await ask.refreshModelsButton.click();
 
     await expect(ask.refreshingModelsButton).toBeDisabled();
-    await expect.poll(() => heldReads).toBe(1);
+    // The server asks OpenRouter first, so the read starts later.
+    await expect.poll(() => heldReads, { timeout: 60_000 }).toBe(1);
+    expect(Date.parse(await latestCatalog())).toBeGreaterThan(refreshedBefore);
     releaseRead();
     expect((await readFinished).status).toBe(200);
     await expect(ask.refreshModelsButton).toBeEnabled();
-    await expect
-      .poll(async () => (await ask.visibleModelRows()).map((row) => row.name))
-      .toEqual(before);
+    await expect(ask.modelRows.first()).toBeVisible();
     await browser.unroute(OPENROUTER_CATALOG_READ);
   });
 });

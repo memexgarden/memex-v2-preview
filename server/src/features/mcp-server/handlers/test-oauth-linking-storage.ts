@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
-import type {
-  Database,
-  Json,
-} from "@app/common/features/core/database/database.types";
-import type { McpOAuthClientSource } from "../types";
+import { Effect } from "effect";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type { McpServerStorageInterface } from "../storage/types";
 
 type OAuthClientRow = Database["public"]["Tables"]["mcp_oauth_clients"]["Row"];
@@ -17,7 +14,9 @@ type OAuthConsentRow =
   Database["public"]["Tables"]["mcp_oauth_consents"]["Row"];
 
 type RuntimeMcpToken = NonNullable<
-  Awaited<ReturnType<McpServerStorageInterface["getRuntimeMcpTokenByHash"]>>
+  Effect.Success<
+    ReturnType<McpServerStorageInterface["getRuntimeMcpTokenByHash"]>
+  >
 >;
 
 export function sha256Base64Url(value: string): string {
@@ -36,7 +35,7 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
   readonly refreshTokens = new Map<string, OAuthRefreshTokenRow>();
   readonly runtimeTokens = new Map<string, RuntimeMcpToken>();
 
-  async createClient(
+  createClient(
     client: Pick<
       OAuthClientRow,
       | "client_id"
@@ -48,20 +47,24 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
       | "scope"
       | "metadata"
     >,
-  ): Promise<OAuthClientRow> {
-    const now = new Date().toISOString();
-    const row: OAuthClientRow = {
-      ...client,
-      created_at: now,
-      updated_at: now,
-      disabled_at: null,
-    };
-    this.clients.set(row.client_id, row);
-    return row;
+  ): Effect.Effect<OAuthClientRow, unknown> {
+    return Effect.sync(() => {
+      const now = new Date().toISOString();
+      const row: OAuthClientRow = {
+        ...client,
+        created_at: now,
+        updated_at: now,
+        disabled_at: null,
+      };
+      this.clients.set(row.client_id, row);
+      return row;
+    });
   }
 
-  async getClientByClientId(clientId: string): Promise<OAuthClientRow | null> {
-    return this.clients.get(clientId) ?? null;
+  getClientByClientId(
+    clientId: string,
+  ): Effect.Effect<OAuthClientRow | null, unknown> {
+    return Effect.sync(() => this.clients.get(clientId) ?? null);
   }
 
   disableClient(clientId: string): void {
@@ -72,25 +75,20 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
     client.disabled_at = new Date().toISOString();
   }
 
-  async upsertConsent(
+  upsertConsent(
     consent: Pick<
       OAuthConsentRow,
       "client_id" | "user_id" | "resource" | "scope"
     >,
-  ): Promise<void> {
-    const now = new Date().toISOString();
-    const key = `${consent.client_id}::${consent.user_id}::${consent.resource}`;
-    this.consents.set(key, { ...consent, granted_at: now });
+  ): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      const now = new Date().toISOString();
+      const key = `${consent.client_id}::${consent.user_id}::${consent.resource}`;
+      this.consents.set(key, { ...consent, granted_at: now });
+    });
   }
 
-  async getConsent(
-    params: Pick<OAuthConsentRow, "client_id" | "user_id" | "resource">,
-  ): Promise<OAuthConsentRow | null> {
-    const key = `${params.client_id}::${params.user_id}::${params.resource}`;
-    return this.consents.get(key) ?? null;
-  }
-
-  async createAuthorizationCode(
+  createAuthorizationCode(
     code: Pick<
       OAuthAuthorizationCodeRow,
       | "code_hash"
@@ -103,33 +101,39 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
       | "code_challenge_method"
       | "expires_at"
     >,
-  ): Promise<void> {
-    this.codes.set(code.code_hash, {
-      ...code,
-      created_at: new Date().toISOString(),
-      consumed_at: null,
+  ): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      this.codes.set(code.code_hash, {
+        ...code,
+        created_at: new Date().toISOString(),
+        consumed_at: null,
+      });
     });
   }
 
-  async getUnusedAuthorizationCode(
+  getUnusedAuthorizationCode(
     codeHash: string,
-  ): Promise<OAuthAuthorizationCodeRow | null> {
-    const row = this.codes.get(codeHash);
-    return row && row.consumed_at == null ? { ...row } : null;
+  ): Effect.Effect<OAuthAuthorizationCodeRow | null, unknown> {
+    return Effect.sync(() => {
+      const row = this.codes.get(codeHash);
+      return row && row.consumed_at == null ? { ...row } : null;
+    });
   }
 
-  async consumeAuthorizationCode(
+  consumeAuthorizationCode(
     codeHash: string,
-  ): Promise<OAuthAuthorizationCodeRow | null> {
-    const row = this.codes.get(codeHash);
-    if (!row || row.consumed_at != null) {
-      return null;
-    }
-    if (Date.parse(row.expires_at) <= Date.now()) {
-      return null;
-    }
-    row.consumed_at = new Date().toISOString();
-    return { ...row };
+  ): Effect.Effect<OAuthAuthorizationCodeRow | null, unknown> {
+    return Effect.sync(() => {
+      const row = this.codes.get(codeHash);
+      if (!row || row.consumed_at != null) {
+        return null;
+      }
+      if (Date.parse(row.expires_at) <= Date.now()) {
+        return null;
+      }
+      row.consumed_at = new Date().toISOString();
+      return { ...row };
+    });
   }
 
   expireAuthorizationCode(code: string): void {
@@ -140,7 +144,7 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
     row.expires_at = new Date(Date.now() - 60_000).toISOString();
   }
 
-  async createAccessToken(
+  createAccessToken(
     token: Pick<
       OAuthAccessTokenRow,
       | "token_hash"
@@ -151,19 +155,23 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
       | "scope"
       | "expires_at"
     >,
-  ): Promise<void> {
-    this.accessTokens.set(token.token_hash, {
-      ...token,
-      created_at: new Date().toISOString(),
-      revoked_at: null,
+  ): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      this.accessTokens.set(token.token_hash, {
+        ...token,
+        created_at: new Date().toISOString(),
+        revoked_at: null,
+      });
     });
   }
 
-  async getAccessTokenByHash(
+  getAccessTokenByHash(
     tokenHash: string,
-  ): Promise<OAuthAccessTokenRow | null> {
-    const row = this.accessTokens.get(tokenHash);
-    return row ? { ...row } : null;
+  ): Effect.Effect<OAuthAccessTokenRow | null, unknown> {
+    return Effect.sync(() => {
+      const row = this.accessTokens.get(tokenHash);
+      return row ? { ...row } : null;
+    });
   }
 
   expireAccessToken(token: string): void {
@@ -174,7 +182,7 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
     row.expires_at = new Date(Date.now() - 60_000).toISOString();
   }
 
-  async createRefreshToken(
+  createRefreshToken(
     token: Pick<
       OAuthRefreshTokenRow,
       | "token_hash"
@@ -185,125 +193,94 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
       | "scope"
       | "expires_at"
     >,
-  ): Promise<void> {
-    this.refreshTokens.set(token.token_hash, {
-      ...token,
-      created_at: new Date().toISOString(),
-      revoked_at: null,
-      rotated_at: null,
-      replacement_token_hash: null,
+  ): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      this.refreshTokens.set(token.token_hash, {
+        ...token,
+        created_at: new Date().toISOString(),
+        revoked_at: null,
+        rotated_at: null,
+        replacement_token_hash: null,
+      });
     });
   }
 
-  async getRefreshTokenByHash(
+  getRefreshTokenByHash(
     tokenHash: string,
-  ): Promise<OAuthRefreshTokenRow | null> {
-    const row = this.refreshTokens.get(tokenHash);
-    return row ? { ...row } : null;
+  ): Effect.Effect<OAuthRefreshTokenRow | null, unknown> {
+    return Effect.sync(() => {
+      const row = this.refreshTokens.get(tokenHash);
+      return row ? { ...row } : null;
+    });
   }
 
-  async consumeRefreshToken(params: {
-    tokenHash: string;
-    clientId: string;
-  }): Promise<OAuthRefreshTokenRow | null> {
-    const row = this.refreshTokens.get(params.tokenHash);
-    if (
-      !row ||
-      row.client_id !== params.clientId ||
-      row.revoked_at != null ||
-      row.rotated_at != null
-    ) {
-      return null;
-    }
-    if (Date.parse(row.expires_at) <= Date.now()) {
-      return null;
-    }
-    row.rotated_at = new Date().toISOString();
-    return { ...row };
-  }
-
-  async linkRefreshTokenReplacement(params: {
-    currentTokenHash: string;
-    replacementTokenHash: string;
-  }): Promise<void> {
-    const row = this.refreshTokens.get(params.currentTokenHash);
-    if (row) {
-      row.replacement_token_hash = params.replacementTokenHash;
-    }
-  }
-
-  async rotateRefreshToken(
+  rotateRefreshToken(
     params: Parameters<McpServerStorageInterface["rotateRefreshToken"]>[0],
-  ): Promise<string | null> {
-    const row = this.refreshTokens.get(params.currentTokenHash);
-    if (!row || row.client_id !== params.clientId) return null;
-    if (row.rotated_at != null) {
-      const revokedAt = new Date().toISOString();
-      for (const tokens of [this.accessTokens, this.refreshTokens]) {
-        for (const token of tokens.values()) {
-          if (token.family_id === row.family_id) token.revoked_at ??= revokedAt;
+  ): Effect.Effect<string | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const row = this.refreshTokens.get(params.currentTokenHash);
+      if (!row || row.client_id !== params.clientId) return null;
+      if (row.rotated_at != null) {
+        const revokedAt = new Date().toISOString();
+        for (const tokens of [this.accessTokens, this.refreshTokens]) {
+          for (const token of tokens.values()) {
+            if (token.family_id === row.family_id)
+              token.revoked_at ??= revokedAt;
+          }
         }
+        return null;
       }
-      return null;
-    }
-    if (row.revoked_at != null || Date.parse(row.expires_at) <= Date.now()) {
-      return null;
-    }
+      if (row.revoked_at != null || Date.parse(row.expires_at) <= Date.now()) {
+        return null;
+      }
 
-    const grant = {
-      family_id: row.family_id,
-      client_id: row.client_id,
-      user_id: row.user_id,
-      resource: params.resource,
-      scope: row.scope,
-    };
-    row.rotated_at = new Date().toISOString();
-    row.revoked_at = row.rotated_at;
-    row.replacement_token_hash = params.replacementTokenHash;
-    await Promise.all([
-      this.createAccessToken({
-        ...grant,
-        token_hash: params.accessTokenHash,
-        expires_at: params.accessTokenExpiresAt,
-      }),
-      this.createRefreshToken({
-        ...grant,
-        token_hash: params.replacementTokenHash,
-        expires_at: params.replacementTokenExpiresAt,
-      }),
-    ]);
-    return row.scope;
+      const grant = {
+        family_id: row.family_id,
+        client_id: row.client_id,
+        user_id: row.user_id,
+        resource: params.resource,
+        scope: row.scope,
+      };
+      row.rotated_at = new Date().toISOString();
+      row.revoked_at = row.rotated_at;
+      row.replacement_token_hash = params.replacementTokenHash;
+      yield* Effect.all([
+        this.createAccessToken({
+          ...grant,
+          token_hash: params.accessTokenHash,
+          expires_at: params.accessTokenExpiresAt,
+        }),
+        this.createRefreshToken({
+          ...grant,
+          token_hash: params.replacementTokenHash,
+          expires_at: params.replacementTokenExpiresAt,
+        }),
+      ]);
+      return row.scope;
+    });
   }
 
-  async revokeAccessToken(tokenHash: string): Promise<void> {
-    const row = this.accessTokens.get(tokenHash);
-    if (row) {
-      row.revoked_at = new Date().toISOString();
-    }
+  revokeAccessToken(tokenHash: string): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      const row = this.accessTokens.get(tokenHash);
+      if (row) {
+        row.revoked_at = new Date().toISOString();
+      }
+    });
   }
 
-  async revokeRefreshToken(tokenHash: string): Promise<void> {
-    const row = this.refreshTokens.get(tokenHash);
-    if (row) {
-      row.revoked_at = new Date().toISOString();
-    }
+  revokeRefreshToken(tokenHash: string): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      const row = this.refreshTokens.get(tokenHash);
+      if (row) {
+        row.revoked_at = new Date().toISOString();
+      }
+    });
   }
 
-  async updateClientMetadata(clientId: string, metadata: Json): Promise<void> {
-    const client = this.clients.get(clientId);
-    if (client) {
-      client.metadata = metadata;
-      client.updated_at = new Date().toISOString();
-    }
-  }
-
-  async listActiveClientSourcesForUser(): Promise<McpOAuthClientSource[]> {
-    return [];
-  }
-
-  async getRuntimeMcpTokenByHash(
+  getRuntimeMcpTokenByHash(
     tokenHash: string,
-  ): Promise<RuntimeMcpToken | null> {
-    return this.runtimeTokens.get(tokenHash) ?? null;
+  ): Effect.Effect<RuntimeMcpToken | null, unknown> {
+    return Effect.sync(() => this.runtimeTokens.get(tokenHash) ?? null);
   }
 }

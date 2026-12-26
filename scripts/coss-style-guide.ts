@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { isProjectPath, readVersionFile } from "./template-files.ts";
 
 // The style guide is generated from the coss parts and coss.css, so that it
 // stays equal to the installed coss version. check:style-guide fails when a
@@ -412,7 +413,8 @@ export async function render(root: string): Promise<string> {
     }
     const list = [...counts]
       .filter(([token]) => !token.includes(":"))
-      .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      // A fixed locale: the order must not depend on the computer.
+      .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"))
       .map(([token, count]) => `\`${token}\` ${count}`)
       .join(", ");
     lines.push(`- **${name}:** ${list}`);
@@ -446,8 +448,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (values.check) {
     const current = await readFile(target, "utf8").catch(() => "");
     if (current !== text) {
+      const version = readVersionFile({ root });
+      const templateOwned =
+        version &&
+        !isProjectPath({ ownPaths: version.ownPaths, file: styleGuidePath });
       console.error(
-        `${styleGuidePath} does not match the coss parts. Run pnpm run ui:style-guide.`,
+        `${styleGuidePath} does not match the coss parts. Run pnpm run ui:style-guide.${templateOwned ? ` The template owns this file. If the project selects other coss parts than the template, a person first runs pnpm run template:sync own ${styleGuidePath} "<reason>".` : ""}`,
       );
       process.exit(1);
     }

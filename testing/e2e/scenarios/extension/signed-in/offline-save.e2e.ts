@@ -30,9 +30,9 @@ test("a save made while the connection is down is kept and lands once the extens
   try {
     await ribbon.open();
     await ribbon.savePage.tap();
-    // Visible: the person is told the save did not reach Memex and will retry.
+    // Visible: the person is told the save did not reach Memex.
     await expect(ribbon.saveError).toBeVisible();
-    await expect(ribbon.saveError).toContainText(/retry/i);
+    await expect(ribbon.saveError).toContainText("Could not reach Memex.");
     await expect(ribbon.saveError).not.toContainText(/failed to fetch/i);
     await expect(ribbon.savePage).toBeVisible();
     expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);

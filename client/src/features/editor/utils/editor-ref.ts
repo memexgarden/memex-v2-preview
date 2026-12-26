@@ -27,7 +27,6 @@ export const createEditorRef = (
     | "isEmpty"
     | "isEditable"
     | "getEditorId"
-    | "insertImageFromBase64"
     | "getEditorHtmlState"
     | "setContent"
     | "insertStructuredContentAtCursor"
@@ -58,7 +57,6 @@ export const createEditorRef = (
   isEmpty: actions.isEmpty,
   isEditable: actions.isEditable,
   getEditorId: actions.getEditorId,
-  insertImageFromBase64: actions.insertImageFromBase64,
   isReady: () => context.getEditor() != null,
   waitUntilReady: (timeoutMs = 5000) =>
     waitUntilEditorReady(context, timeoutMs),

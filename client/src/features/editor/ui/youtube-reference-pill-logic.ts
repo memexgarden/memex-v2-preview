@@ -15,10 +15,9 @@ import type { MemexEditorContextValue, ReferenceMouseEvent } from "./contexts";
 import { buildYoutubeVideoUrl } from "../utils/youtube-screenshot-recovery";
 import {
   buildInlineYoutubeEmbedUrl,
-  closeMobileSidebarBeforeReferenceNavigation,
   getCanonicalImageId,
   resolveContentEntityByAnyId,
-  seekTranscriptReferenceOnCurrentPage,
+  seekTranscriptReference,
   type ReferenceMediaNavigation,
 } from "./reference-navigation";
 import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
@@ -45,6 +44,7 @@ export interface YoutubeReferencePillInputs {
   navigation: ReferenceMediaNavigation;
   services: ExtUIContextType["services"];
   bgModules: ExtUIContextType["bgModules"];
+  getUserId: () => string | undefined;
 }
 
 export class YoutubeReferencePillLogic extends Logic<
@@ -100,6 +100,7 @@ export class YoutubeReferencePillLogic extends Logic<
       navigation,
       services,
       bgModules,
+      getUserId,
     } = this.currentInputs;
     event.preventDefault();
     event.stopPropagation();
@@ -119,7 +120,7 @@ export class YoutubeReferencePillLogic extends Logic<
     }
     await this.plugins.image.runScreenshotRetry(() =>
       retryYoutubeScreenshotEffect({
-        deps: { services, bgModules, events: navigation.events },
+        deps: { services, bgModules, events: navigation.events, getUserId },
         image: this.plugins.image,
         imageId: resolvedImageId,
         fileName: uploadFileName,
@@ -147,6 +148,7 @@ export class YoutubeReferencePillLogic extends Logic<
       onReferenceActivate,
       navigation,
       services,
+      bgModules,
     } = this.currentInputs;
     const tweetVideoEntries =
       contentEntity != null &&
@@ -212,18 +214,17 @@ export class YoutubeReferencePillLogic extends Logic<
     if (handledByHost === true) {
       return;
     }
-    closeMobileSidebarBeforeReferenceNavigation(navigation);
-    await seekTranscriptReferenceOnCurrentPage({
+    await seekTranscriptReference({
+      reportContext: "reference-pill-seek-transcript",
       startTime: nextStartTime,
       youtubeId,
-      shouldForceMiniPlayer:
-        editorContext === "agent-chat" &&
-        window.location.pathname.startsWith("/dashboard"),
+      videoPosterUrl,
       currentContentId,
       targetContentId: contentEntity?.target_id,
-      videoPosterUrl,
-      globalLogic: navigation,
+      editorContext,
+      navigation,
       services,
+      bgModules,
     });
   };
 }

@@ -9,7 +9,7 @@ import type {
 import type { StoredKindleClippingsImportState } from "./types";
 
 const BROWSER_HOOK_TIMEOUT_MS = 30_000;
-// The page script exports the storage and the Effect that runs its reads.
+// The page script exports the storage and the Effect that runs its methods.
 declare const clippings: { Effect: typeof Effect };
 let browser: Browser;
 let script: string;
@@ -36,7 +36,10 @@ beforeAll(async () => {
 }, BROWSER_HOOK_TIMEOUT_MS);
 afterAll(async () => browser?.close(), BROWSER_HOOK_TIMEOUT_MS);
 
-type StoredImportRow = { id: string; savedAt?: number; startedAt?: number };
+type StoredImportRow = Partial<Omit<StoredKindleClippingsImportState, "id">> & {
+  id: string;
+  startedAt?: number;
+};
 
 // A separate connection reads the rows without the Storage.
 function readRows(): Promise<StoredImportRow[]> {
@@ -52,6 +55,29 @@ function readRows(): Promise<StoredImportRow[]> {
       db.close();
     };
   });
+}
+
+function upgradeDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("kindle-clippings-tool-import-state", 2);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      open.result.close();
+      resolve();
+    };
+  });
+}
+
+function fillLocalStorage(): void {
+  for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+    try {
+      for (let index = 0; ; index += 1) {
+        localStorage.setItem(`${size}-${index}`, "x".repeat(size));
+      }
+    } catch {
+      // The storage has no room for this size.
+    }
+  }
 }
 
 /** The real clippings Storage on the IndexedDB of a new browser context. */
@@ -89,27 +115,45 @@ export async function openKindleClippingsStorage() {
       ),
     saveLastImportState: (state) =>
       // Playwright's handle unwrapping recurses through nested import payloads.
-      store.evaluate<void, unknown>(
-        (db, input) => db.saveLastImportState(input as typeof state),
-        state,
-      ),
-    deleteLastImportState: () =>
-      store.evaluate((db) => db.deleteLastImportState()),
-    getLastManualImportStartedAt: () =>
       Effect.promise(() =>
-        store.evaluate((db) =>
-          clippings.Effect.runPromise(db.getLastManualImportStartedAt()),
+        store.evaluate<void, unknown>(
+          (db, input) =>
+            clippings.Effect.runPromise(
+              db.saveLastImportState(input as typeof state),
+            ),
+          state,
         ),
       ),
-    saveLastManualImportStartedAt: (startedAt) =>
-      store.evaluate(
-        (db, input) => db.saveLastManualImportStartedAt(input),
-        startedAt,
+    deleteLastImportState: () =>
+      Effect.promise(() =>
+        store.evaluate((db) =>
+          clippings.Effect.runPromise(db.deleteLastImportState()),
+        ),
+      ),
+    getLastManualImport: (userId) =>
+      Effect.promise(() =>
+        store.evaluate(
+          (db, input) =>
+            clippings.Effect.runPromise(db.getLastManualImport(input)),
+          userId,
+        ),
+      ),
+    saveLastManualImport: (params) =>
+      Effect.promise(() =>
+        store.evaluate(
+          (db, input) =>
+            clippings.Effect.runPromise(db.saveLastManualImport(input)),
+          params,
+        ),
       ),
   };
   return {
     storage,
     rows: () => page.evaluate(readRows),
+    /** The browser then refuses the older database version of the Storage. */
+    upgradeDatabase: () => page.evaluate(upgradeDatabase),
+    /** The browser then refuses each new value in its local storage. */
+    fillLocalStorage: () => page.evaluate(fillLocalStorage),
     close: () => page.close(),
   };
 }

@@ -169,6 +169,7 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
           if (initialScopedState) {
             ctx.setState({
               ...initialScopedState,
+              goodMatchResultIds: undefined,
               selectedIndex: undefined,
               loadMoreState: "pristine",
               activeSearchSessionId: undefined,

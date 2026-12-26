@@ -28,9 +28,8 @@ Persistence facts for the Acceptance lines:
   (`PageInteractionsBackgroundLogic`).
 - Note privacy: SQL function `set_annotation_private`.
 - Tags and tag folders: `user_tags`; tag ↔ content: `user_content_entity_tags`.
-- Auto-tag rules: `user_auto_tagging_rules`; queued "apply to existing items"
-  work: `content_processing_requests` (claimed by
-  `claim_auto_tagging_backfill_requests`).
+- Auto-tag rules: `user_auto_tagging_rules`; "apply to existing items" work:
+  `content_processing_requests`.
 - Sharing: `shared_resources`, `shared_resource_invites`,
   `shared_resource_grants`, `shared_resource_visits`. Keyless view access:
   `set_view_public` inserts/deletes a `shared_resources` row
@@ -703,7 +702,7 @@ subscription).
 - Layer: black-box E2E (web).
 - Real data needed: real pages; indexing into local Qdrant.
 - Blockers: Qdrant + embedding/indexing in the test namespace (embedding
-  provider may need a key); background worker for backfill sweep.
+  provider may need a key); background worker for the backfill.
 - Priority: P1
 
 ### Workflow: edit-enable-disable-delete-rule
@@ -1048,7 +1047,7 @@ flag `sharingViews`), `deleteView`, `createKeywordRule`. Page objects:
 | apply-rule-to-existing-items                                   | `auto-tagging/apply-rule-to-existing.e2e.ts`   | menu scans 3 of 3 real pages, apply tags only the 2 matching                                                                                                                  |
 | edit-enable-disable-delete-rule                                | `auto-tagging/maintain-rules.e2e.ts`           | switch one of two off + reload; edit keyword keeps id; delete one of two after confirmation                                                                                   |
 | share-view-link, revoke-view-link                              | `sharing/share-view-link.e2e.ts`               | read link opened by a second account; collaboration link; revoke after confirmation refuses the link; cancel keeps it; link list after reload marked fail (product bug 3)     |
-| keyless-view-access                                            | `sharing/keyless-view-access.e2e.ts`           | owner switch on/off + reload; signed-out visit marked fail (product bug 2)                                                                                                    |
+| keyless-view-access                                            | `sharing/keyless-view-access.e2e.ts`           | owner switch on/off + reload; signed-out visit and search                                                                                                                     |
 | claim-invite-link                                              | `sharing/claim-invite-link.e2e.ts`             | missing key; unknown key                                                                                                                                                      |
 
 Product bugs found (evidence in the scenarios' comments):
@@ -1057,8 +1056,8 @@ Product bugs found (evidence in the scenarios' comments):
    `editor-wrapper-class-name.utilities.css` loads after `page.utilities.css`
    and redefines `.grid-cols-[minmax(0,1fr)]`, overriding
    `[grid-template-columns:var(--viewer-columns)]`.
-2. Keyless view access: a signed-out visitor gets "Stream function failed: 500
-   Internal Server Error User not authenticated".
+2. Fixed: a signed-out visitor of a keyless view got "Stream function failed:
+   500 User not authenticated".
 3. `list_library_resources` returns `links: []` for every view, so the share
    dialog lists no links after a reload (they still work and cannot be
    revoked from the UI).

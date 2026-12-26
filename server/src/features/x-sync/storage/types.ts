@@ -1,23 +1,26 @@
+import type { Effect } from "effect";
 import type {
   XSyncAuthMode,
   XSyncImportState,
 } from "@app/common/features/x-sync/types";
 
 export interface XSyncStorageInterface {
-  getConnection(userId: string): Promise<XSyncConnection | null>;
-  getConnectionByXUserId(xUserId: string): Promise<XSyncConnection | null>;
+  getConnection(userId: string): Effect.Effect<XSyncConnection | null, unknown>;
+  getConnectionByXUserId(
+    xUserId: string,
+  ): Effect.Effect<XSyncConnection | null, unknown>;
   getConnectionByWebhookKey(
     webhookKey: string,
-  ): Promise<XSyncConnection | null>;
+  ): Effect.Effect<XSyncConnection | null, unknown>;
   setAuthMode(params: {
     userId: string;
     authMode: XSyncAuthMode;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   setOwnWebhook(params: {
     userId: string;
     webhookId: string | null;
     webhookKey: string | null;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   saveConnection(params: {
     userId: string;
     xUserId: string;
@@ -26,53 +29,84 @@ export interface XSyncStorageInterface {
     refreshToken: string | null;
     baselineIds: XSyncConnection["baselineIds"];
     postsSinceId: string;
-  }): Promise<void>;
-  deleteConnection(userId: string): Promise<void>;
-  claimDueConnections(batchSize: number): Promise<XSyncConnection[]>;
-  claimConnection(userId: string): Promise<XSyncConnection | null>;
-  claimImports(batchSize: number): Promise<XSyncConnection[]>;
+  }): Effect.Effect<void, unknown>;
+  deleteConnection(userId: string): Effect.Effect<void, unknown>;
+  claimDueConnections(
+    batchSize: number,
+  ): Effect.Effect<XSyncConnection[], unknown>;
+  claimConnection(
+    userId: string,
+  ): Effect.Effect<XSyncConnection | null, unknown>;
+  /** Users whose import a stopped process left, changed since `since`. */
+  listUnfinishedImportUserIds(params: {
+    since: string;
+  }): Effect.Effect<string[], unknown>;
   saveRefreshToken(params: {
     userId: string;
     refreshToken: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   completeSync(params: {
     userId: string;
     postsSinceId?: string;
     folderSyncedAt?: string;
-  }): Promise<void>;
-  takeResyncRequest(userId: string): Promise<boolean>;
-  failSync(params: { userId: string; errorMessage: string }): Promise<void>;
-  touchActivity(params: { userId: string; memexUse: boolean }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
+  takeResyncRequest(userId: string): Effect.Effect<boolean, unknown>;
+  failSync(params: {
+    userId: string;
+    errorMessage: string;
+  }): Effect.Effect<void, unknown>;
+  turnOff(params: {
+    userId: string;
+    errorMessage: string;
+    importState: XSyncImportState;
+  }): Effect.Effect<void, unknown>;
+  touchActivity(params: {
+    userId: string;
+    memexUse: boolean;
+  }): Effect.Effect<void, unknown>;
   setLikeSubscriptionId(params: {
     userId: string;
     subscriptionId: string | null;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   listConnectionsToPause(params: {
     limit: number;
     cutoff: string;
-  }): Promise<XSyncConnection[]>;
-  setPaused(params: { userId: string; paused: boolean }): Promise<void>;
+  }): Effect.Effect<XSyncConnection[], unknown>;
+  /**
+   * Gives a claim back as if the sync had not begun, unless the sync ended or
+   * another process took the connection over.
+   */
+  releaseClaim(
+    claim: Pick<
+      XSyncConnection,
+      "userId" | "lastAttemptAt" | "lastFolderSyncAt"
+    >,
+  ): Effect.Effect<void, unknown>;
+  setPausedAt(params: {
+    userId: string;
+    pausedAt: string | null;
+    lastDailyCheckOn?: string;
+  }): Effect.Effect<void, unknown>;
   listPausedConnections(params: {
     limit: number;
     shouldResume: (
       activity: Pick<XSyncConnection, "pausedAt" | "lastMemexActiveAt">,
     ) => boolean;
-  }): Promise<XSyncConnection[]>;
+  }): Effect.Effect<XSyncConnection[], unknown>;
   saveImportState(params: {
     userId: string;
     importState: XSyncImportState;
-    releaseLease?: boolean;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   findTaggedExternalIds(params: {
     tagId: string;
     since: string;
     externalIds: string[];
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
   tagLibraryPosts(params: {
     userId: string;
     tagId: string;
     postIds: string[];
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export type XSyncConnection = {
@@ -81,6 +115,7 @@ export type XSyncConnection = {
   xUsername: string | null;
   authMode: XSyncAuthMode;
   refreshToken: string | null;
+  enabled: boolean;
   status: ConnectionRow["status"];
   likeSubscriptionId: string | null;
   ownWebhookId: string | null;
@@ -92,6 +127,8 @@ export type XSyncConnection = {
   lastMemexActiveAt: string;
   lastFolderSyncAt: string | null;
   pausedAt: string | null;
+  /** The time of the last claim, which tells one claim from the next. */
+  lastAttemptAt: string | null;
   lastSuccessAt: string | null;
   lastErrorMessage: string | null;
 };
@@ -103,6 +140,7 @@ export type ConnectionRow = {
   auth_mode: XSyncAuthMode;
   refresh_token_ciphertext: string | null;
   refresh_token_iv: string | null;
+  enabled: boolean;
   status: "connected" | "syncing" | "failed";
   like_subscription_id: string | null;
   own_webhook_id: string | null;
@@ -115,6 +153,7 @@ export type ConnectionRow = {
   last_folder_sync_at: string | null;
   resync_requested: boolean;
   paused_at: string | null;
+  last_attempt_at: string | null;
   last_success_at: string | null;
   last_error_message: string | null;
 };

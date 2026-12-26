@@ -20,7 +20,11 @@ import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
-import { getInitialWebsiteTheme } from "./app-routes-helpers";
+import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
+import {
+  getInitialWebsiteTheme,
+  getRouteToastLayout,
+} from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { buildAuthRedirectPath } from "@/features/auth/types";
 import { getLandingDemoContentConfigForOrigin } from "@/features/landing-page/utils/demo-content";
@@ -59,11 +63,6 @@ const CheckoutRoute = lazy(() =>
 const SharedInviteRoute = lazy(() =>
   import("@/features/sharing/ui/shared-invite-route").then((m) => ({
     default: m.SharedInviteRoute,
-  })),
-);
-const MobileContentScriptBridgePage = lazy(() =>
-  import("./mobile-content-script-bridge").then((m) => ({
-    default: m.MobileContentScriptBridgePage,
   })),
 );
 const UpgradeSuccessPage = lazy(() =>
@@ -178,22 +177,6 @@ const AppRoutes: FC<{ dashboardBoot?: DashboardBoot }> = ({
                 buildAuthRedirectPath={buildAuthRedirectPath}
               />
             )}
-          />
-        }
-      />
-      <Route
-        path={"/mobile-content-script-bridge"}
-        element={
-          <AppSurfaceRoute
-            title={"Memex Mobile Bridge"}
-            render={({ context }) => (
-              <MobileContentScriptBridgePage context={context} />
-            )}
-            setupOptions={{
-              disableExtensionAuthSync: true,
-              disableAuthBootstrap: true,
-              skipAuthBootGate: true,
-            }}
           />
         }
       />
@@ -314,12 +297,23 @@ const WebsiteProviders: FC<{
     </FrontendAppProvider>
   );
 };
+const RouteToastProvider: FC<{ children: ReactNode }> = ({ children }) => (
+  // The notes panel and the sheets open over the place of the toasts.
+  <ResponsiveToastProvider
+    {...getRouteToastLayout(useLocation())}
+    isAboveOverlays
+  >
+    {children}
+  </ResponsiveToastProvider>
+);
 const WebsiteApp: FC<{ dashboardBoot?: DashboardBoot }> = ({
   dashboardBoot,
 }) => (
   <WebsiteProviders>
     <BrowserRouter>
-      <AppRoutes dashboardBoot={dashboardBoot} />
+      <RouteToastProvider>
+        <AppRoutes dashboardBoot={dashboardBoot} />
+      </RouteToastProvider>
     </BrowserRouter>
   </WebsiteProviders>
 );

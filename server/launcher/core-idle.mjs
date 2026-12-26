@@ -22,7 +22,10 @@ function resolveIdleWakerEntryPath(env) {
   );
 }
 
-export const startIdleWakerIfEnabled = Effect.fnUntraced(function* (env) {
+export const startIdleWakerIfEnabled = Effect.fnUntraced(function* (
+  env,
+  { resumeInterruptedSaves },
+) {
   if (!isIdleSleepEnabled(env)) {
     return null;
   }
@@ -36,7 +39,9 @@ export const startIdleWakerIfEnabled = Effect.fnUntraced(function* (env) {
   try {
     const mod = yield* guarded(io(() => import(pathToFileURL(entryPath).href)));
     if (typeof mod.startCoreIdleWaker === "function") {
-      return yield* guarded(io(() => mod.startCoreIdleWaker(env)));
+      return yield* guarded(
+        io(() => mod.startCoreIdleWaker(env, { resumeInterruptedSaves })),
+      );
     }
   } catch (error) {
     console.warn(

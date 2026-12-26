@@ -37,7 +37,7 @@ export async function setupAutoTaggingApp() {
   return { ...app, plugin, birds, nests, insertRule, storedRules };
 }
 
-export async function setupManagerApp() {
+export async function setupManagerApp({ isAddRuleOfTag = false } = {}) {
   const app = await setupAutoTaggingApp();
   const logic = new AutoTaggingManagerLogic({
     globalLogic: app.globalLogic,
@@ -48,6 +48,7 @@ export async function setupManagerApp() {
       isOpen: true,
       onClose: vi.fn(),
       uiCapabilities: {},
+      initialAddTagId: isAddRuleOfTag ? app.birds : undefined,
     },
   } as unknown as ManagerDeps);
   onTestFinished(() => logic.cleanup());

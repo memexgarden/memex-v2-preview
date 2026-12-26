@@ -1,9 +1,11 @@
+import { Effect } from "effect";
 import { Pool } from "pg";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { bindSearchWorkflow } from "../../core/live/bind-search-workflow";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SearchStorage } from "../storage/search-storage";
 import { createDirectSearchQueries } from "../utils/pg-direct";
 import { StreamSearchLogic } from "./stream-search-logic";
@@ -43,7 +45,7 @@ async function setup() {
       db: backend.serviceClient,
       directQueries: createDirectSearchQueries(
         (error) => reported.push(error),
-        async () => pool,
+        () => Effect.succeed(pool),
       ),
     }),
   } as unknown as FunctionHandlerDeps["storage"];
@@ -65,9 +67,11 @@ async function setup() {
         } as unknown as FunctionHandlerDeps["searchWorkflow"],
       }),
     } as unknown as FunctionHandlerDeps;
-    return new StreamSearchLogic(deps).execute(
-      { query: "", limit: 10, streamLibraryBrowse: true },
-      deps,
+    return runBoundaryEffect(
+      new StreamSearchLogic(deps).execute(
+        { query: "", limit: 10, streamLibraryBrowse: true },
+        deps,
+      ),
     );
   };
   /** The last statement that PostgreSQL received on a connection. */

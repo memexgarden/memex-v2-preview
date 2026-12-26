@@ -204,6 +204,8 @@ describe("the hash of each part", () => {
   const files = [
     "server/src/handler.ts",
     "server/launcher/cli.mjs",
+    "server/launcher/env-file.mjs",
+    "server/launcher/operations-lock.mjs",
     "server/src/handler.test.ts",
     "client/src/screen.ts",
     "client/touchpoints/mobile/app.ts",
@@ -247,6 +249,9 @@ describe("the hash of each part", () => {
 
   const cases = [
     { file: "server/src/handler.ts", changes: ["runtime"] },
+    // The server imports these two.
+    { file: "server/launcher/env-file.mjs", changes: ["runtime"] },
+    { file: "server/launcher/operations-lock.mjs", changes: ["runtime"] },
     { file: "client/src/screen.ts", changes: ["web"] },
     { file: "common/src/shared.ts", changes: ["runtime", "web"] },
     { file: "scripts/build-tools/build.mjs", changes: ["runtime", "web"] },
@@ -292,19 +297,31 @@ describe("the workflow and the action of the test build", () => {
     draft = false,
     labels = [],
     label,
+    attempt = 1,
+    fork = false,
+    draftPassed = false,
   }: {
     action: string;
     draft?: boolean;
     labels?: string[];
     label?: string;
+    attempt?: number;
+    fork?: boolean;
+    draftPassed?: boolean;
   }) {
     const push = action === "push";
     const queue = action === "checks_requested";
     const github = {
+      repository: "org/repo",
+      run_attempt: attempt,
       event_name: push ? "push" : queue ? "merge_group" : "pull_request",
       event: {
         action: push ? undefined : action,
-        pull_request: { draft: push || queue ? undefined : draft, labels },
+        pull_request: {
+          draft: push || queue ? undefined : draft,
+          labels,
+          head: { repo: { full_name: fork ? "fork/repo" : "org/repo" } },
+        },
         label: { name: label },
       },
       workflow: "CI",
@@ -322,6 +339,7 @@ describe("the workflow and the action of the test build", () => {
     const context = createContext(
       {
         github,
+        steps: { draft: { outputs: { passed: draftPassed ? "true" : "" } } },
         needs,
         always: () => true,
         cancelled: () => false,
@@ -351,9 +369,14 @@ describe("the workflow and the action of the test build", () => {
     for (const name of [
       "plan",
       "checks",
+      "lint",
       "scripts",
       "build",
       "tests",
+      "backend-tests",
+      "distributions",
+      "browser-tests",
+      "live-start",
       "browser",
       "performance",
       "passed",
@@ -368,6 +391,16 @@ describe("the workflow and the action of the test build", () => {
         dependencies.every((dep) => needs[dep]?.result === "success");
       const runs = eligible && field(block, "    if") === "true";
       needs[name] = { result: runs ? "success" : "skipped", outputs: {} };
+      if (
+        runs &&
+        name === "plan" &&
+        field(block.split("id: draft")[1]!, "        if") === "true"
+      ) {
+        needs[name].outputs["draft-passed"] = field(
+          block,
+          "      draft-passed",
+        );
+      }
       if (runs) jobs.push(name);
     }
     return {
@@ -394,9 +427,14 @@ describe("the workflow and the action of the test build", () => {
     assert.deepEqual(ready.jobs, [
       "plan",
       "checks",
+      "lint",
       "scripts",
       "build",
       "tests",
+      "backend-tests",
+      "distributions",
+      "browser-tests",
+      "live-start",
       "browser",
       "performance",
       "passed",
@@ -419,6 +457,29 @@ describe("the workflow and the action of the test build", () => {
     assert.equal(queued.check, "CI passed");
     assert.notEqual(queued.group, selected.group);
     assert.notEqual(queued.group, ready.group);
+  });
+
+  test("only the first ready run of a labelled in-repo PR can reuse the draft", () => {
+    const ready = {
+      action: "ready_for_review",
+      labels: ["remote-babysit"],
+      draftPassed: true,
+    };
+    const full = runCi({ ...ready, draftPassed: false }).jobs;
+    assert.deepEqual(
+      runCi(ready).jobs,
+      full.filter(
+        (job) => job !== "checks" && job !== "lint" && job !== "performance",
+      ),
+    );
+    for (const change of [
+      { fork: true },
+      { attempt: 2 },
+      { labels: [] },
+      { action: "synchronize", draft: true },
+    ]) {
+      assert.deepEqual(runCi({ ...ready, ...change }).jobs, full);
+    }
   });
 
   test("ignored labels cannot cancel CI or replace its required result", () => {
@@ -459,7 +520,7 @@ describe("the workflow and the action of the test build", () => {
         /Get the test build\n(?: +if: .*\n)? +uses: actions\/cache\/restore@.*\n +with:\n +path: \.cache\/e2e\/_build\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n/g,
       ),
     ];
-    assert.equal(restores.length, 2);
+    assert.equal(restores.length, 3);
     assert.doesNotMatch(workflow, /restore-keys/);
   });
 
@@ -471,7 +532,32 @@ describe("the workflow and the action of the test build", () => {
       restore,
       /restore-keys: \|\n +\$\{\{ steps\.prefixes\.outputs\.runtime \}\}\n +\$\{\{ steps\.prefixes\.outputs\.platform \}\}\n/,
     );
-    assert.equal(action.match(/restore-keys/g)?.length, 1);
+    assert.equal(action.match(/restore-keys/g)?.length, 2);
+  });
+
+  test("only main saves the React Compiler results, without older ones", () => {
+    const folder = readFileSync(
+      path.join(repoRoot, "client/build-config/plugins/react-babel-cache.ts"),
+      "utf8",
+    ).match(/cacheRoot = resolve\(repoRoot, "(.*)"\)/)![1]!;
+    const restore = stepOf("Restore the React Compiler results of main");
+    assert.match(
+      restore,
+      /if: \$\{\{ github\.event_name != 'push' && github\.run_attempt == 1 \}\}\n/,
+    );
+    const look = stepOf("Look for new React Compiler results");
+    assert.match(look, /if: \$\{\{ github\.event_name == 'push' \}\}\n/);
+    assert.ok(look.includes(`[ -d ${folder} ]`));
+    const save = stepOf("Save the React Compiler results on main");
+    assert.match(
+      save,
+      /if: \$\{\{ steps\.react-compiler\.outputs\.new == 'true' \}\}\n/,
+    );
+    const keyOf = (step: string) => step.match(/^ +key: (.*)$/m)![1];
+    assert.equal(keyOf(restore), keyOf(save));
+    for (const step of [restore, save]) {
+      assert.ok(step.includes(`path: ${folder}\n`));
+    }
   });
 
   test("the prefixes cut the key after the platform and after the runtime hash", () => {
@@ -500,7 +586,7 @@ describe("the workflow and the action of the test build", () => {
       .join("\n");
     assert.equal(
       bash(script),
-      "runtime=e2e-build-Linux-X64-runtimehash-\nplatform=e2e-build-Linux-X64-\n",
+      "runtime=e2e-build-Linux-X64-runtimehash-\nplatform=e2e-build-Linux-X64-\nweb=webhash\n",
     );
   });
 
@@ -528,7 +614,7 @@ describe("the workflow and the action of the test build", () => {
   test("the save uses the exact key only", () => {
     const save = stepOf("Save the test build");
     assert.match(save, /uses: actions\/cache\/save@/);
-    assert.match(save, /key: \$\{\{ inputs\.key \}\}\n?$/);
+    assert.match(save, /^ +key: \$\{\{ inputs\.key \}\}$/m);
     assert.doesNotMatch(save, /restore-keys/);
   });
 

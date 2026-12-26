@@ -1,4 +1,5 @@
 import type { ContentScriptServices, ContentScriptServicesDeps } from "./types";
+import { createSessionAccountReader } from "@/features/core/utils/save-account";
 import { VideoService } from "@/features/video/services/video-service";
 import { setupSharedServices } from "../shared";
 import { AnnotationBrowserService } from "@/features/annotations/services/annotation-browser-service";
@@ -20,7 +21,6 @@ import { TwitterVideoSummaryAssetService } from "@/features/twitter-video-summar
 import { PdfSourceService } from "@/features/content-viewer/services/pdf-source-service";
 import { getFunctionsUrl, getApiUrl } from "@/features/core/utils/api-url";
 import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
-import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
 import { BrowserLocationService } from "@/features/settings/services/browser-location-service";
 import { BrowserFileService } from "@/features/ui-environment/services/browser-file-service";
@@ -35,9 +35,11 @@ import { VoiceCaptureService } from "@/features/voice-input/services/voice-captu
 
 /** A test that needs the listeners of the site logic calls `siteLogics`. */
 export function setupContentScriptTestServices(
-  _deps: Omit<ContentScriptServicesDeps, "getServices">,
+  _deps: Omit<ContentScriptServicesDeps, "getServices" | "readSaveAccount"> &
+    Partial<Pick<ContentScriptServicesDeps, "readSaveAccount">>,
 ): ContentScriptServices & { siteLogics: SiteLogicLifecycle } {
   const deps: ContentScriptServicesDeps = {
+    readSaveAccount: createSessionAccountReader(_deps.bgModules.auth),
     ..._deps,
     getServices: () => services,
   };
@@ -53,12 +55,14 @@ export function setupContentScriptTestServices(
     twitter: new TwitterContentScriptLogic(deps),
     xVideoSummary: new XVideoSummaryContentScriptLogic({
       ...deps,
+      services: { webExtension: sharedServices.webExtension },
       assetService: new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
       supportsCss: (condition) => CSS.supports(condition),
     }),
     reddit: new RedditContentScriptLogic({
       document: deps.document,
       bgModules: deps.bgModules,
+      readSaveAccount: deps.readSaveAccount,
       redditHttp: new RedditHttpService({ fetch: fetchImpl }),
     }),
     pdfSource: new PdfSourceService({
@@ -76,7 +80,6 @@ export function setupContentScriptTestServices(
     annotations: new AnnotationHighlightingTestService(),
     audioExtraction: new TestAudioExtractionService(),
     kindleImportBridge: new KindleImportBridgeService(importBridgeDeps),
-    substackImportBridge: new SubstackImportBridgeService(importBridgeDeps),
     extensionUninstallBridge: new ExtensionUninstallBridgeService({
       window: deps.window,
     }),

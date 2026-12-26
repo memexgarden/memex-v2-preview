@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { MediaTranscriptionService } from "../services/media-transcription-service";
 import {
   buildAudioFile,
   diarizedReply,
@@ -11,6 +14,7 @@ import {
   type RecordedSegment,
   readRecordedChunks,
   readRecordedSpeech,
+  SERVICE_TOKEN,
   SHORT_FIXTURE_ID,
   SOURCE_MASTER_PLAYLIST,
   startMediaHost,
@@ -37,6 +41,34 @@ async function start() {
   stops.push(worker.stop, mediaHost.stop);
   return { mediaHost, url: `${mediaHost.origin}/audio.m4a`, worker };
 }
+
+// The real master playlist names its renditions by absolute paths.
+const AUDIO_PLAYLIST_PATH =
+  "/amplify_video/2037746665428516864/pl/mp4a/64000/l9RUFs8K53cCO96C.m3u8";
+
+/** A host with an HLS video of about nine minutes. */
+async function startVideoHost() {
+  const fixtureAudio = await readFile(
+    new URL(`./test-fixtures/${SHORT_FIXTURE_ID}/audio.m3u8`, import.meta.url),
+    "utf8",
+  );
+  const videoHost = await startMediaHost({
+    "/video.m3u8": {
+      body: SOURCE_MASTER_PLAYLIST,
+      contentType: "application/x-mpegURL",
+    },
+    [AUDIO_PLAYLIST_PATH]: {
+      body: fixtureAudio.replaceAll("../primitives/", "/primitives/"),
+      contentType: "application/x-mpegURL",
+    },
+  });
+  stops.push(videoHost.stop);
+  return videoHost;
+}
+
+// Recorded from Groq, which answered 403 to a request with an unknown key.
+const GROQ_REFUSAL =
+  '{"error":{"message":"Access denied. Please check your network settings."}}';
 
 const uploadedFile = (call: ProviderCall) => formOf(call).get("file") as File;
 
@@ -113,26 +145,7 @@ describe("Groq transcription", () => {
   it("transcribes the audio rendition of an HLS video", async () => {
     const calls = stubProviders(() => groqReply(SPEECH));
     const { worker } = await start();
-    // The real master playlist names its renditions by absolute paths.
-    const audioRoot = "/amplify_video/2037746665428516864/pl/mp4a";
-    const fixtureAudio = await readFile(
-      new URL(
-        `./test-fixtures/${SHORT_FIXTURE_ID}/audio.m3u8`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const videoHost = await startMediaHost({
-      "/video.m3u8": {
-        body: SOURCE_MASTER_PLAYLIST,
-        contentType: "application/x-mpegURL",
-      },
-      [`${audioRoot}/64000/l9RUFs8K53cCO96C.m3u8`]: {
-        body: fixtureAudio.replaceAll("../primitives/", "/primitives/"),
-        contentType: "application/x-mpegURL",
-      },
-    });
-    stops.push(videoHost.stop);
+    const videoHost = await startVideoHost();
 
     const response = await worker.post("/transcribe", {
       url: `${videoHost.origin}/video.m3u8`,
@@ -144,7 +157,7 @@ describe("Groq transcription", () => {
     expect(new Set(videoHost.requests)).toEqual(
       new Set([
         "/video.m3u8",
-        `${audioRoot}/64000/l9RUFs8K53cCO96C.m3u8`,
+        AUDIO_PLAYLIST_PATH,
         "/primitives/init.mp4",
         "/primitives/sound.m4s",
       ]),
@@ -175,26 +188,63 @@ describe("Groq transcription", () => {
     expect(uploadedFile(calls[0]).type).toBe("audio/mp4");
   });
 
-  it("reports a rejected key and retries an overloaded provider", async () => {
+  it("passes a refusal of Groq on without its answer", async () => {
     const calls = stubProviders(
-      () => new Response("Invalid API Key", { status: 401 }),
+      () => new Response(GROQ_REFUSAL, { status: 403 }),
     );
     const { mediaHost, worker } = await start();
-    const url = `${mediaHost.origin}/short-audio.m4a`;
+    const refusal = {
+      error: "Groq refused the transcription with status 403",
+      requestId: "request-1",
+    };
 
-    expect((await worker.post("/transcribe", { url })).status).toBe(500);
+    const fromUrl = await worker.post("/transcribe", {
+      url: `${mediaHost.origin}/short-audio.m4a`,
+    });
+    expect(fromUrl.status).toBe(403);
+    expect(await fromUrl.json()).toEqual(refusal);
     expect(calls[0].headers.get("authorization")).toBe("Bearer groq-key");
-    expect(String(worker.failures[0].error)).toContain("Invalid API Key");
 
-    vi.restoreAllMocks();
-    const retried = stubProviders((_call, index) =>
+    const fromUpload = await worker.post("/transcribe", {
+      mediaBase64: buildAudioFile(20, "wav").toString("base64"),
+      mimeType: "audio/wav",
+    });
+    expect(fromUpload.status).toBe(403);
+    expect(await fromUpload.json()).toEqual(refusal);
+    expect(worker.failures).toEqual([]);
+  });
+
+  it("retries an overloaded provider", async () => {
+    const calls = stubProviders((_call, index) =>
       index === 0
         ? new Response("Over capacity", { status: 503 })
         : groqReply(SPEECH),
     );
-    const response = await worker.post("/transcribe", { url });
+    const { mediaHost, worker } = await start();
+    const response = await worker.post("/transcribe", {
+      url: `${mediaHost.origin}/short-audio.m4a`,
+    });
     expect((await response.json()).text).toBe(SPEECH_TEXT);
-    expect(retried).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("does not make Memex send the media again when Groq stays overloaded", async () => {
+    stubProviders(() => new Response("Over capacity", { status: 503 }));
+    const { mediaHost, worker } = await start();
+    const mediaTranscription = new MediaTranscriptionService({
+      authToken: SERVICE_TOKEN,
+      logger: new MemoryLoggerService(),
+      serviceUrl: `${worker.origin}/transcribe`,
+    });
+
+    await expect(
+      runBoundaryEffect(
+        mediaTranscription.transcribeMediaUrl(
+          `${mediaHost.origin}/short-audio.m4a`,
+        ),
+      ),
+    ).rejects.toThrow("Media transcription request failed");
+    expect(worker.failures).toHaveLength(1);
   });
 
   it("transcribes uploaded audio", async () => {
@@ -211,6 +261,25 @@ describe("Groq transcription", () => {
     expect((await response.json()).text).toBe(SPEECH_TEXT);
     expect(calls).toHaveLength(1);
     expect(uploadedFile(calls[0]).type).toBe("audio/flac");
+  });
+
+  // ffmpeg writes the index of an m4a file at its end.
+  it("transcribes an uploaded m4a file with its index at the end", async () => {
+    const calls = stubProviders(() => groqReply(SPEECH));
+    const { worker } = await start();
+    expect(SHORT_AUDIO.indexOf("moov")).toBeGreaterThan(
+      SHORT_AUDIO.indexOf("mdat"),
+    );
+
+    const response = await worker.post("/transcribe", {
+      mediaBase64: SHORT_AUDIO.toString("base64"),
+      mimeType: "audio/mp4",
+      fileName: "audio.m4a",
+    });
+    expect(worker.failures).toEqual([]);
+    expect(response.status).toBe(200);
+    expect((await response.json()).text).toBe(SPEECH_TEXT);
+    expect(calls).toHaveLength(1);
   });
 
   it("sends its progress to Memex", async () => {
@@ -269,12 +338,10 @@ describe("transcription with speakers", () => {
           twoSpeakers(segmentIndex + index),
         )
       : diarizedReply(SPEECH);
-  const textOfTurns = (remainder: number) => {
-    const turns = SPEECH.filter(
-      (_segment, index) => twoSpeakers(index) === remainder,
+  const textOfTurns = (remainder: number) =>
+    joinSpeech(
+      SPEECH.filter((_segment, index) => twoSpeakers(index) === remainder),
     );
-    return `${joinSpeech(turns)} ${joinSpeech(turns)}`;
-  };
   const textOfSpeaker = (
     segments: Array<RecordedSegment & { speakerId?: string }>,
     speakerId: string,
@@ -300,8 +367,12 @@ describe("transcription with speakers", () => {
     const transcription = await response.json();
 
     expect(transcription.text).toBe(`${SPEECH_TEXT} ${SPEECH_TEXT}`);
-    expect(textOfSpeaker(transcription.segments, "1")).toBe(textOfTurns(0));
-    expect(textOfSpeaker(transcription.segments, "2")).toBe(textOfTurns(1));
+    expect(textOfSpeaker(transcription.segments, "1")).toBe(
+      `${textOfTurns(0)} ${textOfTurns(0)}`,
+    );
+    expect(textOfSpeaker(transcription.segments, "2")).toBe(
+      `${textOfTurns(1)} ${textOfTurns(1)}`,
+    );
     // The second chunk starts after the first one.
     const last = transcription.segments.at(-1);
     expect(last.end).toBeGreaterThan(80 + SPEECH.at(-1)!.end - 1);
@@ -317,6 +388,26 @@ describe("transcription with speakers", () => {
     expect(calls.length).toBeGreaterThan(2);
     expect(formOf(calls[0]).get("diarize")).toBe("true");
   });
+
+  it.each(["xai", "elevenlabs"])(
+    "finds the speakers of an HLS video with %s",
+    async (provider) => {
+      stubProviders(reply);
+      const { worker } = await start();
+      const videoHost = await startVideoHost();
+
+      const response = await worker.post("/transcribe", {
+        url: `${videoHost.origin}/video.m3u8`,
+        provider,
+        speakerId: true,
+      });
+      expect(worker.failures).toEqual([]);
+      expect(response.status).toBe(200);
+      const { segments } = await response.json();
+      expect(textOfSpeaker(segments, "1")).toBe(textOfTurns(0));
+      expect(textOfSpeaker(segments, "2")).toBe(textOfTurns(1));
+    },
+  );
 
   it("transcribes a file in chunks with xAI", async () => {
     const calls = stubProviders(reply);
@@ -357,6 +448,22 @@ describe("transcription with speakers", () => {
     expect(transcription.text).toBe(`${SPEECH_TEXT} ${SPEECH_TEXT}`);
     expect(transcription.transcription_info.language).toBe("en");
     expect(formOf(calls[0]).get("diarize")).toBe("false");
+    expect(uploadedFile(calls[0]).type).toBe("audio/wav");
+  });
+
+  it("transcribes the audio rendition of an HLS video with xAI", async () => {
+    const calls = stubProviders(() => diarizedReply(SPEECH));
+    const { worker } = await start();
+    const videoHost = await startVideoHost();
+
+    const response = await worker.post("/transcribe", {
+      url: `${videoHost.origin}/video.m3u8`,
+      provider: "xai",
+    });
+    expect(worker.failures).toEqual([]);
+    expect(response.status).toBe(200);
+    expect((await response.json()).text).toBe(SPEECH_TEXT);
+    expect(calls).toHaveLength(1);
     expect(uploadedFile(calls[0]).type).toBe("audio/wav");
   });
 

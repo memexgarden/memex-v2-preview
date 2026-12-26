@@ -98,13 +98,15 @@ import {
   dismissSendMessageError,
   handleSendMessageError,
 } from "./ai-chat-send-errors";
+import { startThreadReads } from "./ai-chat-read-scope";
 import { sendMessage } from "./ai-chat-send-message";
 import {
   buildPublicSharedThreadUrl,
   createSharedThreadLink,
   loadSharedThreadLinks,
+  releaseSharedThreadLinks,
 } from "./ai-chat-share-link";
-import { stopStream } from "./ai-chat-stream-sessions";
+import { dismissStopError, stopStream } from "./ai-chat-stream-sessions";
 import {
   createNewThread,
   createNewThreadWithConfirmation,
@@ -157,7 +159,7 @@ export class AIChatLogic extends Logic<
   static readonly canChangeSelectedModel: boolean =
     AI_CHAT_CAN_CHANGE_SELECTED_MODEL;
 
-  private requestOwner = this.signal;
+  private readonly threadRequest = new LatestRequest(() => this.signal);
   private readonly fields: AIChatLogicFields = {
     latestStreamRequestId: 0,
     activeStreamSession: null,
@@ -167,11 +169,13 @@ export class AIChatLogic extends Logic<
     lastAuthFailureProvider: null,
     providerApprovalExecutionIds: new Map<string, string>(),
     modelPreferenceUpdateId: 0,
-    availableModelsRequest: new LatestRequest(this.requestOwner),
+    availableModelsRequest: new LatestRequest(() => this.signal),
+    defaultSelectionRequest: new LatestRequest(() => this.signal),
     queuedFollowUpEditStash: null,
-    threadRequest: new LatestRequest(this.requestOwner),
+    threadRequest: this.threadRequest,
+    threadReads: this.threadRequest.start(),
     messageEditSnapshots: new Map<string, JSONContent>(),
-    sharedThreadLinksRequest: new LatestRequest(this.requestOwner),
+    sharedThreadLinksRequest: new LatestRequest(() => this.fields.threadReads),
     agentActivityClock: null,
     composerRefs: new Map<
       string,
@@ -291,8 +295,10 @@ export class AIChatLogic extends Logic<
     void loadSharedThreadLinks(this.ctx);
   };
 
-  closeShareDropdown = (): void =>
+  closeShareDropdown = (): void => {
+    releaseSharedThreadLinks(this.ctx);
     this.setState({ isShareDropdownOpen: false });
+  };
 
   buildPublicSharedThreadUrl = (
     token: string,
@@ -388,17 +394,14 @@ export class AIChatLogic extends Logic<
   }
 
   protected async onInitialize() {
-    const signal = this.signal;
-    if (signal !== this.requestOwner) {
-      this.requestOwner = signal;
-      this.fields.threadRequest = new LatestRequest(signal);
-      this.fields.availableModelsRequest = new LatestRequest(signal);
-      this.fields.sharedThreadLinksRequest = new LatestRequest(signal);
-    }
+    // The chat opened again: the reads of its first opening have stopped.
+    if (this.fields.threadReads.aborted) startThreadReads(this.ctx);
     await startAIChatView(this.ctx);
   }
 
   dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
+
+  dismissStopError = (): void => dismissStopError(this.ctx);
 
   handleSendMessageError(
     error: unknown,

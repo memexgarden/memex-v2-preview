@@ -152,7 +152,7 @@ export function createPreviewLibraryModuleOverrides(params: {
   const imageSupport = withDemoOverrides<
     BackgroundModuleRemoteInterfaces["imageSupport"]
   >(modules.imageSupport, {
-    fetchImage: (input) => {
+    fetchImage: (input, options) => {
       const url = input.url.split("?")[0];
       const key = url.split("/images/").pop();
       const asset =
@@ -161,11 +161,16 @@ export function createPreviewLibraryModuleOverrides(params: {
         assets.get("images/" + key) ??
         assets.get(url.split("/").slice(-2).join("/"));
       if (!asset && input.url.includes("/images/favicons/")) {
-        return modules.imageSupport.fetchImage({
-          ...input,
-          url: new URL("/public/files/icons/local.webp", window.location.origin)
-            .href,
-        });
+        return modules.imageSupport.fetchImage(
+          {
+            ...input,
+            url: new URL(
+              "/public/files/icons/local.webp",
+              window.location.origin,
+            ).href,
+          },
+          options,
+        );
       }
       // A missing demo asset is a local miss, including avatar
       // candidates derived by the dashboard from social handles.
@@ -178,6 +183,7 @@ export function createPreviewLibraryModuleOverrides(params: {
       }
       return modules.imageSupport.fetchImage(
         asset ? { ...input, url: asset } : input,
+        options,
       );
     },
   });

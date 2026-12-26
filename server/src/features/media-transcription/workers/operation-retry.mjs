@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import {
   DeepInfraUpstreamError,
   GroqUpstreamError,
@@ -10,12 +11,6 @@ import { logStage } from "./stage-log.mjs";
 
 const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429]);
 const GROQ_NETWORK_CONNECTION_LOST_ERROR_PATTERN = "network connection lost";
-
-export function delay(milliseconds) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, milliseconds);
-  });
-}
 
 function isLikelyRetryableMessage(message) {
   const normalized = String(message ?? "").toLowerCase();
@@ -91,7 +86,8 @@ export function isRetryableOperationError(error) {
   );
 }
 
-export async function runWithRetry({
+/** `operation` makes the Effect of one attempt. */
+export function runWithRetry({
   details = {},
   isRetryable = isRetryableOperationError,
   maxAttempts,
@@ -99,28 +95,31 @@ export async function runWithRetry({
   requestId,
   stage,
 }) {
-  let attempt = 0;
-  let lastError = null;
+  return Effect.gen(function* () {
+    let attempt = 0;
+    let lastError = null;
 
-  while (attempt < maxAttempts) {
-    attempt += 1;
-    const startedAt = Date.now();
-    logStage(requestId, `${stage} attempt started`, {
-      ...details,
-      attempt,
-      maxAttempts,
-    });
-
-    try {
-      const result = await operation(attempt);
-      logStage(requestId, `${stage} attempt succeeded`, {
+    while (attempt < maxAttempts) {
+      attempt += 1;
+      const startedAt = Date.now();
+      logStage(requestId, `${stage} attempt started`, {
         ...details,
         attempt,
-        durationMs: Date.now() - startedAt,
         maxAttempts,
       });
-      return result;
-    } catch (error) {
+
+      const outcome = yield* Effect.result(operation(attempt));
+      if (Result.isSuccess(outcome)) {
+        logStage(requestId, `${stage} attempt succeeded`, {
+          ...details,
+          attempt,
+          durationMs: Date.now() - startedAt,
+          maxAttempts,
+        });
+        return outcome.success;
+      }
+
+      const error = outcome.failure;
       lastError = error;
       const retryable = attempt < maxAttempts && isRetryable(error);
       logStage(requestId, `${stage} attempt failed`, {
@@ -132,22 +131,25 @@ export async function runWithRetry({
         message: error instanceof Error ? error.message : String(error),
         retryable,
       });
-
       if (!retryable) {
         break;
       }
 
-      await delay(250 * 2 ** (attempt - 1) + Math.floor(Math.random() * 150));
+      yield* Effect.sleep(
+        250 * 2 ** (attempt - 1) + Math.floor(Math.random() * 150),
+      );
     }
-  }
 
-  throw createStageError(
-    `${stage}-retry-exhausted`,
-    lastError ?? new Error(`${stage} failed`),
-    {
-      ...details,
-      attempts: attempt,
-      retryBudget: maxAttempts,
-    },
-  );
+    return yield* Effect.fail(
+      createStageError(
+        `${stage}-retry-exhausted`,
+        lastError ?? new Error(`${stage} failed`),
+        {
+          ...details,
+          attempts: attempt,
+          retryBudget: maxAttempts,
+        },
+      ),
+    );
+  });
 }

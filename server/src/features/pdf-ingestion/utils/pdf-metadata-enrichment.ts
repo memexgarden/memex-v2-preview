@@ -1,8 +1,11 @@
+import { Effect } from "effect";
+import { attemptSync, databaseStep } from "../../core/utils/attempt";
 import { normalizePdfPublishedAt } from "@app/common/features/core/utils/content/normalize-pdf-published-at";
 import {
   loadContentEntityMetadata,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
+import type { PdfMetadata } from "../types";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { emptyPdfLlmUsage } from "./pdf-llm-usage";
 import {
@@ -27,43 +30,19 @@ type PdfMetadataEnrichmentDeps = Pick<
   "storage" | "logger" | "openRouter" | "openRouterHeaders"
 >;
 
-export async function enrichPdfMetadataFromFirstPages(
-  deps: PdfMetadataEnrichmentDeps,
-  {
-    contentEntityId,
-    model,
-    totalPages = PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-  }: {
-    contentEntityId: string;
-    model: string;
-    totalPages?: number;
-  },
-) {
-  const existingMetadata = await loadContentEntityMetadata(deps, {
-    contentEntityId,
-  });
-  if (hasCompletedPdfMetadataExtraction(existingMetadata)) {
-    return {
-      usage: emptyPdfLlmUsage(),
-      extracted: false,
-      skippedReason: "already-extracted",
-    };
-  }
-
-  const requiredPageCount = getPdfMetadataRequiredPageCount(totalPages);
-  if (requiredPageCount === 0) {
-    return {
-      usage: emptyPdfLlmUsage(),
-      extracted: false,
-      skippedReason: "no-pages",
-    };
-  }
-
-  const pageRows = await deps.storage.listDocumentPagesForMetadata(
-    contentEntityId,
-    requiredPageCount,
-  );
-
+function buildMetadataRequest({
+  existingMetadata,
+  pageRows,
+  requiredPageCount,
+}: {
+  existingMetadata: PdfMetadata;
+  pageRows: Awaited<
+    ReturnType<
+      PdfMetadataEnrichmentDeps["storage"]["listDocumentPagesForMetadata"]
+    >
+  >;
+  requiredPageCount: number;
+}) {
   const pageTexts = (pageRows ?? [])
     .map((page) => ({
       pageNumber: page.page_number,
@@ -82,11 +61,7 @@ export async function enrichPdfMetadataFromFirstPages(
   ).every((pageNumber) => pageTextByNumber.has(pageNumber));
 
   if (!hasRequiredFirstPageText) {
-    return {
-      usage: emptyPdfLlmUsage(),
-      extracted: false,
-      skippedReason: "first-pages-not-ready",
-    };
+    return { skippedReason: "first-pages-not-ready" };
   }
 
   const fileMetadata = pdfMetadataObject(existingMetadata.pdf_file_metadata);
@@ -140,17 +115,55 @@ export async function enrichPdfMetadataFromFirstPages(
     ...pageTexts.map((page) => `Page ${page.pageNumber}:\n${page.text}`),
   ].join("\n");
 
-  const response = await openRouterChat(deps, {
-    model,
-    processingJobId: `pdf-metadata:${contentEntityId}`,
-    messages: [
-      {
-        role: "user",
-        content: prompt,
-      },
-    ],
+  return {
+    prompt,
+    fileTitle,
+    fileAuthor,
+    fileDate,
+    pageNumbers: pageTexts.map((page) => page.pageNumber),
+  };
+}
+
+/** Builds the request for the model, or says why none is needed. */
+function prepareMetadataRequest(
+  deps: PdfMetadataEnrichmentDeps,
+  {
+    contentEntityId,
+    totalPages = PDF_METADATA_EXTRACTION_PAGE_LIMIT,
+  }: { contentEntityId: string; totalPages?: number },
+) {
+  return Effect.gen(function* () {
+    const existingMetadata = yield* databaseStep(() =>
+      loadContentEntityMetadata(deps, { contentEntityId }),
+    );
+    if (hasCompletedPdfMetadataExtraction(existingMetadata)) {
+      return { skippedReason: "already-extracted" };
+    }
+    const requiredPageCount = getPdfMetadataRequiredPageCount(totalPages);
+    if (requiredPageCount === 0) {
+      return { skippedReason: "no-pages" };
+    }
+    const pageRows = yield* databaseStep(() =>
+      deps.storage.listDocumentPagesForMetadata(
+        contentEntityId,
+        requiredPageCount,
+      ),
+    );
+    return yield* attemptSync(() =>
+      buildMetadataRequest({ existingMetadata, pageRows, requiredPageCount }),
+    );
   });
-  const extraction = parsePdfMetadataExtractionResponse(response.content);
+}
+
+function buildMetadataPatch(
+  answer: string,
+  file: Exclude<
+    ReturnType<typeof buildMetadataRequest>,
+    { skippedReason: string }
+  >,
+) {
+  const { fileTitle, fileAuthor, fileDate } = file;
+  const extraction = parsePdfMetadataExtractionResponse(answer);
   if (!extraction) {
     throw new Error("PDF metadata extraction returned invalid JSON");
   }
@@ -168,7 +181,7 @@ export async function enrichPdfMetadataFromFirstPages(
   const publishedAt = normalizePdfPublishedAt(date);
   const extractedAt = new Date().toISOString();
   const { date: _dateConfidence, ...pdfLlmConfidence } = extraction.confidence;
-  const metadataPatch = {
+  return {
     title: chosenTitle.title,
     authors,
     ...(publishedAt ? { published_at: publishedAt } : {}),
@@ -180,7 +193,7 @@ export async function enrichPdfMetadataFromFirstPages(
       abstract: extraction.abstract,
       abstract_source: extraction.abstract_source,
       confidence: pdfLlmConfidence,
-      extracted_from_pages: pageTexts.map((page) => page.pageNumber),
+      extracted_from_pages: file.pageNumbers,
       extracted_at: extractedAt,
     },
     pdf_title_candidates: {
@@ -191,23 +204,37 @@ export async function enrichPdfMetadataFromFirstPages(
     },
     pdf_metadata_extraction_error: null,
   };
-
-  await patchContentEntityMetadata(deps, {
-    contentEntityId,
-    metadataPatch,
-  });
-
-  return {
-    usage: {
-      prompt_tokens: response.usage?.prompt_tokens ?? 0,
-      completion_tokens: response.usage?.completion_tokens ?? 0,
-      total_tokens: response.usage?.total_tokens ?? 0,
-    },
-    extracted: true,
-  };
 }
 
-export async function enrichPdfMetadataFromFirstPagesBestEffort(
+/** A stop ends the model request, but not the store of its answer. */
+export function enrichPdfMetadataFromFirstPages(
+  deps: PdfMetadataEnrichmentDeps,
+  input: { contentEntityId: string; model: string; totalPages?: number },
+) {
+  const { contentEntityId, model } = input;
+  return Effect.gen(function* () {
+    const request = yield* prepareMetadataRequest(deps, input);
+    if ("skippedReason" in request) {
+      return {
+        usage: emptyPdfLlmUsage(),
+        extracted: false,
+        skippedReason: request.skippedReason,
+      };
+    }
+    const response = yield* openRouterChat(deps, {
+      model,
+      processingJobId: `pdf-metadata:${contentEntityId}`,
+      messages: [{ role: "user", content: request.prompt }],
+    });
+    const metadataPatch = yield* attemptSync(() =>
+      buildMetadataPatch(response.content, request),
+    );
+    yield* patchContentEntityMetadata(deps, { contentEntityId, metadataPatch });
+    return { usage: response.usage, extracted: true };
+  }).pipe(Effect.uninterruptible);
+}
+
+export function enrichPdfMetadataFromFirstPagesBestEffort(
   deps: PdfMetadataEnrichmentDeps,
   {
     contentEntityId,
@@ -221,37 +248,36 @@ export async function enrichPdfMetadataFromFirstPagesBestEffort(
     jobId?: string;
   },
 ) {
-  try {
-    return await enrichPdfMetadataFromFirstPages(deps, {
-      contentEntityId,
-      model,
-      totalPages,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    deps.logger.error("[pdf-ingestion-runner] Metadata extraction failed", {
-      jobId,
-      contentEntityId,
-      error,
-    });
-    try {
-      await patchContentEntityMetadata(deps, {
+  return enrichPdfMetadataFromFirstPages(deps, {
+    contentEntityId,
+    model,
+    totalPages,
+  }).pipe(
+    Effect.catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      deps.logger.error("[pdf-ingestion-runner] Metadata extraction failed", {
+        jobId,
         contentEntityId,
-        metadataPatch: {
-          pdf_metadata_extraction_error: message,
-        },
+        error,
       });
-    } catch (patchError) {
-      deps.logger.error(
-        "[pdf-ingestion-runner] Metadata extraction error patch failed",
-        { jobId, contentEntityId, error: patchError },
+      return patchContentEntityMetadata(deps, {
+        contentEntityId,
+        metadataPatch: { pdf_metadata_extraction_error: message },
+      }).pipe(
+        Effect.catch((patchError) =>
+          Effect.sync(() =>
+            deps.logger.error(
+              "[pdf-ingestion-runner] Metadata extraction error patch failed",
+              { jobId, contentEntityId, error: patchError },
+            ),
+          ),
+        ),
+        Effect.as({
+          usage: emptyPdfLlmUsage(),
+          extracted: false,
+          error: message,
+        }),
       );
-    }
-
-    return {
-      usage: emptyPdfLlmUsage(),
-      extracted: false,
-      error: message,
-    };
-  }
+    }),
+  );
 }

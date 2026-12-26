@@ -45,7 +45,6 @@ const BACKGROUND_MODULE_NAMES = [
   "search",
   "promptTemplates",
   "imageSupport",
-  "favicons",
   "entitlements",
   "errorHandling",
   "tagPicker",
@@ -293,6 +292,7 @@ export async function setupContentScriptLogicTest(options: {
   }
   return {
     logic,
+    bgModules,
     user,
     calls,
     events,

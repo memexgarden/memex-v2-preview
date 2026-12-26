@@ -44,6 +44,8 @@ export function createSearchRuntimeWorkflow({
     invalidateViewReadAccessCache,
     assertViewsAccessible: (deps, viewIds) =>
       deps.viewReadAccessWorkflow.assertViewsAccessible(viewIds, deps.userId),
+    readsViewAsVisitor: (deps, viewId) =>
+      deps.viewReadAccessWorkflow.readsViewAsVisitor(viewId, deps.userId),
     executeViewSearch: (deps, input) =>
       deps.viewsWorkflow.executeViewSearch(input, deps),
     createJevEvaluator: (deps) => new JevEvaluationLogic(deps),

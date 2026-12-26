@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   createFunctionHandler,
   type WrapperOptions,
@@ -13,26 +14,28 @@ import type {
 const options: WrapperOptions = {
   requiresAuth: false,
   anonymousAccessAllowed: true,
+  cancelOnDisconnect: true,
 };
 
 const logic = new YoutubeChannelRssLogic(
   new YoutubeChannelRssService(globalThis.fetch.bind(globalThis)),
 );
 
-async function resolveYoutubeChannelRss(
+function resolveYoutubeChannelRss(
   input: ResolveYoutubeChannelRssInput,
-): Promise<ResolveYoutubeChannelRssOutput | Response> {
-  try {
-    return await logic.execute(input);
-  } catch (error) {
-    if (error instanceof YoutubeChannelRssError) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: error.status,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-    throw error;
-  }
+): Effect.Effect<ResolveYoutubeChannelRssOutput | Response, unknown> {
+  return logic.execute(input).pipe(
+    Effect.catch((error) =>
+      error instanceof YoutubeChannelRssError
+        ? Effect.succeed(
+            new Response(JSON.stringify({ error: error.message }), {
+              status: error.status,
+              headers: { "Content-Type": "application/json" },
+            }),
+          )
+        : Effect.fail(error),
+    ),
+  );
 }
 
 export default createFunctionHandler(options, resolveYoutubeChannelRss);

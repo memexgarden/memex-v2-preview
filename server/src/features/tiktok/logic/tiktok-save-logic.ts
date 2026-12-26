@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
@@ -9,6 +10,7 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/core/utils/social-media/tiktok-media";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type { TiktokSaveWorkflow, TiktokServiceInterface } from "../types";
 
 type TiktokApiObject = Record<string, unknown>;
@@ -178,108 +180,135 @@ export class TiktokSaveLogic
     super({ deps, initialState: {} });
   }
 
-  async getTiktokVideoCoreData(
+  getTiktokVideoCoreData(
     videoId: string,
     options: GetTiktokVideoCoreDataOptions = {},
-  ): Promise<TiktokContentEntity> {
-    const payload = await this.deps.tiktok.fetchPostDetail(videoId);
-    const itemInfo = asObject(payload);
-    const itemStruct = asObject(asObject(itemInfo?.itemInfo)?.itemStruct);
-    if (!itemStruct) {
-      throw new Error("TikTok API response missing itemStruct");
-    }
+  ): Effect.Effect<TiktokContentEntity, unknown> {
+    return this.deps.tiktok
+      .fetchPostDetail(videoId)
+      .pipe(
+        Effect.flatMap((payload) =>
+          this.toTiktokVideo(payload, videoId, options),
+        ),
+      );
+  }
 
-    const video = asObject(itemStruct.video);
-    if (!video) {
-      throw new Error("TikTok API response missing video payload");
-    }
-    const author = asObject(itemStruct.author);
-    const coverUrl = asString(video.originCover);
-    if (!coverUrl) {
-      throw new Error("TikTok API response missing originCover");
-    }
+  private toTiktokVideo(
+    payload: unknown,
+    videoId: string,
+    options: GetTiktokVideoCoreDataOptions,
+  ): Effect.Effect<TiktokContentEntity, unknown> {
+    return Effect.gen(function* () {
+      const itemInfo = asObject(payload);
+      const itemStruct = asObject(asObject(itemInfo?.itemInfo)?.itemStruct);
+      if (!itemStruct) {
+        return yield* Effect.fail(
+          new Error("TikTok API response missing itemStruct"),
+        );
+      }
 
-    const contentEntityId = await mapSharedContentIdDeterministic({
-      type: "tiktok",
-      externalId: videoId,
-    });
+      const video = asObject(itemStruct.video);
+      if (!video) {
+        return yield* Effect.fail(
+          new Error("TikTok API response missing video payload"),
+        );
+      }
+      const author = asObject(itemStruct.author);
+      const coverUrl = asString(video.originCover);
+      if (!coverUrl) {
+        return yield* Effect.fail(
+          new Error("TikTok API response missing originCover"),
+        );
+      }
 
-    const authorId =
-      asString(author?.id) ?? asString(author?.uniqueId) ?? videoId;
-    const authorUniqueId = asString(author?.uniqueId);
-    const authorKey =
-      asString(author?.key) ??
-      authorUniqueId ??
-      asString(author?.id) ??
-      authorId;
-    const avatarSourceUrl = asString(author?.avatarMedium);
-    const existingMedia = normalizeTiktokMediaEntries(options.existingEntity);
-    const existingPrimaryVideo = extractPrimaryTiktokVideoEntry(
-      options.existingEntity,
-    );
-    const existingPrimaryVideoKey = existingPrimaryVideo
-      ? getTiktokMediaEntryKey(existingPrimaryVideo)
-      : null;
-    const remainingMedia = existingMedia.filter((entry) => {
-      const key = getTiktokMediaEntryKey(entry);
-      return key == null || key !== existingPrimaryVideoKey;
-    });
+      const contentEntityId = yield* attempt(() =>
+        mapSharedContentIdDeterministic({
+          type: "tiktok",
+          externalId: videoId,
+        }),
+      );
 
-    const videoUrl = getTiktokVideoFileUrl({
-      video,
-      existingOriginalUrl: existingPrimaryVideo?.original_url,
-    });
-    const audioUrl = getTiktokAudioUrl({
-      itemStruct,
-      existingPrimaryVideo,
-    });
-    const media: TiktokContentEntity["media"] = [
-      {
-        type: "video",
-        original_url: videoUrl,
-        ...(typeof video.duration === "number" && video.duration > 0
-          ? { duration: video.duration }
-          : {}),
-        ...(audioUrl ? { audio_url: audioUrl } : {}),
-        thumbnail: {
-          type: "image",
-          ...(existingPrimaryVideo?.thumbnail?.asset_id
-            ? { asset_id: existingPrimaryVideo.thumbnail.asset_id }
+      const authorId =
+        asString(author?.id) ?? asString(author?.uniqueId) ?? videoId;
+      const authorUniqueId = asString(author?.uniqueId);
+      const authorKey =
+        asString(author?.key) ??
+        authorUniqueId ??
+        asString(author?.id) ??
+        authorId;
+      const avatarSourceUrl = asString(author?.avatarMedium);
+      const existingMedia = normalizeTiktokMediaEntries(options.existingEntity);
+      const existingPrimaryVideo = extractPrimaryTiktokVideoEntry(
+        options.existingEntity,
+      );
+      const existingPrimaryVideoKey = existingPrimaryVideo
+        ? getTiktokMediaEntryKey(existingPrimaryVideo)
+        : null;
+      const remainingMedia = existingMedia.filter((entry) => {
+        const key = getTiktokMediaEntryKey(entry);
+        return key == null || key !== existingPrimaryVideoKey;
+      });
+
+      const videoUrl = yield* attemptSync(() =>
+        getTiktokVideoFileUrl({
+          video,
+          existingOriginalUrl: existingPrimaryVideo?.original_url,
+        }),
+      );
+      const audioUrl = getTiktokAudioUrl({
+        itemStruct,
+        existingPrimaryVideo,
+      });
+      const media: TiktokContentEntity["media"] = [
+        {
+          type: "video",
+          original_url: videoUrl,
+          ...(typeof video.duration === "number" && video.duration > 0
+            ? { duration: video.duration }
             : {}),
-          original_url: coverUrl,
-          ...(existingPrimaryVideo?.thumbnail?.description
-            ? {
-                description: existingPrimaryVideo.thumbnail.description,
-              }
+          ...(audioUrl ? { audio_url: audioUrl } : {}),
+          thumbnail: {
+            type: "image",
+            ...(existingPrimaryVideo?.thumbnail?.asset_id
+              ? { asset_id: existingPrimaryVideo.thumbnail.asset_id }
+              : {}),
+            original_url: coverUrl,
+            ...(existingPrimaryVideo?.thumbnail?.description
+              ? {
+                  description: existingPrimaryVideo.thumbnail.description,
+                }
+              : {}),
+          },
+          ...(existingPrimaryVideo?.transcript
+            ? { transcript: existingPrimaryVideo.transcript }
+            : {}),
+          ...(existingPrimaryVideo?.transcript_ref
+            ? { transcript_ref: existingPrimaryVideo.transcript_ref }
             : {}),
         },
-        ...(existingPrimaryVideo?.transcript
-          ? { transcript: existingPrimaryVideo.transcript }
-          : {}),
-        ...(existingPrimaryVideo?.transcript_ref
-          ? { transcript_ref: existingPrimaryVideo.transcript_ref }
-          : {}),
-      },
-      ...remainingMedia,
-    ];
+        ...remainingMedia,
+      ];
 
-    return {
-      id: contentEntityId,
-      type: "tiktok",
-      external_id: videoId,
-      description:
-        asString(itemStruct.desc) ?? options.existingEntity?.description ?? "",
-      author: mergeAuthor({
-        currentAuthor: options.existingEntity?.author,
-        authorId,
-        authorKey,
-        authorUniqueId,
-        avatarSourceUrl,
-        author,
-      }),
-      media,
-      created_at: options.existingEntity?.created_at ?? Date.now(),
-      updated_at: Date.now(),
-    };
+      return {
+        id: contentEntityId,
+        type: "tiktok",
+        external_id: videoId,
+        description:
+          asString(itemStruct.desc) ??
+          options.existingEntity?.description ??
+          "",
+        author: mergeAuthor({
+          currentAuthor: options.existingEntity?.author,
+          authorId,
+          authorKey,
+          authorUniqueId,
+          avatarSourceUrl,
+          author,
+        }),
+        media,
+        created_at: options.existingEntity?.created_at ?? Date.now(),
+        updated_at: Date.now(),
+      };
+    });
   }
 }

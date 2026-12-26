@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
 import {
@@ -12,7 +13,6 @@ import {
   runnerConfig,
 } from "../utils/test-pdf-ingestion-deps";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
-import type { PdfClaimedPageRow } from "../types";
 
 function setupPdfIngestionTest() {
   const logger = createLogRecorder();
@@ -24,11 +24,6 @@ function setupPdfIngestionTest() {
   return { ...test, logic: new PdfIngestionLogic(test.deps) };
 }
 
-const batch = {
-  pageStaleInterval: "20 minutes",
-  pageJobMaxAttempts: 5,
-  pageClaimBatchSize: 40,
-};
 const { expected } = paperRecording;
 const recordedPaper = expected.contentEntities.find(
   (entity) => entity.type === "pdf",
@@ -40,11 +35,20 @@ const recordedImages = expected.contentEntities.filter(
 async function setupInitializedPaper() {
   const test = setupPdfIngestionTest();
   test.storage.objects.set("pdf-assets/pending/paper.pdf", paperBytes);
-  const { contentEntityId, jobId } = await test.logic.initializeSource({
-    userId: "user-1",
-    sourceStorage: { storagePath: "pending/paper.pdf" },
-  });
-  return { ...test, contentEntityId, jobId: jobId! };
+  const { contentEntityId, jobId } = await runBoundaryEffect(
+    test.logic.initializePdfSource({
+      payload: {
+        userId: "user-1",
+        sourceStorage: { storagePath: "pending/paper.pdf" },
+        processingRequestId: "request-1",
+      },
+      startIngestion: () => {},
+    }),
+  );
+  const runner = test.logic.createRunner(runnerConfig);
+  const run = () =>
+    runBoundaryEffect(runner.run({ jobId: jobId!, recovery: false }));
+  return { ...test, contentEntityId, jobId: jobId!, run };
 }
 
 function completeFirstPages(
@@ -60,26 +64,47 @@ function completeFirstPages(
   }
 }
 
+/** Ends the waits between attempts at once. */
+async function withoutWaits<T>(work: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const progress = { settled: false };
+  const result = work().finally(() => {
+    progress.settled = true;
+  });
+  result.catch(() => {});
+  while (!progress.settled) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  return result;
+}
+
+const waitingRequest = {
+  id: "request-1",
+  user_id: "user-1",
+  overall_status: "running",
+  auto_tagging_status: "pending",
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("PDF page processing", () => {
   // The recorded metadata response has loose LaTeX backslashes, as in \sqrt.
   it("transcribes the recorded paper and completes its job", async () => {
     const test = await setupInitializedPaper();
-    const { logic, storage, contentEntityId, jobId } = test;
-    storage.autoTaggingRequests.push({ id: "request-1", user_id: "user-1" });
+    const { storage, contentEntityId, jobId } = test;
+    storage.requests.push(waitingRequest);
 
-    const result = await logic.createRunner(runnerConfig).run({ jobId });
+    const result = await test.run();
 
-    expect(result).toMatchObject({
-      mode: "single",
-      jobId,
-      result: { status: "noop", message: "Job already initialized" },
-      pageResult: {
-        claimedCount: 12,
-        completedCount: 12,
-        retriedOrFailedCount: 0,
-        finalizedCount: 1,
-      },
-    });
+    expect(result).toEqual({ jobId, status: "completed" });
+    expect(test.ownedKeys).toEqual([
+      `pdf-ingestion:${jobId}`,
+      "content-processing:request-1",
+    ]);
+    expect(test.failedRequests).toEqual([]);
     const pageHashes = expected.documentPages.map(({ page_number }) => ({
       page_number,
       text_sha256: createHash("sha256")
@@ -131,12 +156,11 @@ describe("PDF page processing", () => {
 
   it("saves the images of a page as selectors and shows them to the model", async () => {
     const test = await setupInitializedPaper();
-    completeFirstPages(test, 9);
+    completeFirstPages(test, 12);
+    test.storage.pageJobs[9].status = "pending";
+    test.storage.pages.delete(`${test.contentEntityId}:10`);
 
-    await test.logic.processPdfIngestionPageBatch({
-      ...batch,
-      pageClaimBatchSize: 1,
-    });
+    await test.run();
 
     const [recordedImage] = recordedImages
       .filter(({ metadata }) => metadata.page_number === 10)
@@ -185,14 +209,18 @@ describe("PDF page processing", () => {
     expect(request.messages[0].content).toHaveLength(2 + 2 * images.length);
   });
 
-  it("retries a page after a model error and keeps the job running", async () => {
+  it("reads a page again after a model error, and no other page", async () => {
     const test = await setupInitializedPaper();
     completeFirstPages(test, 11);
     const respond = test.chat.respond;
+    let refusals = 2;
+    const errors: Array<string | null> = [];
     test.chat.respond = async (request) => {
-      if (!promptOf(request).includes("Page number: 12.")) {
+      if (!promptOf(request).includes("Page number: 12.") || refusals === 0) {
         return respond(request);
       }
+      refusals -= 1;
+      errors.push(test.storage.pageJobs[11].last_error);
       throw Object.assign(new Error("Provider returned error"), {
         name: "OpenRouterApiError",
         status: 502,
@@ -200,41 +228,36 @@ describe("PDF page processing", () => {
       });
     };
 
-    const startedAt = Date.now();
-    const result = await test.logic.processPdfIngestionPageBatch(batch);
+    const result = await withoutWaits(test.run);
 
-    expect(result).toMatchObject({
-      completedCount: 0,
-      retriedOrFailedCount: 1,
+    expect(result.status).toBe("completed");
+    expect(test.storage.pageJobs[11]).toMatchObject({
+      status: "completed",
+      attempts: 2,
     });
-    const page = test.storage.pageJobs[11];
-    expect(page).toMatchObject({
-      status: "pending",
-      attempts: 1,
-      last_error:
-        'OpenRouter API error status=502: Provider returned error body={"error":"bad gateway"}',
-      finished_at: null,
-    });
-    const delay = Date.parse(page.next_retry_at!) - startedAt;
-    expect(delay).toBeGreaterThanOrEqual(30_000);
-    expect(delay).toBeLessThan(60_000);
-    expect(test.storage.jobs.get(test.jobId)).toMatchObject({
-      status: "running",
-      processed_pages: 11,
-    });
-    expect(test.indexDispatches).toEqual([test.contentEntityId]);
+    expect(errors[1]).toBe(
+      'OpenRouter API error status=502: Provider returned error body={"error":"bad gateway"}',
+    );
+    expect(
+      test.chatRequests.filter((request) =>
+        promptOf(request).includes("Page number:"),
+      ),
+    ).toHaveLength(3);
     expect(test.documents.destroyed).toBe(test.documents.opened);
   });
 
-  it("fails the job when a page has no attempts left", async () => {
+  it("fails the job, the PDF and its saves when a page has no attempts left", async () => {
     const test = await setupInitializedPaper();
     completeFirstPages(test, 11);
-    Object.assign(test.storage.pageJobs[11], { attempts: 4 });
+    test.storage.requests.push(waitingRequest);
     test.chat.respond = async () => {
       throw new Error("The model is gone");
     };
 
-    await test.logic.processPdfIngestionPageBatch(batch);
+    await expect(withoutWaits(test.run)).resolves.toMatchObject({
+      status: "failed",
+      message: "The model is gone",
+    });
 
     expect(test.storage.pageJobs[11]).toMatchObject({
       status: "failed",
@@ -251,31 +274,110 @@ describe("PDF page processing", () => {
       lifecycle_status: "failed",
       metadata: { ingestion_error: "The model is gone" },
     });
+    expect(test.failedRequests).toEqual([
+      {
+        requestId: "request-1",
+        stage: "indexing",
+        message: "The model is gone",
+      },
+    ]);
+  });
+
+  it("does not read a page again that stopped the worker at each attempt", async () => {
+    const test = await setupInitializedPaper();
+    completeFirstPages(test, 11);
+    Object.assign(test.storage.pageJobs[11], {
+      status: "running",
+      attempts: 4,
+    });
+
+    await expect(test.run()).resolves.toMatchObject({
+      status: "failed",
+      message: "The worker stopped while it read this PDF page",
+    });
+    expect(
+      test.chatRequests.filter((request) =>
+        promptOf(request).includes("Page number:"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives its pages back without an attempt when the worker stops", async () => {
+    const test = await setupInitializedPaper();
+    completeFirstPages(test, 10);
+    const controller = new AbortController();
+    test.chat.respond = async () => {
+      controller.abort();
+      return new Promise(() => {});
+    };
+    const runner = test.logic.createRunner(runnerConfig);
+
+    await expect(
+      runBoundaryEffect(runner.run({ jobId: test.jobId, recovery: false }), {
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow("Request cancelled");
+
+    expect(
+      test.storage.pageJobs
+        .slice(10)
+        .map(({ status, attempts }) => [status, attempts]),
+    ).toEqual([
+      ["pending", 0],
+      ["pending", 0],
+    ]);
+    expect(test.storage.jobs.get(test.jobId)?.status).toBe("running");
+    expect(test.failedRequests).toEqual([]);
   });
 
   it("closes each document before it reports a lost page outcome", async () => {
     const test = await setupInitializedPaper();
     completeFirstPages(test, 11);
     const lost = new Error("outcome write lost");
-    test.storage.failNext("applyPageJobOutcomes", lost);
-    test.storage.failNext("applyPageJobOutcomes", lost);
+    for (let write = 0; write < 3; write += 1) {
+      test.storage.failNext("applyPageJobOutcomes", lost);
+    }
 
-    await expect(test.logic.processPdfIngestionPageBatch(batch)).rejects.toBe(
-      lost,
-    );
+    await expect(withoutWaits(test.run)).resolves.toMatchObject({
+      status: "failed",
+      message: "outcome write lost",
+    });
     expect(test.documents.destroyed).toBe(test.documents.opened);
-    expect(test.storage.jobs.get(test.jobId)?.status).toBe("running");
+    expect(test.storage.jobs.get(test.jobId)?.status).toBe("failed");
   });
 
-  it("does nothing without claimable pages", async () => {
-    const { logic, documents } = setupPdfIngestionTest();
-    await expect(logic.processPdfIngestionPageBatch(batch)).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      retriedOrFailedCount: 0,
-      finalizedCount: 0,
+  it("lets a small PDF finish while a large one is read", async () => {
+    const test = await setupInitializedPaper();
+    test.storage.addEntity({ id: "small-paper" });
+    const small = test.storage.addJob({
+      id: "small-job",
+      content_entity_id: "small-paper",
+      status: "running",
+      total_pages: 12,
     });
-    expect(documents.opened).toBe(0);
+    test.storage.objects.set(
+      `pdf-assets/${small.source_storage_path}`,
+      paperBytes,
+    );
+    for (let page = 1; page <= 10; page += 1) {
+      test.storage.pages.set(
+        `small-paper:${page}`,
+        recordedChat("page", page).content,
+      );
+    }
+    const runner = test.logic.createRunner({
+      ...runnerConfig,
+      pageClaimBatchSize: 2,
+    });
+    const finished: string[] = [];
+    const run = async (jobId: string) => {
+      await runBoundaryEffect(runner.run({ jobId, recovery: false }));
+      finished.push(jobId);
+    };
+
+    await Promise.all([run(test.jobId), run("small-job")]);
+
+    expect(finished).toEqual(["small-job", test.jobId]);
   });
 });
 
@@ -285,9 +387,7 @@ describe("PDF job finalization", () => {
     completeFirstPages(test, 12);
     test.chat.respond = async () => recordedChat("page", 1);
 
-    await expect(
-      test.logic.finalizePdfIngestionJob({ jobId: test.jobId }),
-    ).resolves.toEqual({ success: true, status: "completed" });
+    await expect(test.run()).resolves.toMatchObject({ status: "completed" });
 
     expect(test.storage.entities.get(test.contentEntityId)).toMatchObject({
       lifecycle_status: "indexing-done",
@@ -307,7 +407,9 @@ describe("PDF job finalization", () => {
       content: `Here is the metadata:\n\`\`\`json\n${recorded.content}\n\`\`\``,
     });
 
-    await test.logic.finalizePdfIngestionJob({ jobId: test.jobId });
+    await runBoundaryEffect(
+      test.logic.recordPdfIngestionProgress({ jobId: test.jobId }),
+    );
 
     expect(
       test.storage.entities.get(test.contentEntityId)?.metadata,
@@ -317,112 +419,72 @@ describe("PDF job finalization", () => {
   it("does not extract metadata twice", async () => {
     const test = await setupInitializedPaper();
     completeFirstPages(test, 2);
-    await test.logic.finalizePdfIngestionJob({ jobId: test.jobId });
-    await test.logic.finalizePdfIngestionJob({ jobId: test.jobId });
+    await runBoundaryEffect(
+      test.logic.recordPdfIngestionProgress({ jobId: test.jobId }),
+    );
+    await runBoundaryEffect(
+      test.logic.recordPdfIngestionProgress({ jobId: test.jobId }),
+    );
     expect(test.chatRequests).toHaveLength(1);
     expect(promptOf(test.chatRequests[0])).toContain(
       `Page 1:\n${recordedChat("page", 1).content.replace(/\s+/g, " ").trim()}`,
     );
   });
 
-  it("logs a failed dispatch and still completes", async () => {
+  it("fails the PDF and its saves when the indexing fails for good", async () => {
     const test = await setupInitializedPaper();
     completeFirstPages(test, 12);
-    test.storage.autoTaggingRequests.push({ id: "r-1", user_id: "user-1" });
-    const refuse = async () => {
-      throw new Error("dispatch refused");
-    };
+    test.storage.requests.push(waitingRequest);
+    test.dispatchFailure.index = new Error("index refused");
 
-    await expect(
-      test.logic.finalizePdfIngestionJob({
-        jobId: test.jobId,
-        triggerIndexContent: refuse,
-        triggerAutoTagContent: refuse,
-      }),
-    ).resolves.toMatchObject({ status: "completed" });
-    expect(
-      test.logger.entries
-        .filter(({ level }) => level === "error")
-        .map(({ message }) => message),
-    ).toEqual([
-      "[pdf-ingestion-runner] Index-content dispatch threw",
-      "[pdf-ingestion-runner] Auto-tag-content dispatch threw",
+    await expect(withoutWaits(test.run)).resolves.toMatchObject({
+      status: "failed",
+      message: "index refused",
+    });
+
+    expect(test.indexDispatches).toHaveLength(3);
+    expect(test.storage.jobs.get(test.jobId)?.status).toBe("failed");
+    expect(test.storage.entities.get(test.contentEntityId)).toMatchObject({
+      lifecycle_status: "failed",
+      metadata: { ingestion_error: "index refused" },
+    });
+    expect(test.failedRequests).toEqual([
+      { requestId: "request-1", stage: "indexing", message: "index refused" },
+    ]);
+  });
+
+  it("fails only the save when its auto-tagging fails for good", async () => {
+    const test = await setupInitializedPaper();
+    completeFirstPages(test, 12);
+    test.storage.requests.push(waitingRequest);
+    test.dispatchFailure.autoTag = new Error("tagging refused");
+
+    await expect(withoutWaits(test.run)).resolves.toMatchObject({
+      status: "completed",
+    });
+
+    expect(test.autoTagDispatches).toHaveLength(3);
+    expect(test.failedRequests).toEqual([
+      {
+        requestId: "request-1",
+        stage: "auto_tagging",
+        message: "tagging refused",
+      },
     ]);
   });
 
   it.each(["completed", "failed", "cancelled"])(
     "leaves a %s job alone",
     async (status) => {
-      const { logic, storage } = setupPdfIngestionTest();
-      storage.addJob({ id: "job-1", content_entity_id: "paper", status });
+      const test = setupPdfIngestionTest();
+      test.storage.addJob({ id: "job-1", content_entity_id: "paper", status });
+      const runner = test.logic.createRunner(runnerConfig);
+
       await expect(
-        logic.finalizePdfIngestionJob({ jobId: "job-1" }),
-      ).resolves.toMatchObject({ success: true, status });
-    },
-  );
-});
-
-describe("PDF page lanes", () => {
-  const usage = recordedChat("page", 1).usage;
-
-  it.each([
-    [12, "single-lane", [12], [12]],
-    [30, "split-lanes", [15, 15], [15, 15]],
-    [80, "cached-split-lanes", [40, 40], [20, 20]],
-    [210, "chunked-lanes", [40, 40], [20, 20]],
-  ])(
-    "claims each of %i pages once",
-    async (totalPages, strategy, laneClaims, laneConcurrency) => {
-      const { logic, logger } = setupPdfIngestionTest();
-      let nextPage = 1;
-      let running = 0;
-      let mostRunning = 0;
-      const processed: number[] = [];
-      const failed: string[] = [];
-
-      const result = await logic.processPdfPagesWithLaneScheduler({
-        totalPages,
-        pageJobMaxAttempts: 5,
-        claimPageJobs: async ({ limit }) => {
-          const rows: PdfClaimedPageRow[] = [];
-          while (rows.length < limit && nextPage <= totalPages) {
-            rows.push({
-              page_job_id: `page-${nextPage}`,
-              page_number: nextPage,
-            } as PdfClaimedPageRow);
-            nextPage += 1;
-          }
-          return rows;
-        },
-        processPageJob: async ({ page_number }) => {
-          running += 1;
-          mostRunning = Math.max(mostRunning, running);
-          await Promise.resolve();
-          running -= 1;
-          processed.push(page_number);
-          if (page_number === 3) throw new Error("page 3 is damaged");
-          return usage;
-        },
-        applyPageOutcomes: async ({ failedUpdates }) => {
-          failed.push(...failedUpdates.map(({ last_error }) => last_error));
-        },
-      });
-
-      expect(processed.toSorted((left, right) => left - right)).toEqual(
-        Array.from({ length: totalPages }, (_unused, index) => index + 1),
-      );
-      expect(result).toMatchObject({
-        claimedCount: totalPages,
-        completedCount: totalPages - 1,
-        retriedOrFailedCount: 1,
-      });
-      expect(failed).toEqual(["page 3 is damaged"]);
-      expect(mostRunning).toBeLessThanOrEqual(40);
-      expect(logger.entries[0].fields).toMatchObject({
-        strategy,
-        laneClaims,
-        laneConcurrency,
-      });
+        runBoundaryEffect(runner.run({ jobId: "job-1", recovery: false })),
+      ).resolves.toMatchObject({ status: "noop" });
+      expect(test.storage.jobs.get("job-1")?.status).toBe(status);
+      expect(test.indexDispatches).toEqual([]);
     },
   );
 });

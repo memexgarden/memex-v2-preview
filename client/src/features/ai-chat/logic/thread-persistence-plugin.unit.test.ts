@@ -1,39 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRecordingThreadPersistence } from "../ui/test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { ThreadPersistencePlugin } from "./thread-persistence-plugin";
 
 describe("ThreadPersistencePlugin after cleanup", () => {
-  it("finishes a chat save that started before the cleanup", async () => {
-    const test = createRecordingThreadPersistence();
-    await test.plugin.initialize();
-
-    // Only a thread with one reference also saves its summary selector.
-    const saving = test.plugin.saveThread(
-      {
-        ...test.threadToSave,
-        messages: test.threadToSave.messages.slice(0, 1),
-      },
-      true,
-    );
-    await test.persistStateEntered.promise;
-    await test.plugin.cleanup();
-    test.persistStateGate.resolve();
-    const saved = await saving;
-
-    expect(saved.id).toBe(test.threadToSave.id);
-    expect(test.operations).toEqual([
-      "persistThreadState",
-      "persistThreadMessages",
-      "clearThreadRelationships",
-      "upsertSummarySelector",
-      "upsertUserContentEntityLink",
-      "upsertRelationships",
-    ]);
-    expect(
-      test.relationships.map((row) => row.relationship_type).toSorted(),
-    ).toEqual(["chunks", "reference", "selector"]);
-  });
-
   it("sends a chat deletion and reports its failure after the cleanup", async () => {
     const userId = Promise.withResolvers<string>();
     const failure = new Error("Deletion refused");

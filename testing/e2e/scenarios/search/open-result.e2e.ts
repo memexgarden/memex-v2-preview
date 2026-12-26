@@ -2,7 +2,6 @@ import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { savePages, signIn, test } from "../../fixtures.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
-import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 // A real public page; its title comes from the live save.
 const PAGE = "https://en.wikipedia.org/wiki/Tardigrade";
@@ -30,8 +29,7 @@ describe("open a result", () => {
 
     // The new tab is the reader, showing this saved page.
     expect(new URL(await tab.url()).pathname).toMatch(/^\/read\//);
-    const viewer = new ViewerPageObject(app, screen, browser);
-    await expect(viewer.title(page!.title!)).toBeVisible({
+    await expect(browser).toHaveTitle(page!.title!, {
       timeout: 30_000,
     });
     await tab.close();

@@ -1,9 +1,8 @@
-import type { Effect } from "effect";
+import type { Effect, Semaphore } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import type { TaskQueue } from "@/features/core/utils/tasks";
 import type { NotesSourceSelection } from "../types";
 import type {
   NotesListDependencies,
@@ -50,7 +49,7 @@ export interface NotesListOperationCore {
   getPublicTokenForNotesLoad: () => string | null | undefined;
   hasCachedSelectedSharedNotes: (sharedResourceId: string) => boolean;
   /** Selects a source as the reader does, and loads its notes. */
-  selectSource: (source: NotesSourceSelection) => Promise<void>;
+  selectSource: (source: NotesSourceSelection) => Effect.Effect<void>;
   requests: NotesListRequests;
   sharedSourceSelection: {
     /** The public token whose newest shared source was selected. */
@@ -60,7 +59,7 @@ export interface NotesListOperationCore {
   /** The author sets whose profiles are loaded or loading. */
   requestedAuthorProfileKeys: Set<string>;
   /** Runs one notes export after the other. */
-  exportQueue: TaskQueue;
+  exportLock: Semaphore.Semaphore;
   /** The timer that hides the copy feedback of the notes export. */
   exportFeedback: { timeout: ReturnType<typeof setTimeout> | null };
 }

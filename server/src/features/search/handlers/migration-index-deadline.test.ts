@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { App } from "@supabase/lite";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -17,6 +18,7 @@ import type { BackendDatabase } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
+import { attempt } from "../../core/utils/attempt";
 
 type MigrationState = {
   migratedCounts: Record<string, number>;
@@ -161,11 +163,14 @@ async function createLibrary() {
     objectStorage: {} as Parameters<
       typeof createBackendStorage
     >[0]["objectStorage"],
+    openObjectReads: () => {
+      throw new Error("The test reads no stored object");
+    },
     xSync: {} as Parameters<typeof createBackendStorage>[0]["xSync"],
     searchQdrant: {
-      syncPoints: async () => pass("search index"),
-      updateDenseVectors: async () => undefined,
-      deleteContentPoints: async () => undefined,
+      syncPoints: () => attempt(() => pass("search index")),
+      updateDenseVectors: () => Effect.succeed([]),
+      deleteContentPoints: () => Effect.void,
     } as unknown as FunctionHandlerDeps["storage"]["searchQdrant"],
   });
   // Only the outside services are test doubles.

@@ -12,6 +12,12 @@ const NATIVE_TO_OTA_PAIR = [
 /**
  * A rehearsal schedules every target, each on its own, so every release job
  * runs up to its publish step.
+ *
+ * @returns {{
+ *   workflows: Record<string, Record<string, string>>,
+ *   scheduled: Record<string, string>,
+ *   dropped: { target: string, reason: string }[],
+ * }}
  */
 export function planRelease({ currentHashes, ledger = {}, rehearsal = false }) {
   if (!currentHashes || typeof currentHashes !== "object") {
@@ -34,7 +40,7 @@ export function planRelease({ currentHashes, ledger = {}, rehearsal = false }) {
   }
 
   // A store build carries the bundle, so the native job also records the
-  // update target; otherwise the next merge would publish the same bundle.
+  // update target. Otherwise the next release run would publish the same bundle.
   const bundledUpdates = {};
   for (const [nativeTarget, otaTarget] of NATIVE_TO_OTA_PAIR) {
     if (rehearsal || !(nativeTarget in scheduled)) continue;
@@ -79,7 +85,9 @@ export function formatGithubOutputs({ plan, currentHashes }) {
   ];
 
   const lines = [`hashes=${JSON.stringify(currentHashes)}`];
-  lines.push(`backend_hash=${plan.workflows.backend.backend ?? ""}`);
+  lines.push(
+    `backend_target_ids=${Object.keys(plan.workflows.backend).join(",")}`,
+  );
 
   for (const [workflowKey, outputPrefix] of workflowOutputNames) {
     const targetMap = plan.workflows[workflowKey];

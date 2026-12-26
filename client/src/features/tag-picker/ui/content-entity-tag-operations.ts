@@ -1,8 +1,15 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
+import { normalizeTagId } from "../utils/tag-library-updates";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { TagsGlobalLogicPluginDependencies } from "./tags-global-plugin-types";
 
 type PluginDeps<Key extends keyof TagsGlobalLogicPluginDependencies> = Pick<
@@ -103,14 +110,18 @@ function updateCachedContentEntityTags(
   }
 }
 
+interface TagCacheContext<Deps> {
+  deps: Deps;
+  getState: () => TagsGlobalLogicPluginState;
+  setState: (updates: Partial<TagsGlobalLogicPluginState>) => void;
+}
+
 export function applyTagToContentEntityCache(
-  ctx: {
-    deps: PluginDeps<
+  ctx: TagCacheContext<
+    PluginDeps<
       "getGlobalState" | "setContentEntities" | "events" | "isActionAllowed"
-    >;
-    getState: () => TagsGlobalLogicPluginState;
-    setState: (updates: Partial<TagsGlobalLogicPluginState>) => void;
-  },
+    >
+  >,
   params: { contentId: string; tagId: string; tagEntity?: TagEntity },
 ): { didChange: boolean; allowed: boolean } {
   if (!isTagSelectionAllowed(ctx.deps, params.contentId)) {
@@ -179,26 +190,87 @@ export function removeTagFromContentEntityCache(
   return true;
 }
 
+type TagWriteDeps = PluginDeps<
+  | "captureError"
+  | "events"
+  | "getGlobalState"
+  | "isExtensionContextInvalid"
+  | "withTabBlocking"
+>;
+
+function showTagError(
+  deps: PluginDeps<"events">,
+  message: string,
+  error: unknown,
+): void {
+  deps.events.emitDetached({
+    type: "showError",
+    errorCategory: "red",
+    message: message + (error as Error).message,
+  });
+}
+
 /**
- * Rule W: the save of a user's tag, its onboarding step and its failure report
- * run to the end after cleanup, so this function takes no signal.
+ * Rule W: the change of a user's tag and its failure report run to the end
+ * after cleanup, so there is no signal. Another account sees no failure of it.
  */
-export async function persistTagForContentEntity(
-  deps: PluginDeps<
+function saveTagChange<Saved>(
+  deps: TagWriteDeps,
+  params: {
+    write: (expectedUserId: string | undefined) => Promise<Saved>;
+    onSaved?: (saved: Saved) => void;
+    context: string;
+    failureMessage: string;
+  },
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.suspend(() => {
+      const isSameAccount = trackAccount(deps.getGlobalState);
+      const userId = deps.getGlobalState().user?.id;
+      return cacheRead(() =>
+        deps.withTabBlocking(async () => params.write(userId)),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (deps.isExtensionContextInvalid()) return;
+            if (!isAccountChangedError(error))
+              deps.captureError?.(error, params.context, "red");
+            if (!isSameAccount()) return;
+            showTagError(deps, params.failureMessage, error);
+          }),
+        ),
+        Effect.andThen((saved) =>
+          Effect.sync(() => {
+            if (isSameAccount()) params.onSaved?.(saved);
+          }),
+        ),
+      );
+    }),
+  );
+}
+
+type TagAddDeps = TagWriteDeps &
+  PluginDeps<
     | "browserLocation"
-    | "captureError"
-    | "events"
     | "getContentIdForUrl"
-    | "getGlobalState"
-    | "isExtensionContextInvalid"
     | "pageInteractions"
     | "resolveTagOnboardingSubstep"
-    | "withTabBlocking"
-  >,
-  params: { contentId: string; tagId: string; name?: string },
-): Promise<void> {
-  try {
-    return await deps.withTabBlocking(async () => {
+  >;
+
+function saveTag(
+  deps: TagAddDeps,
+  params: {
+    contentId: string;
+    tagId: string;
+    name?: string;
+    /** The account has the name already, with this ID. */
+    onOtherTagStored?: (storedTagId: string) => void;
+  },
+): Effect.Effect<void, unknown> {
+  return saveTagChange(deps, {
+    context: "tags-plugin:persist-assignment",
+    failureMessage: "Error adding tag: ",
+    write: (expectedUserId) => {
       const targetContentId = params.contentId;
 
       if (!targetContentId) {
@@ -226,7 +298,7 @@ export async function persistTagForContentEntity(
             : undefined;
       const savedId = contentEntity?.id;
 
-      await deps.pageInteractions.addTagRelationship({
+      return deps.pageInteractions.addTagRelationship({
         contentEntityId: savedId ?? resolvedCanonicalId,
         tagId: params.tagId,
         name: params.name,
@@ -236,7 +308,12 @@ export async function persistTagForContentEntity(
         contentType: contentEntity?.type,
         startSaveIfMissing:
           contentEntity?.unsaved === true || isCurrentContentEntityTarget,
+        expectedUserId,
       });
+    },
+    onSaved: (saved) => {
+      if (saved && saved.tagId !== params.tagId)
+        params.onOtherTagStored?.(saved.tagId);
       const onboardingSubstepId = deps.resolveTagOnboardingSubstep(
         deps.browserLocation.getCurrentUrl(),
       );
@@ -246,37 +323,106 @@ export async function persistTagForContentEntity(
           substepIds: [onboardingSubstepId],
         });
       }
-    });
-  } catch (error) {
-    if (!deps.isExtensionContextInvalid()) {
-      deps.captureError?.(error, "tags-plugin:persist-assignment", "red");
-      deps.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Error adding tag: " + (error as Error).message,
-      });
-    }
-    throw error;
-  }
+    },
+  });
 }
 
-/**
- * Rule W: the removal of a user's tag and its failure report run to the end
- * after cleanup, so this function takes no signal.
- */
-export async function persistTagRemovalForContentEntity(
-  deps: PluginDeps<
-    | "captureError"
-    | "events"
-    | "getGlobalState"
-    | "isExtensionContextInvalid"
-    | "pageInteractions"
-    | "withTabBlocking"
-  >,
-  params: { contentId: string; tagId: string },
+export function persistTagForContentEntity(
+  deps: TagAddDeps,
+  params: { contentId: string; tagId: string; name?: string },
 ): Promise<void> {
-  try {
-    return await deps.withTabBlocking(async () => {
+  return runBoundaryEffect(saveTag(deps, params));
+}
+
+function replaceShownTag(
+  ctx: TagCacheContext<
+    PluginDeps<
+      "getGlobalState" | "setContentEntities" | "events" | "isActionAllowed"
+    >
+  >,
+  params: { contentId: string; tagId: string; storedTagId: string },
+): void {
+  const { contentId, tagId, storedTagId } = params;
+  const { [tagId]: shown, ...tagEntities } = ctx.getState().tagEntities;
+  if (shown && !tagEntities[storedTagId])
+    tagEntities[storedTagId] = { ...shown, id: storedTagId };
+  ctx.setState({ tagEntities });
+  removeTagFromContentEntityCache(ctx.deps, { contentId, tagId });
+  applyTagToContentEntityCache(ctx, { contentId, tagId: storedTagId });
+}
+
+/** Shows a tag on the entity and saves it. A failed save takes the tag away again. */
+export function addTagForContentEntity(
+  ctx: TagCacheContext<
+    TagAddDeps & PluginDeps<"isActionAllowed" | "setContentEntities">
+  >,
+  params: { contentId: string; tagId?: string; name?: string },
+): Promise<void> {
+  const { deps } = ctx;
+  const { contentId, name } = params;
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const tagId = normalizeTagId(params.tagId) ?? (name && generateUUID());
+      const shown = yield* Effect.try({
+        try: () => {
+          if (!tagId) {
+            throw new Error("No tagId or name provided");
+          }
+          return applyTagToContentEntityCache(ctx, {
+            contentId,
+            tagId,
+            tagEntity:
+              name && !ctx.getState().tagEntities[tagId]
+                ? {
+                    id: tagId,
+                    name,
+                    created_at: Date.now(),
+                    updated_at: Date.now(),
+                  }
+                : undefined,
+          });
+        },
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => showTagError(deps, "Error adding tag: ", error)),
+        ),
+      );
+      if (!tagId || !shown.allowed || !shown.didChange) return;
+
+      const isSameAccount = trackAccount(deps.getGlobalState);
+      yield* saveTag(deps, {
+        contentId,
+        tagId,
+        name,
+        onOtherTagStored: (storedTagId) =>
+          replaceShownTag(ctx, { contentId, tagId, storedTagId }),
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (!isSameAccount()) return;
+            removeTagFromContentEntityCache(deps, {
+              contentId,
+              tagId,
+              emitCurrentContentEntityUpdated: true,
+            });
+          }),
+        ),
+      );
+    }).pipe(Effect.ignore),
+  );
+}
+
+type TagRemovalDeps = TagWriteDeps & PluginDeps<"pageInteractions">;
+
+function saveTagRemoval(
+  deps: TagRemovalDeps,
+  params: { contentId: string; tagId: string },
+): Effect.Effect<void, unknown> {
+  return saveTagChange(deps, {
+    context: "tags-plugin:persist-removal",
+    failureMessage: "Error removing tag: ",
+    write: (expectedUserId) => {
       const targetContentId = params.contentId;
 
       if (!targetContentId) {
@@ -287,26 +433,54 @@ export async function persistTagRemovalForContentEntity(
         deps,
         targetContentId,
       );
-      await deps.pageInteractions.removeTagFromContentEntity({
+      return deps.pageInteractions.removeTagFromContentEntity({
         contentId: resolvedCanonicalId,
         tagId: params.tagId,
+        expectedUserId,
       });
-    });
-  } catch (error) {
-    if (!deps.isExtensionContextInvalid()) {
-      deps.captureError?.(error, "tags-plugin:persist-removal", "red");
-      deps.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Error removing tag: " + (error as Error).message,
+    },
+  });
+}
+
+export function persistTagRemovalForContentEntity(
+  deps: TagRemovalDeps,
+  params: { contentId: string; tagId: string },
+): Promise<void> {
+  return runBoundaryEffect(saveTagRemoval(deps, params));
+}
+
+/** Takes a tag off the entity and saves that. A failed save puts the tag back at its old place. */
+export function removeTagForContentEntity(
+  deps: TagRemovalDeps & PluginDeps<"setContentEntities">,
+  params: { contentId: string; tagId: string },
+): Promise<void> {
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const tagIndex = getContentEntityTagIndex(deps, params);
+      const didChange = yield* Effect.try({
+        try: () =>
+          removeTagFromContentEntityCache(deps, {
+            ...params,
+            emitCurrentContentEntityUpdated: true,
+          }),
+        catch: (error) => error,
       });
-    }
-    throw error;
-  }
+      if (!didChange) return;
+      const isSameAccount = trackAccount(deps.getGlobalState);
+      yield* saveTagRemoval(deps, params).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (isSameAccount())
+              restoreTagInContentEntityCache(deps, { ...params, tagIndex });
+          }),
+        ),
+      );
+    }),
+  );
 }
 
 /** Where the tag is in the entity's tag list, or -1. */
-export function getContentEntityTagIndex(
+function getContentEntityTagIndex(
   deps: PluginDeps<"getGlobalState">,
   params: { contentId: string; tagId: string },
 ): number {
@@ -315,7 +489,7 @@ export function getContentEntityTagIndex(
 }
 
 /** Puts a tag whose removal failed back at its old place, unless the entity has it again. */
-export function restoreTagInContentEntityCache(
+function restoreTagInContentEntityCache(
   deps: PluginDeps<"getGlobalState" | "setContentEntities" | "events">,
   params: { contentId: string; tagId: string; tagIndex: number },
 ): void {

@@ -13,6 +13,7 @@ afterEach(cleanup);
 
 const CONNECTED: XSyncStatus = {
   connected: true,
+  enabled: true,
   authMode: "own_keys",
   xUsername: "memex",
   status: "connected",
@@ -115,6 +116,43 @@ describe("XSyncRows", () => {
     expect(screen.getByText("Reconnect X")).toBeTruthy();
     expect(screen.getByText(X_SYNC_IMPORT_FEED_LABELS.like)).toBeTruthy();
     expect(screen.getByText("failed, 12 items (limit)")).toBeTruthy();
+  });
+
+  it("shows that sync is off and why, and offers a reconnect", () => {
+    const off = {
+      ...CONNECTED,
+      enabled: false,
+      canImport: false,
+      lastErrorMessage: "X rejected your API key and secret (403)",
+    };
+    const own = renderRows({ xSyncStatus: off });
+
+    expect(screen.getByText("X sync for @memex is off.")).toBeTruthy();
+    expect(screen.getByText(off.lastErrorMessage)).toBeTruthy();
+    expect(own.buttons()).toEqual(["Reconnect X", "Disconnect X"]);
+    own.click("Reconnect X");
+    expect(own.logic.connectXSyncWithOwnKeys).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const memex = renderRows({ xSyncStatus: { ...off, authMode: "memex" } });
+    memex.click("Reconnect X");
+    expect(memex.logic.connectXSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues only the failed import", () => {
+    const { logic, click } = renderRows({
+      xSyncStatus: {
+        ...CONNECTED,
+        importState: {
+          like: { status: "failed", processedCount: 12 },
+          post: { status: "completed", processedCount: 3 },
+        },
+      },
+    });
+
+    click(`Continue import: ${X_SYNC_IMPORT_FEED_LABELS.like}`);
+    expect(logic.startXSyncImport).toHaveBeenCalledWith(["like"]);
+    expect(screen.getAllByText("Continue import")).toHaveLength(1);
   });
 
   it("disables the actions while one runs", () => {

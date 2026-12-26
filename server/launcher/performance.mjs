@@ -194,6 +194,7 @@ export const buildPostgresPerformanceArgs = Effect.fnUntraced(function* (
     env: pgEnv,
     values: pgValues,
     isRailway: config?.mode === "railway",
+    mode: config?.mode,
   });
 });
 

@@ -488,6 +488,7 @@ async function createWebPlatformContext(
       globalLogic,
       restoreInitialAuthSession,
       shouldDeferBootBundleUntilSearchSettled,
+      isPageShown: options?.deferAuthBootstrap === true,
       demoMode,
       anonymousLandingDemo,
       initialLocationSearch,

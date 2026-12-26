@@ -13,6 +13,9 @@ import type {
 import { MOBILE_WEBVIEW_ORIGIN_WHITELIST } from "../../mobile-webview-bridge";
 import { ChildWebViewLayer } from "../../welcome-screen-containers";
 
+/** What a browser shows behind a website that sets no background. */
+const WEBSITE_BACKGROUND = "#ffffff";
+
 export interface ChildWebViewProps {
   webViewRef: RefObject<WebView | null>;
   url: string;
@@ -62,7 +65,7 @@ export function ChildWebView(props: ChildWebViewProps) {
         userAgent={props.userAgent}
         style={{
           flex: 1,
-          backgroundColor: props.backgroundColor,
+          backgroundColor: WEBSITE_BACKGROUND,
         }}
         containerStyle={{
           backgroundColor: props.backgroundColor,

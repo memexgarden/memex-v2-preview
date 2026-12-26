@@ -1,4 +1,5 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import { MobileInstanceSelection } from "@/features/self-hosting/ui/mobile-instance-selection";
@@ -23,6 +24,7 @@ import {
 } from "@/features/search/ui/search-container/selection-controller";
 import { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 import { dashboardServices } from "@/features/core/live/dashboard-services";
+import { readStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
 import { getDashboardPageLocalStorage } from "@/features/core/live/get-dashboard-page-local-storage";
 import { fullScreenOverlayRegistry } from "@/features/app-runtime/ui/full-screen-overlay-registry";
 import { LazyTagPicker } from "@/features/tag-picker/ui/lazy-picker";
@@ -354,6 +356,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     postWebViewReady: () => postMobileWebViewReady("dashboard"),
     services: dashboardServices,
     getPageLocalStorage: getDashboardPageLocalStorage,
+    getStoredUserId: () => readStoredWebSessionHint()?.userId,
   },
   aiRuntime: {
     hasConnectedAIProvider,
@@ -388,14 +391,19 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
       Promise.all([
         import("@/features/kindle-import/utils/dashboard-import"),
         import("@/features/kindle-clippings/utils/kindle-clippings"),
-      ]).then(([module, clippings]) => ({
-        prepareDashboardImport: (state) =>
-          module.prepareKindleDashboardImport({
-            state,
-            buildBookExport: clippings.buildKindleClippingsBookExport,
-          }),
-        formatSkippedBooksMessage: module.formatSkippedKindleImportBooksMessage,
-        savePreparedDashboardImport: module.savePreparedKindleDashboardImport,
+        import("@/features/kindle-import/utils/skipped-kindle-books-message"),
+      ]).then(([module, clippings, message]) => ({
+        prepareDashboardImport: (params) =>
+          runBoundaryEffect(
+            module.prepareKindleDashboardImport({
+              ...params,
+              buildBookExport: clippings.buildKindleClippingsBookExport,
+            }),
+          ),
+        formatSkippedBooksMessage:
+          message.formatSkippedKindleImportBooksMessage,
+        savePreparedDashboardImport: (params) =>
+          runBoundaryEffect(module.savePreparedKindleDashboardImport(params)),
         updateDashboardImportContentEntitySaveState:
           module.updateKindleImportContentEntitySaveState,
       })),

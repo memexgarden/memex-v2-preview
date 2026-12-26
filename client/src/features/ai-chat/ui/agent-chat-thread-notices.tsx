@@ -12,16 +12,14 @@ export const AgentChatThreadLoadError = ({
 }: {
   message: string | null | undefined;
 }) => (
-  <Alert
-    data-testid={"thread-load-error-banner"}
-    variant={"warning"}
-    className={"m-4"}
-  >
-    <AlertTitle>Failed to load thread</AlertTitle>
-    <AlertDescription className={"whitespace-pre-wrap break-words"}>
-      {message}
-    </AlertDescription>
-  </Alert>
+  <div className={"p-4"}>
+    <Alert data-testid={"thread-load-error-banner"} variant={"warning"}>
+      <AlertTitle>Failed to load thread</AlertTitle>
+      <AlertDescription className={"whitespace-pre-wrap break-words"}>
+        {message}
+      </AlertDescription>
+    </Alert>
+  </div>
 );
 
 export const AgentChatSendMessageError = ({
@@ -43,6 +41,29 @@ export const AgentChatSendMessageError = ({
     <AlertDescription className={"whitespace-pre-wrap break-words"}>
       {message}
     </AlertDescription>
+    <AlertAction>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Dismiss error"
+        onClick={onDismiss}
+      >
+        <XIcon />
+      </Button>
+    </AlertAction>
+  </Alert>
+);
+
+/** Stands above the composer, so its Stop button stays free. */
+export const AgentChatStopError = ({
+  onDismiss,
+}: {
+  onDismiss: () => void;
+}) => (
+  <Alert data-testid={"ai-chat-stop-error-banner"} variant={"error"}>
+    <CircleAlertIcon />
+    <AlertTitle>Could not stop the AI reply</AlertTitle>
+    <AlertDescription>The reply is still running. Try again.</AlertDescription>
     <AlertAction>
       <Button
         variant="ghost"
