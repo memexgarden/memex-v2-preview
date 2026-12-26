@@ -4,6 +4,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { waitForAbort } from "@/features/core/utils/cache-read";
 import type { ObsidianRuntime } from "../../../../touchpoints/obsidian/runtime";
 import type { ObsidianSidebarSurfaceProps } from "../../../../touchpoints/obsidian/sidebar-surface";
 import type { ObsidianSidebarBridgeConnection } from "../types";
@@ -204,16 +205,9 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
     if (authSignal.aborted) {
       return Effect.succeed(undefined);
     }
-    const superseded = Effect.callback<undefined>((resume) => {
-      const onAbort = () => resume(Effect.succeed(undefined));
-      authSignal.addEventListener("abort", onAbort, { once: true });
-      return Effect.sync(() => {
-        authSignal.removeEventListener("abort", onAbort);
-      });
-    });
     return Effect.raceFirst(
       this.deps.runtime.getAuthSessionEffect(authSignal),
-      superseded,
+      Effect.as(waitForAbort(authSignal), undefined),
     );
   }
 

@@ -98,7 +98,8 @@ export function createTestVault() {
       if (folder == null) throw new Error(`No folder ${from}`);
       entries.delete(from);
       add(folder, to);
-      for (const listener of [...listeners.values()]) listener(folder, from);
+      const currentListeners = [...listeners.values()];
+      for (const listener of currentListeners) listener(folder, from);
     },
   };
 }

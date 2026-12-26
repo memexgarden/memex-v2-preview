@@ -427,7 +427,6 @@ async function setupSharedBackground(options?: {
     modules,
     services,
     storage,
-    db,
     webExtAPIs,
     db,
     sql,
