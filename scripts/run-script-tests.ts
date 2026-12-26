@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveLocalWorkers, withDevSlot } from "./dev-slot.ts";
 
 const TEST_CASE_PATTERN = /\b(?:it|test)\s*\(/g;
 const SHARD_PATTERN = /^(\d+)\/(\d+)$/;
@@ -132,14 +133,30 @@ if (
   if (selected.length === 0) {
     process.exit(0);
   }
-  const result = spawnSync(
-    process.execPath,
-    ["--test", ...parsed.extraArgs, ...selected],
-    { cwd: root, stdio: "inherit" },
+  const hasExplicitConcurrency = parsed.extraArgs.some(
+    (arg) =>
+      arg === "--test-concurrency" || arg.startsWith("--test-concurrency="),
   );
-  if (result.error) {
-    console.error(result.error.message);
-    process.exit(1);
-  }
-  process.exit(result.status ?? 1);
+  const localWorkers = resolveLocalWorkers();
+  const concurrencyArgs =
+    !hasExplicitConcurrency && localWorkers !== undefined
+      ? [`--test-concurrency=${localWorkers}`]
+      : [];
+  const exitCode = await withDevSlot(
+    "heavy",
+    () => {
+      const result = spawnSync(
+        process.execPath,
+        ["--test", ...concurrencyArgs, ...parsed.extraArgs, ...selected],
+        { cwd: root, stdio: "inherit" },
+      );
+      if (result.error) {
+        console.error(result.error.message);
+        return 1;
+      }
+      return result.status ?? 1;
+    },
+    { command: "run-script-tests", cwd: root },
+  );
+  process.exit(exitCode);
 }

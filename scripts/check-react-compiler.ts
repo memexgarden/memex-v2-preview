@@ -18,6 +18,7 @@ import {
   type SkippedFunction,
   type WorkerSummary,
 } from "./check-react-compiler-worker.ts";
+import { resolveLocalWorkers } from "./dev-slot.ts";
 
 const defaultRoot = fileURLToPath(new URL("..", import.meta.url));
 const workerUrl = new URL("./check-react-compiler-worker.ts", import.meta.url);
@@ -72,7 +73,10 @@ export function resolveWorkerCount(
     requested = parsed;
   } else {
     const cores = availableParallelism();
-    requested = env.CI === "true" ? cores : Math.min(cores, 4);
+    requested =
+      env.CI === "true"
+        ? cores
+        : (resolveLocalWorkers(env) ?? Math.min(cores, 4));
   }
   if (fileCount <= WORKER_THRESHOLD) {
     return 1;
