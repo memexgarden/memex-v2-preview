@@ -46,7 +46,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.noLinksMessage).toBeVisible();
       await expect(sharing.permissionSelect).toHaveText("Read Access");
 
@@ -84,7 +84,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await sharing.choosePermission("Collaboration Access");
       await sharing.createLinkButton.click();
@@ -119,7 +119,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
       const address = await linkAddress(sharing);
@@ -161,7 +161,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
 
@@ -190,7 +190,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
       await interruptViewSharingChanges(browser);
@@ -267,7 +267,7 @@ describe("share a view by link", () => {
       const appShell = new AppShellPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
       await expect
@@ -277,7 +277,7 @@ describe("share a view by link", () => {
       await browser.reload();
       await expect(appShell.accountMenuButton).toBeEnabled();
       await expect(appShell.accountMenuButton).toBeEnabled();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await expect(sharing.linkAddresses).toHaveCount(1);
       await expect(sharing.noLinksMessage).toBeHidden();

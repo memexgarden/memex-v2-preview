@@ -386,7 +386,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
     /pnpm run test:browser --forbid-only (--shard=[^\n]+)/,
   )![1]!;
 
-  assert.deepEqual(shards, ["1", "2", "3", "4"]);
+  assert.deepEqual(shards, ["1", "2", "3"]);
   const unsharded = runBrowser("--forbid-only");
   const sharded = shards.flatMap((shard) =>
     runBrowser(
@@ -398,7 +398,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
   assert.deepEqual([...sharded].sort(), [...unsharded].sort());
 
   for (const bad of [
-    ["--shard=5/4"],
+    ["--shard=4/3"],
     ["--shard=3/2"],
     ["--shard=1/2", "--shard=2/2"],
   ]) {
