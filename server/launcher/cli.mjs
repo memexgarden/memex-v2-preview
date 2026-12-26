@@ -380,7 +380,9 @@ const main = Effect.fnUntraced(function* () {
           noDeps: false,
         });
         if (flags["no-seed"] !== true && flags["skip-seed"] !== true) {
-          yield* seedLocalDemoSearch(config);
+          yield* seedLocalDemoSearch(config, {
+            items: flags["no-demo-search"] !== true,
+          });
         }
         process.stdout.write(
           `[launcher] Memex native backend ready — Auth: :${config.ports.auth}, Server: :${config.ports.server}, Functions: :${config.ports.functionsAlwaysOn}/:${config.ports.functionsServerless}, Storage: :${config.ports.storageGateway}, REST/Realtime: :${config.ports.gateway}, Postgres: :${config.ports.postgres}, Object storage: :${config.ports.objectStorage}.\n`,

@@ -88,6 +88,8 @@ Options:
   --web               (build, up) Rebuild the web app
   --refresh           (up, refresh) Copy every part again, even when the namespace has it
   --no-seed           (up) Skip seeding reusable test accounts on startup
+  --no-demo-search    (up) Leave the landing demo items out of the search index.
+                      Indexing them takes most of the first start.
   --no-optional       (up) Do not download the optional programs (ffmpeg, muse)
   --reseed            (up, seed) Recreate seeded test accounts even if already seeded
   --cache-dir <dir>   Program binaries (default: .cache/native-backend/programs of
@@ -320,6 +322,7 @@ async function up(namespace, flags) {
         "--port-offset",
         String(offset),
         ...(flags["no-optional"] ? ["--no-optional"] : []),
+        ...(flags["no-demo-search"] ? ["--no-demo-search"] : []),
       ],
       { env: launcherEnv() },
     );

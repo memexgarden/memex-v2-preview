@@ -32,6 +32,11 @@ async function main() {
     request: new Request(env.MEMEX_API_URL),
   };
   const { db, storage } = deps;
+  const qdrant = storage.searchQdrant;
+  if (!qdrant) throw new Error("Demo search requires local Qdrant");
+  await runBoundaryEffect(qdrant.ensureCollection());
+  if (process.argv.includes("--collection-only")) return;
+
   const { data: library, error } = await db
     .from("user_content_entities")
     .select("id, content_entities!inner(id, type, external_id, metadata)")
@@ -40,9 +45,6 @@ async function main() {
   if (error) throw error;
   if (!library.length) return;
 
-  const qdrant = storage.searchQdrant;
-  if (!qdrant) throw new Error("Demo search requires local Qdrant");
-  await runBoundaryEffect(qdrant.ensureCollection());
   let indexed = 0;
   for (const { id: libraryId, content_entities: entity } of library) {
     const { id, type, external_id, metadata } = entity;
