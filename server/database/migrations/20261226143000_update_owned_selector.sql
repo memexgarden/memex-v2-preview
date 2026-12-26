@@ -52,14 +52,23 @@ begin
         return;
     end if;
 
-    -- The save of a note gives a description the type 'selector'. The library
-    -- reads only that type, so a move keeps it.
-    link_kind := case when selector_kind in (
-        'transcript_chunk', 'text_chunk', 'title', 'description', 'summary', 'image_description'
-    ) and not exists (
-        select 1 from public.content_entities_relationships
-        where source_id = p_selector_id and relationship_type = 'selector'
-    ) then 'chunks' else 'selector' end;
+    -- A stored chunk of a page has the type 'chunks'. The save of a note gives
+    -- its description the type 'selector', and the library reads only that type
+    -- or no type. So a description changes to 'chunks' only when it was a chunk.
+    link_kind := case
+        when selector_kind in ('transcript_chunk', 'text_chunk') then 'chunks'
+        when selector_kind in ('title', 'description', 'summary', 'image_description')
+            and exists (
+                select 1 from public.content_entities_relationships
+                where source_id = p_selector_id and relationship_type = 'chunks'
+            )
+            and not exists (
+                select 1 from public.content_entities_relationships
+                where source_id = p_selector_id
+                  and (relationship_type is null or relationship_type = 'selector')
+            ) then 'chunks'
+        else 'selector'
+    end;
     if p_target_id is not null then
         perform public.memex_replace_content_relationship_target(
             p_selector_id, p_target_id, link_kind

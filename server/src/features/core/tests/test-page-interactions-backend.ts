@@ -11,12 +11,12 @@ import { composePageInteractionsStorage } from "@app/common/features/core/live/c
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import type { DeleteContentEntityInput } from "@app/common/features/page-interactions/handlers/types";
 import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
-import type { BackendDatabase } from "../../core/database/database";
-import { createBackendStorage } from "../../core/live/backend-storage";
-import { openObjectStorage } from "../../core/live/object-storage";
-import type { TestBackend, TestUser } from "../../core/tests/api";
-import { createTestBackendServices } from "../../core/tests/test-services";
-import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
+import type { BackendDatabase } from "../database/database";
+import { createBackendStorage } from "../live/backend-storage";
+import { openObjectStorage } from "../live/object-storage";
+import type { TestBackend, TestUser } from "./api";
+import { createTestBackendServices } from "./test-services";
+import { createTestBackendWorkflows } from "./test-workflows";
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
 import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
 
@@ -24,7 +24,7 @@ import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
 const { expected } = JSON.parse(
   readFileSync(
     new URL(
-      "../testing/pdf-fixtures/2406.00693v2/recording.json",
+      "../../page-interactions/testing/pdf-fixtures/2406.00693v2/recording.json",
       import.meta.url,
     ),
     "utf8",

@@ -9,7 +9,7 @@ import {
   owner,
   reader,
   useDeleteBackend,
-} from "./test-delete-backend";
+} from "../../core/tests/test-page-interactions-backend";
 
 useDeleteBackend(createTestBackend);
 

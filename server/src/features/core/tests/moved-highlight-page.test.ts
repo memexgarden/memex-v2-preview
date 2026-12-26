@@ -17,7 +17,7 @@ import {
   owner,
   quote,
   useDeleteBackend,
-} from "../../page-interactions/logic/test-delete-backend";
+} from "./test-page-interactions-backend";
 
 useDeleteBackend(createTestBackend);
 
@@ -184,6 +184,30 @@ it("the library card of the note shows the page of its description after a move"
   const destination = await addPage();
   await moveTo(id, destination);
   expect(await readCard()).toBe(destination);
+
+  await moveTo(id);
+  expect(await readCard()).toBeUndefined();
+  await moveTo(id, page);
+  expect(await readCard()).toBe(page);
+
+  // An older page link has no type.
+  await backend.db.query(
+    "update public.content_entities_relationships set relationship_type = null where source_id = $1",
+    [id],
+  );
+  await moveTo(id, destination);
+  expect(await readCard()).toBe(destination);
+});
+
+it("a moved chunk of a page keeps the link type of a chunk", async () => {
+  const { id } = await addHighlight("description");
+  await backend.db.query(
+    "update public.content_entities_relationships set relationship_type = 'chunks' where source_id = $1",
+    [id],
+  );
+  const destination = await addPage();
+  await moveTo(id, destination);
+  expect(await readLinks(id)).toEqual([`chunks:${destination}`]);
 });
 
 it.each(["move", "clear"])(
