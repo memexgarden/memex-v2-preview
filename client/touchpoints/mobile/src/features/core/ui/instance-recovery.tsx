@@ -1,10 +1,4 @@
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  useColorScheme,
-  View,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { NativeLogicProvider } from "~/features/core/logic/native-logic-context";
 import { useNativeLogic } from "~/features/core/logic/use-native-logic";
 import {
@@ -22,6 +16,7 @@ import {
 } from "~/features/core/ui/tokens";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { MobileInstanceBootFailure } from "~/features/core/types";
+import { useSystemColorScheme } from "./use-system-color-scheme";
 import {
   InstanceRecoveryLogic,
   formatMobileInstanceHost,
@@ -37,7 +32,7 @@ export function MobileInstanceRecovery({
 }) {
   const colorTheme = resolveMobileInstanceRecoveryColorTheme(
     failure,
-    useColorScheme(),
+    useSystemColorScheme(failure.services.appLifecycle),
   );
   return (
     <NativeLogicProvider logger={logger}>

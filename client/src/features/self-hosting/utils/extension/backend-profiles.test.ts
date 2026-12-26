@@ -134,6 +134,28 @@ describe("default server", () => {
     });
   });
 
+  it.each(["cancel", "timeout"])("stops discovery on %s", async (end) => {
+    runtime.addServer(LAB_ORIGIN, LAB_ID);
+    const release = browser.holdDiscovery(LAB_ORIGIN);
+    configure({ hostedAppOrigin: LAB_ORIGIN });
+    const owner = new AbortController();
+    const pending = runBoundaryEffect(loadBackendProfileStore(), {
+      signal: owner.signal,
+    });
+    const request = await browser.discoveryStarted(LAB_ORIGIN);
+    const failure = expect(pending).rejects.toThrow(
+      end === "timeout" ? "did not answer within 15 seconds" : undefined,
+    );
+    if (end === "timeout") await vi.advanceTimersByTimeAsync(15_000);
+    else owner.abort();
+    try {
+      await failure;
+      expect(request?.aborted).toBe(true);
+    } finally {
+      release();
+    }
+  });
+
   it("follows a new default server unless another server is active", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
     runtime.addServer(LAB_ORIGIN, LAB_ID);

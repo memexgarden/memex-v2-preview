@@ -11,65 +11,29 @@ import {
   preloadMobileStorageSync,
   setupStorage,
 } from "~/features/core/live/setup-storage";
-import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getBootKeyStorage } from "./boot-storage";
+import { InstanceSetupBackgroundLogic } from "~/features/self-hosting/logic/instance-setup-background-logic";
+import { ExpoMobileInstanceService } from "~/features/self-hosting/services/expo-mobile-instance-service";
+import { MobileInstanceStorage } from "~/features/self-hosting/storage/mobile-instance-storage";
 import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
-import {
-  readMobileInstance,
-  rememberMobileInstance,
-  storeSelectedMobileOrigin,
-} from "~/features/core/live/backend-instance-storage";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
-function resolveBundledMobileInstance(selected: string | null) {
-  const runtime = createNativeRuntimeService();
-  const defaultOrigin = runtime.getNativeMobilePublicOrigin();
-  const origin =
-    selected == null ? defaultOrigin : normalizeMemexPublicOrigin(selected);
-  const usesBundledConfig =
-    origin === defaultOrigin &&
-    (origin === HOSTED_MEMEX_PUBLIC_ORIGIN ||
-      (!runtime.shouldUseProductionBackend() &&
-        new URL(origin).protocol === "http:"));
-  return { runtime, defaultOrigin, origin, usesBundledConfig };
-}
-
-async function resolveMobileInstance(
-  selected: string | null,
-  useCache: boolean,
-) {
-  const { runtime, defaultOrigin, origin, usesBundledConfig } =
-    resolveBundledMobileInstance(selected);
-  if (usesBundledConfig)
-    return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
-
-  let instance = useCache ? await readMobileInstance(origin) : null;
-  if (!instance) {
-    const { discoverMemexInstance } =
-      await import("@app/common/features/self-hosting/utils/discover-instance");
-    instance = await discoverMemexInstance(origin);
-    await rememberMobileInstance(instance);
-  }
-  const { createMemexWebRuntimeConfig } =
-    await import("@app/common/features/self-hosting/utils/runtime-config");
-  return {
-    runtime: createNativeRuntimeService(
-      instance,
-      createMemexWebRuntimeConfig(instance),
-    ),
-    instance: {
-      defaultOrigin,
-      selectedOrigin: origin === defaultOrigin ? null : origin,
-    },
-  };
-}
+const instanceSetup = new InstanceSetupBackgroundLogic({
+  createNativeRuntimeService,
+  storage: new MobileInstanceStorage({
+    asyncStorage: AsyncStorage,
+    getBootKeyStorage,
+  }),
+  service: new ExpoMobileInstanceService({ reloadAppAsync }),
+});
 
 /** Sets up without awaiting when boot keys are in MMKV and the bundled instance config applies; otherwise null. */
 export function setupDependenciesForInstanceSync(): AppDependencies | null {
   const startup = preloadMobileStorageSync();
   if (!startup || startup.selectedOrigin !== null) return null;
   const { runtime, defaultOrigin, usesBundledConfig } =
-    resolveBundledMobileInstance(null);
+    instanceSetup.resolveBundledMobileInstance(null);
   return usesBundledConfig
     ? setupDependencies(runtime, startup, {
         defaultOrigin,
@@ -83,9 +47,8 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
   let startup: Awaited<ReturnType<typeof preloadMobileStorage>> | undefined;
   try {
     startup = await preloadMobileStorage();
-    const { runtime, instance } = await resolveMobileInstance(
+    const { runtime, instance } = await instanceSetup.resolveStartupInstance(
       startup.selectedOrigin,
-      true,
     );
     return {
       status: "ready",
@@ -111,20 +74,10 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
       services,
       mobileInstance: new MobileInstanceBackgroundLogic({
         ...instance,
-        selectInstance: selectMobileInstance,
+        selectInstance: instanceSetup.remoteInterface.selectInstance,
       }).remoteInterface,
     };
   }
-}
-
-/** Switch the running app to this server, or pass null for the deployment default. */
-async function selectMobileInstance(
-  publicOrigin: string | null,
-): Promise<void> {
-  const { instance } = await resolveMobileInstance(publicOrigin, false);
-  await storeSelectedMobileOrigin(instance.selectedOrigin);
-  // Recreate WebViews, background jobs, and auth clients together on the new instance.
-  await reloadAppAsync("Memex instance changed");
 }
 
 function setupDependencies(
@@ -154,7 +107,10 @@ function setupDependencies(
     background: setupBackgrounds(
       services,
       storage,
-      instance && { ...instance, selectInstance: selectMobileInstance },
+      instance && {
+        ...instance,
+        selectInstance: instanceSetup.remoteInterface.selectInstance,
+      },
     ),
     services,
     preloadedTheme: startup?.preloadedTheme,

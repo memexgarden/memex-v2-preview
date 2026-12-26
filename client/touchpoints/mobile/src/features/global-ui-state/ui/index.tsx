@@ -7,8 +7,6 @@ import {
 } from "~/features/core/ui/native-app-context";
 import type { AppDependencies } from "~/features/core/types";
 
-export { useAppContext } from "~/features/core/ui/native-app-context";
-
 export type Props = React.PropsWithChildren<{ dependencies: AppDependencies }>;
 
 export const AppProvider: React.FC<Props> = ({ children, dependencies }) => {

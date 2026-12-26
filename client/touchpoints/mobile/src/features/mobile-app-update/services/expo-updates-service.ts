@@ -1,10 +1,24 @@
-import * as ExpoUpdates from "expo-updates";
+import type * as ExpoUpdates from "expo-updates";
 import type { ExpoUpdatesServiceInterface, ExpoUpdatesSnapshot } from "./types";
 
 export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
+  private snapshot?: {
+    context: typeof ExpoUpdates.latestContext;
+    value: ExpoUpdatesSnapshot;
+  };
+
   constructor(
     private readonly deps: {
-      updates: typeof ExpoUpdates;
+      updates: Pick<
+        typeof ExpoUpdates,
+        | "isEnabled"
+        | "isEmergencyLaunch"
+        | "latestContext"
+        | "addUpdatesStateChangeListener"
+        | "checkForUpdateAsync"
+        | "fetchUpdateAsync"
+        | "reloadAsync"
+      >;
       isDevelopment: boolean;
     },
   ) {}
@@ -15,6 +29,34 @@ export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
       this.deps.updates.isEnabled &&
       !this.deps.updates.isEmergencyLaunch
     );
+  }
+
+  getSnapshot(): ExpoUpdatesSnapshot {
+    const context = this.deps.updates.latestContext;
+    if (this.snapshot?.context !== context) {
+      this.snapshot = {
+        context,
+        value: {
+          isStartupProcedureRunning: context.isStartupProcedureRunning,
+          isUpdateAvailable: context.isUpdateAvailable,
+          isUpdatePending: context.isUpdatePending,
+          isChecking: context.isChecking,
+          isDownloading: context.isDownloading,
+          availableUpdate: context.latestManifest ?? context.rollback,
+          downloadedUpdate: context.downloadedManifest ?? context.rollback,
+          checkError: context.checkError,
+          downloadError: context.downloadError,
+          lastCheckForUpdateTimeSinceRestart: context.lastCheckForUpdateTime,
+        },
+      };
+    }
+    return this.snapshot.value;
+  }
+
+  subscribeToSnapshot(listener: () => void): () => void {
+    const subscription =
+      this.deps.updates.addUpdatesStateChangeListener(listener);
+    return () => subscription.remove();
   }
 
   async checkForUpdate(): Promise<{ isAvailable: boolean }> {
@@ -43,8 +85,4 @@ export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
       },
     });
   }
-}
-
-export function useExpoUpdatesSnapshot(): ExpoUpdatesSnapshot {
-  return ExpoUpdates.useUpdates();
 }

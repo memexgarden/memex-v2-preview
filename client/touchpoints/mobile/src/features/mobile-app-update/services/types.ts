@@ -13,6 +13,9 @@ export interface ExpoUpdatesSnapshot {
 
 export interface ExpoUpdatesServiceInterface {
   isAvailable(): boolean;
+  /** Returns the same object until the state of an update changes. */
+  getSnapshot(): ExpoUpdatesSnapshot;
+  subscribeToSnapshot(listener: () => void): () => void;
   checkForUpdate(): Promise<{ isAvailable: boolean }>;
   fetchUpdate(): Promise<{ isNew: boolean }>;
   reload(params: {
@@ -25,6 +28,7 @@ export interface AppLifecycleServiceInterface {
   isActive(): boolean;
   subscribe(listener: (isActive: boolean) => void): () => void;
   getSystemColorScheme(): "light" | "dark" | null | undefined;
+  subscribeToSystemColorScheme(listener: () => void): () => void;
   subscribeWhenActive(listener: () => void): () => void;
   runAfterInteractions(listener: () => void): void;
   runAfterPaint(listener: () => void): void;
