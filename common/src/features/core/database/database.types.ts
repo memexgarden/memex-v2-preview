@@ -8378,6 +8378,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      update_owned_selector: {
+        Args: {
+          p_metadata: Json;
+          p_move: boolean;
+          p_selector_id: string;
+          p_target_id?: string;
+        };
+        Returns: undefined;
+      };
       update_view_with_ai: {
         Args: {
           p_ai_filters?: Json;

@@ -1,0 +1,61 @@
+-- A retried move and an edit can arrive from different devices. Lock the
+-- owned highlight before either operation reads or changes its page links.
+create function public.update_owned_selector(
+    p_selector_id uuid,
+    p_metadata jsonb,
+    p_move boolean,
+    p_target_id uuid default null
+) returns void
+language plpgsql
+security invoker
+set search_path = pg_catalog
+as $$
+declare
+    selector_kind text;
+    link_kind text;
+begin
+    select metadata ->> 'selector_type' into selector_kind
+    from public.content_entities
+    where id = p_selector_id and type = 'selector'
+      and user_id = memex.request_user_id()
+    for no key update;
+    if not found then
+        raise exception 'Highlight is not accessible' using errcode = '42501';
+    end if;
+
+    if jsonb_typeof(p_metadata) is distinct from 'object'
+       or p_move is null or (not p_move and p_target_id is not null)
+       or p_metadata ?| array['selector_type', 'target_id'] then
+        raise exception 'Invalid highlight edit' using errcode = '22023';
+    end if;
+
+    if p_metadata <> '{}'::jsonb then
+        perform public.memex_write_content_entity_metadata(
+            p_selector_id, '{}'::jsonb, p_metadata,
+            array(select jsonb_object_keys(p_metadata)), now()
+        );
+    end if;
+
+    if not p_move then
+        return;
+    end if;
+
+    link_kind := case when selector_kind in (
+        'transcript_chunk', 'text_chunk', 'title', 'description', 'summary', 'image_description'
+    ) then 'chunks' else 'selector' end;
+    if p_target_id is null then
+        delete from public.content_entities_relationships
+        where source_id = p_selector_id
+          and relationship_type = link_kind::public.content_entity_relationship_type;
+    else
+        perform public.memex_replace_content_relationship_target(
+            p_selector_id, p_target_id, link_kind
+        );
+    end if;
+end;
+$$;
+
+revoke all on function public.update_owned_selector(uuid, jsonb, boolean, uuid)
+    from public, anon, service_role;
+grant execute on function public.update_owned_selector(uuid, jsonb, boolean, uuid)
+    to authenticated;
