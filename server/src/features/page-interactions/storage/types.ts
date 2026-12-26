@@ -6,10 +6,12 @@ import type {
   StoredQuotedEntity,
 } from "../types";
 import type {
+  TagEntity,
   TweetContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { Database } from "@app/common/features/core/database/database.types";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export interface PageInteractionsObjectStorageInterface {
   createSignedUploadUrl(params: {
@@ -42,7 +44,6 @@ export type CommonPageOperations = Pick<
   | "deleteSelectorByContentId"
   | "saveContentEntity"
   | "patchContentEntityMetadata"
-  | "findOrdinaryTagsByNames"
   | "getUserLibraryEntryIdForContentId"
   | "setUserSelectorColor"
   | "updateContentEntity"
@@ -57,7 +58,6 @@ export type CommonPageOperations = Pick<
   | "getSearchChunkMatchContexts"
   | "getPdfSearchSnippets"
   | "findContentInUserLibraryByExternalId"
-  | "createTagEntity"
   | "upsertExternalTagEntity"
   | "deleteTagEntity"
   | "updateTagEntity"
@@ -67,7 +67,6 @@ export type CommonPageOperations = Pick<
   | "addTagRelationship"
   | "addTagToContentEntity"
   | "removeTagFromContentEntity"
-  | "saveAnnotationWithRelationships"
   | "setAnnotationPrivate"
   | "getPageAnnotationsForServiceUser"
   | "getReferencesForUserLibraryEntry"
@@ -91,16 +90,40 @@ export type CommonPageOperations = Pick<
   | "hybridSearch"
 >;
 
+type CommonSaveAnnotation =
+  CommonPageInteractionsStorage["saveAnnotationWithRelationships"];
+
+/** The save that all runtimes use, on the given client. */
+export type SaveAnnotation = (
+  db: BackendDatabaseClient,
+  ...args: Parameters<CommonSaveAnnotation>
+) => ReturnType<CommonSaveAnnotation>;
+
+export type SaveAnnotationParams = Parameters<CommonSaveAnnotation>[0] & {
+  /** Pages of a linked text segment that the user cannot open. */
+  closedPageIds: string[];
+};
+
+export type SegmentPages = { segmentId: string; pageIds: string[] };
+
 /** The operations that the backend Storage offers as Effects. */
 export type CommonPageLookups = Pick<
   CommonPageInteractionsStorage,
-  "lookupContentEntityIdForSave"
+  "createTagEntity" | "lookupContentEntityIdForSave"
 >;
 
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
   lookupContentEntityIdForSave(
     ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
   ): Effect.Effect<string | null, unknown>;
+  findOrdinaryTagsByNames(
+    userId: string,
+    names: string[],
+  ): Effect.Effect<Map<string, TagEntity>, unknown>;
+  createTagEntity(
+    tag: TagEntity,
+    userId: string,
+  ): Effect.Effect<{ id: string }, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];
@@ -117,6 +140,12 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   listContentEntityLookupRows(
     contentEntityIds: string[],
   ): Effect.Effect<ContentEntityLookupRow[], unknown>;
+  /** The rows that a user owns for one item, the oldest first. */
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown>;
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];
@@ -190,6 +219,30 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     threadId: string;
   }): Effect.Effect<string[], unknown>;
+  /**
+   * The items that the user can open: own items, items without an owner, the
+   * library, shared items and items of shared views. A view with a text query
+   * gives no access here, because only the search index knows its items. See
+   * `isShownInSharedKeywordView`.
+   */
+  listAccessibleContentIds(params: {
+    userId: string;
+    contentIds: string[];
+  }): Effect.Effect<string[], unknown>;
+  saveAnnotationWithRelationships(
+    params: SaveAnnotationParams,
+  ): Effect.Effect<void, unknown>;
+  listSegmentPages(params: {
+    userId: string;
+    referenceIds: string[];
+  }): Effect.Effect<SegmentPages[], unknown>;
+  listLinkedContentIds(sourceId: string): Effect.Effect<string[], unknown>;
+  listNotesThatLinkTo(
+    contentEntityId: string,
+  ): Effect.Effect<
+    Array<{ user_id: string | null; private: boolean }>,
+    unknown
+  >;
   saveSelectorTarget(params: {
     selectorId: string;
     targetId: string;

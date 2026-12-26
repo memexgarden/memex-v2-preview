@@ -62,6 +62,7 @@ export function setupCoreBackgroundModules(
     }),
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: deps.webExtAPIs.storage.local,
+      locks: navigator.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: deps.webExtAPIs.storage.local,
@@ -417,8 +418,8 @@ export function setupCoreBackgroundModules(
     ).module,
     userProfile: new UserProfileBackgroundLogic(deps),
     libraryResources: new LibraryResourcesBackgroundLogic(deps),
-    // Outside the extension the alarms API is a no-op mock, so there is
-    // no sync schedule to reconcile.
+    // Only the extension has an alarms API, so there is no sync schedule to
+    // reconcile elsewhere.
     kindleImport: Object.assign(kindleImport.module, {
       refreshForCurrentUser: async () => {
         if (!isExtensionServiceWorker) return;

@@ -116,7 +116,7 @@ describe("visits", () => {
 describe("grants", () => {
   test("reads the active grants of one or more resources", async () => {
     expect(
-      await run([[viewer], [writer], [viewer], [writer]], async (storage) => [
+      await run([[viewer], [writer], [viewer]], async (storage) => [
         await runBoundaryEffect(
           storage.listActiveGrantsForResource("resource-1"),
         ),
@@ -126,9 +126,7 @@ describe("grants", () => {
         await runBoundaryEffect(
           storage.listActiveGrantsForResources([" a ", "a", "", "b"]),
         ),
-        await storage.listActiveWriterGrantsForResources([" a ", "a", "b"]),
         await runBoundaryEffect(storage.listActiveGrantsForResources([" "])),
-        await storage.listActiveWriterGrantsForResources([]),
       ]),
     ).toMatchInlineSnapshot(`
       {
@@ -136,7 +134,6 @@ describe("grants", () => {
           "GET shared_resource_grants?select=*&shared_resource_id=eq.resource-1&revoked_at=is.null&order=created_at.asc",
           "GET shared_resource_grants?select=*&shared_resource_id=eq.resource-1&role=eq.writer&revoked_at=is.null&order=created_at.asc",
           "GET shared_resource_grants?select=*&shared_resource_id=in.(a,b)&revoked_at=is.null&order=created_at.asc",
-          "GET shared_resource_grants?select=*&shared_resource_id=in.(a,b)&role=eq.writer&revoked_at=is.null&order=created_at.asc",
         ],
         "result": [
           [
@@ -160,14 +157,6 @@ describe("grants", () => {
               "role": "viewer",
             },
           ],
-          [
-            {
-              "created_at": "2026-02-01T00:00:00Z",
-              "id": "grant-new",
-              "role": "writer",
-            },
-          ],
-          [],
           [],
         ],
       }

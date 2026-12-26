@@ -243,3 +243,61 @@ it("shows no failed View deletion to the next account", async () => {
     deletingViewId: null,
   });
 });
+
+it.each(["same", "next"] as const)(
+  "reports a queued deletion failure after restart with the %s account active",
+  async (account) => {
+    const page = await setup("link");
+    const { logic } = page;
+    const view = logic.state.views[0]!;
+    const requests = page.holdRequests("POST", ["delete_view_with_ai"]);
+    const deletion = logic.deleteView(view);
+    await page.confirm();
+    await expect.poll(() => logic.state.deletingViewId).toBe(view.id);
+    expect(requests).toHaveLength(0);
+
+    await logic.cleanup();
+    await logic.initialize();
+    page.removal.finish();
+    await expect.poll(() => requests.length).toBe(1);
+    if (account === "next") await page.signInSecondAccount();
+    logic.openCreateModal({ titleDraft: "Replacement" });
+    requests[0]!.fail();
+    await Promise.all([page.finished, deletion]);
+
+    await expect.poll(page.reports).toEqual(["View deletion failed"]);
+    expect(page.messages).toEqual(
+      account === "same" ? ["The View could not be deleted. Try again."] : [],
+    );
+    expect(await page.titles()).toEqual([view.title]);
+    expect(logic.state).toMatchObject({
+      titleDraft: "Replacement",
+      createError: null,
+      deletingViewId: null,
+    });
+  },
+);
+
+it("captures a failed save after teardown without notifying the next account", async () => {
+  const page = await setupViewsPage();
+  const { reports, messages } = collectResults(page);
+  const requests = page.holdRequests("POST", ["create_view_with_ai"]);
+  page.logic.openCreateModal({ titleDraft: "First" });
+  const save = page.logic.createView();
+  await expect.poll(() => requests.length).toBe(1);
+
+  await page.logic.cleanup();
+  await page.signInSecondAccount();
+  await page.logic.initialize();
+  page.logic.openCreateModal({ titleDraft: "Replacement" });
+  requests[0]!.fail();
+  await save;
+
+  await expect.poll(reports).toEqual(["View save failed"]);
+  expect(messages).toEqual([]);
+  expect(await page.titles()).toEqual([]);
+  expect(page.logic.state).toMatchObject({
+    titleDraft: "Replacement",
+    createError: null,
+  });
+});

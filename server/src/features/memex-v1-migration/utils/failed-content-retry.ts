@@ -140,6 +140,8 @@ export function retryFailedContentItems(
       };
     }
 
+    // The import leaves out the pages with a recorded error.
+    for (const id of retryContentIds) context.progress.itemFailures.delete(id);
     yield* persistContent(context, {
       run,
       projection: {

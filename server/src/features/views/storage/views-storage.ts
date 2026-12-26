@@ -7,7 +7,11 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import {
+  readAllRowsEffect,
+  READ_PAGE_SIZE,
+  readPostgrestEffect,
+} from "~/features/core/storage/backend-read-query";
 import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import { writePostgrestEffect } from "~/features/core/utils/postgrest-write";
 import type {
@@ -171,6 +175,39 @@ export class ViewsStorage {
         .abortSignal(signal)
         .maybeSingle(),
     );
+  }
+
+  // The runtime cannot execute memex_user_can_read_tag. Page both sources
+  // of access and fetch only the fields needed for the note check.
+  listAccessibleViewScopes(
+    userId: string,
+  ): Effect.Effect<Pick<ViewRow, "id" | "user_id" | "scope">[], unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const owned = yield* readAllRowsEffect(({ afterId, signal }) =>
+        db
+          .from("views")
+          .select("id,user_id,scope")
+          .eq("user_id", userId)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      const granted = yield* readAllRowsEffect(({ afterId, signal }) =>
+        db
+          .from("shared_resource_grants")
+          .select("id,shared_resources!inner(views!inner(id,user_id,scope))")
+          .eq("grantee_user_id", userId)
+          .is("revoked_at", null)
+          .eq("shared_resources.resource_type", "view")
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return [...owned, ...granted.map((row) => row.shared_resources.views)];
+    });
   }
 
   listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown> {

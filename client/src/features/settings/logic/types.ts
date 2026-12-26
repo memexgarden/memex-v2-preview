@@ -47,7 +47,10 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
     settings: UserSettings,
     options?: ExpectedAccount,
   ): Promise<UserSettings>;
-  updateActionRibbonOrder(order: ActionRibbonItemId[]): Promise<UserSettings>;
+  updateActionRibbonOrder(
+    order: ActionRibbonItemId[],
+    options?: ExpectedAccount,
+  ): Promise<UserSettings>;
   saveOpenRouterApiKey(
     openRouterApiKey: string,
     options?: ExpectedAccount,
@@ -56,6 +59,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
   manageXSync(
     input: ManageXSyncInput,
     options?: ExpectedAccount,
+    rpcOptions?: RpcCallOptions,
   ): Promise<ManageXSyncOutput>;
   getXDeveloperCredentialStatus(): Promise<XDeveloperCredentialStatus>;
   saveXDeveloperCredentials(
@@ -81,7 +85,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
   /** The full MCP API key, which onboarding shows so the user can copy it. */
   getMcpApiKey(): Promise<{ apiKey: string | null }>;
   /** Records the first time the signed-in user opened the Memex mobile app. */
-  markMobileAppSeen(): Promise<void>;
+  markMobileAppSeen(options?: ExpectedAccount): Promise<void>;
   uninstallSelf(): Promise<void>;
   clearLocalAuthToken(): Promise<void>;
   setLocalSetting(key: string, value: unknown): Promise<void>;

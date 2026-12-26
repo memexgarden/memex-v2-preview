@@ -43,6 +43,7 @@ import {
   holdSaveRequest,
   publishSaveEvents,
   releaseSaveRequest,
+  reportUnqueuedSave,
   reportFailure,
   stageSaveRequest,
   withAnnotationWrite,
@@ -93,9 +94,11 @@ function submitSave<Input extends SaveContentFunctionInput>(
       draftSavedAt: options.draftSavedAt,
     } as const;
     const stage = yield* Effect.result(stageSaveRequest(deps, queued));
-    if (Result.isFailure(stage) && options.requiresQueue)
-      return yield* Effect.fail(stage.failure);
-    // Without storage the save still goes out, as it has no other way.
+    if (Result.isFailure(stage)) {
+      if (options.requiresQueue) return yield* Effect.fail(stage.failure);
+      // Without storage the save still goes out, as it has no other way.
+      reportUnqueuedSave(deps, stage.failure);
+    }
     const rowId = Result.isSuccess(stage) ? stage.success.id : undefined;
     const send = Effect.gen(function* () {
       const reply = yield* Effect.result(

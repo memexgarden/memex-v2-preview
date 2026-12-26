@@ -1,4 +1,5 @@
 import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import { DeletedContent } from "../utils/deleted-content";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
@@ -18,6 +19,7 @@ import { GlobalUINoteReferencesController } from "./global-ui-note-references-co
 import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
+import { GlobalUIUnsavedNotesController } from "./global-ui-unsaved-notes-controller";
 import { GlobalUINoteActionsController } from "./global-ui-note-actions-controller";
 import { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 import { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
@@ -50,6 +52,7 @@ export type GlobalUIParts = {
   optimisticNotes: GlobalUIOptimisticNotesController;
   noteSaveRequest: GlobalUINoteSaveRequestController;
   annotationSaveQueue: GlobalUIAnnotationSaveQueueController;
+  unsavedNotes: GlobalUIUnsavedNotesController;
   noteActions: GlobalUINoteActionsController;
   backgroundListeners: GlobalUIBackgroundListenersController;
   urlImports: GlobalUIUrlImportsController;
@@ -135,8 +138,12 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
     getSavedEntityForUnsavedReference: (...args) =>
       parts.noteReferences.getSavedEntityForUnsavedReference(...args),
+    getUnsavedAnnotationSaveEntries: (...args) =>
+      parts.unsavedNotes.getUnsavedAnnotationSaveEntries(...args),
+    hasUnsavedAnnotationSaveEntry: (...args) =>
+      parts.unsavedNotes.hasUnsavedAnnotationSaveEntry(...args),
     keepDraftOfSlowSave: (...args) =>
-      parts.annotationSaveQueue.keepDraftOfSlowSave(...args),
+      parts.unsavedNotes.keepDraftOfSlowSave(...args),
     holdTab: () => parts.tabGuards.holdTab(),
     hasInFlightSourceContentSave: (...args) =>
       parts.noteReferences.hasInFlightSourceContentSave(...args),
@@ -185,7 +192,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     remindWhenCreditsRunLow: (...args) =>
       parts.saveNotification.remindWhenCreditsRunLow(...args),
     removeUnsavedAnnotationSaveEntries: (...args) =>
-      parts.annotationSaveQueue.removeUnsavedAnnotationSaveEntries(...args),
+      parts.unsavedNotes.removeUnsavedAnnotationSaveEntries(...args),
     replaceLibraryResourceLoadState: (...args) =>
       parts.boot.replaceLibraryResourceLoadState(...args),
     reportContentChangesError: (...args) =>
@@ -256,7 +263,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     trackSavedContentProcessing: (...args) =>
       parts.contentProcessing.trackSavedContentProcessing(...args),
     upsertUnsavedAnnotationSaveEntry: (...args) =>
-      parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
+      parts.unsavedNotes.upsertUnsavedAnnotationSaveEntry(...args),
     withReleasableTab: (...args) => parts.tabGuards.withReleasableTab(...args),
     withTabBlockingEffect: (...args) =>
       parts.tabGuards.withTabBlockingEffect(...args),
@@ -268,6 +275,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       isClosed: () => host.getSignal().aborted,
       getUserId: () => host.getState().user?.id,
     }),
+    deletedContent: new DeletedContent(),
   };
   const parts: GlobalUIParts = {
     overlays: new GlobalUIOverlayController(deps),
@@ -288,6 +296,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     optimisticNotes: new GlobalUIOptimisticNotesController(deps),
     noteSaveRequest: new GlobalUINoteSaveRequestController(deps),
     annotationSaveQueue: new GlobalUIAnnotationSaveQueueController(deps),
+    unsavedNotes: new GlobalUIUnsavedNotesController(deps),
     noteActions: new GlobalUINoteActionsController(deps),
     backgroundListeners: new GlobalUIBackgroundListenersController(deps),
     urlImports: new GlobalUIUrlImportsController(deps),

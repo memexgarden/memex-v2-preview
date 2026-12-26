@@ -37,6 +37,7 @@ export const LinkedInPostTagPickerBridge = (
     inputs: {
       events: props.events,
       now: () => Date.now(),
+      getUserId: () => context.globalLogic.state.user?.id,
       overlayHost,
     },
   });

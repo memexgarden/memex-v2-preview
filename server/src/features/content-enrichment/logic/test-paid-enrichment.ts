@@ -45,6 +45,8 @@ export type EnrichmentFaults = {
   breaksImageReads?: boolean;
   refusesSummaries?: boolean;
   refusesTranscription?: boolean;
+  /** The transcription ends with the answer of the worker for no speech. */
+  hearsNoSpeech?: boolean;
   /** What the source of an image sends as its file. */
   imageFile?: Uint8Array;
   /** What the provider answers to the questions about speakers. */
@@ -133,6 +135,9 @@ function createPaidProviders(faults: EnrichmentFaults) {
       calls.transcripts += 1;
       if (faults.refusesTranscription) {
         throw new Error("Upstream transcription failed with status 503");
+      }
+      if (faults.hearsNoSpeech) {
+        return { text: "", segments: [], transcription_info: { duration: 0 } };
       }
       return transcriptionResponse;
     },

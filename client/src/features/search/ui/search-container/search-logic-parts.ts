@@ -75,10 +75,7 @@ export function createSearchLogicParts({
   const view = createSearchViewSettings({
     ...core,
     clearSummarySelection: () => keyboard.clearSummarySelection(),
-    handleSelectSummary: (entity) => keyboard.selectSummaryFromCard(entity),
-    handleSelect: (...args) => keyboard.handleSelect(...args),
-    applySearchFilterUpdates: (...args) =>
-      filterUpdates.applySearchFilterUpdates(...args),
+    filterUpdates: () => filterUpdates,
     persist: () => persist,
   });
   const related = createSearchRelatedContent({
@@ -289,6 +286,7 @@ export function createSearchLogicParts({
     clearSummarySelection: () => keyboard.clearSummarySelection(),
     loadTriggers: () => loadTriggers,
     filterOptions: () => filterOptions,
+    inbox: () => inbox,
     views: () => views,
     query: () => query,
     mobileShare: () => mobileShare,

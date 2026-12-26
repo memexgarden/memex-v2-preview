@@ -59,7 +59,10 @@ export const getSearchFilterAndShareFlags = ({
     : isPageScopeSelected
       ? state.query.trim().length > 0 ||
         state.relevanceThreshold !== DEFAULT_SEARCH_RELEVANCE_THRESHOLD
-      : hasActiveSearchFilters;
+      : hasActiveSearchFilters ||
+        // A shared link cannot hold these two filters.
+        state.selectedDomains.length > 0 ||
+        state.selectedNamedEntityIds.length > 0;
   const sharedContentTypeScope = sharedBaseDefinition?.contentTypes;
   return {
     isPageScopeSelected,

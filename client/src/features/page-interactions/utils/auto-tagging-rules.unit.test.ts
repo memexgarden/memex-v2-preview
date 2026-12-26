@@ -24,7 +24,10 @@ function setupOperations() {
   const context = {
     deps: {
       services: {
-        auth: { getCurrentUser: async () => ({ uid: "user-1" }) },
+        auth: {
+          getCurrentUser: async () => ({ uid: "user-1" }),
+          getCurrentSession: async () => ({ accessToken: "token-1" }),
+        },
         cloudFunctions: { callFunction },
       },
       storage: {
@@ -113,6 +116,6 @@ describe("auto-tagging reads", () => {
       ...library,
     });
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
-    expect(callFunction.mock.calls[0]).toHaveLength(2);
+    expect(callFunction.mock.calls[0][2]).toEqual({ accessToken: "token-1" });
   });
 });

@@ -100,8 +100,8 @@ const PAGE = `
         lifecycle: "external", uiCapabilities: createAppUICapabilities(),
       }, h(Page))));
   Object.assign(globalThis, {
-    showMessage: (message, options) =>
-      events.emitDetached({ type: "showError", errorCategory: "red", message, ...options }),
+    showMessage: (message) =>
+      events.emitDetached({ type: "showError", errorCategory: "red", message }),
     showNotice: (title) => toastManager.add({ type: "error", title, timeout: 0 }),
     setAccount: (id) => globalLogic.acceptAuthenticatedUser(id ? { id } : null),
     answerImageId: () => imageIdAnswer.resolve(),

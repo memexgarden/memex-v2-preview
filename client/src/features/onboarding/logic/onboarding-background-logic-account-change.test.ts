@@ -4,7 +4,7 @@ import {
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { startedPath } from "./test-onboarding-background-logic";
+import { settled, startedPath } from "./test-onboarding-background-logic";
 
 async function openTutorial() {
   const app = await setupSharedReadApp();
@@ -56,4 +56,40 @@ it("does not complete the save step of the next account", async () => {
 
   expect(await app.storedPath(app.secondUser.id)).toEqual(app.path);
   expect(await app.storedPath(app.firstUser.id)).toEqual(app.path);
+}, 30000);
+
+it("does not credit the next account for a queued content save", async () => {
+  const app = await openTutorial();
+  const { onboarding } = app.bgModules;
+  const read = app.holdNext("user_profiles");
+  const first = onboarding.completeSubsteps({ substepIds: ["search-terms"] });
+  await read.reached;
+  const write = app.holdNext("user_profiles");
+  read.release();
+  await write.reached;
+
+  const queued = onboarding.trackContentSaved({ contentType: "linkedin" });
+  await settled();
+  await app.switchTo(app.second);
+  write.release();
+  const [saved, result] = await Promise.all([first, queued]);
+
+  expect(await app.storedPath(app.secondUser.id)).toEqual(app.path);
+  expect(saved?.progress["search-terms"]).toBeDefined();
+  expect(await app.storedPath(app.firstUser.id)).toEqual(saved);
+  expect(result).toBeNull();
+}, 30000);
+
+it("ignores a substep sent by a page that still shows the previous account", async () => {
+  const app = await openTutorial();
+  await app.switchTo(app.second);
+
+  const result = await app.bgModules.onboarding.completeSubsteps({
+    substepIds: ["search-terms"],
+    expectedUserId: app.firstUser.id,
+  });
+
+  expect(await app.storedPath(app.secondUser.id)).toEqual(app.path);
+  expect(await app.storedPath(app.firstUser.id)).toEqual(app.path);
+  expect(result).toBeNull();
 }, 30000);

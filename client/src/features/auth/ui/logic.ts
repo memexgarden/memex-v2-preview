@@ -1,10 +1,12 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
@@ -22,6 +24,8 @@ import {
 } from "./claude-login-operations";
 import {
   requestPasswordReset,
+  readFormUserId,
+  type FormUserId,
   saveNewPassword,
   signInWithEmail,
 } from "./email-form-operations";
@@ -42,6 +46,13 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
+/**
+ * A window that a person closed and a window that a page of the provider cut
+ * off from this page look the same. In both cases the sign-in link can still
+ * bring the session, so the message about the closed window waits for it.
+ */
+const SESSION_LINK_WAIT_MS = 5_000;
+
 export class AuthPageLogic extends Logic<
   {
     services: { logger: LoggerServiceInterface };
@@ -49,7 +60,7 @@ export class AuthPageLogic extends Logic<
   },
   AuthPageLogicState,
   never,
-  { loginCancels: KeyedSavesPlugin }
+  { loginCancels: KeyedSavesPlugin; confirmation: ConfirmationDialogPlugin }
 > {
   /** Each ends on cancel, on a new login of the provider and on cleanup. */
   private readonly loginRuns = {
@@ -57,7 +68,10 @@ export class AuthPageLogic extends Logic<
     claude: new LatestRequest(() => this.signal),
     grok: new LatestRequest(() => this.signal),
   };
+  /** Ends with the next sign-in, a finished sign-in and on cleanup. */
+  private readonly closedWindowWait = new LatestRequest(() => this.signal);
   private claudeLoginSignal: AbortSignal | undefined;
+  private recoveryUserId: FormUserId = Exit.succeed(undefined);
   private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
     { current: null };
@@ -73,6 +87,7 @@ export class AuthPageLogic extends Logic<
       deps,
       plugins: {
         loginCancels: ({ services }) => new KeyedSavesPlugin({ services }),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
       initialState: {
         mode: "signup",
@@ -95,6 +110,7 @@ export class AuthPageLogic extends Logic<
         migrationState: "idle",
         preflightStage: "checking-auth",
         isConvertingAnonymousUser: false,
+        isLeavingGuest: false,
         isEmailFormOpen: false,
         helpState: "pristine",
         helpError: null,
@@ -114,22 +130,20 @@ export class AuthPageLogic extends Logic<
   }
 
   handleHelpClick = (event: { currentTarget: Element }) => {
-    if (!this.currentInputs.onHelpClick) {
-      return;
-    }
+    const { onHelpClick } = this.currentInputs;
+    if (!onHelpClick) return;
     const anchor = event.currentTarget;
-
-    void this.executeTask("help", async () => {
-      try {
-        await this.currentInputs.onHelpClick?.(anchor);
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed support chat is logged also when the page has closed.
-        this.deps.services.logger.error("Failed to open support chat", {
-          error,
-        });
-        throw error;
-      }
-    });
+    void this.executeTask("help", () =>
+      Effect.tryPromise({
+        try: () => Promise.resolve(onHelpClick(anchor)),
+        catch: (error) => {
+          this.deps.services.logger.error("Failed to open support chat", {
+            error,
+          });
+          return error;
+        },
+      }).pipe(Effect.uninterruptible),
+    );
   };
 
   protected async onInitialize() {
@@ -140,28 +154,13 @@ export class AuthPageLogic extends Logic<
     const runSignal = this.signal;
     return Effect.gen({ self: this }, function* () {
       try {
-        if (this.currentInputs.chatgptLogin?.resume()) {
+        for (const provider of ["chatgpt", "claude", "grok"] as const) {
+          if (!this.currentInputs[`${provider}Login`]?.resume()) continue;
           this.setState({
             initializeState: "success",
             preflightStage: "ready",
           });
-          this.resumeLogin("chatgpt");
-          return;
-        }
-        if (this.currentInputs.claudeLogin?.resume()) {
-          this.setState({
-            initializeState: "success",
-            preflightStage: "ready",
-          });
-          this.resumeLogin("claude");
-          return;
-        }
-        if (this.currentInputs.grokLogin?.resume()) {
-          this.setState({
-            initializeState: "success",
-            preflightStage: "ready",
-          });
-          this.resumeLogin("grok");
+          this.resumeLogin(provider);
           return;
         }
       } catch (error) {
@@ -178,16 +177,11 @@ export class AuthPageLogic extends Logic<
 
       if (isRecoveryMode) {
         this.setState({ mode: "recovery" });
+        const userId = yield* readFormUserId(this.currentInputs.authService);
+        if (runSignal.aborted) return;
+        this.recoveryUserId = userId;
       }
-      if (redirectError && !/auth session missing/i.test(redirectError)) {
-        try {
-          this.setState({ error: decodeURIComponent(redirectError) });
-        } catch (decodingError) {
-          this.setState({
-            error: formatAuthError(decodingError),
-          });
-        }
-      }
+      if (redirectError) this.setState({ error: redirectError });
 
       const instanceAdminSetup = this.currentInputs.instanceAdminSetup;
       if (instanceAdminSetup && !isRecoveryMode) {
@@ -234,6 +228,7 @@ export class AuthPageLogic extends Logic<
         ...options,
         initialRead,
         signal: runSignal,
+        hasSucceeded: () => this.state.success,
         reportError: (error) =>
           this.deps.services.logger.error("Auth session change failed", {
             error,
@@ -435,6 +430,7 @@ export class AuthPageLogic extends Logic<
   };
 
   openEmailForm = () => {
+    this.closedWindowWait.cancel();
     this.setState({ isEmailFormOpen: true });
   };
 
@@ -443,6 +439,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     this.setState({
       mode: this.state.mode === "signup" ? "login" : "signup",
       passwordConfirm: "",
@@ -461,6 +458,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     this.setState({
       mode,
       password: "",
@@ -486,6 +484,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     await this.executeTask("resetPassword", () =>
       requestPasswordReset({
         authService: this.currentInputs.authService,
@@ -512,6 +511,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     const { email, password } = this.state;
     await this.executeTask("signIn", () =>
       signInWithEmail({
@@ -539,6 +539,7 @@ export class AuthPageLogic extends Logic<
     await this.executeTask("signIn", () =>
       saveNewPassword({
         authService: this.currentInputs.authService,
+        userId: this.recoveryUserId,
         password: this.state.password,
         logger: this.deps.services.logger,
         setState: this.applyPatch,
@@ -552,12 +553,16 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     await this.executeTask("oauth", () =>
       performOAuthSignIn({
         providerId,
         signal: this.signal,
         getInputs: () => this.currentInputs,
         setState: this.applyPatch,
+        confirmLeavingGuest: this.state.isConvertingAnonymousUser
+          ? this.plugins.confirmation.request
+          : undefined,
         startLoginInFrame: (subscriptionProviderId, loginUrl) =>
           startSubscriptionLoginInFrame({
             providerId: subscriptionProviderId,
@@ -569,35 +574,35 @@ export class AuthPageLogic extends Logic<
             resumeLogin: (loginProviderId) => this.resumeLogin(loginProviderId),
           }),
         setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+        onWindowClosed: (message) => this.showClosedWindowLater(message),
       }),
     );
   };
 
-  private setSuccessAndClose(params?: AuthSuccessPayload) {
+  private showClosedWindowLater(error: string): void {
+    // The sign-in link can finish the sign-in before the window closes.
+    if (this.state.success) return;
+    const signal = this.closedWindowWait.start();
+    void runBoundaryEffect(
+      Effect.sync(() => {
+        if (!signal.aborted && !this.state.success) this.setState({ error });
+      }).pipe(Effect.delay(SESSION_LINK_WAIT_MS)),
+    );
+  }
+
+  private setSuccessAndClose(successParams: AuthSuccessPayload = {}) {
+    this.closedWindowWait.cancel();
     const isPageClosed = this.signal.aborted;
-    if (this.state.success) {
-      return;
-    }
+    if (this.state.success) return;
+    const { disableSuccessState, onSuccess, oauthMode } = this.currentInputs;
 
-    const successParams = params ?? {};
+    this.setState({ isLoading: false });
+    // The host can refuse the sign-in with an error. The form stays then.
+    onSuccess?.(successParams);
+    if (disableSuccessState) return;
 
-    if (this.currentInputs.disableSuccessState) {
-      this.setState({ isLoading: false });
-      this.currentInputs.onSuccess?.(successParams);
-      return;
-    }
-
-    this.setState({ success: true, isLoading: false });
-
-    if (this.currentInputs.onSuccess) {
-      this.currentInputs.onSuccess(successParams);
-    }
-    if (successParams.isNewUser) {
-      return;
-    }
-    if (this.currentInputs.oauthMode === "mobile-bridge") {
-      return;
-    }
+    this.setState({ success: true, error: null });
+    if (successParams.isNewUser || oauthMode === "mobile-bridge") return;
     if (!isPageClosed && typeof window !== "undefined" && window.close) {
       window.close();
     }

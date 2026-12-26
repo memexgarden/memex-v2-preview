@@ -1,5 +1,5 @@
 name: Rendering benchmark
-description: Runs the dashboard rendering benchmark when a rendering input changed, and keeps the evidence.
+description: Measures dashboard rendering and saves evidence when hosted runs are enabled and a rendering input changed.
 runs:
   using: composite
   steps:

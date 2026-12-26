@@ -327,14 +327,25 @@ export class SharedResourcePageLogic extends Logic<
       const { errorHandling, globalLogic } = this.deps;
       const isSameAccount = this.trackAccount();
       this.setState({ visitedSharedLinksError: null });
+      const updateCache = Effect.sync(() => {
+        if (!isSameAccount()) return;
+        // A list read started before the write can return the old row.
+        this.visitedLinksRequest.cancel();
+        globalLogic.setVisitedSharedLinks(
+          params.change(globalLogic.state.visitedSharedLinks),
+        );
+      });
       const saved = yield* submittedWrite({
         deps: { bgModules: { errorHandling }, globalLogic },
         context: params.context,
         message: params.message,
         isShownInline: () => !this.signal.aborted,
-        write: Effect.tryPromise({
-          try: params.write,
-          catch: (error) => error,
+        write: Effect.gen(function* () {
+          yield* Effect.tryPromise({
+            try: params.write,
+            catch: (error) => error,
+          });
+          yield* updateCache;
         }),
       });
       if (!isSameAccount()) return;
@@ -347,11 +358,6 @@ export class SharedResourcePageLogic extends Logic<
         });
         return;
       }
-      // A list read started before the write can return the old row.
-      this.visitedLinksRequest.cancel();
-      globalLogic.setVisitedSharedLinks(
-        params.change(globalLogic.state.visitedSharedLinks),
-      );
       this.setState({
         visitedSharedLinks: params.change(this.state.visitedSharedLinks),
         visitedSharedLinksLoadState:

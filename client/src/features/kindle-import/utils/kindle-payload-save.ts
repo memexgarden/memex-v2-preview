@@ -1,5 +1,8 @@
-import { Effect } from "effect";
-import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
+import { Effect, Result } from "effect";
+import {
+  isAccountChangedError,
+  readAccountAccessToken,
+} from "@/features/core/utils/require-current-account";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   KindleImportAnnotation,
@@ -20,10 +23,14 @@ import {
   getUniqueBookEnrichmentCandidates,
   mergeKindleBookMetadata,
 } from "./kindle-book-enrichment";
-import type { KindleNoteIds } from "./existing-content";
-import { normalizeKindleAnnotationText } from "./kindle-annotation-helpers";
+import { readHighlightEntities, type KindleNoteIds } from "./existing-content";
+import {
+  isKindleReauthError,
+  normalizeKindleAnnotationText,
+} from "./kindle-annotation-helpers";
 import {
   buildKindleAnnotationSaveInput,
+  legacyNotebookIds,
   buildKindleBookSaveInput,
   getAnnotationBookKeys,
   getBookKey,
@@ -34,6 +41,8 @@ import {
   mergeBooks,
   type ExtractedKindlePayload,
 } from "./kindle-library-parsing";
+
+const MAX_SAVE_ATTEMPTS = 4;
 
 type KindlePayloadSaveDeps = {
   auth: Pick<BackgroundModuleDeps["services"]["auth"], "getCurrentSession">;
@@ -152,6 +161,7 @@ export function saveKindlePayload(
   params: {
     payload: ExtractedKindlePayload;
     userId: string;
+    readContent: Parameters<typeof readHighlightEntities>[1];
     /** Chooses the highlights to send. The others stay as they are in Memex. */
     selectHighlights: (
       highlights: KindleHighlightSave[],
@@ -182,6 +192,8 @@ export function saveKindlePayload(
     });
     const bookResults = yield* saveContentBatch(deps, bookItems, userId);
     const result = yield* buildAnnotationItems(deps, {
+      userId,
+      readContent: params.readContent,
       annotations: payload.annotations,
       saveableBooks,
       bookResults,
@@ -196,9 +208,36 @@ export function saveKindlePayload(
   });
 }
 
+export function saveKindlePayloadWithRetry(
+  deps: KindlePayloadSaveDeps,
+  params: Parameters<typeof saveKindlePayload>[1],
+): Effect.Effect<KindlePayloadSaveResult, unknown> {
+  return Effect.gen(function* () {
+    for (let attempt = 1; ; attempt += 1) {
+      const saved = yield* Effect.result(saveKindlePayload(deps, params));
+      if (Result.isSuccess(saved)) return saved.success;
+      const error = saved.failure;
+      if (
+        isKindleReauthError(error) ||
+        isAccountChangedError(error) ||
+        attempt >= MAX_SAVE_ATTEMPTS
+      ) {
+        return yield* Effect.fail(error);
+      }
+      deps.logger.warn("Kindle import save attempt failed; retrying", {
+        attempt,
+        maxAttempts: MAX_SAVE_ATTEMPTS,
+        error,
+      });
+    }
+  });
+}
+
 function buildAnnotationItems(
   deps: Pick<KindlePayloadSaveDeps, "logger">,
   params: {
+    userId: string;
+    readContent: Parameters<typeof readHighlightEntities>[1];
     annotations: ExtractedKindlePayload["annotations"];
     saveableBooks: SaveableBook[];
     bookResults: SaveContentOutput[];
@@ -210,29 +249,47 @@ function buildAnnotationItems(
       indexSavedBooks(saveableBooks, bookResults),
     );
     const unmatched: KindleImportAnnotation[] = [];
+    let skippedAnnotations = 0;
     const matches = yield* trySync(() =>
       annotations.flatMap((annotation) => {
+        const highlightText = normalizeKindleAnnotationText(annotation.text);
         const bookKey = getAnnotationBookKeys(annotation).find((key) =>
           savedBooks.has(key),
         );
         const savedBook = bookKey != null ? savedBooks.get(bookKey) : undefined;
-        if (savedBook) return [{ annotation, ...savedBook }];
-        // Without a text there is nothing to save, also with a book.
-        if (normalizeKindleAnnotationText(annotation.text)) {
-          unmatched.push(annotation);
-        }
+        if (savedBook)
+          return highlightText
+            ? [{ annotation, highlightText, ...savedBook }]
+            : [];
+        skippedAnnotations++;
+        if (highlightText) unmatched.push(annotation);
         return [];
       }),
     );
+    const legacy = yield* Effect.forEach(matches, legacyNotebookIds, {
+      concurrency: "unbounded",
+    });
+    const existing = yield* readHighlightEntities(legacy, params.readContent);
     const items = yield* Effect.forEach(
       matches,
-      (match) =>
-        buildKindleAnnotationSaveInput(match).pipe(
-          Effect.map((item) => ({ annotation: match.annotation, item })),
-        ),
+      (match, index) => {
+        const ids = legacy[index];
+        const note = existing.get(ids.noteId);
+        // A shared note can appear in another account's library. Only its owner
+        // can update it when Amazon changes the quote.
+        const reuse =
+          note?.type === "annotation" &&
+          note.user_id === params.userId &&
+          (match.annotation.highlightId?.trim() ||
+            existing.has(ids.selectorId));
+        return buildKindleAnnotationSaveInput({
+          ...match,
+          userId: params.userId,
+          legacy: reuse ? ids : undefined,
+        }).pipe(Effect.map((item) => ({ annotation: match.annotation, item })));
+      },
       { concurrency: "unbounded" },
     );
-    const skippedAnnotations = annotations.length - matches.length;
     if (skippedAnnotations > 0) {
       deps.logger.warn(
         "Kindle import skipped annotations with no saved matching book",

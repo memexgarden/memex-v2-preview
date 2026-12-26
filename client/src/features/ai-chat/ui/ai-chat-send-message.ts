@@ -42,6 +42,7 @@ import {
   getCurrentPageContentId,
   getCurrentPageThreadHistoryContentId,
 } from "./ai-chat-references";
+import { runAgentChatEffect } from "./ai-chat-provider-runtime-chat";
 import { performStreamWithSessionEffect } from "./ai-chat-stream-response";
 import {
   createStreamSession,
@@ -485,12 +486,12 @@ function executeSendMessage(
       restartFromConversationMessageIndex,
     };
 
-    yield* performStreamWithSessionEffect(
-      ctx,
-      session,
+    yield* performStreamWithSessionEffect(ctx, session, {
       request,
-      conversationRestart ? pendingMessages : undefined,
-    ).pipe(
+      runReply: (callbacks) =>
+        runAgentChatEffect(ctx, session, request, callbacks),
+      pendingMessages: conversationRestart ? pendingMessages : undefined,
+    }).pipe(
       Effect.catchDefect(Effect.fail),
       Effect.catch((error) =>
         Effect.sync(() => {

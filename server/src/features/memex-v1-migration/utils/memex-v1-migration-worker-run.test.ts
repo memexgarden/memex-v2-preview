@@ -1,6 +1,7 @@
 import { Effect, Fiber } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
+import { useAccessDatabase } from "./test-migration-access";
 import type { TestMigrationBackend } from "./test-migration-backend";
 import { newProcessingRequest } from "./test-migration-database-functions";
 import {
@@ -15,6 +16,7 @@ import {
   WEB_CONTENT_ID,
 } from "./test-migration-worker";
 
+useAccessDatabase();
 afterEach(stopTestMigrationWorker);
 
 const QUEUED = { status: "queued", stage: "queued" };
@@ -103,12 +105,13 @@ it("continues after the saved pages and imports tags, annotations and images", a
   expect(savedPages(backend)).toHaveLength(3);
   expect(run).toMatchObject({ status: "completed", consecutive_failures: 0 });
   const tags = backend.rows("user_tags");
-  expect(tags.map((tag) => tag.name)).toEqual(["Research", "Reading"]);
+  expect(tags.map((tag) => tag.name).sort()).toEqual(["Reading", "Research"]);
+  const tagIds = new Map(tags.map(({ name, id }) => [name, id]));
   const tagged = backend
     .rows("user_content_entity_tags")
     .map((row) => [row.content_entity_id, row.tag_id]);
-  expect(tagged).toContainEqual([WEB_CONTENT_ID, tags[0].id]);
-  expect(tagged).toContainEqual([VIDEO_CONTENT_ID, tags[1].id]);
+  expect(tagged).toContainEqual([WEB_CONTENT_ID, tagIds.get("Research")]);
+  expect(tagged).toContainEqual([VIDEO_CONTENT_ID, tagIds.get("Reading")]);
   const annotations = backend
     .rows("content_entities")
     .filter((row) => row.type === "annotation");
@@ -118,7 +121,7 @@ it("continues after the saved pages and imports tags, annotations and images", a
   const highlight = annotations.find(
     (row) => (row.metadata as { text: string }).text === "Note",
   );
-  expect(tagged).toContainEqual([highlight?.id, tags[0].id]);
+  expect(tagged).toContainEqual([highlight?.id, tagIds.get("Research")]);
   const selectors = backend
     .rows("content_entities")
     .filter((row) => row.type === "selector")

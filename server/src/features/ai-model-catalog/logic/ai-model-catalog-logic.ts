@@ -15,7 +15,6 @@ import type {
 const LIST_MODELS_TIMEOUT = "30 seconds";
 
 interface AIModelCatalogLogicDeps {
-  // `Pick` lets the function bundler see which services and storages this needs.
   services: Pick<BackendServicesModules, "openRouter"> & {
     aiIq: AiIqServiceInterface;
     modelCatalogWorker: ModelCatalogWorkerServiceInterface;

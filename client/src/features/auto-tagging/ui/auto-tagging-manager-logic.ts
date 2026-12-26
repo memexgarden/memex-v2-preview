@@ -174,14 +174,6 @@ export class AutoTaggingManagerLogic extends Logic<
     return getAutoTaggingRules({ rulesById });
   }
 
-  getSaveMenuReference(
-    referenceRect: DOMRect | null,
-  ): { getBoundingClientRect: () => DOMRect } | null {
-    return referenceRect
-      ? { getBoundingClientRect: () => referenceRect }
-      : null;
-  }
-
   get currentAiPromptCharacterCount(): number {
     return getCurrentAiPromptCharacterCount(this.state.rulesExpression);
   }
@@ -378,8 +370,11 @@ export class AutoTaggingManagerLogic extends Logic<
     this.setState({ rulesExpression });
   };
 
-  setRulesTextError = (rulesTextError: string | null) =>
+  setRulesTextError = (rulesTextError: string | null) => {
+    // The text that cannot be read is an edit too, but gives no expression.
+    if (rulesTextError != null) this.invalidateDraft();
     this.setState({ rulesTextError });
+  };
 
   /** Blocks AI prompts when provider connections load successfully and none is connected. */
   canUseRuleKind = (kind: RuleConditionKind): boolean => {
@@ -482,6 +477,7 @@ export class AutoTaggingManagerLogic extends Logic<
 
   private async saveAndEnqueueFullLibraryBackfill(): Promise<void> {
     const signal = this.signal;
+    const expectedUserId = this.deps.globalLogic.state.user?.id;
     await this.executeTask("fullLibraryApply", () =>
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
@@ -497,6 +493,7 @@ export class AutoTaggingManagerLogic extends Logic<
           }
           yield* enqueueFullLibraryBackfill(this.deps, {
             ruleId,
+            expectedUserId,
             applyPatch: (patch) => {
               if (!signal.aborted) this.setState(patch);
             },

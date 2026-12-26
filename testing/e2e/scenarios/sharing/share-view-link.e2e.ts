@@ -11,8 +11,14 @@ import {
   test,
 } from "../../fixtures.ts";
 import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
+import { interruptViewSharingChanges } from "../../fixtures-routes.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
+import { FilterSidebarPageObject } from "../../page-objects/filter-sidebar-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
+import {
+  PHONE_VIEWPORT,
+  PhoneDashboardPageObject,
+} from "../../page-objects/phone-dashboard-page-object.ts";
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
 const VIEW_TITLE = "Bread reading";
@@ -40,7 +46,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.noLinksMessage).toBeVisible();
       await expect(sharing.permissionSelect).toHaveText("Read Access");
 
@@ -78,7 +84,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await sharing.choosePermission("Collaboration Access");
       await sharing.createLinkButton.click();
@@ -113,7 +119,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
       const address = await linkAddress(sharing);
@@ -155,7 +161,7 @@ describe("share a view by link", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
 
@@ -165,6 +171,81 @@ describe("share a view by link", () => {
       await expect(sharing.removeConfirmation).toBeHidden();
       await expect(sharing.linkAddresses).toHaveCount(1);
       expect((await linkRows(backend, owner, view.id)).length).toBe(1);
+    } finally {
+      await deleteView(owner, view.id);
+    }
+  });
+
+  test("says in plain words that a link or an access change failed", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const owner = await accounts.create({ name: "Ada Baker" });
+    await enablePrivateBetaFeature(owner, "sharingViews");
+    const view = await createView(owner, VIEW_TITLE, { type: "library" });
+    try {
+      await signIn(app, browser, owner);
+      const library = new LibraryPageObject(app, screen);
+      const sharing = new ViewShareDialogPageObject(app, screen);
+      await library.goto();
+      await sharing.shareView(VIEW_TITLE);
+      await sharing.createLinkButton.click();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+      await interruptViewSharingChanges(browser);
+
+      await sharing.createLinkButton.click();
+      await expect(
+        sharing.message("Could not create the View link. Try again."),
+      ).toBeVisible();
+
+      await sharing.keylessSwitch.click();
+      await expect(
+        sharing.message(
+          "Could not change the access to your View. The earlier access may still apply.",
+        ),
+      ).toBeVisible();
+      await expect(sharing.keylessSwitch).not.toBeChecked();
+
+      await sharing.removeLinkButtons.click();
+      await sharing.confirmRemoveLink();
+      await expect(
+        sharing.message(
+          "Could not remove the link of your View. The link may still work.",
+        ),
+      ).toBeVisible();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+    } finally {
+      await deleteView(owner, view.id);
+    }
+  });
+
+  test("fits the share dialog on a phone, with the access switch in reach", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const owner = await accounts.create({ name: "Ada Baker" });
+    await enablePrivateBetaFeature(owner, "sharingViews");
+    const view = await createView(owner, VIEW_TITLE, { type: "library" });
+    try {
+      await signIn(app, browser, owner);
+      const phone = new PhoneDashboardPageObject(app, browser, screen);
+      const sidebar = new FilterSidebarPageObject(app, screen);
+      const sharing = new ViewShareDialogPageObject(app, screen);
+      await phone.goto();
+      await sidebar.openFilters();
+      await sidebar.chooseViewAction(VIEW_TITLE, "Share");
+      await sharing.createLinkButton.click();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+
+      await expect
+        .poll(() => sharing.dialogEdges())
+        .toEqual({ left: 0, right: PHONE_VIEWPORT.width });
+      await sharing.keylessSwitch.click();
+      await expect(sharing.keylessSwitch).toBeChecked();
     } finally {
       await deleteView(owner, view.id);
     }
@@ -186,7 +267,7 @@ describe("share a view by link", () => {
       const appShell = new AppShellPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
       await expect
@@ -196,7 +277,7 @@ describe("share a view by link", () => {
       await browser.reload();
       await expect(appShell.accountMenuButton).toBeEnabled();
       await expect(appShell.accountMenuButton).toBeEnabled();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await expect(sharing.linkAddresses).toHaveCount(1);
       await expect(sharing.noLinksMessage).toBeHidden();

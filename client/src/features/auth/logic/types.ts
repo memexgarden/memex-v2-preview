@@ -11,6 +11,7 @@ import type {
   AuthTwoFactorEnrollment,
   AuthTwoFactorStatus,
   AuthUser,
+  OAuthLinkOptions,
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
@@ -24,7 +25,10 @@ import type {
 import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { AuthExtensionSessionLinkStorage } from "../storage/auth-extension-session-link-storage";
 import type { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
-import type { AuthExtensionBrowserServiceInterface } from "../services/types";
+import type {
+  AppAuthServiceInterface,
+  AuthExtensionBrowserServiceInterface,
+} from "../services/types";
 export type AuthBackgroundEvent =
   | {
       type: "authStateChanged";
@@ -44,6 +48,8 @@ export type CurrentUserBootResult = {
 type AuthEmailPasswordResult = UserDoc & { isNewUser?: boolean };
 export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<AuthBackgroundEvent> {
   getCurrentAuthUser(): Promise<AuthUser | null>;
+  /** Asks the auth server once, and ends a session that it does not know. */
+  checkStoredSession(): Promise<void>;
   hydrateCurrentUserProfile(): Promise<UserDoc | null>;
   /**
    * Confirms the session and reads the user's boot data in one call. Null
@@ -90,14 +96,16 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   signInWithSecondFactor(
     verification: AuthSecondFactorVerification,
   ): Promise<AuthEmailPasswordResult>;
-  getTwoFactorStatus(): Promise<AuthTwoFactorStatus>;
-  enableTwoFactor(password?: string): Promise<AuthTwoFactorEnrollment>;
-  verifyTwoFactorEnrollment(code: string): Promise<void>;
-  disableTwoFactor(password?: string): Promise<void>;
+  // Each fails without a change when `userId` is not the signed-in account.
+  getTwoFactorStatus: AppAuthServiceInterface["getTwoFactorStatus"];
+  enableTwoFactor: AppAuthServiceInterface["enableTwoFactor"];
+  verifyTwoFactorEnrollment: AppAuthServiceInterface["verifyTwoFactorEnrollment"];
+  disableTwoFactor: AppAuthServiceInterface["disableTwoFactor"];
   resetPasswordWithToken(token: string, password: string): Promise<void>;
   fetchSignInMethodsForEmail(email: string): Promise<string[]>;
   sendPasswordResetEmail(email: string): Promise<void>;
-  updatePassword(password: string): Promise<void>;
+  /** Fails without a change when `userId` is not the signed-in account. */
+  updatePassword(password: string, params: { userId: string }): Promise<void>;
   convertAnonymousUserWithEmailAndPassword(
     email: string,
     password: string,
@@ -117,9 +125,10 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     isNewUser?: boolean;
     url?: string;
   } | void>;
+  /** Fails without a request when `userId` is not the signed-in account. */
   linkOAuthIdentity(
     provider: OAuthProviderId,
-    options?: OAuthRequestOptions,
+    options: OAuthLinkOptions,
     rpcOptions?: RpcCallOptions,
   ): Promise<{
     url?: string;
@@ -161,7 +170,9 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     tid: string;
   }): Promise<ResolveTwitterBotDashboardViewerOutput>;
   claimTwitterBotAccount(
-    params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+    params: CloudFunctionMap["claim-twitter-bot-account"]["input"] & {
+      expectedUserId?: string;
+    },
   ): Promise<CloudFunctionMap["claim-twitter-bot-account"]["output"]>;
   storeTwitterClaimDashboardNotice(
     notice: TwitterClaimDashboardNotice,
@@ -188,8 +199,8 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     search: string;
     hash: string;
   }): Promise<void>;
-  startXSyncConnect(): Promise<string>;
-  consumeXSyncConnectProviderToken(): Promise<{
+  startXSyncConnect(params: { userId: string }): Promise<string>;
+  consumeXSyncConnectProviderToken(params: { userId: string }): Promise<{
     providerToken: string;
     providerRefreshToken: string | null;
   } | null>;

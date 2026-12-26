@@ -4,6 +4,7 @@ import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popu
 import { readXLinkRequest } from "@/features/auth/utils/x-link-request";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
@@ -14,6 +15,8 @@ import { websiteSessionBackground } from "./website-session";
 import { takeTwitterClaimNoticeEffect } from "@/features/auth/utils/take-twitter-claim-notice";
 import { openPricingLinkEffect } from "@/features/entitlements/utils/open-pricing-link";
 import { runReportedTask } from "./run-reported-task";
+import { startXLink } from "./start-x-link";
+import { resolveTwitterBotDashboardViewerEffect } from "./resolve-twitter-bot-dashboard-viewer";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
@@ -87,7 +90,9 @@ export class WebAppInnerLogic extends Logic<
   private readonly authRelay = new LatestRequest(() => this.signal);
   private readonly mobileSessionRequest = new LatestRequest(() => this.signal);
   private mobileSessionSync: { userId: string } | null = null;
-  private twitterBotViewerRunId = 0;
+  private readonly twitterBotViewerRequest = new LatestRequest(
+    () => this.signal,
+  );
   private twitterBotViewerInFlightTid: string | null = null;
   private twitterBotViewerSettledTid: string | null = null;
   private readonly recoveryRequest = new LatestRequest(() => this.signal);
@@ -127,6 +132,8 @@ export class WebAppInnerLogic extends Logic<
         MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME,
         handleMobileDashboardNavigation,
       );
+      this.twitterBotViewerRequest.cancel();
+      this.twitterBotViewerInFlightTid = null;
     });
     this.syncTwitterBotDashboardViewer();
     this.recoverMissingDashboardUser();
@@ -274,7 +281,7 @@ export class WebAppInnerLogic extends Logic<
       !isDashboardRootTarget(pathname) ||
       twitterBotDashboardTid == null
     ) {
-      this.twitterBotViewerRunId += 1;
+      this.twitterBotViewerRequest.cancel();
       this.twitterBotViewerInFlightTid = null;
       this.twitterBotViewerSettledTid = null;
       if (twitterBotDashboardViewer.status !== "inactive") {
@@ -308,14 +315,8 @@ export class WebAppInnerLogic extends Logic<
     ) {
       return;
     }
-    this.twitterBotViewerRunId += 1;
-    const runId = this.twitterBotViewerRunId;
     this.twitterBotViewerInFlightTid = twitterBotDashboardTid;
     this.twitterBotViewerSettledTid = null;
-    const settle = () => {
-      this.twitterBotViewerInFlightTid = null;
-      this.twitterBotViewerSettledTid = twitterBotDashboardTid;
-    };
     if (
       currentViewerState.status !== "loading" ||
       currentViewerState.requestedTid !== twitterBotDashboardTid
@@ -327,37 +328,21 @@ export class WebAppInnerLogic extends Logic<
         isReadOnly: true as const,
       });
     }
-    void auth
-      .resolveTwitterBotDashboardViewer({
-        tid: twitterBotDashboardTid,
-      })
-      .then((viewerState) => {
-        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
-          return;
-        }
-        settle();
-        globalLogic.setTwitterBotDashboardViewer({
-          ...viewerState,
-          requestedTid: twitterBotDashboardTid,
-        });
-      })
-      .catch((error: unknown) => {
-        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
-          return;
-        }
-        settle();
-        console.error("Failed to resolve twitter bot dashboard viewer", error);
-        globalLogic.setTwitterBotDashboardViewer({
-          status: "error",
-          requestedTid: twitterBotDashboardTid,
-          twitterHandle: twitterBotDashboardTid,
-          isReadOnly: true,
-          message:
-            error instanceof Error
-              ? error.message
-              : "Unknown twitter bot dashboard viewer error",
-        });
-      });
+    void runTask({
+      deps: this.deps,
+      name: "resolveTwitterBotDashboardViewer",
+      signal: this.twitterBotViewerRequest.start(),
+      task: () =>
+        resolveTwitterBotDashboardViewerEffect({
+          auth,
+          globalLogic,
+          tid: twitterBotDashboardTid,
+          onSettled: () => {
+            this.twitterBotViewerInFlightTid = null;
+            this.twitterBotViewerSettledTid = twitterBotDashboardTid;
+          },
+        }),
+    });
   }
 
   /** Signs out a session whose user profile never appears, so boot cannot hang. */
@@ -462,7 +447,7 @@ export class WebAppInnerLogic extends Logic<
     if (xLink) {
       // The settings page of the other account refuses the session it gets.
       if (xLink.isForOtherAccount) window.location.replace(xLink.relayUrl);
-      else this.startXLink(xLink.relayUrl);
+      else this.startXLink(xLink.relayUrl, user.id);
       return;
     }
     const authSyncConfig = getDashboardAuthSyncConfig({
@@ -481,26 +466,27 @@ export class WebAppInnerLogic extends Logic<
       work: relaySessionToOpenerEffect({
         auth,
         browserWindow: window,
+        errorHandling: bgModules.errorHandling,
         requestId: authSyncConfig.requestId!,
+        navigate: this.currentInputs.navigate,
       }),
     });
   }
 
-  /**
-   * Settings opens this page to link X (also from the extension). Starting
-   * the link here lets this page's auth client take the callback; the relay
-   * page it returns to sends the session to the opener.
-   */
-  private startXLink(redirectTo: string): void {
+  /** Settings opens this page to link X (also from the extension). */
+  private startXLink(redirectTo: string, userId: string): void {
     if (this.hasStartedXLink || typeof window === "undefined") {
       return;
     }
     this.hasStartedXLink = true;
-    void this.currentInputs.auth
-      .linkOAuthIdentity("twitter", { redirectTo })
-      .catch((error) => {
-        console.error("Starting the X link failed", error);
-      });
+    const { auth, bgModules } = this.currentInputs;
+    void runReportedTask({
+      deps: this.deps,
+      errorHandling: bgModules.errorHandling,
+      name: "startXLink",
+      signal: this.signal,
+      work: startXLink({ auth, redirectTo, userId }),
+    });
   }
 
   private routeDashboardUserToOnboarding(): void {

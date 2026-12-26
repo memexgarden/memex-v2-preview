@@ -476,9 +476,8 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     void this.refreshForCurrentUser();
   }
 
-  async refreshForCurrentUser(): Promise<void> {
-    this.plugins.saveOutbox.setupSaveOutboxRetry(this.events);
-    await this.replayQueuedSaveRequests();
+  refreshForCurrentUser(): Promise<void> {
+    return this.plugins.saveOutbox.start(this.events);
   }
 
   replayQueuedSaveRequests = (): Promise<void> =>
@@ -510,7 +509,8 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
       ),
     );
   }
-  private recordTagUsage(tagId: string): Effect.Effect<void, unknown> {
+  /** The tag is saved already, so a failure is only reported. */
+  private recordTagUsage(tagId: string): Effect.Effect<void> {
     const storage = this.deps.recentlyUsedTagsStorage;
     const request = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (error) => error });
@@ -519,7 +519,16 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
         const existing = yield* request(() => storage.getTagIds());
         const updated = [tagId, ...existing.filter((id) => id !== tagId)];
         yield* request(() => storage.setTagIds(updated.slice(0, 50)));
-      }),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            this.deps.services.errorHandling.captureError(error, {
+              context: "page-interactions:record-tag-usage",
+              errorClass: "yellow",
+            }),
+          ),
+        ),
+      ),
     );
   }
 }

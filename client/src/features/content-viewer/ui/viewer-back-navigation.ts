@@ -37,7 +37,11 @@ export function goBackFromViewerHeader({
   goBack(inputs, isMobilePhone);
 }
 
-function goBack(inputs: BackNavigationInputs, isMobilePhone: boolean): void {
+/** Leaves the reader for the page before it, or for the dashboard. */
+export function goBack(
+  inputs: BackNavigationInputs,
+  isMobilePhone: boolean,
+): void {
   const { onLastBack, navigate } = inputs;
   if (onLastBack) {
     onLastBack();

@@ -14,29 +14,23 @@ import {
   MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS,
   MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
 } from "@/features/ai-chat/utils/behavior-instructions";
-import {
-  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-  type AiExecution,
-  type AiExecutionEvent,
-} from "@app/common/features/ai-runtime/services/types";
-import {
-  toAgentRun,
-  toAgentRunEvent,
-} from "@app/common/features/core/utils/agent-actions/agent-run-bridge";
+import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime/services/types";
+import { toAgentRun } from "@app/common/features/core/utils/agent-actions/agent-run-bridge";
 import { createProviderRuntimeModelSelectionValue } from "./model-selection";
 import {
-  consumeAsyncIterableEffect,
   readStreamTermination,
   viewerTaskEffect,
   type ActiveChatStreamSession,
 } from "./chat-stream-lifecycle";
 import { extractPlainTextFromEditorNode } from "./chat-message-helpers";
-import { AUTHENTICATION_REQUIRED_ERROR_CODE } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { applyAgentStreamMessage } from "./ai-chat-agent-activity";
 import {
-  addSteeredMessage,
-  applyAgentStreamMessage,
-} from "./ai-chat-agent-activity";
+  ensureSessionActive,
+  followProviderRun,
+  responseStopped,
+  type AIChatReplyCallbacks,
+} from "./ai-chat-provider-run-reply";
 import {
   getAgentPrompt,
   getAgentSelectedContentIds,
@@ -44,12 +38,7 @@ import {
 import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
 import { normalizeRuntimeReferenceId } from "./ai-chat-references";
 import {
-  USER_STOPPED_RESPONSE_MESSAGE,
   cancelExecutionForSession,
-  clearActiveProviderExecutionIfMatches,
-  closeProviderIteratorForSession,
-  endStoppedStream,
-  ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
   setActiveProviderExecution,
 } from "./ai-chat-stream-sessions";
@@ -77,10 +66,7 @@ export function runAgentChatEffect(
   ctx: AIChatProviderRuntimeChatContext,
   session: ActiveChatStreamSession,
   request: AIChatStreamRequest,
-  callbacks: {
-    onExecutionAccepted?: (execution: AiExecution) => void;
-    onEvent: (event: AIChatStreamEvent) => void;
-  },
+  callbacks: AIChatReplyCallbacks,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     // Read here, inside performStream, so a missing model shows on the reply.
@@ -108,35 +94,6 @@ export function runAgentChatEffect(
   });
 }
 
-const responseStopped = Effect.suspend(() =>
-  Effect.fail(new Error(USER_STOPPED_RESPONSE_MESSAGE)),
-);
-
-function followExecution(
-  ctx: Pick<AIChatOperationContext, "deps">,
-  session: ActiveChatStreamSession,
-  {
-    executionId,
-    onEvent,
-  }: {
-    executionId: string;
-    onEvent: (event: AiExecutionEvent) => "stop" | void;
-  },
-): Effect.Effect<"completed" | "interrupted", unknown> {
-  return consumeAsyncIterableEffect({
-    iterable: ctx.deps.bgModules.aiExecutions.streamExecution(
-      executionId,
-      {},
-      { timeoutMs: 0, signal: session.viewSignal },
-    ),
-    signal: session.viewSignal,
-    onIterator: (iterator) => {
-      session.providerIterator = iterator;
-    },
-    onItem: onEvent,
-  });
-}
-
 function runProviderRuntimeChat(
   ctx: Pick<
     AIChatOperationContext,
@@ -152,10 +109,7 @@ function runProviderRuntimeChat(
   session: ActiveChatStreamSession,
   request: AIChatStreamRequest,
   connectionId: string,
-  callbacks: {
-    onExecutionAccepted?: (execution: AiExecution) => void;
-    onEvent: (event: AIChatStreamEvent) => void;
-  },
+  callbacks: AIChatReplyCallbacks,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const startedAt = performance.now();
@@ -324,7 +278,7 @@ function runProviderRuntimeChat(
     yield* emit({ type: "references", references: started.contentEntities });
     setActiveProviderExecution(ctx, execution);
     applyAgentStreamMessage(ctx, { run: toAgentRun(execution) });
-    callbacks.onExecutionAccepted?.(execution);
+    callbacks.onExecutionAccepted(execution);
     if (readStreamTermination(session) === "explicit-stop") {
       yield* cancelExecutionForSession(ctx, session, execution.id);
       return yield* responseStopped;
@@ -343,163 +297,18 @@ function runProviderRuntimeChat(
         elapsedMs: Math.round(performance.now() - startedAt),
       });
     };
-    let completed = false;
-    let canPause = false;
-    let hasProviderError = false;
-    let streamedText = "";
-    const handleProviderEvent = (event: AiExecutionEvent): "stop" | void => {
-      if (!ensureSessionActiveOrThrowStop(ctx, session)) {
-        return "stop";
-      }
-      if (
-        session.isStopRequested &&
-        event.type === "error" &&
-        event.error.code === "cancelled"
-      ) {
-        // The reply can end before the answer to the Stop arrives.
-        session.cancelledExecutionId = execution.id;
-        endStoppedStream(ctx);
-        return "stop";
-      }
-      const agentRunEvent = toAgentRunEvent(execution, event);
-      if (agentRunEvent) {
-        applyAgentStreamMessage(ctx, { event: agentRunEvent });
-      }
-      if (event.type === "user_message" && event.input.type === "text") {
-        addSteeredMessage(ctx, String(request.messageId + 1), {
-          id: event.id,
-          text: event.input.text,
-        });
-        return;
-      }
-      if (event.type === "reasoning_delta" && event.text) {
-        callbacks.onEvent({ type: "reasoning", content: event.text });
-        return;
-      }
-      if (event.type === "message_delta" && event.text) {
-        if (!streamedText) recordFirstTokenLatency();
-        streamedText += event.text;
-        ctx.setState({ connectionStatus: "streaming" });
-        callbacks.onEvent({ type: "content", content: event.text });
-        return;
-      }
-      if (event.type === "message_reset") {
-        if (streamedText) {
-          streamedText = "";
-          callbacks.onEvent({ type: "reset" });
-        }
-        return;
-      }
-      if (event.type === "message_completed" && event.text) {
-        completed = true;
-        if (!streamedText) {
-          recordFirstTokenLatency();
-          streamedText = event.text;
-          callbacks.onEvent({ type: "content", content: event.text });
-        } else if (streamedText !== event.text) {
-          streamedText = event.text;
-          callbacks.onEvent({ type: "reset" });
-          callbacks.onEvent({ type: "content", content: event.text });
-        }
-        clearActiveProviderExecutionIfMatches(ctx, execution.id);
-        ctx.fields.lastAuthFailureProvider = null;
-        ctx.setState({ connectionStatus: "idle" });
-        callbacks.onEvent({
-          type: "complete",
-          threadId: request.threadId,
-          assistantMessageId: request.messageId + 1,
-          nextDraftMessageId: request.messageId + 2,
-          hydratedUserContentEntityIds: started.contentEntityIds,
-          hydratedReferenceIdMap: started.hydratedReferenceIdMap,
-        });
-        return "stop";
-      }
-      if (event.type === "approval_requested") {
-        canPause = true;
-        ctx.fields.providerApprovalExecutionIds.set(
-          event.approval.id,
-          execution.id,
-        );
-        return;
-      }
-      if (event.type === "input_requested") {
-        canPause = true;
-        callbacks.onEvent({
-          type: "content",
-          content: event.request.question,
-        });
-        return;
-      }
-      if (event.type === "error") {
-        hasProviderError = true;
-        clearActiveProviderExecutionIfMatches(ctx, execution.id);
-        if (event.error.code === AUTHENTICATION_REQUIRED_ERROR_CODE) {
-          ctx.fields.lastAuthFailureProvider = provider;
-        }
-        callbacks.onEvent({
-          error: event.error.message,
-          ...(event.error.code ? { errorCode: event.error.code } : {}),
-        });
-        return;
-      }
-      if (event.type === "completed") {
-        completed = true;
-        clearActiveProviderExecutionIfMatches(ctx, execution.id);
-        ctx.fields.lastAuthFailureProvider = null;
-        callbacks.onEvent({
-          type: "complete",
-          threadId: request.threadId,
-          assistantMessageId: request.messageId + 1,
-          nextDraftMessageId: request.messageId + 2,
-          hydratedUserContentEntityIds: started.contentEntityIds,
-          hydratedReferenceIdMap: started.hydratedReferenceIdMap,
-        });
-      }
-    };
-    const streamOutcome = yield* followExecution(ctx, session, {
-      executionId: execution.id,
-      onEvent: handleProviderEvent,
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          closeProviderIteratorForSession(ctx, session);
-          clearActiveProviderExecutionIfMatches(ctx, execution.id);
-        }),
-      ),
-    );
-    if (
-      streamOutcome === "interrupted" ||
-      !(yield* ensureSessionActive(ctx, session))
-    ) {
-      if (readStreamTermination(session) === "explicit-stop") {
-        return yield* responseStopped;
-      }
-      return;
-    }
-    if (!completed && !canPause && !hasProviderError) {
-      yield* emit({
-        error:
-          "Provider runtime stream ended before a terminal event. Please retry.",
-      });
-    } else if (!completed && canPause) {
-      yield* emit({
+    yield* followProviderRun(ctx, session, {
+      execution,
+      completion: {
         type: "complete",
         threadId: request.threadId,
         assistantMessageId: request.messageId + 1,
         nextDraftMessageId: request.messageId + 2,
         hydratedUserContentEntityIds: started.contentEntityIds,
         hydratedReferenceIdMap: started.hydratedReferenceIdMap,
-      });
-    }
-  });
-}
-
-function ensureSessionActive(
-  ctx: Pick<AIChatOperationContext, "fields" | "getSignal" | "getState">,
-  session: ActiveChatStreamSession,
-): Effect.Effect<boolean, unknown> {
-  return Effect.try({
-    try: () => ensureSessionActiveOrThrowStop(ctx, session),
-    catch: (error) => error,
+      },
+      onEvent: callbacks.onEvent,
+      onFirstToken: recordFirstTokenLatency,
+    });
   });
 }

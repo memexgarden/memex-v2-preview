@@ -386,6 +386,7 @@ export const SettingsComponent = forwardRef<
           <agentChat.ProviderConnectionOverlay
             {...state.aiProviderConnectionDialog}
             bgModules={context.bgModules}
+            globalLogic={context.globalLogic}
             services={context.services}
             isDashboard={context.shadowRoot == null}
             title="Add AI provider"

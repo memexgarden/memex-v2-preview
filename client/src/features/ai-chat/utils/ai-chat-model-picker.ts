@@ -59,16 +59,15 @@ export function isChatModelLoadingFor(src: AIChatViewSourceSnapshot): boolean {
   if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) return false;
   const source = getSelectedModelSourceFor(src);
   if (source == null) {
-    // A new chat with no model chosen uses the default chat model,
-    // which is known only once the default selection and the provider
-    // connections have loaded. A send right after the chat opens (an
-    // instant summary) waits for them instead of failing.
+    // A new chat uses the chosen model, or the default chat model when none
+    // is chosen. Both need the provider connections, so a send right after
+    // the chat opens (an instant summary) waits for them instead of failing.
     return (
       src.state.threadRuntime == null &&
-      !getHasExplicitChatModelSelectionFor(src) &&
       src.state.providerRuntimeModelsLoadError == null &&
-      (src.state.defaultChatSelection === undefined ||
-        src.state.providerRuntimeConnectionState === "unknown")
+      (src.state.providerRuntimeConnectionState === "unknown" ||
+        (src.state.defaultChatSelection === undefined &&
+          !getHasExplicitChatModelSelectionFor(src)))
     );
   }
   if (source.type !== "provider_runtime") return false;

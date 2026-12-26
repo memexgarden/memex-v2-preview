@@ -1,5 +1,6 @@
-import { Effect } from "effect";
+import { Effect, type Exit } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { accessTokenUserId } from "@/features/auth/utils/access-token-claims";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import type {
   AuthPageLogicDependencies,
@@ -60,14 +61,38 @@ export function requestPasswordReset({
   );
 }
 
+/** `getCurrentAuthUser` gives null after a failed first session read. */
+export function readTokenUserId(auth: {
+  refreshIdToken(): Promise<{ accessToken: string }>;
+}): Effect.Effect<string | undefined, unknown> {
+  return Effect.gen(function* () {
+    const { accessToken } = yield* call(() => auth.refreshIdToken());
+    return yield* Effect.try({
+      try: () => accessTokenUserId(accessToken),
+      catch: (error) => error,
+    });
+  });
+}
+
+/** The account that was signed in when the form opened, or why it is unknown. */
+export type FormUserId = Exit.Exit<string | undefined, unknown>;
+
+export function readFormUserId(
+  authService: Pick<AuthService, "readSessionUserId">,
+): Effect.Effect<FormUserId> {
+  return Effect.exit(authService.readSessionUserId());
+}
+
 export function saveNewPassword({
   authService,
+  userId,
   password,
   logger,
   setState,
   onSaved,
 }: {
   authService: Pick<AuthService, "updatePassword">;
+  userId: FormUserId;
   password: string;
   logger: ErrorLogger;
   setState: SetState;
@@ -76,8 +101,13 @@ export function saveNewPassword({
   return submit(
     setState,
     Effect.gen(function* () {
-      yield* call(() => authService.updatePassword(password));
-      onSaved();
+      const formUserId = yield* userId;
+      if (!formUserId)
+        return yield* Effect.fail(new Error("No user logged in"));
+      yield* call(() =>
+        authService.updatePassword(password, { userId: formUserId }),
+      );
+      yield* call(async () => onSaved());
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
@@ -120,7 +150,7 @@ export function signInWithEmail({
           mode === "create-admin" ? "login" : mode,
         ),
       );
-      onSignedIn(result ?? undefined);
+      yield* call(async () => onSignedIn(result ?? undefined));
     }),
   );
 }

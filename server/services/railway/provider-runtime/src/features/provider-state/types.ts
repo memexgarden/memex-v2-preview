@@ -356,6 +356,14 @@ export interface AppendOnlyEventPublisher {
     providerEventId?: string;
   }): void;
   flush(executionId: string): Promise<number | undefined>;
+  /**
+   * Keeps the event numbers of a run until `work` ends. Each part of a run that
+   * publishes its events needs this, because the numbers start again after it.
+   */
+  duringRun<A, E>(
+    executionId: string,
+    work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E>;
   listAfter(
     userId: string,
     executionId: string,
@@ -530,6 +538,10 @@ export interface AiRuntimeStorageInterface {
   ): Effect.Effect<AiExecutionEvent, unknown>;
   createApproval(params: CreateApprovalParams): Effect.Effect<void, unknown>;
   decideApproval(params: DecideApprovalParams): Effect.Effect<void, unknown>;
+  cancelPendingApprovals(
+    userId: string,
+    executionId: string,
+  ): Effect.Effect<void, unknown>;
   createArtifact(params: CreateArtifactParams): Effect.Effect<void, unknown>;
   issueMcpToken(params: IssueMcpTokenParams): Effect.Effect<string, unknown>;
   revokeMcpTokens(executionId: string): Effect.Effect<void, unknown>;

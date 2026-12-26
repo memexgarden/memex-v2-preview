@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import type { AiSearchSetupProps } from "../../types";
 import { AiSearchSetupLogic } from "./logic";
@@ -9,7 +10,7 @@ async function start(inputs: Omit<Inputs, "onReady">) {
   const onReady = vi.fn();
   const logic = new AiSearchSetupLogic({
     auth: { refreshIdToken: async () => ({ accessToken: "token-1" }) },
-    adminUpdate: { getFeatures: vi.fn(() => new Promise(() => {})) },
+    adminUpdate: { getFeatures: vi.fn(() => Effect.never) },
     errorHandling: { events: { emitDetached: vi.fn() } },
     features: {
       state: { pricesByOrigin: {}, pricesLoadErrorByOrigin: {} },

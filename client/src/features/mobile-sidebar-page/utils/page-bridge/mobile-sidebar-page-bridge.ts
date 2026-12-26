@@ -118,14 +118,15 @@ export class MobileSidebarPageBridge
           }
         },
       ),
-      transport.on(PAGE_HELPER_CONTENT_SCRIPT_MODULE, "event", (event) =>
+      transport.on(PAGE_HELPER_CONTENT_SCRIPT_MODULE, "event", (event) => {
+        const receivedScope = scope.getScope();
         this.enqueuePageMessage(
           Effect.try({
-            try: () => this.handlePageEvent(event),
+            try: () => this.handlePageEvent(receivedScope, event),
             catch: (error) => error,
           }),
-        ),
-      ),
+        );
+      }),
       context.globalLogic.registerReaderDocumentPagePart(
         () => scope.getScope()?.pageId,
         this,
@@ -305,10 +306,18 @@ export class MobileSidebarPageBridge
     );
   }
 
-  private handlePageEvent(event: unknown): void {
+  /** An event about the page counts only for the page that sent it. */
+  private handlePageEvent(
+    receivedScope: ResolvedMobileSidebarPageScope | null,
+    event: unknown,
+  ): void {
+    const { scope, context } = this.deps;
     const checkedEvent = filterPageUiEvent({
-      globalLogic: this.deps.context.globalLogic,
-      scope: this.deps.scope.getScope(),
+      globalLogic: context.globalLogic,
+      scope:
+        receivedScope && scope.isCurrentScope(receivedScope)
+          ? receivedScope
+          : null,
       event,
     });
     if (isPageSidebarIntentEvent(event)) {

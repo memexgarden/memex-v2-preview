@@ -106,7 +106,6 @@
   "docs/general/available-endpoints.mdx": 30523,
   "scripts/checks/oxlint-logic-rules.mjs": 38963,
   "scripts/checks/run-shared-check.mjs": 21720,
-  "scripts/edge-functions/dependency-compiler.mjs": 20072,
   "server/database/seed/landing-demo-diverse-library.sql": 463667,
   "server/database/seed/landing-demo-diverse-pdfs.sql": 96386,
   "server/database/seed/landing-demo-pdf-summary.sql": 166983,

@@ -54,6 +54,19 @@ export interface SearchStorageInterface {
       { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
     >;
   }>;
+  /** The library items with this external ID and one of these types, newest first. */
+  listLibraryCopies(params: {
+    userId: string;
+    types: Tables<"content_entities">["type"][];
+    externalId: string;
+  }): Effect.Effect<
+    {
+      id: string;
+      type: Tables<"content_entities">["type"];
+      ownerId: string | null;
+    }[],
+    unknown
+  >;
   getRankedPageEntities(
     userId: string,
     ids: string[],
@@ -175,11 +188,12 @@ export interface SearchStorageInterface {
     metadata: CommonJson | null;
     lifecycle_status: string | null;
   } | null>;
-  getPdfDocumentPages(contentEntityId: string): Promise<
+  getPdfDocumentPages(contentEntityId: string): Effect.Effect<
     Array<{
       page_number: number;
       text: string | null;
-    }>
+    }>,
+    unknown
   >;
   enqueueNamedEntityIndexingJob(params: {
     entityId: string;
@@ -190,14 +204,15 @@ export interface SearchStorageInterface {
   getRelationshipSources(targetId: string): Promise<string[]>;
   getRelationshipsInvolvingContentEntity(
     contentEntityId: string,
-  ): Promise<Array<{ source_id: string; target_id: string }>>;
-  getContentEntitiesForSourceContext(contentEntityIds: string[]): Promise<
+  ): Effect.Effect<Array<{ source_id: string; target_id: string }>, unknown>;
+  getContentEntitiesForSourceContext(contentEntityIds: string[]): Effect.Effect<
     Array<{
       id: string;
       type: string;
       metadata: CommonJson | null;
       external_id: string | null;
-    }>
+    }>,
+    unknown
   >;
   getSelectorRows(
     selectorIds: string[],
@@ -271,7 +286,7 @@ export interface SearchStorageInterface {
   ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
   getSearchChunkTexts(
     searchChunkIds: string[],
-  ): Promise<Array<{ id: string; text: string }>>;
+  ): Effect.Effect<Array<{ id: string; text: string }>, unknown>;
   deleteSearchChunks(searchChunkIds: string[]): Promise<void>;
   upsertManualSelectorSearchChunk(params: {
     searchChunk: TablesInsert<"content_search_chunks">;

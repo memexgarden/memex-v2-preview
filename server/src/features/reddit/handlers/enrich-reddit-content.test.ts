@@ -76,14 +76,15 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "redditMediaWorkflow.uploadRedditImageAsset": () => Effect.void,
       "redditMediaWorkflow.uploadRedditVideoAsset": () => Effect.void,
       "socialProfileAssetsWorkflow.getSocialAvatarAssetPath": "avatars/author",
-      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": false,
+      "socialProfileAssetsWorkflow.hasStoredImageAssetPath":
+        Effect.succeed(false),
       "socialProfileAssetsWorkflow.buildUnavatarUrl": ({
         handle,
       }: {
         handle: string;
       }) => `https://unavatar.io/reddit/${handle}`,
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        undefined,
+        Effect.void,
       ...answers,
     },
   });
@@ -373,7 +374,7 @@ it("reports each failed step and still finishes the post", async () => {
     "redditMediaWorkflow.uploadRedditVideoAsset": () =>
       Effect.fail(new Error("no video upload")),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-      fail("no avatar"),
+      Effect.fail(new Error("no avatar")),
   });
 
   const result = await enrich(world);

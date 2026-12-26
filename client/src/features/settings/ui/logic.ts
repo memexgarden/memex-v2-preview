@@ -114,7 +114,6 @@ import {
   loadXSyncImportEstimate,
   refreshXDeveloperCredentialStatus,
   refreshXSync,
-  runXSyncAction,
   removeXDeveloperCredentials,
   saveXDeveloperCredentials,
   startXSyncImport,
@@ -309,7 +308,7 @@ export class SettingsLogic<
     void plugins.settings.refreshDeferredSettings();
     void runBoundaryEffect(this.loadAiRuntimeEffect());
     void this.refreshXDeveloperCredentialStatus().catch(() => undefined);
-    void runXSyncAction(this.ctx, { action: "status" });
+    void this.refreshXSync();
   }
   /** Both parts show and report their own failure. */
   private loadAiRuntimeEffect(

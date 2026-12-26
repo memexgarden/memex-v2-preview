@@ -399,6 +399,95 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     expect(ctx.logic.state.hasStopFailed).toBe(false);
   });
 
+  /** A reply whose first Stop has no answer for so long that Stop works again. */
+  async function pressStopTwice() {
+    const answers: PromiseWithResolvers<void>[] = [];
+    const ctx = await setupChatTest({
+      cancelExecution: () => {
+        const answer = Promise.withResolvers<void>();
+        answers.push(answer);
+        return answer.promise;
+      },
+    });
+    const composer = openStopButton(ctx.logic);
+    const sendPromise = ctx.sendSteveJobsPrompt(1);
+    const stream = await ctx.streams.next();
+    pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
+    await ctx.waitForPartialMarkdown();
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const first = composer.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await first;
+    vi.useRealTimers();
+    expect(composer.state.stopState).toBe("success");
+    expect(answers).toHaveLength(1);
+
+    const second = composer.stop();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(ctx.cancelledExecutionIds).toEqual([
+      stream.executionId,
+      stream.executionId,
+    ]);
+    const refusal = new Error("Provider cancel endpoint returned 409");
+    const shownErrors = () =>
+      ctx.logic.state.messages.flatMap((m) => (m.error ? [m.error] : []));
+    return { ctx, answers, second, sendPromise, refusal, shownErrors };
+  }
+
+  it("stops the reply when the server answers only the second stop", async () => {
+    const test = await pressStopTwice();
+    test.answers[1].resolve();
+    await test.second;
+    await test.sendPromise;
+    expect(test.ctx.logic.state.isStreaming).toBe(false);
+    expect(test.shownErrors()).toEqual(["Response stopped"]);
+
+    test.answers[0].reject(test.refusal);
+    await test.ctx.waitForCapturedErrors(1);
+    expect(test.ctx.logic.state.hasStopFailed).toBe(false);
+    expect(test.ctx.uiErrors).toEqual([]);
+  });
+
+  it("shows no error for a refused second stop when the server accepts the first", async () => {
+    const test = await pressStopTwice();
+    test.answers[1].reject(test.refusal);
+    await test.second;
+    expect(test.ctx.logic.state.isStreaming).toBe(true);
+    expect(test.ctx.logic.state.hasStopFailed).toBe(false);
+
+    test.answers[0].resolve();
+    await test.sendPromise;
+    expect(test.ctx.logic.state.isStreaming).toBe(false);
+    expect(test.ctx.logic.state.hasStopFailed).toBe(false);
+    expect(test.shownErrors()).toEqual(["Response stopped"]);
+    expect(test.ctx.uiErrors).toEqual([]);
+  });
+
+  it("says that the stop failed when the server refuses both", async () => {
+    const test = await pressStopTwice();
+    test.answers[0].reject(test.refusal);
+    await test.ctx.waitForCapturedErrors(1);
+    expect(test.ctx.logic.state.hasStopFailed).toBe(false);
+
+    test.answers[1].reject(test.refusal);
+    await test.second;
+    expect(test.ctx.logic.state.hasStopFailed).toBe(true);
+    expect(test.ctx.logic.state.isStreaming).toBe(true);
+  });
+
+  it("clears the view immediately and cancels the active run once", async () => {
+    const ctx = await setupChatTest();
+    const send = ctx.sendSteveJobsPrompt(1);
+    const stream = await ctx.streams.next();
+
+    const stop = ctx.logic.stopStream();
+    expect(ctx.logic.state.isStreaming).toBe(false);
+    expect(stream.signal?.aborted).toBe(true);
+    await Promise.all([stop, send]);
+    expect(ctx.cancelledExecutionIds).toEqual([stream.executionId]);
+  });
+
   it("shows a stopped reply when the server ends it before it answers the stop", async () => {
     const answer = Promise.withResolvers<void>();
     const ctx = await setupChatTest({ cancelExecution: () => answer.promise });
@@ -423,6 +512,8 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     expect(
       ctx.logic.state.messages.flatMap((m) => (m.error ? [m.error] : [])),
     ).toEqual(["Response stopped"]);
+
+    expect(ctx.cancelledExecutionIds).toEqual([stream.executionId]);
 
     // The reply is gone, so a late refusal is not for the user.
     answer.reject(new Error("Provider cancel endpoint returned 409"));

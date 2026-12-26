@@ -107,6 +107,8 @@ export class CodexProtocolSession implements ProviderProtocolSession {
       const message =
         getString(responseError, "message") ??
         `Codex rejected the ${responseId} request`;
+      // When the Memex server does not start, Codex sends only this text. The
+      // rejection has no server name and no item type.
       return this.error(
         message,
         /mcp/i.test(message) ? "mcp_failed" : "internal_error",

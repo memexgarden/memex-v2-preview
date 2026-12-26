@@ -66,11 +66,17 @@ export interface TagPickerBackgroundRemoteInterface extends BackgroundModuleRemo
     parent_id?: TagFolder["id"],
     id?: TagFolder["id"],
     position?: number,
+    expectedUserId?: string,
   ): Promise<string>;
-  renameFolder(id: TagFolder["id"], name: string): Promise<void>;
-  deleteFolder(id: TagFolder["id"]): Promise<void>;
+  renameFolder(
+    id: TagFolder["id"],
+    name: string,
+    expectedUserId?: string,
+  ): Promise<void>;
+  deleteFolder(id: TagFolder["id"], expectedUserId?: string): Promise<void>;
   getTagFolders(): Promise<TagFolder[]>;
   reorderFolderChild(params: {
+    expectedUserId?: string;
     sourceLocationId: TagFolder["id"] | undefined;
     targetLocationId: TagFolder["id"] | undefined;
     reorderedEntity: {
@@ -86,6 +92,7 @@ export interface TagPickerBackgroundRemoteInterface extends BackgroundModuleRemo
     position?: number;
   }): Promise<void>;
   removeFolderMember(params: {
+    expectedUserId?: string;
     folderId: TagFolder["id"];
     memberId: string;
   }): Promise<void>;
@@ -256,4 +263,8 @@ export interface TagsGlobalPluginInterface
   loadAllTagsIntoCache(options?: {
     force?: boolean;
   }): Promise<TagEntity[] | undefined>;
+  /** Tells whether a library change was saved since the call or still runs. */
+  trackLibraryChanges(): () => boolean;
+  /** Ends when the changes that run at the call have ended. */
+  waitForLibraryChanges(): Effect.Effect<void>;
 }

@@ -57,6 +57,7 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
   refreshConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
+    options?: { expectedUserId?: string },
   ): Promise<AiRuntimeConnection>;
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,
@@ -81,7 +82,10 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
     input: UpdateAiRuntimeTaskPreferenceInput,
   ): Promise<AiRuntimeTaskPreference>;
   startExecution(request: AiExecutionStartRequest): Promise<AiExecution>;
-  getExecution(executionId: string): Promise<AiExecution>;
+  getExecution(
+    executionId: string,
+    rpcOptions?: RpcCallOptions,
+  ): Promise<AiExecution>;
   streamExecution(
     executionId: string,
     options?: { after?: number },

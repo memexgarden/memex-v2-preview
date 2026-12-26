@@ -22,7 +22,6 @@ function capToastMessage(message: string): string {
 type ShownError = {
   id: string;
   message: string;
-  staysAfterAccountChange?: true;
 };
 
 export interface ErrorBoxLogicState {
@@ -94,10 +93,7 @@ export class ErrorBoxLogic extends Logic<
     this.addKeyboardListeners();
   }
 
-  private showError({
-    message,
-    staysAfterAccountChange,
-  }: Omit<ShownError, "id">): void {
+  private showError({ message }: Omit<ShownError, "id">): void {
     const trimmedMessage = message.trim();
     if (
       !trimmedMessage ||
@@ -107,10 +103,7 @@ export class ErrorBoxLogic extends Logic<
     }
     const id = Date.now().toString() + Math.random();
     this.setState({
-      errors: [
-        ...this.state.errors,
-        { id, message: trimmedMessage, staysAfterAccountChange },
-      ],
+      errors: [...this.state.errors, { id, message: trimmedMessage }],
     });
     toastManager.add({
       id,
@@ -126,12 +119,8 @@ export class ErrorBoxLogic extends Logic<
 
   /** Also closes the messages that other parts of the page opened. */
   private closeMessagesOfEarlierAccount(): void {
-    const kept = this.state.errors.filter(
-      (error) => error.staysAfterAccountChange,
-    );
     toastManager.close();
     this.setState({ errors: [] });
-    for (const error of kept) this.showError(error);
   }
 
   private forgetError = (id: string) => {

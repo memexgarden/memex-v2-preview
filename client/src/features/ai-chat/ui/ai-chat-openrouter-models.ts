@@ -16,6 +16,7 @@ import {
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { reportChatError } from "./ai-chat-error-report";
 import { trackAccount } from "./ai-chat-read-scope";
+import { getLiveGlobalState } from "./ai-chat-view-source";
 import {
   loadModelsForCurrentRuntime,
   loadProviderRuntimeModels,
@@ -85,8 +86,9 @@ export async function saveOpenRouterKeyAndLoadModels(
   }
 
   const accountChanged = trackAccount(ctx);
+  const expectedUserId = getLiveGlobalState(ctx).user?.id;
   await ctx.executeTask("openRouterKeySave", () =>
-    saveOpenRouterKey(ctx, { key: nextKey, accountChanged }),
+    saveOpenRouterKey(ctx, { key: nextKey, accountChanged, expectedUserId }),
   );
   if (
     !ctx.getSignal().aborted &&
@@ -108,12 +110,23 @@ const KEY_CHANGE_START = {
 
 function saveOpenRouterKey(
   ctx: Pick<AIChatOperationContext, "deps" | "setState">,
-  { key, accountChanged }: { key: string; accountChanged: () => boolean },
+  {
+    key,
+    accountChanged,
+    expectedUserId,
+  }: {
+    key: string;
+    accountChanged: () => boolean;
+    expectedUserId: string | undefined;
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     ctx.setState(KEY_CHANGE_START);
     const settings = yield* Effect.tryPromise({
-      try: () => ctx.deps.bgModules.settings.saveOpenRouterApiKey(key),
+      try: () =>
+        ctx.deps.bgModules.settings.saveOpenRouterApiKey(key, {
+          expectedUserId,
+        }),
       catch: (error) => error,
     });
     if (accountChanged()) return;
@@ -127,14 +140,9 @@ function saveOpenRouterKey(
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed key save is reported also when the page has closed.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "agent-chat-openrouter-key-save-failed",
-            errorClass: "yellow",
-          },
+        reportChatError(ctx, error, {
+          context: "agent-chat-openrouter-key-save-failed",
+          errorClass: "yellow",
         });
         if (accountChanged()) return;
         ctx.setState({
@@ -153,11 +161,15 @@ export function removeOpenRouterKey(
   ctx: Pick<AIChatOperationContext, "deps" | "executeTask" | "setState">,
 ): Promise<void> {
   const accountChanged = trackAccount(ctx);
+  const expectedUserId = getLiveGlobalState(ctx).user?.id;
   return ctx.executeTask("openRouterKeySave", () =>
     Effect.gen(function* () {
       ctx.setState(KEY_CHANGE_START);
       yield* Effect.tryPromise({
-        try: () => ctx.deps.bgModules.settings.removeOpenRouterApiKey(),
+        try: () =>
+          ctx.deps.bgModules.settings.removeOpenRouterApiKey({
+            expectedUserId,
+          }),
         catch: (error) => error,
       });
       if (accountChanged()) return;
@@ -397,14 +409,9 @@ function refreshProviderModels(
     // The picker shows the failure; this only reports it.
     Effect.catch((error) =>
       Effect.sync(() =>
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the refresh saves the models to the settings, so its failure is reported also when the page has closed.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "agent-chat-refresh-provider-models",
-            errorClass: "yellow",
-          },
+        reportChatError(ctx, error, {
+          context: "agent-chat-refresh-provider-models",
+          errorClass: "yellow",
         }),
       ),
     ),

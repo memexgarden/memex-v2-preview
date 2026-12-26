@@ -4,6 +4,7 @@ import { attempt } from "../../core/utils/attempt";
 import { assertNamedEntitiesCanBeSaved } from "./assert-named-entities-can-be-saved";
 import { dedupeFetchedEntities } from "./dedupe-fetched-entities";
 import { ensureRequestedSaveTags } from "./ensure-requested-save-tags";
+import type { SavedPage } from "./find-reusable-saved-page";
 import { finalizeSaveContentEntity } from "./finalize-save-content-entity";
 import { findExistingSaveContentEntity } from "./find-existing-save-content-entity";
 import { getContentEntityTagIds } from "./get-content-entity-tag-ids";
@@ -19,6 +20,7 @@ import { queueSaveContentMediaTranscription } from "./queue-save-content-media-t
 import { refreshSavedContentMetadata } from "./refresh-saved-content-metadata";
 import { resolveLibrarySaveCharge } from "./resolve-library-save-charge";
 import type {
+  ContentEntity,
   FunctionHandlerDeps,
   SavedContentEntity,
   TweetContentEntity,
@@ -47,6 +49,8 @@ export function saveContentEntityCore(params: {
   deps: FunctionHandlerDeps;
   processingRequestId?: string;
   pageContentValidated?: boolean;
+  /** The stored copy that the caller found for this save. */
+  savedPage?: SavedPage | null;
   saveContentEntity: SaveContentEntityOperation;
 }): Effect.Effect<CoreSaveContentOutput, unknown> {
   return Effect.gen(function* () {
@@ -85,12 +89,14 @@ export function saveContentEntityCore(params: {
       authUserId,
       processingRequestId,
       pageContentValidated: params.pageContentValidated ?? false,
+      savedPage: params.savedPage ?? null,
     });
     const {
       externalId,
       bookAliasKeys,
       initializedPdfSave,
       pageContentValidated,
+      savedPage,
     } = prepared;
     let { contentType } = prepared;
     const isPdfContent = contentType === "pdf";
@@ -110,14 +116,28 @@ export function saveContentEntityCore(params: {
       entityData: prepared.entityData,
       externalId,
       bookAliasKeys,
+      savedPage,
       userId,
       authUserId,
       storage,
     });
+    // The charge and the write must use the same row.
+    const storedRowId =
+      existingBookContentId ??
+      (!initializedPdfSave && userId && externalId
+        ? yield* deps.pageInteractionsRuntimeWorkflow.preparation.findRowOfItemStoredTwice(
+            {
+              type: contentType as ContentEntity["type"],
+              externalId,
+              userId,
+            },
+          )
+        : null);
     const librarySaveChargeMicros = yield* resolveLibrarySaveCharge({
       payload,
       contentType,
       initializedPdfSave,
+      storedRowId,
       contentEntityId:
         initializedPdfSave?.contentEntityId ??
         existingEntity?.id ??
@@ -229,8 +249,9 @@ export function saveContentEntityCore(params: {
           contentType,
           entityData,
           initializedPdfSave,
-          existingBookContentId,
+          storedRowId,
           isPersonalWebHtmlFallback,
+          savedPage,
           userId,
           authUserId,
           storage,
@@ -337,6 +358,7 @@ export function saveContentEntityCore(params: {
                 isNew: isNewLibraryEntry,
                 isUpdate,
               },
+              ...(savedPage ? { reusedSavedPage: true } : {}),
             },
           }),
         );

@@ -25,6 +25,8 @@ import type {
 import type { OnboardingStorage } from "../storage/onboarding-storage";
 import { applyAnnotationSaveProgress } from "../utils/annotation-save-progress";
 import {
+  currentUserForUpdate,
+  queuePathUpdate,
   updateCurrentOnboardingPath,
   type CurrentPathUpdate,
 } from "../utils/current-path-update";
@@ -126,31 +128,43 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       }),
     );
 
-  private queuePathUpdate<T>(update: Effect.Effect<T, unknown>): Promise<T> {
-    return Effect.runPromise(this.pathUpdates.withPermit(update));
+  private queuePathUpdate<T>(
+    write: (userId: string) => Effect.Effect<T, unknown>,
+    expectedUserId?: string,
+  ) {
+    return queuePathUpdate({
+      auth: this.deps.services.auth,
+      queue: this.pathUpdates,
+      expectedUserId,
+      write,
+    });
   }
 
-  private withCurrentOnboardingPath = <T>(
-    params: Pick<CurrentPathUpdate<T>, "update">,
-  ): Promise<T | null> => Effect.runPromise(this.updatePath(params));
+  private withCurrentOnboardingPath = <T>(params: {
+    update: CurrentPathUpdate<T>["update"];
+    expectedUserId?: string;
+  }): Promise<T | null> => Effect.runPromise(this.updatePath(params));
 
-  /** Runs one path update at a time, in the order of the calls. */
-  private updatePath<T>(
-    params: Pick<CurrentPathUpdate<T>, "update" | "expectedUserId">,
-  ): Effect.Effect<T | null, unknown> {
-    return this.pathUpdates.withPermit(
-      updateCurrentOnboardingPath({
-        ...params,
-        auth: this.deps.services.auth,
-        users: this.deps.storage.user,
-        updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
-        onPathChanged: (onboardingPath, userId) =>
-          this.events.emitDetached({
-            type: "onboardingPathChanged",
-            userId,
-            onboardingPath,
-          }),
-      }),
+  private updatePath<T>(params: {
+    update: CurrentPathUpdate<T>["update"];
+    expectedUserId?: string;
+  }): Effect.Effect<T | null, unknown> {
+    return this.queuePathUpdate(
+      (expectedUserId) =>
+        updateCurrentOnboardingPath({
+          update: params.update,
+          expectedUserId,
+          auth: this.deps.services.auth,
+          users: this.deps.storage.user,
+          updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
+          onPathChanged: (onboardingPath, userId) =>
+            this.events.emitDetached({
+              type: "onboardingPathChanged",
+              userId,
+              onboardingPath,
+            }),
+        }),
+      params.expectedUserId,
     );
   }
 
@@ -158,27 +172,34 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     path: OnboardingPathDoc,
     options?: { expectedUserId: string },
   ): Promise<OnboardingPathDoc> =>
-    this.queuePathUpdate(
-      Effect.gen({ self: this }, function* () {
-        const { user, userId } = yield* this.currentUserForUpdate(options);
-        const nextPath = keepRecordedProgress({
-          path,
-          recordedProgress: user?.onboardingPath?.progress ?? {},
-        });
-        yield* Effect.promise(() =>
-          this.deps.storage.user.updateUser(userId, {
-            onboardingPath: nextPath,
+    Effect.runPromise(
+      this.queuePathUpdate(
+        (expectedUserId) =>
+          Effect.gen({ self: this }, function* () {
+            const { user, userId } =
+              yield* this.currentUserForUpdate(expectedUserId);
+            const nextPath = keepRecordedProgress({
+              path,
+              recordedProgress: user?.onboardingPath?.progress ?? {},
+            });
+            yield* Effect.promise(() =>
+              this.deps.storage.user.updateUser(userId, {
+                onboardingPath: nextPath,
+              }),
+            );
+            yield* this.publishPath(nextPath, userId);
+            return nextPath;
           }),
-        );
-        yield* this.publishPath(nextPath, userId);
-        return nextPath;
-      }),
+        options?.expectedUserId,
+      ),
     );
 
   completeSubsteps = (params: {
     substepIds: OnboardingSubstepId[];
+    expectedUserId?: string;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
+      expectedUserId: params.expectedUserId,
       update: ({ path }) => {
         const nextPath = completeOnboardingSubsteps({
           path,
@@ -240,10 +261,9 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
 
   trackContentSaved = (params: {
     contentType: OnboardingContentType;
+    expectedUserId?: string;
   }): Promise<OnboardingPathDoc | null> =>
-    Effect.runPromise(
-      this.completeContentSave({ contentType: params.contentType }),
-    );
+    Effect.runPromise(this.completeContentSave(params));
 
   private completeContentSave(params: {
     contentType: OnboardingContentType;
@@ -265,8 +285,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  startExtensionTutorial = (): Promise<OnboardingPathDoc | null> => {
+  startExtensionTutorial = (
+    expectedUserId?: string,
+  ): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
+      expectedUserId,
       update: ({ path }) => {
         if (
           path.status !== "in_progress" ||
@@ -336,23 +359,16 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
 
   applyCurrentOfferAction = (params: {
     action: "dismiss" | "checkout-start" | "checkout-success";
-  }) => this.queuePathUpdate(this.applyOfferAction(params));
+  }) =>
+    Effect.runPromise(
+      this.queuePathUpdate((id) => this.applyOfferAction(params, id)),
+    );
 
-  private currentUserForUpdate(options?: { expectedUserId: string }) {
-    return Effect.gen({ self: this }, function* () {
-      const authUser = yield* call(() =>
-        this.deps.services.auth.getCurrentUser(),
-      );
-      if (!authUser?.uid)
-        return yield* Effect.fail(new Error("User ID is required"));
-      if (options && options.expectedUserId !== authUser.uid)
-        return yield* Effect.fail(
-          new Error("The account changed before saving onboarding."),
-        );
-      const user = yield* Effect.promise(() =>
-        this.deps.storage.user.getUser(authUser.uid),
-      );
-      return { user, userId: authUser.uid };
+  private currentUserForUpdate(expectedUserId?: string) {
+    return currentUserForUpdate({
+      auth: this.deps.services.auth,
+      users: this.deps.storage.user,
+      expectedUserId,
     });
   }
 
@@ -369,11 +385,14 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  private applyOfferAction(params: {
-    action: "dismiss" | "checkout-start" | "checkout-success";
-  }) {
+  private applyOfferAction(
+    params: {
+      action: "dismiss" | "checkout-start" | "checkout-success";
+    },
+    expectedUserId: string,
+  ) {
     return Effect.gen({ self: this }, function* () {
-      const { user, userId } = yield* this.currentUserForUpdate();
+      const { user, userId } = yield* this.currentUserForUpdate(expectedUserId);
       if (!user?.onboardingPath || !user.entitlements) {
         return {
           path: user?.onboardingPath ?? null,

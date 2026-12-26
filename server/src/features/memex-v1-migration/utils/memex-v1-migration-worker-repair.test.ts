@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
 import { projectMemexV1Snapshot } from "./projection";
 import { MemexV1FirestoreSource } from "./source";
+import { useAccessDatabase } from "./test-migration-access";
 import type { TestMigrationBackend } from "./test-migration-backend";
 import { newProcessingRequest } from "./test-migration-database-functions";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
@@ -19,6 +20,7 @@ import {
   WEB_CONTENT_ID,
 } from "./test-migration-worker";
 
+useAccessDatabase();
 afterEach(stopTestMigrationWorker);
 
 const COMPLETED = { status: "completed", stage: "completed" };

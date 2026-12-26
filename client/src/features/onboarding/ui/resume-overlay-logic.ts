@@ -398,6 +398,7 @@ export class ResumeOverlayLogic extends Logic<
           try: () =>
             bgModules.onboarding.completeSubsteps({
               substepIds: [substep.id],
+              expectedUserId: owner.userId,
             }),
           catch: (error) => error,
         });

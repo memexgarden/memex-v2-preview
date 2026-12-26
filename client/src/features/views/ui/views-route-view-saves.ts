@@ -12,6 +12,40 @@ import { normalizeErrorMessage } from "../utils/views-route-format";
 import { rulesToViewExpression } from "./view-rules-draft";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
 
+/** The task owns the inline error. A closed modal leaves only the account's toast. */
+export function handleViewTaskFailure({
+  deps,
+  error,
+  context,
+  message,
+  isSameAccount,
+  isCurrent,
+}: {
+  deps: ViewsRouteOperationCore["deps"];
+  error: unknown;
+  context: string;
+  message?: string;
+  isSameAccount: () => boolean;
+  isCurrent: () => boolean;
+}): Effect.Effect<void, Error> {
+  return Effect.suspend(() => {
+    deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
+    });
+    if (!isSameAccount()) return Effect.void;
+    const text = message ?? normalizeErrorMessage(error);
+    if (isCurrent()) return Effect.fail(new Error(text));
+    deps.events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: text,
+    });
+    return Effect.void;
+  });
+}
+
 function syncSavedViewToLists(
   core: Pick<
     ViewsRouteOperationCore,
@@ -74,7 +108,9 @@ export async function saveViewsRouteEditor(
     | "getSignal"
     | "executeTask"
     | "handleOpenViewActionRequest"
-  >,
+  > & {
+    getCreateModalGeneration: () => number;
+  },
 ): Promise<void> {
   const state = core.getState();
   const title = state.titleDraft.trim();
@@ -93,7 +129,10 @@ export async function saveViewsRouteEditor(
   const rules = rulesToViewExpression(state.rulesExpression);
 
   const signal = core.getSignal();
-  const userId = core.deps.globalReader.state.user?.id;
+  const generation = core.getCreateModalGeneration();
+  const isSameAccount = trackAccount(() => core.deps.globalReader.state);
+  const isCurrentEditor = () =>
+    !signal.aborted && generation === core.getCreateModalGeneration();
   const viewId = state.editingViewId;
   await core.executeTask("create", () =>
     Effect.uninterruptible(
@@ -113,26 +152,14 @@ export async function saveViewsRouteEditor(
               : search.createView(input);
           },
           catch: (error) => error,
-        }).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
-              core.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: { context: "View save failed", errorClass: "red" },
-              });
-            }),
-          ),
-          Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-        );
-        if (core.deps.globalReader.state.user?.id === userId) {
+        });
+        if (isSameAccount()) {
           syncSavedViewToLists(core, output.view, {
             placement: viewId ? "preserve" : "top",
             signal,
           });
         }
-        if (signal.aborted) return;
+        if (!isSameAccount() || !isCurrentEditor()) return;
         core.setState({
           isCreateModalOpen: false,
           createError: null,
@@ -145,9 +172,32 @@ export async function saveViewsRouteEditor(
           rulesTextError: null,
           faviconPickerTarget: null,
         });
-      }),
+      }).pipe(
+        Effect.catch((error) =>
+          handleViewTaskFailure({
+            deps: core.deps,
+            error,
+            context: "View save failed",
+            isSameAccount,
+            isCurrent: isCurrentEditor,
+          }),
+        ),
+      ),
     ),
   );
+}
+
+function removeDeletedViewFromLists(
+  core: Pick<ViewsRouteOperationCore, "deps" | "getState" | "setState">,
+  { viewId, signal }: { viewId: string; signal: AbortSignal },
+): void {
+  const withoutView = (views: ViewListItem[]) =>
+    views.filter((view) => view.id !== viewId);
+  const cache = core.deps.viewsReader;
+  if (cache?.state.loadState === "success")
+    cache.setCachedViews(withoutView(cache.state.views));
+  if (!signal.aborted)
+    core.setState({ views: withoutView(core.getState().views) });
 }
 
 /** Runs for the account that asked, with one report of its failure. */
@@ -156,14 +206,16 @@ function viewDeletion({
   view,
   signal,
   isSameAccount,
+  isCurrentEditor,
 }: {
   core: Pick<
     ViewsRouteOperationCore,
-    "deps" | "setState" | "discardCreateModal"
+    "deps" | "getState" | "setState" | "discardCreateModal"
   >;
   view: ViewListItem;
   signal: AbortSignal;
   isSameAccount: () => boolean;
+  isCurrentEditor: () => boolean;
 }): Effect.Effect<void, unknown> {
   // The account can change while the deletion waits in the queue.
   return Effect.suspend(() =>
@@ -174,7 +226,10 @@ function viewDeletion({
       : Effect.void,
   ).pipe(
     Effect.map(() => {
-      if (!signal.aborted && isSameAccount()) core.discardCreateModal();
+      if (!isSameAccount()) return;
+      // The next load can keep the shown views when they change meanwhile.
+      removeDeletedViewFromLists(core, { viewId: view.id, signal });
+      if (isCurrentEditor()) core.discardCreateModal();
     }),
     Effect.catch((error) =>
       Effect.suspend(() => {
@@ -185,7 +240,15 @@ function viewDeletion({
         });
         if (!isSameAccount()) return Effect.void;
         const message = "The View could not be deleted. Try again.";
-        if (!signal.aborted) core.setState({ createError: message });
+        if (isCurrentEditor()) {
+          core.setState({ createError: message });
+        } else {
+          core.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message,
+          });
+        }
         return Effect.fail(new Error(message, { cause: error }));
       }),
     ),
@@ -206,22 +269,30 @@ export function deleteViewsRouteView(
     | "runQueuedMutation"
     | "confirm"
     | "discardCreateModal"
-  >,
+  > & {
+    getCreateModalGeneration: () => number;
+  },
   view: ViewListItem,
 ): Promise<void> {
   return runBoundaryEffect(
     Effect.gen(function* () {
       const signal = core.getSignal();
+      const generation = core.getCreateModalGeneration();
       const isSameAccount = trackAccount(() => core.deps.globalReader.state);
+      const isCurrentEditor = () =>
+        !signal.aborted && generation === core.getCreateModalGeneration();
       const isConfirmed = yield* cacheRead(() =>
         core.confirm(`Delete view "${view.title}"?`),
       );
       if (!isConfirmed || !isSameAccount()) return;
 
-      core.setState({ deletingViewId: view.id, createError: null });
+      core.setState({
+        deletingViewId: view.id,
+        ...(isCurrentEditor() ? { createError: null } : {}),
+      });
       yield* cacheRead(() =>
         core.runQueuedMutation("deleteView", () =>
-          viewDeletion({ core, view, signal, isSameAccount }),
+          viewDeletion({ core, view, signal, isSameAccount, isCurrentEditor }),
         ),
       );
       if (core.getState().deletingViewId === view.id)

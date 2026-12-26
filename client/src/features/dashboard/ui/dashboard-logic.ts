@@ -647,20 +647,19 @@ export class DashboardLogic extends Logic<
   };
 
   logout = async () => {
+    // Signing out can unmount the dashboard. Only the web app owns the tab.
+    const redirectAfterSignOut = this.deps.services.runtimeConfig.isWebApp
+      ? Effect.sync(() =>
+          window.location.replace(buildAuthPath(window.location.search)),
+        )
+      : Effect.void;
     let failure: { error: unknown } | undefined;
     await this.executeTask("logout", () =>
       Effect.tryPromise({
         try: () => this.deps.bgModules.auth.signOut(),
         catch: (error) => error,
       }).pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            // The extension shows this menu on websites, which have no sign-in page.
-            if (!this.deps.services.runtimeConfig.isWebApp) return;
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: sign-out finishes with the move to the sign-in page also after the dashboard closes.
-            window.location.replace(buildAuthPath(window.location.search));
-          }),
-        ),
+        Effect.andThen(redirectAfterSignOut),
         Effect.tapError((error) =>
           Effect.sync(() => {
             failure = { error };

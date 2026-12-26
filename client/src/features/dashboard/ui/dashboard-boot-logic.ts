@@ -299,6 +299,7 @@ export class DashboardBootLogic extends Logic<
       if (signal.aborted || !isSameAccount()) return;
       const preparedImport = yield* request(() =>
         dashboardImport.prepareDashboardImport({
+          userId,
           state: { ...storedImport, previousManualImport },
           contentLookup: bgModules.pageInteractions,
         }),

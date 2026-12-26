@@ -125,8 +125,11 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           const contentType = event.entity.type;
           void this.submit({
             key: contentType,
-            write: () =>
-              this.deps.onboarding.trackContentSaved({ contentType }),
+            write: (expectedUserId) =>
+              this.deps.onboarding.trackContentSaved({
+                contentType,
+                expectedUserId,
+              }),
             message: "Failed to track saved onboarding content",
             contentType,
           });
@@ -175,7 +178,8 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
 
     return this.submit({
       key: substepIds.join(","),
-      write: () => this.deps.onboarding.completeSubsteps({ substepIds }),
+      write: (expectedUserId) =>
+        this.deps.onboarding.completeSubsteps({ substepIds, expectedUserId }),
       message: "Failed to complete onboarding substeps",
     });
   }
@@ -187,18 +191,20 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     contentType,
   }: {
     key: string;
-    write: () => Promise<OnboardingPathDoc | null>;
+    write: (
+      expectedUserId: string | undefined,
+    ) => Promise<OnboardingPathDoc | null>;
     message: string;
     contentType?: OnboardingContentType;
   }) {
     const signal = this.signal;
     const { getCurrentUserId } = this.deps;
     const userId = getCurrentUserId();
-    const current = () => !signal.aborted && userId === getCurrentUserId();
+    const isSameAccount = () => userId === getCurrentUserId();
+    const current = () => !signal.aborted && isSameAccount();
     const work = Effect.gen({ self: this }, function* () {
       if (contentType) {
         const { applyOnboardingContentSavedEvent } = yield* loadFlow();
-        if (userId !== getCurrentUserId()) return null;
         if (
           current() &&
           this.currentPath &&
@@ -213,9 +219,9 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           );
         }
       }
-      if (userId !== getCurrentUserId()) return null;
+      if (!isSameAccount()) return null;
       const path = yield* Effect.tryPromise({
-        try: write,
+        try: () => write(userId),
         catch: (error) => error,
       });
       if (path && current()) this.applyPath(path);

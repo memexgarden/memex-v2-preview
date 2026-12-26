@@ -7,6 +7,7 @@ import type {
 } from "@app/common/features/views/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { SearchWorkflow } from "../core/handlers/search-workflow-types";
+import type { ViewReadAccessLogic } from "./logic/view-read-access-logic";
 import type { ViewsLogic } from "./logic/views-logic";
 
 export interface ViewSearchContext {
@@ -17,12 +18,10 @@ export interface ViewSearchContext {
   ): ReturnType<SearchWorkflow["searchContentApi"]>;
 }
 
-export interface ViewReadAccessWorkflow {
-  assertViewsAccessible(
-    viewIds: string[],
-    userId: string | null,
-  ): Promise<void>;
-}
+export type ViewReadAccessWorkflow = Pick<
+  ViewReadAccessLogic,
+  "assertViewsAccessible" | "readsViewAsVisitor"
+>;
 
 export type ViewsWorkflow = Pick<
   ViewsLogic,

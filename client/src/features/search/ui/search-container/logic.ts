@@ -45,6 +45,17 @@ export class SearchLogic extends Logic<
   SearchLogicEvents,
   SearchLogicPlugins
 > {
+  private readonly reportPerformanceFailure = (error: unknown): void => {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "search-performance:record-failed",
+        errorClass: "yellow",
+      },
+    });
+  };
+
   /** Search performance telemetry: no state, no await on the search path. */
   private readonly searchPerformance = new SearchPerformanceTracker({
     ...this.deps.services.searchPerformanceConfig,
@@ -55,17 +66,7 @@ export class SearchLogic extends Logic<
     send: (event) => {
       void this.deps.bgModules.searchPerformance
         .recordSearchPerformanceEvent(event)
-        .catch((error: unknown) => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failure is reported also when the page has closed.
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search-performance:record-failed",
-              errorClass: "yellow",
-            },
-          });
-        });
+        .catch(this.reportPerformanceFailure);
     },
   });
   private readonly runtime = createSearchLogicRuntime(this.signal);
@@ -229,7 +230,7 @@ export class SearchLogic extends Logic<
   claimTwitterAccount = this.parts.share.claimTwitterAccount;
   setSelectedReferenceMode = this.parts.view.setSelectedReferenceMode;
   toggleResultPreviewMode = this.parts.view.toggleResultPreviewMode;
-  selectResultEntity = this.parts.view.selectResultEntity;
+  selectResultEntity = this.parts.keyboard.selectResultEntity;
   setContainerWidth = this.parts.container.setContainerWidth;
   setObservedContainerElement =
     this.parts.container.setObservedContainerElement;
