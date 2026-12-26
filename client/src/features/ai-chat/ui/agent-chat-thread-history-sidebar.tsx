@@ -77,6 +77,7 @@ export const useAgentChatThreadHistorySidebar = ({
     isNewThreadDisabled: logic.getIsNewThreadDisabledFor(viewSource),
     onCreateNewThread: () => void logic.createNewThreadWithConfirmation(),
     onSelectThread: (threadId) => {
+      props.controlledHistorySidebarState?.onThreadSelected?.();
       if (state.loadingThreadId === threadId) {
         return;
       }

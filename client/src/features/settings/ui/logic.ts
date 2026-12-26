@@ -297,6 +297,10 @@ export class SettingsLogic<
     );
     this.loadNextAccount();
   };
+  /** Reads every model list again, because the failure can be one of them. */
+  retryAiRuntimeLoad = (): void => {
+    void runBoundaryEffect(this.loadAiRuntimeEffect({ onlyMissing: false }));
+  };
   private loadNextAccount(): void {
     const { state, plugins } = this.deps.globalLogic;
     void runBoundaryEffect(this.loadStoredSettingsEffect());
@@ -307,14 +311,16 @@ export class SettingsLogic<
     void this.refreshXSync();
   }
   /** Both parts show and report their own failure. */
-  private loadAiRuntimeEffect(): Effect.Effect<void> {
+  private loadAiRuntimeEffect(
+    models = { onlyMissing: true },
+  ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const { signal } = this;
       const { globalLogic } = this.deps;
       const userId = globalLogic.state.user?.id;
       yield* request(() => this.refreshAiRuntimeSettings());
       if (signal.aborted || globalLogic.state.user?.id !== userId) return;
-      yield* request(() => this.refreshAiRuntimeModels({ onlyMissing: true }));
+      yield* request(() => this.refreshAiRuntimeModels(models));
     }).pipe(Effect.ignore);
   }
   private loadStoredSettingsEffect(): Effect.Effect<void> {

@@ -83,8 +83,11 @@ const CONNECTED_PROVIDER: AiRuntimeConnection = {
 
 type Deferred<T> = ReturnType<typeof Promise.withResolvers<T>>;
 
+/** The test loads the user and the settings itself, in place of the page load. */
 class TestContentScriptGlobalUILogic extends ContentScriptGlobalUILogic {
-  protected async onInitialize(): Promise<void> {}
+  protected async onInitialize(): Promise<void> {
+    this.setState({ loadState: "success" });
+  }
 }
 
 function buildDefaultUserSettings(): UserSettings {
