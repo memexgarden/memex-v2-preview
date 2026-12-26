@@ -124,6 +124,48 @@ describe("InstanceRecoveryLogic", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it.each(["startup", "selection"] as const)(
+    "only cancels startup discovery on cleanup (%s)",
+    async (operation) => {
+      const { instanceSetup, selectedOrigin, request, reload, discovery } =
+        setupTest();
+      await instanceSetup.initialize();
+      const started = Promise.withResolvers<AbortSignal>();
+      const response = Promise.withResolvers<Response>();
+      request.mockImplementationOnce((_, options) => {
+        const signal = options?.signal;
+        if (!signal) throw new Error("Discovery requires a signal");
+        started.resolve(signal);
+        return response.promise;
+      });
+      const pending =
+        operation === "startup"
+          ? instanceSetup.resolveStartupInstance(selectedOrigin)
+          : instanceSetup.remoteInterface.selectInstance(selectedOrigin);
+      const outcome = Promise.allSettled([pending]);
+      const transport = await started.promise;
+      await instanceSetup.cleanup();
+      response.resolve(Response.json(discovery));
+      const [result] = await outcome;
+      if (operation === "startup") {
+        expect(transport.aborted).toBe(true);
+        expect(result.status).toBe("rejected");
+        expect(
+          await AsyncStorage.getItem(
+            `memex-mobile-instance:v1:${selectedOrigin}`,
+          ),
+        ).toBeNull();
+        expect(await readSelectedOrigin()).toBeNull();
+        expect(reload).not.toHaveBeenCalled();
+      } else {
+        expect(transport.aborted).toBe(false);
+        expect(result.status).toBe("fulfilled");
+        expect(await readSelectedOrigin()).toBe(selectedOrigin);
+        expect(reload).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
   it("keeps recovery usable when the splash cannot be hidden", async () => {
     const { logic, hideSplash, captureError, reload, selectedOrigin } =
       setupTest();

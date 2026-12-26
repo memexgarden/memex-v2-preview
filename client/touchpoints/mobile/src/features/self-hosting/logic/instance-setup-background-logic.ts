@@ -61,27 +61,30 @@ export class InstanceSetupBackgroundLogic<
       if (usesBundledConfig)
         return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
 
-      // Setup belongs to the app, so closing the recovery screen cannot cancel it.
-      const signal = this.signal;
-      const { storage, service, createNativeRuntimeService } = this.deps;
+      const { storage, service } = this.deps;
+      const discover = service.discover(origin).pipe(
+        Effect.tap((instance) =>
+          Effect.promise((signal) => {
+            signal.throwIfAborted();
+            return storage.rememberMobileInstance(instance);
+          }),
+        ),
+      );
       const cached = useCache
         ? yield* Effect.promise(() => storage.readMobileInstance(origin))
         : null;
-      signal.throwIfAborted();
-      const instance = cached ?? (yield* service.discover(origin));
-      if (!cached) {
+      const instance = cached ?? (yield* discover);
+      const configuredRuntime = yield* Effect.promise(async (signal) => {
+        const { createMemexWebRuntimeConfig } =
+          await import("@app/common/features/self-hosting/utils/runtime-config");
         signal.throwIfAborted();
-        yield* Effect.promise(() => storage.rememberMobileInstance(instance));
-      }
-      const { createMemexWebRuntimeConfig } = yield* Effect.promise(
-        () => import("@app/common/features/self-hosting/utils/runtime-config"),
-      );
-      signal.throwIfAborted();
-      return {
-        runtime: createNativeRuntimeService(
+        return this.deps.createNativeRuntimeService(
           instance,
           createMemexWebRuntimeConfig(instance),
-        ),
+        );
+      });
+      return {
+        runtime: configuredRuntime,
         instance: {
           defaultOrigin,
           selectedOrigin: origin === defaultOrigin ? null : origin,

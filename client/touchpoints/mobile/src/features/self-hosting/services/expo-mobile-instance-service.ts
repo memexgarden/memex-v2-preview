@@ -15,7 +15,7 @@ export class ExpoMobileInstanceService implements MobileInstanceServiceInterface
           import("@app/common/features/self-hosting/utils/discover-instance"),
       );
       return yield* Effect.tryPromise({
-        try: () => discoverMemexInstance(origin),
+        try: (signal) => discoverMemexInstance(origin, signal),
         catch: (error) => error,
       });
     });

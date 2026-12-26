@@ -6,7 +6,10 @@ import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/pub
 
 const DISCOVERY_TIMEOUT_MS = 15_000;
 
-export async function discoverMemexInstance(publicOrigin: string) {
+export async function discoverMemexInstance(
+  publicOrigin: string,
+  signal?: AbortSignal,
+) {
   const endpoints = resolveMemexPublicEndpoints(publicOrigin);
   const url = new URL(endpoints.discoveryUrl);
   url.searchParams.set("schemaVersion", String(MEMEX_DISCOVERY_SCHEMA_VERSION));
@@ -16,7 +19,10 @@ export async function discoverMemexInstance(publicOrigin: string) {
   ) {
     throw new Error("Self-hosted instances must use HTTPS");
   }
+  signal?.throwIfAborted();
   const abort = new AbortController();
+  const cancel = () => abort.abort(signal?.reason);
+  signal?.addEventListener("abort", cancel, { once: true });
   const timeout = setTimeout(() => abort.abort(), DISCOVERY_TIMEOUT_MS);
   let discoveryBody: unknown;
   try {
@@ -31,6 +37,7 @@ export async function discoverMemexInstance(publicOrigin: string) {
     }
     discoveryBody = await response.json();
   } catch (error) {
+    signal?.throwIfAborted();
     if (abort.signal.aborted) {
       throw new Error(
         `${url.host} did not answer within ${DISCOVERY_TIMEOUT_MS / 1000} seconds`,
@@ -51,6 +58,7 @@ export async function discoverMemexInstance(publicOrigin: string) {
     throw error;
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
   }
   const discovery = memexInstanceDiscoverySchema.parse(discoveryBody);
   if (discovery.publicOrigin !== endpoints.publicOrigin) {
