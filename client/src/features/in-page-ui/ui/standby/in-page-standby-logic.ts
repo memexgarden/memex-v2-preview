@@ -396,9 +396,8 @@ export class InPageStandbyLogic extends Logic<
       return;
     }
     this.hasSelectionAction = true;
-    this.useMemex(range.getBoundingClientRect(), (events) =>
-      events.emitDetached({ type: "standbyInputReplayed", key: null }),
-    );
+    // The tooltip reads the selected text itself when it starts.
+    this.useMemex(range.getBoundingClientRect(), () => {});
   };
 
   private callUi = (
