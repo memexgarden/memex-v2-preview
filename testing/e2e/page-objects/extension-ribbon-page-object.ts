@@ -89,6 +89,74 @@ export class ExtensionRibbonPageObject {
     await this.trigger.waitFor({ state: "visible" });
   }
 
+  /**
+   * What a person sees of the corner trigger. Null until it is fully visible
+   * and at rest: it slides and turns into place. A role locator gives no
+   * colors, so this reads the element with the accessible name of `trigger`.
+   */
+  triggerLook() {
+    return this.browser.evaluate(() => {
+      const buttons = Array.from(document.documentElement.children).flatMap(
+        (host) => [
+          ...(host.shadowRoot?.querySelectorAll(
+            '[aria-label="Open Memex actions"]',
+          ) ?? []),
+        ],
+      );
+      // The buttons of the standby and of the in-page UI replace each other.
+      const button = buttons.length === 1 ? buttons[0] : null;
+      const frame = button?.parentElement;
+      const logo = button?.querySelector('[aria-hidden="true"]');
+      if (!button || !frame || !logo) return null;
+      for (let part: Element | null = button; part; part = part.parentElement) {
+        // An animation counts from its start, so also during its delay.
+        if (part.getAnimations().length > 0) return null;
+        if (getComputedStyle(part).opacity !== "1") return null;
+      }
+      // Both builds of the button write the same color in another notation.
+      const context = new OffscreenCanvas(1, 1).getContext("2d");
+      const toPixel = (color: string) => {
+        if (!context) throw new Error("No canvas to read a color");
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data];
+      };
+      const box = (element: Element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height].map((value) => Math.round(value * 2) / 2);
+      };
+      const frameStyle = getComputedStyle(frame);
+      const tintStyle = getComputedStyle(frame, "::before");
+      return {
+        frame: box(frame),
+        button: box(button),
+        logo: box(logo),
+        surface: toPixel(frameStyle.backgroundColor),
+        border: toPixel(frameStyle.borderTopColor),
+        borderWidth: [parseFloat(frameStyle.borderTopWidth)],
+        tint:
+          tintStyle.content === "none"
+            ? null
+            : toPixel(tintStyle.backgroundColor),
+        ink: toPixel(getComputedStyle(logo).color),
+      };
+    });
+  }
+
+  /**
+   * Moves the pointer into the corner that brings the trigger up, but not yet
+   * close to it: from there the in-page UI does not load.
+   */
+  async approachCorner(): Promise<void> {
+    const { width, height } = await this.browser.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await this.browser.mouse.move(width * 0.87, height * 0.86);
+    await this.trigger.waitFor({ state: "visible" });
+  }
+
   personalNotes(count: number): Locator {
     return this.trigger.getByLabel(`Personal notes (${count})`, {
       exact: true,
@@ -227,4 +295,29 @@ export class ExtensionRibbonPageObject {
       await this.browser.keyboard.up("Shift");
     }
   }
+}
+
+export type TriggerLook = Awaited<
+  ReturnType<ExtensionRibbonPageObject["triggerLook"]>
+>;
+
+/** The parts of the trigger that differ by more than the rounding of a color or a position. */
+export function triggerLookDifferences(
+  before: TriggerLook,
+  after: TriggerLook,
+): string[] {
+  if (!before || !after) return ["one of the triggers is not on the page"];
+  const parts = Object.keys(before) as (keyof typeof before)[];
+  return parts
+    .filter((part) => {
+      const was = before[part];
+      const is = after[part];
+      if (!was || !is) return was !== is;
+      const rounding = ["frame", "button", "logo"].includes(part) ? 0.5 : 2;
+      return was.some((value, index) => Math.abs(value - is[index]) > rounding);
+    })
+    .map(
+      (part) =>
+        `${part}: ${JSON.stringify(before[part])} became ${JSON.stringify(after[part])}`,
+    );
 }

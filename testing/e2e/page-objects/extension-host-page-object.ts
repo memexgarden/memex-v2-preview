@@ -179,11 +179,23 @@ export class ExtensionHostPageObject {
   }
 
   /** Whether only the standby is on the page, and not the in-page UI. */
-  hasOnlyStandby(): Promise<boolean> {
+  async hasOnlyStandby(): Promise<boolean> {
+    const { standby, ui } = await this.memexHosts();
+    return standby && !ui;
+  }
+
+  /** Whether only the in-page UI is on the page, and no longer the standby. */
+  async hasOnlyInPageUi(): Promise<boolean> {
+    const { standby, ui } = await this.memexHosts();
+    return ui && !standby;
+  }
+
+  private memexHosts(): Promise<{ standby: boolean; ui: boolean }> {
     return this.browser.evaluate(
-      ({ ui, standby }: { ui: string; standby: string }) =>
-        document.querySelector(standby) !== null &&
-        document.querySelector(ui) === null,
+      ({ ui, standby }: { ui: string; standby: string }) => ({
+        standby: document.querySelector(standby) !== null,
+        ui: document.querySelector(ui) !== null,
+      }),
       { ui: UI_HOST, standby: STANDBY_HOST },
     );
   }

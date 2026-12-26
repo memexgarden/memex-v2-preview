@@ -444,6 +444,7 @@ function* runContentScriptMain(
   };
   cleanups.push(() => takeCurrentUi()?.dispose());
 
+  const readiness = standby && followUiReadiness(globalLogic, standby);
   const mountContext: ContentScriptUiMountContext = {
     events: globalLogic.events,
     globalLogic,
@@ -453,7 +454,7 @@ function* runContentScriptMain(
     mount: inPageUiMount,
     shadowRoot: inPageUiMount.shadow,
     standbyTrigger: standby?.trigger,
-    onSidebarReady: standby && followUiReadiness(globalLogic, standby),
+    onSidebarReady: readiness?.handleSidebarReady,
   };
 
   const mountUi = async () => {
@@ -536,8 +537,6 @@ function* runContentScriptMain(
 
   yield* Fiber.join(globalInitialization);
   if (signal.aborted) return;
-  // Also after a failed load, so no action waits.
-  standby?.handleUiReady(globalLogic.events);
   cleanups.push(() => siteTools.unmount());
   siteTools.mount();
 
@@ -600,4 +599,5 @@ function* runContentScriptMain(
   global["bgModules"] = bgModules;
   global["globalLogic"] = globalLogic;
   handleLocationChange();
+  if (readiness) yield* readiness.waitUntilReady;
 }

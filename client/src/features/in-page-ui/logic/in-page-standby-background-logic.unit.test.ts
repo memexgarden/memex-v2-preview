@@ -1,63 +1,49 @@
-import { describe, expect, it, vi } from "vitest";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { UserDoc, UserSettings } from "@app/common/features/users/types";
-import { backfillSettings } from "@/features/settings/utils/settings-backfill";
-import {
-  InPageStandbyBackgroundLogic,
-  type InPageStandbyBackgroundDeps,
-} from "./in-page-standby-background-logic";
+import { describe, expect, it } from "vitest";
+import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
+import { HOSTED_ORIGIN } from "@/features/self-hosting/utils/extension/test-backend-profile-runtime";
+import { AUTO_MODE_STORAGE_KEY } from "../storage/auto-mode-storage";
+import { setupStandbyBackground } from "../utils/test-standby-background";
 
-type ReadStatus = InPageStandbyBackgroundDeps["readPersonalPageStatus"];
+type StandbyBackground = Awaited<ReturnType<typeof setupStandbyBackground>>;
 
 const url = "https://en.wikipedia.org/wiki/Hypertext";
-const USER = { id: "user-1" } as UserDoc;
 
-function setup(deps: Partial<InPageStandbyBackgroundDeps> = {}) {
-  return new InPageStandbyBackgroundLogic({
-    runtimeConfig: { isEmulator: false },
-    readCurrentUser: async () => USER,
-    readPersonalPageStatus: async () => ({
-      page: null,
-      unsaved: true,
-      noteCount: 0,
-    }),
-    completeSettings: backfillSettings,
-    readThemePreference: async () => undefined,
-    isPermissionRequestPending: async () => false,
-    readUnsavedAnnotationUserIds: async () => [],
-    isMemexOrigin: async () => false,
-    ...deps,
-  }).remoteInterface;
-}
+const startTutorial = (
+  { modules }: StandbyBackground,
+  progress: Record<string, string> = {},
+) =>
+  modules.onboarding.saveCurrentOnboardingPath({
+    version: 3,
+    status: "in_progress",
+    progress: {
+      questionnaire: "2026-12-01T10:00:00.000Z",
+      "extension-tutorial-started": "2026-12-01T10:05:00.000Z",
+      ...progress,
+    },
+  } as unknown as OnboardingPathDoc);
 
-function withInpageUi(
-  id: "sidebarTrigger" | "highlightTooltip",
-  change: object,
-): UserDoc {
-  const settings = backfillSettings(undefined);
-  return {
-    ...USER,
-    settings: {
-      ...settings,
-      inpageUi: settings.inpageUi.map((item) =>
-        item.id === id ? { ...item, ...change } : item,
-      ),
-    } as UserSettings,
-  };
-}
-
-const onboarding = (progress: Record<string, string>) =>
-  ({
-    ...USER,
-    onboardingPath: { version: 3, status: "in_progress", progress },
-  }) as unknown as UserDoc;
+const keepDraft = ({ modules }: StandbyBackground, user_id: string) =>
+  modules.globalUI.remoteInterface.setUnsavedAnnotationSaves({
+    entries: [
+      {
+        annotationId: "note-1",
+        targetContentId: "page-1",
+        noteEntity: { id: "note-1", user_id } as never,
+        unsavedReferences: [],
+        tag_ids: [],
+        isUpdate: false,
+        savedAt: 1,
+      },
+    ],
+  });
 
 describe("readPagePlan", () => {
   it("waits with the default settings of a new account", async () => {
-    expect(await setup().readPagePlan({ url })).toMatchObject({
+    const { standby, userId } = await setupStandbyBackground();
+    expect(await standby.readPagePlan({ url })).toMatchObject({
       kind: "standby",
       settings: {
-        userId: "user-1",
+        userId,
         theme: "system",
         trigger: { position: "bottom", size: "medium" },
         opensOnSelection: true,
@@ -66,58 +52,56 @@ describe("readPagePlan", () => {
   });
 
   it("shows nothing while nobody is signed in", async () => {
-    const standby = setup({ readCurrentUser: async () => null });
+    const { signOut, standby } = await setupStandbyBackground();
+    await signOut();
     expect(await standby.readPagePlan({ url })).toEqual({ kind: "signed-out" });
   });
 
-  it.each<[string, Partial<InPageStandbyBackgroundDeps>]>([
-    ["a page of a Memex server", { isMemexOrigin: async () => true }],
+  it("loads the UI for a page of a Memex server", async () => {
+    const { standby } = await setupStandbyBackground();
+    expect(
+      await standby.readPagePlan({ url: `${HOSTED_ORIGIN}/dashboard` }),
+    ).toEqual({ kind: "load-ui" });
+  });
+
+  it.each<[string, (app: StandbyBackground) => Promise<unknown>]>([
     [
       "a pending permission request",
-      { isPermissionRequestPending: async () => true },
+      ({ services }) =>
+        services.localStorage.setItem(AUTO_MODE_STORAGE_KEY, "true"),
     ],
     [
       "an annotation that is not saved yet",
-      { readUnsavedAnnotationUserIds: async () => ["user-1"] },
+      (app) => keepDraft(app, app.userId),
     ],
-    [
-      "a running tutorial",
-      {
-        readCurrentUser: async () =>
-          onboarding({
-            questionnaire: "2026-12-01T10:00:00.000Z",
-            "extension-tutorial-started": "2026-12-01T10:05:00.000Z",
-          }),
-      },
-    ],
-  ])("loads the UI for %s", async (_reason, deps) => {
-    expect(await setup(deps).readPagePlan({ url })).toEqual({
+    ["a running tutorial", (app) => startTutorial(app)],
+  ])("loads the UI for %s", async (_reason, prepare) => {
+    const app = await setupStandbyBackground();
+    await prepare(app);
+    expect(await app.standby.readPagePlan({ url })).toEqual({
       kind: "load-ui",
     });
   });
 
   it("waits for the drafts of another account and after the tutorial", async () => {
-    const standby = setup({
-      readUnsavedAnnotationUserIds: async () => ["user-2"],
-      readCurrentUser: async () =>
-        onboarding({
-          questionnaire: "2026-12-01T10:00:00.000Z",
-          "extension-tutorial-started": "2026-12-01T10:05:00.000Z",
-          onboarding_complete: "2026-12-01T10:10:00.000Z",
-        }),
+    const app = await setupStandbyBackground();
+    await keepDraft(app, app.secondUser.id);
+    await startTutorial(app, {
+      onboarding_complete: "2026-12-01T10:10:00.000Z",
     });
-    expect(await standby.readPagePlan({ url })).toMatchObject({
+    expect(await app.standby.readPagePlan({ url })).toMatchObject({
       kind: "standby",
     });
   });
 
-  it("keeps the place and size of the button", async () => {
-    const user = withInpageUi("sidebarTrigger", {
+  it("keeps the theme, and the place and size of the button", async () => {
+    const { changeInPageUi, modules, standby } = await setupStandbyBackground();
+    await modules.settings.setLocalSetting("ui-theme", "dark");
+    await changeInPageUi("sidebarTrigger", {
       localConfig: { position: "top", size: "large" },
     });
-    const standby = setup({ readCurrentUser: async () => user });
     expect(await standby.readPagePlan({ url })).toMatchObject({
-      settings: { trigger: { position: "top", size: "large" } },
+      settings: { theme: "dark", trigger: { position: "top", size: "large" } },
     });
   });
 
@@ -130,14 +114,13 @@ describe("readPagePlan", () => {
   ])(
     "hides the button and ignores selections when each %s",
     async (_, config) => {
-      const button = withInpageUi("sidebarTrigger", { config });
-      const tooltip = withInpageUi("highlightTooltip", { config });
-      const planOf = (user: UserDoc) =>
-        setup({ readCurrentUser: async () => user }).readPagePlan({ url });
-      expect(await planOf(button)).toMatchObject({
+      const { changeInPageUi, standby } = await setupStandbyBackground();
+      await changeInPageUi("sidebarTrigger", { config });
+      expect(await standby.readPagePlan({ url })).toMatchObject({
         settings: { trigger: null, opensOnSelection: true },
       });
-      expect(await planOf(tooltip)).toMatchObject({
+      await changeInPageUi("highlightTooltip", { config });
+      expect(await standby.readPagePlan({ url })).toMatchObject({
         settings: {
           trigger: { position: "bottom", size: "medium" },
           opensOnSelection: false,
@@ -148,31 +131,36 @@ describe("readPagePlan", () => {
 });
 
 describe("readPageStatus", () => {
-  it("reads the status of the page for the account", async () => {
-    const status: Awaited<ReturnType<ReadStatus>> = {
-      page: { id: "page-1" } as ContentEntity,
-      unsaved: false,
-      noteCount: 3,
-    };
-    const readPersonalPageStatus = vi.fn<ReadStatus>(async () => status);
-    const standby = setup({ readPersonalPageStatus });
+  it("reads the page and the notes that the account saved", async () => {
+    const { paths, savePage, standby, userId } = await setupStandbyBackground();
+    const pageId = await savePage(url);
     expect(await standby.readPageStatus({ url })).toMatchObject({
-      userId: "user-1",
-      status,
+      userId,
+      status: { page: { id: pageId }, unsaved: false, noteCount: 1 },
     });
-    expect(readPersonalPageStatus).toHaveBeenCalledOnce();
+    expect(
+      paths.filter((path) => path === "get_personal_page_status"),
+    ).toHaveLength(1);
+  });
+
+  it("reports a page that only another account saved as not saved", async () => {
+    const { savePage, second, standby, switchTo } =
+      await setupStandbyBackground();
+    await savePage(url);
+    await switchTo(second);
+    expect(await standby.readPageStatus({ url })).toMatchObject({
+      userId: second.user.id,
+      status: { page: null, unsaved: true, noteCount: 0 },
+    });
   });
 
   it("asks for nothing while nobody is signed in", async () => {
-    const readPersonalPageStatus = vi.fn<ReadStatus>();
-    const standby = setup({
-      readCurrentUser: async () => null,
-      readPersonalPageStatus,
-    });
+    const { paths, signOut, standby } = await setupStandbyBackground();
+    await signOut();
     expect(await standby.readPageStatus({ url })).toMatchObject({
       userId: null,
       status: { unsaved: true },
     });
-    expect(readPersonalPageStatus).not.toHaveBeenCalled();
+    expect(paths).not.toContain("get_personal_page_status");
   });
 });

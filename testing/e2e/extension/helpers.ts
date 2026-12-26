@@ -135,8 +135,7 @@ export class ExtensionHarness {
     browser: Browser,
     path: string,
   ): Promise<{ restore(): void }> {
-    const tab = await this.blankTab(browser);
-    const session = await CdpConnection.open(tab.webSocketDebuggerUrl);
+    const { session, close } = await this.pauseExtensionFile(browser, path);
     session.onEvent<{ requestId: string }>(
       "Fetch.requestPaused",
       ({ requestId }) =>
@@ -145,10 +144,29 @@ export class ExtensionHarness {
           errorReason: "Failed",
         }),
     );
+    return { restore: close };
+  }
+
+  /**
+   * Makes the active tab wait for one file of the extension, as a slow device
+   * would (prerequisite for the loading states), until `release()`.
+   */
+  async holdExtensionFile(
+    browser: Browser,
+    path: string,
+  ): Promise<{ release(): void }> {
+    // Chrome answers the requests that wait when the connection closes.
+    const { close } = await this.pauseExtensionFile(browser, path);
+    return { release: close };
+  }
+
+  private async pauseExtensionFile(browser: Browser, path: string) {
+    const tab = await this.blankTab(browser);
+    const session = await CdpConnection.open(tab.webSocketDebuggerUrl);
     await session.send("Fetch.enable", {
       patterns: [{ urlPattern: this.url(path) }],
     });
-    return { restore: () => session.close() };
+    return { session, close: () => session.close() };
   }
 
   /** Empties the active tab and finds its DevTools target by a unique title. */

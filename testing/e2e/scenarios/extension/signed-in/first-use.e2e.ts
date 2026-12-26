@@ -1,7 +1,12 @@
-import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
-import { ExtensionRibbonPageObject } from "../../../page-objects/extension-ribbon-page-object.ts";
+import { ExtensionHostPageObject } from "../../../page-objects/extension-host-page-object.ts";
+import {
+  ExtensionRibbonPageObject,
+  type TriggerLook,
+  triggerLookDifferences,
+} from "../../../page-objects/extension-ribbon-page-object.ts";
+import { ExtensionStandbyPageObject } from "../../../page-objects/extension-standby-page-object.ts";
 
 // A page that nobody saved starts with a small standby, which loads the
 // in-page UI at the first use. The other scenarios of this folder also start
@@ -11,6 +16,9 @@ import { ExtensionRibbonPageObject } from "../../../page-objects/extension-ribbo
 // No other scenario may use the pages of this file: they share the account, and
 // a page that somebody saved or asked the AI about loads the in-page UI at once.
 
+const STATUS_PAGES =
+  "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status";
+
 const SAVED_PAGES_SQL = `
     select ce.id
     from user_content_entities uce
@@ -18,101 +26,30 @@ const SAVED_PAGES_SQL = `
     where uce.user_id = $1 and ce.metadata->>'url' = $2
       and coalesce(ce.metadata->>'unsaved', 'false') <> 'true'`;
 
-const UI_HOST = "#memex-in-page-ui-host";
-const STANDBY_HOST = "#memex-in-page-standby-host";
-
-const isOnPage = (browser: Browser, host: string) =>
-  browser.evaluate((selector: string) => {
-    return document.querySelector(selector) !== null;
-  }, host);
-
-/**
- * What a person sees of the corner button, from its host element. Null until
- * the button is fully visible and at rest: it slides and turns into place.
- */
-const readButtonLook = (browser: Browser, host: string) =>
-  browser.evaluate((selector: string) => {
-    const button = document
-      .querySelector(selector)
-      ?.shadowRoot?.querySelector('[aria-label="Open Memex actions"]');
-    const frame = button?.parentElement;
-    const logo = button?.querySelector('[aria-hidden="true"]');
-    if (!button || !frame || !logo) return null;
-    for (let part: Element | null = button; part; part = part.parentElement) {
-      // An animation counts from its start, so also during its delay.
-      if (part.getAnimations().length > 0) return null;
-      if (getComputedStyle(part).opacity !== "1") return null;
-    }
-    // Both builds of the button write the same color in another notation.
-    const context = new OffscreenCanvas(1, 1).getContext("2d");
-    const toPixel = (color: string) => {
-      if (!context) throw new Error("No canvas to read a color");
-      context.clearRect(0, 0, 1, 1);
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      return [...context.getImageData(0, 0, 1, 1).data];
-    };
-    const box = (element: Element) => {
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return [x, y, width, height].map((value) => Math.round(value * 2) / 2);
-    };
-    const frameStyle = getComputedStyle(frame);
-    const tintStyle = getComputedStyle(frame, "::before");
-    return {
-      frame: box(frame),
-      button: box(button),
-      logo: box(logo),
-      surface: toPixel(frameStyle.backgroundColor),
-      border: toPixel(frameStyle.borderTopColor),
-      borderWidth: [parseFloat(frameStyle.borderTopWidth)],
-      tint:
-        tintStyle.content === "none"
-          ? null
-          : toPixel(tintStyle.backgroundColor),
-      ink: toPixel(getComputedStyle(logo).color),
-    };
-  }, host);
-
-type ButtonLook = Awaited<ReturnType<typeof readButtonLook>>;
-
-/** The parts that differ by more than the rounding of a color or a position. */
-const lookDifferences = (before: ButtonLook, after: ButtonLook) => {
-  if (!before || !after) return ["one of the buttons is not on the page"];
-  const parts = Object.keys(before) as (keyof typeof before)[];
-  return parts
-    .filter((part) => {
-      const was = before[part];
-      const is = after[part];
-      if (!was || !is) return was !== is;
-      const rounding = ["frame", "button", "logo"].includes(part) ? 0.5 : 2;
-      return was.some((value, index) => Math.abs(value - is[index]) > rounding);
-    })
-    .map(
-      (part) =>
-        `${part}: ${JSON.stringify(before[part])} became ${JSON.stringify(after[part])}`,
-    );
-};
-
 test("a page that nobody saved loads the in-page UI only when the person uses Memex", async ({
   browser,
   extension,
   signedInExtension,
   extensionDb,
+  evidence,
 }) => {
-  const pageUrl =
-    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/302";
+  const pageUrl = `${STATUS_PAGES}/302`;
   const params = [signedInExtension.id, pageUrl];
   expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);
   await extension.openWebsite(browser, pageUrl);
-  expect(await isOnPage(browser, STANDBY_HOST)).toBe(true);
-  expect(await isOnPage(browser, UI_HOST)).toBe(false);
-
+  const host = new ExtensionHostPageObject(browser);
   const ribbon = new ExtensionRibbonPageObject(
     extension.inPage(browser),
     browser,
   );
+  await ribbon.trigger.focus();
+  await evidence.capture("button-focused", ribbon.trigger, { scale: 1 });
+  await ribbon.approachCorner();
+  await evidence.capture("button-resting", ribbon.trigger, { scale: 1 });
+  expect(await host.hasOnlyStandby()).toBe(true);
+
   await ribbon.open();
-  expect(await isOnPage(browser, UI_HOST)).toBe(true);
+  await expect.poll(() => host.hasOnlyInPageUi()).toBe(true);
   await ribbon.savePage.tap();
   await expect(ribbon.saved).toBeVisible();
   await expect
@@ -121,8 +58,7 @@ test("a page that nobody saved loads the in-page UI only when the person uses Me
 
   // The saved page needs the UI at once: its button shows the saved status.
   await extension.openWebsite(browser, pageUrl);
-  await expect.poll(() => isOnPage(browser, UI_HOST)).toBe(true);
-  await expect.poll(() => isOnPage(browser, STANDBY_HOST)).toBe(false);
+  await expect.poll(() => host.hasOnlyInPageUi()).toBe(true);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -133,49 +69,100 @@ for (const colorScheme of ["light", "dark"] as const) {
   }) => {
     expect(signedInExtension.id).toBeTruthy();
     await browser.emulateMedia({ colorScheme });
-    await extension.openWebsite(
-      browser,
-      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/500",
-    );
-    const { trigger } = new ExtensionRibbonPageObject(
+    await extension.openWebsite(browser, `${STATUS_PAGES}/500`);
+    const host = new ExtensionHostPageObject(browser);
+    const ribbon = new ExtensionRibbonPageObject(
       extension.inPage(browser),
       browser,
     );
-    const { width, height } = await browser.evaluate(() => ({
-      width: window.innerWidth,
-      height: window.innerHeight,
-    }));
-    // In the corner that reveals the button, but not yet close to the button.
-    await browser.mouse.move(width * 0.87, height * 0.86);
-    await expect(trigger).toBeVisible();
-    let standbyLook: ButtonLook = null;
+    await ribbon.approachCorner();
+    let standbyLook: TriggerLook = null;
     await expect
       .poll(async () => {
-        standbyLook = await readButtonLook(browser, STANDBY_HOST);
+        standbyLook = await ribbon.triggerLook();
         return standbyLook !== null;
       })
       .toBe(true);
-    expect(await isOnPage(browser, UI_HOST)).toBe(false);
+    expect(await host.hasOnlyStandby()).toBe(true);
 
-    await browser.mouse.move(width - 40, height - 64);
-    await expect.poll(() => isOnPage(browser, STANDBY_HOST)).toBe(false);
-    await expect(trigger).toBeVisible();
+    await ribbon.reveal();
+    await expect.poll(() => host.hasOnlyInPageUi()).toBe(true);
+    await expect(ribbon.trigger).toBeVisible();
     await expect
       .poll(async () =>
-        lookDifferences(standbyLook, await readButtonLook(browser, UI_HOST)),
+        triggerLookDifferences(standbyLook, await ribbon.triggerLook()),
       )
       .toEqual([]);
   });
 }
+
+test("the corner button shows that Memex loads, and then opens the actions", async ({
+  browser,
+  extension,
+  signedInExtension,
+  evidence,
+}) => {
+  expect(signedInExtension.id).toBeTruthy();
+  const file = await extension.holdExtensionFile(
+    browser,
+    "content-script-ui.js",
+  );
+  const ribbon = new ExtensionRibbonPageObject(
+    extension.inPage(browser),
+    browser,
+  );
+  try {
+    await extension.openWebsite(browser, `${STATUS_PAGES}/103`);
+    await ribbon.approachCorner();
+    await ribbon.trigger.hover();
+    await expect(ribbon.trigger).toHaveAttribute("aria-busy", "true");
+    await evidence.capture("button-loading", ribbon.trigger, { scale: 1 });
+  } finally {
+    file.release();
+  }
+  await expect(ribbon.savePage).toBeVisible();
+});
+
+test("a first shortcut shows that Memex loads, and then saves the page once", async ({
+  browser,
+  extension,
+  signedInExtension,
+  extensionDb,
+  evidence,
+}) => {
+  const pageUrl = `${STATUS_PAGES}/414`;
+  const params = [signedInExtension.id, pageUrl];
+  const file = await extension.holdExtensionFile(
+    browser,
+    "content-script-ui.js",
+  );
+  const inPage = extension.inPage(browser);
+  const standby = new ExtensionStandbyPageObject(inPage);
+  try {
+    await extension.openWebsite(browser, pageUrl);
+    await browser.keyboard.press("Alt+s");
+    await expect(standby.loading).toBeVisible();
+    await evidence.capture("notice-loading", standby.notice, { scale: 1 });
+    expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);
+  } finally {
+    file.release();
+  }
+  const ribbon = new ExtensionRibbonPageObject(inPage, browser);
+  await expect(ribbon.saved).toBeVisible();
+  await expect(standby.loading).toBeHidden();
+  await expect
+    .poll(async () => (await extensionDb.query(SAVED_PAGES_SQL, params)).length)
+    .toBe(1);
+});
 
 test("a first shortcut whose UI fails to load saves the page after 'Try again', once", async ({
   browser,
   extension,
   signedInExtension,
   extensionDb,
+  evidence,
 }) => {
-  const pageUrl =
-    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/504";
+  const pageUrl = `${STATUS_PAGES}/504`;
   const params = [signedInExtension.id, pageUrl];
   expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);
 
@@ -184,18 +171,42 @@ test("a first shortcut whose UI fails to load saves the page after 'Try again', 
     "content-script-ui.js",
   );
   const inPage = extension.inPage(browser);
+  const standby = new ExtensionStandbyPageObject(inPage);
   try {
     await extension.openWebsite(browser, pageUrl);
     await browser.keyboard.press("Alt+s");
-    await expect(inPage.getByText("Memex could not load.")).toBeVisible();
+    await expect(standby.loadError).toBeVisible();
+    await evidence.capture("notice-load-error", standby.notice, { scale: 1 });
   } finally {
     failure.restore();
   }
   expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);
 
-  await inPage.getByRole("button", "Try again").tap();
+  await standby.tryAgain.tap();
+  const ribbon = new ExtensionRibbonPageObject(inPage, browser);
+  await expect(ribbon.saved).toBeVisible();
   await expect
     .poll(async () => (await extensionDb.query(SAVED_PAGES_SQL, params)).length)
     .toBe(1);
-  await expect(inPage.getByText("Memex could not load.")).toBeHidden();
+  await expect(standby.loadError).toBeHidden();
+});
+
+// Keep it last: the extension does not run again in this browser.
+test("a first use after an update of Memex asks for a reload of the tab", async ({
+  browser,
+  extension,
+  signedInExtension,
+  evidence,
+}) => {
+  expect(signedInExtension.id).toBeTruthy();
+  await extension.openWebsite(browser, `${STATUS_PAGES}/421`);
+  const standby = new ExtensionStandbyPageObject(extension.inPage(browser));
+  await extension.unloadFromOpenTabs();
+
+  await browser.keyboard.press("Alt+s");
+  await expect(standby.outdated).toBeVisible();
+  await expect(standby.reload).toBeVisible();
+  await evidence.capture("notice-updated", standby.notice, { scale: 1 });
+  await standby.close.tap();
+  await expect(standby.outdated).toBeHidden();
 });

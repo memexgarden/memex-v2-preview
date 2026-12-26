@@ -2,27 +2,9 @@
  * The look of the corner button in `sidebar/sidebar-trigger.tsx`, and of a
  * small notice. The Tailwind styles weigh more than the whole standby, and
  * loading them on every page is what the standby avoids. An end-to-end test
- * compares this button with the one of the in-page UI.
+ * compares this button with the one of the in-page UI. The colors are the
+ * tokens of the theme, which the build picks (`theme-tokens.ts`).
  */
-:host {
-  --background: #fff;
-  --popover: #fff;
-  --foreground: oklch(26.9% 0 0);
-  --border: rgb(0 0 0 / 8%);
-  --input: rgb(0 0 0 / 10%);
-  --accent: rgb(0 0 0 / 4%);
-  --ring: oklch(70.8% 0 0);
-}
-:host(.dark) {
-  --background: color-mix(in srgb, oklch(14.5% 0 0) 95%, #fff);
-  /* Not the mix of the theme file: in a shadow root its fallback applies. */
-  --popover: var(--background);
-  --foreground: oklch(97% 0 0);
-  --border: rgb(255 255 255 / 6%);
-  --input: rgb(255 255 255 / 8%);
-  --accent: rgb(255 255 255 / 4%);
-  --ring: oklch(55.6% 0 0);
-}
 *,
 *::before,
 *::after {

@@ -16,6 +16,7 @@ import { createKatexWoff2OnlyCssPlugin } from "./plugins/katex";
 import { createLucideDirectImportsPlugin } from "./plugins/lucide-direct-imports";
 import { createReactPlugins } from "./plugins/react-babel";
 import { createShadowRootStylesPlugin } from "./plugins/shadow-root-styles";
+import { createThemeTokensPlugin } from "./plugins/theme-tokens";
 import { createSharedPublicFileUrlPlugin } from "./plugins/shared-public-files";
 import { createTailwindResponsiveLayersPlugin } from "./plugins/tailwind-responsive-layers";
 
@@ -145,6 +146,7 @@ export function createClientConfig({
     createSharedPublicFileUrlPlugin(),
     createKatexWoff2OnlyCssPlugin(),
     createShadowRootStylesPlugin(),
+    createThemeTokensPlugin(),
     ...pluginsBeforeReact,
     ...createReactPlugins({ includeTestIds }),
     createLucideDirectImportsPlugin(),

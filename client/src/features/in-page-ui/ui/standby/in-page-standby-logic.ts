@@ -268,11 +268,20 @@ export class InPageStandbyLogic extends Logic<
 
   private readStatus(url: string): Effect.Effect<void> {
     const signal = this.statusRequest.start();
-    const { inPageStandby, pageInteractions } = this.deps.bgModules;
-    const status = inPageStandby.readPageStatus({ url });
-    this.pageStatus = status;
-    void pageInteractions.setBadgeText("").catch(() => undefined);
-    return Effect.tryPromise(() => status).pipe(
+    const { inPageStandby, pageInteractions } = this.deps.bgModules({ signal });
+    const read = Effect.tryPromise({
+      try: () => inPageStandby.readPageStatus({ url }),
+      catch: (error) => error,
+    });
+    const clearBadge = Effect.tryPromise(() =>
+      pageInteractions.setBadgeText(""),
+    ).pipe(Effect.ignore);
+    const followStatus = Effect.suspend(() => {
+      // An in-page UI that starts before the answer waits for the same read.
+      const status = runBoundaryEffect(read);
+      this.pageStatus = status;
+      return Effect.tryPromise(() => status);
+    }).pipe(
       Effect.map(({ externalId, status: { unsaved } }) => {
         if (signal.aborted) return;
         this.pageContentId = externalId;
@@ -286,6 +295,10 @@ export class InPageStandbyLogic extends Logic<
         }),
       ),
     );
+    return Effect.all([followStatus, clearBadge], {
+      concurrency: "unbounded",
+      discard: true,
+    });
   }
 
   private isLoadingUi(): boolean {

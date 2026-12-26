@@ -1,3 +1,4 @@
+import THEME_TOKENS from "@/features/core/ui/theme.css?inline&memex-theme-tokens";
 import {
   resolveUIThemePreference,
   subscribeToSystemUIThemeChange,
@@ -53,7 +54,7 @@ export class StandbyView {
       "position: fixed; top: 10px; right: 10px; z-index: 2147483000; opacity: 1 !important;";
     const shadow = this.host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = STANDBY_STYLES;
+    style.textContent = `${THEME_TOKENS}${STANDBY_STYLES}`;
 
     this.trigger = this.createElement("div", "trigger");
     this.trigger.hidden = true;
@@ -169,10 +170,12 @@ export class StandbyView {
 
   private isPointerNear({ clientX, clientY }: MouseEvent): boolean {
     if (!this.isRevealed()) return false;
-    const { left, top } = this.button.getBoundingClientRect();
+    const { left, right, top, bottom } = this.button.getBoundingClientRect();
     return (
       clientX >= left - PREPARE_DISTANCE_PX &&
-      clientY >= top - PREPARE_DISTANCE_PX
+      clientX <= right + PREPARE_DISTANCE_PX &&
+      clientY >= top - PREPARE_DISTANCE_PX &&
+      clientY <= bottom + PREPARE_DISTANCE_PX
     );
   }
 

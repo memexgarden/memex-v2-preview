@@ -1,7 +1,6 @@
 import { onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { UserSettings } from "@app/common/features/users/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { SorensenKeyboardShortcutsService } from "@/features/keyboard-shortcuts/services/sorensen-keyboard-shortcuts-service";
 import {
@@ -9,79 +8,71 @@ import {
   unbindSettingsShortcuts,
 } from "@/features/settings/utils/settings-shortcut-bindings";
 import { installFakeChromeRuntime } from "@/features/web-extension-rpc/utils/test-fixtures/chrome-ports";
-import type {
-  InPageStandbyHandoff,
-  PageStandbyPlan,
-  PageStandbyStatus,
-} from "../../types";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import type { InPageStandbyHandoff } from "../../types";
+import { setupStandbyBackground } from "../../utils/test-standby-background";
 import {
   InPageStandbyLogic,
   type InPageStandbyDeps,
 } from "./in-page-standby-logic";
 import { StandbyRpcTransport } from "./standby-rpc-transport";
 
-export const USER_ID = "user-1";
+export const PAGE_URL = "https://en.wikipedia.org/wiki/Hypertext";
 
-const { shortcuts } = structuredClone(SETTINGS_CONFIG) as unknown as Pick<
-  UserSettings,
-  "shortcuts"
->;
+const PAGE_GLOBALS = [
+  "DOMRect",
+  "Event",
+  "HTMLElement",
+  "KeyboardEvent",
+  "MouseEvent",
+  "MutationObserver",
+  "Node",
+  "Range",
+] as const;
 
-export const STANDBY_PLAN: PageStandbyPlan = {
-  kind: "standby",
-  settings: {
-    userId: USER_ID,
-    theme: "system",
-    trigger: { position: "bottom", size: "medium" },
-    opensOnSelection: true,
-    shortcuts,
-  },
-};
-
-export const UNSAVED: PageStandbyStatus["status"] = {
-  page: null,
-  unsaved: true,
-  noteCount: 0,
-};
-
-/**
- * A standby Logic with the real transport, shortcuts and event emitter, and
- * fakes for the background modules and for the start of the in-page UI.
- */
-export async function setupStandby({
-  readPagePlan = async () => STANDBY_PLAN,
-  readStatus = async () => UNSAVED,
-  shownTrigger,
-}: {
-  readPagePlan?: () => Promise<PageStandbyPlan>;
-  readStatus?: () => Promise<PageStandbyStatus["status"]>;
-  /** Replaces the fake corner button. */
-  shownTrigger?: InPageStandbyDeps["trigger"];
-} = {}) {
-  installFakeChromeRuntime();
+/** The page of the test account's browser becomes this website. */
+function openPage(): void {
+  (
+    window as unknown as { happyDOM: { setURL(url: string): void } }
+  ).happyDOM.setURL(PAGE_URL);
+  for (const name of PAGE_GLOBALS) vi.stubGlobal(name, window[name]);
   // The test page has no layout.
   Range.prototype.getBoundingClientRect = () => new DOMRect(10, 20, 30, 10);
+}
 
-  const authEvents = new EventEmitter<{ type: string; user?: unknown }>();
-  const settingsEvents = new EventEmitter<{ type: string }>();
-  const pageEvents = new EventEmitter<{ type: string; entity?: unknown }>();
-  const background = {
-    auth: { events: authEvents },
-    settings: { events: settingsEvents },
-    pageInteractions: { events: pageEvents, setBadgeText: async () => {} },
-    inPageStandby: {
-      readPagePlan: vi.fn(readPagePlan),
-      readPageStatus: vi.fn(async ({ url }: { url: string }) => ({
-        userId: USER_ID,
-        externalId: url,
-        status: await readStatus(),
-      })),
-    },
-  };
-  const bgModules = Object.assign(
-    () => background,
-    background,
-  ) as unknown as InPageStandbyDeps["bgModules"];
+/**
+ * A standby on the real background modules, their Storage and the test
+ * database, with fakes for the corner button and for the start of the in-page
+ * UI, which is a script that the browser loads.
+ */
+export async function setupStandby({
+  prepare,
+  shownTrigger,
+}: {
+  /** Runs before the standby starts. */
+  prepare?: (
+    app: Awaited<ReturnType<typeof setupStandbyBackground>>,
+  ) => unknown;
+  /** Replaces the fake corner button. */
+  shownTrigger?: () => InPageStandbyDeps["trigger"];
+} = {}) {
+  const app = await setupStandbyBackground();
+  openPage();
+  await prepare?.(app);
+  const background = new DirectRpcTransport();
+  const stopServer = createRpcServer(background, {
+    ...app.modules,
+    inPageStandby: app.inPageStandby,
+  });
+  const bgModules =
+    createRpcClient<BackgroundModuleRemoteInterfaces>(background);
+  const { runtime } = installFakeChromeRuntime();
+  Object.assign(app.webExtAPIs.runtime, runtime);
+  vi.stubGlobal("chrome", app.webExtAPIs);
 
   const starts: {
     handoff: InPageStandbyHandoff;
@@ -107,7 +98,7 @@ export async function setupStandby({
       rebind: rebindSettingsShortcuts,
       unbind: unbindSettingsShortcuts,
     },
-    trigger: shownTrigger ?? trigger,
+    trigger: shownTrigger?.() ?? trigger,
     isExtensionConnected: () => isConnected,
     startUi: (handoff) =>
       new Promise((resolve, reject) => {
@@ -118,9 +109,8 @@ export async function setupStandby({
   onTestFinished(async () => {
     await logic.cleanup();
     await keyboardShortcuts.cleanup();
-    window.getSelection()?.removeAllRanges();
-    document.body.replaceChildren();
-    window.history.replaceState(null, "", "/");
+    stopServer();
+    background.destroy();
   });
   await logic.initialize();
 
@@ -130,11 +120,12 @@ export async function setupStandby({
     received.push(event);
   });
   return {
-    logic,
+    ...app,
     background,
-    authEvents,
-    settingsEvents,
-    pageEvents,
+    logic,
+    /** How often the standby read the page from the database. */
+    countStatusReads: () =>
+      app.paths.filter((path) => path === "get_personal_page_status").length,
     starts,
     transport,
     keyboardShortcuts,

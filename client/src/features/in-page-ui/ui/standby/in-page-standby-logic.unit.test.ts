@@ -1,33 +1,31 @@
-// @vitest-environment happy-dom
-// @vitest-environment-options {"url": "https://en.wikipedia.org/wiki/Hypertext"}
 import { expect, it, vi } from "vitest";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { buildSavedPage } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { RegisteredModule } from "@/features/web-extension-rpc/types";
-import type { PageStandbyStatus } from "../../types";
+import { AUTO_MODE_STORAGE_KEY } from "../../storage/auto-mode-storage";
 import {
   ALT,
+  PAGE_URL,
   pressKeys,
   S,
   selectText,
   setupStandby,
-  STANDBY_PLAN,
-  UNSAVED,
-  USER_ID,
 } from "./test-in-page-standby";
 
-const SAVED: PageStandbyStatus["status"] = {
-  page: { id: "page-1" } as never,
-  unsaved: false,
-  noteCount: 2,
-};
+type SetupOptions = NonNullable<Parameters<typeof setupStandby>[0]>;
 
 const isUnsavedShown = (logic: { state: { isPageUnsaved: boolean } }) =>
   vi.waitFor(() => expect(logic.state.isPageUnsaved).toBe(true));
 
 it("loads nothing on a page that is not saved until somebody uses Memex", async () => {
-  const { logic, starts } = await setupStandby();
+  const { logic, starts, userId } = await setupStandby();
   await isUnsavedShown(logic);
-  expect(logic.state.settings).toEqual(
-    STANDBY_PLAN.kind === "standby" && STANDBY_PLAN.settings,
+  await vi.waitFor(() =>
+    expect(logic.state.settings).toMatchObject({
+      userId,
+      trigger: { position: "bottom", size: "medium" },
+      opensOnSelection: true,
+    }),
   );
   window.dispatchEvent(new Event("focus"));
   document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
@@ -36,8 +34,8 @@ it("loads nothing on a page that is not saved until somebody uses Memex", async 
 });
 
 it("loads the UI at once on a saved page and hands over the status that it read", async () => {
-  const { background, starts, logic } = await setupStandby({
-    readStatus: async () => SAVED,
+  const { countStatusReads, logic, starts, userId } = await setupStandby({
+    prepare: (app) => app.savePage(PAGE_URL),
   });
   await vi.waitFor(() => expect(starts).toHaveLength(1));
   expect(logic.state).toMatchObject({
@@ -45,39 +43,49 @@ it("loads the UI at once on a saved page and hands over the status that it read"
     isPersonWaiting: false,
   });
   const { takePageStatus } = starts[0].handoff;
-  const page = { userId: USER_ID, externalId: window.location.href };
-  expect(await takePageStatus(page)).toEqual(SAVED);
+  const page = { userId, externalId: getContentIdForUrl(PAGE_URL) };
+  expect(await takePageStatus(page)).toMatchObject({
+    page: { external_id: page.externalId },
+    unsaved: false,
+    noteCount: 1,
+  });
   // The UI reads the status itself from then on.
   expect(await takePageStatus(page)).toBeUndefined();
-  expect(background.inPageStandby.readPageStatus).toHaveBeenCalledTimes(1);
+  expect(countStatusReads()).toBe(1);
 });
 
 it("does not hand over the status of another account", async () => {
-  const { starts } = await setupStandby({ readStatus: async () => SAVED });
+  const { secondUser, starts } = await setupStandby({
+    prepare: (app) => app.savePage(PAGE_URL),
+  });
   await vi.waitFor(() => expect(starts).toHaveLength(1));
   expect(
     await starts[0].handoff.takePageStatus({
-      userId: "user-2",
-      externalId: window.location.href,
+      userId: secondUser.id,
+      externalId: getContentIdForUrl(PAGE_URL),
     }),
   ).toBeUndefined();
 });
 
-it.each([
+it.each<[string, SetupOptions["prepare"]]>([
   [
     "the plan says so",
-    { readPagePlan: async () => ({ kind: "load-ui" as const }) },
+    ({ services }) =>
+      services.localStorage.setItem(AUTO_MODE_STORAGE_KEY, "true"),
   ],
   [
     "the plan cannot be read",
-    { readPagePlan: () => Promise.reject(new Error("offline")) },
+    ({ services }) => {
+      services.localStorage.getItem = () =>
+        Promise.reject(new Error("The browser storage does not answer"));
+    },
   ],
   [
     "the status cannot be read",
-    { readStatus: () => Promise.reject(new Error("offline")) },
+    ({ failRequests }) => failRequests("get_personal_page_status"),
   ],
-])("loads the UI when %s", async (_reason, options) => {
-  const { starts } = await setupStandby(options);
+])("loads the UI when %s", async (_reason, prepare) => {
+  const { starts } = await setupStandby({ prepare });
   await vi.waitFor(() => expect(starts).toHaveLength(1));
 });
 
@@ -122,12 +130,14 @@ it("shows the tooltip of the first selection once, also when it grew", async () 
 });
 
 it("ignores a selection when the tooltip is off", async () => {
-  if (STANDBY_PLAN.kind !== "standby") throw new Error("No standby plan");
-  const settings = { ...STANDBY_PLAN.settings, opensOnSelection: false };
   const { logic, starts } = await setupStandby({
-    readPagePlan: async () => ({ kind: "standby", settings }),
+    prepare: ({ changeInPageUi }) =>
+      changeInPageUi("highlightTooltip", { config: { enabled: false } }),
   });
   await isUnsavedShown(logic);
+  await vi.waitFor(() =>
+    expect(logic.state.settings?.opensOnSelection).toBe(false),
+  );
   selectText("Hypertext");
   document.dispatchEvent(new Event("mouseup"));
   expect(starts).toHaveLength(0);
@@ -200,12 +210,9 @@ it("asks for a reload when an update replaced the extension", async () => {
 });
 
 it("checks each page of a single-page site", async () => {
-  let status: PageStandbyStatus["status"] = UNSAVED;
-  const { logic, starts, transport } = await setupStandby({
-    readStatus: async () => status,
-  });
+  const { logic, savePage, starts, transport } = await setupStandby();
   await isUnsavedShown(logic);
-  status = SAVED;
+  await savePage("https://en.wikipedia.org/wiki/Memex");
   window.history.pushState(null, "", "/wiki/Memex");
   await transport.callOwnModule("navigation", "handleUrlChanged", []);
   expect(logic.state.isPageUnsaved).toBe(false);
@@ -213,31 +220,30 @@ it("checks each page of a single-page site", async () => {
 });
 
 it("loads the UI when the page is saved from somewhere else", async () => {
-  const { logic, pageEvents, starts } = await setupStandby();
+  const { logic, modules, starts } = await setupStandby();
   await isUnsavedShown(logic);
-  const entityCreated = (external_id: string) =>
-    pageEvents.emit({ type: "entityCreated", entity: { external_id } });
+  const entityCreated = (url: string) =>
+    modules.pageInteractions.events.emit({
+      type: "entityCreated",
+      entity: buildSavedPage("page-1", getContentIdForUrl(url)),
+    });
   await entityCreated("https://en.wikipedia.org/wiki/Memex");
   expect(starts).toHaveLength(0);
-  await entityCreated(window.location.href);
+  await entityCreated(PAGE_URL);
   expect(starts).toHaveLength(1);
 });
 
 it("stops shortcuts and the selection after a logout, and starts them after a sign-in", async () => {
-  const { authEvents, background, logic, starts } = await setupStandby();
+  const { logic, signIn, signOut, starts } = await setupStandby();
   await isUnsavedShown(logic);
-  background.inPageStandby.readPagePlan.mockResolvedValue({
-    kind: "signed-out",
-  });
-  await authEvents.emit({ type: "authStateChanged", user: null });
+  await signOut();
   await vi.waitFor(() => expect(logic.state.settings).toBeNull());
   pressKeys(ALT, S);
   selectText("Hypertext");
   document.dispatchEvent(new Event("mouseup"));
   expect(starts).toHaveLength(0);
 
-  background.inPageStandby.readPagePlan.mockResolvedValue(STANDBY_PLAN);
-  await authEvents.emit({ type: "authStateChanged", user: { id: USER_ID } });
+  await signIn();
   await vi.waitFor(() => expect(logic.state.settings).not.toBeNull());
   pressKeys(ALT, S);
   await vi.waitFor(() => expect(starts).toHaveLength(1));
