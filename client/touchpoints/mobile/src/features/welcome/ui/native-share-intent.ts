@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   extractFirstHttpUrl,
   getSharedHttpUrlFromShareIntent,
@@ -215,20 +217,16 @@ const handleNativeShareIntentChange = (
       deps.share.shareIntentRequest.cancel();
     };
   }
-  void (async () => {
-    let sharedItems: MobileSharedPayloadItem[] = [];
-    try {
-      sharedItems = deps.getInputs().hasShareIntent
-        ? await extractForwardableShareItems(
-            deps.getInputs().shareIntent,
-            deps.services.nativeSharedFile,
-          )
-        : [];
-    } finally {
-      if (deps.share.inFlightFileShare?.signal === signal) {
-        deps.share.inFlightFileShare = null;
-      }
-    }
+  const inputs = deps.getInputs();
+  const accountGeneration = deps.share.shareAccountGeneration;
+  const apiUrl = getNativeApiUrl(deps);
+  const finish = (sharedItems: MobileSharedPayloadItem[]) => {
+    if (
+      fileSignature &&
+      (accountGeneration !== deps.share.shareAccountGeneration ||
+        apiUrl !== getNativeApiUrl(deps))
+    )
+      return;
     if (signal.aborted) return;
     const firstSharedUrl = sharedItems.find(
       (
@@ -354,7 +352,43 @@ const handleNativeShareIntentChange = (
     }
     deps.share.lastHandledRouteParamUrl = routeParamHttpUrl;
     openSharedUrlImmediately(deps, routeParamHttpUrl);
-  })();
+  };
+  const unsubscribe = fileSignature
+    ? deps.globalLogic.plugins.auth.subscribe(() => {
+        if (
+          deps.share.inFlightFileShare?.signal === signal &&
+          accountGeneration !== deps.share.shareAccountGeneration
+        ) {
+          deps.share.shareIntentRequest.cancel();
+        }
+      })
+    : undefined;
+  void runTask({
+    name: "readSharedFiles",
+    deps,
+    signal,
+    task: () =>
+      Effect.gen(function* () {
+        const items = inputs.hasShareIntent
+          ? yield* extractForwardableShareItems(
+              inputs.shareIntent,
+              deps.services.nativeSharedFile,
+            )
+          : [];
+        finish(items);
+      }),
+  }).then((outcome) => {
+    unsubscribe?.();
+    if (deps.share.inFlightFileShare?.signal === signal) {
+      deps.share.inFlightFileShare = null;
+    }
+    if (outcome.kind === "error" || outcome.kind === "defect") {
+      deps.services.errorHandling.captureError(outcome.error, {
+        context: "mobile-share:read-files",
+        errorClass: "yellow",
+      });
+    }
+  });
   return () => {
     deps.share.shareIntentRequest.cancel();
   };

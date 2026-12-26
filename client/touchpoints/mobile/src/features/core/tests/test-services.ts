@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { Services } from "../types";
 import { TestErrorHandlingService } from "~/features/error-handling/services/test-error-handling-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -134,7 +135,7 @@ export function setupTestServices(): Services {
       shouldUseProductionBackend: () => false,
       isExpoGoApp: () => false,
     },
-    nativeSharedFile: { readAsDataUrl: unmocked },
+    nativeSharedFile: { readAsDataUrl: () => Effect.tryPromise(unmocked) },
     nativeShare: { share: unmocked },
     revenuecat: {
       configure: async () => undefined,
