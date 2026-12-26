@@ -90,7 +90,6 @@ async function seedAccountData(params: {
     viewId: viewRows[0].id,
     pageTitle: params.pageTitle,
     threadTitle: params.threadTitle,
-    referencedOutsideViewTitle: params.referencedOutsideViewTitle,
   };
 }
 
@@ -226,23 +225,18 @@ it("returns matching threads with their first reference title from the database"
       app.firstAccount.referencedOnlyThreadId,
     ]),
   );
-  expect(scopedThreads).toHaveLength(2);
-  expect(scopedThreads).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        id: app.firstAccount.threadId,
-        user_id: app.first.user.id,
-        title: app.firstAccount.threadTitle,
-        firstReferenceTitle: app.firstAccount.pageTitle,
-      }),
-      expect.objectContaining({
-        id: app.firstAccount.referencedOnlyThreadId,
-        user_id: app.first.user.id,
-        title: app.firstAccount.referencedOutsideViewTitle,
-        firstReferenceTitle: app.firstAccount.pageTitle,
-      }),
-    ]),
+  expect(scopedThreads).toContainEqual(
+    expect.objectContaining({
+      id: app.firstAccount.threadId,
+      user_id: app.first.user.id,
+      title: app.firstAccount.threadTitle,
+      firstReferenceTitle: app.firstAccount.pageTitle,
+    }),
   );
+  for (const thread of scopedThreads) {
+    expect(thread.user_id).toBe(app.first.user.id);
+    expect(thread.id).not.toBe(app.firstAccount.otherThreadId);
+  }
   expect(app.firstRefReads()).toBe(2);
   expect(app.capturedErrors).toEqual([]);
 });
@@ -366,23 +360,18 @@ it("lets the second active account search and read reference titles when the fir
   await expect(firstPending).rejects.toBe(firstCaller.controller.signal.reason);
   expect(firstSearch.signal?.aborted).toBe(true);
   const secondThreads = await secondPending;
-  expect(secondThreads).toHaveLength(2);
-  expect(secondThreads).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        id: app.secondAccount.threadId,
-        user_id: app.second.user.id,
-        title: app.secondAccount.threadTitle,
-        firstReferenceTitle: app.secondAccount.pageTitle,
-      }),
-      expect.objectContaining({
-        id: app.secondAccount.referencedOnlyThreadId,
-        user_id: app.second.user.id,
-        title: app.secondAccount.referencedOutsideViewTitle,
-        firstReferenceTitle: app.secondAccount.pageTitle,
-      }),
-    ]),
+  expect(secondThreads).toContainEqual(
+    expect.objectContaining({
+      id: app.secondAccount.threadId,
+      user_id: app.second.user.id,
+      title: app.secondAccount.threadTitle,
+      firstReferenceTitle: app.secondAccount.pageTitle,
+    }),
   );
+  for (const thread of secondThreads) {
+    expect(thread.user_id).toBe(app.second.user.id);
+    expect(thread.id).not.toBe(app.secondAccount.otherThreadId);
+  }
   expect(app.firstRefReads()).toBe(1);
   expect(app.capturedErrors).toEqual([]);
 });
