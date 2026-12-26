@@ -198,6 +198,9 @@ function addProviderRoutes(backend: TestMigrationBackend): void {
     body: PAGE_HTML,
     type: "text/html",
   }));
+  // Without an answer, the search for an icon repeats each request after 1
+  // second.
+  routes.set("https://www.memex.garden/", () => ({ status: 404 }));
   routes.set(
     "http://127.0.0.1:54321/api/v1/storage/",
     reply({ Key: "key", Id: "id", path: "path" }),
@@ -270,7 +273,6 @@ export function finishContentQueue(backend: TestMigrationBackend): void {
  */
 const EXPECTED_LOGS = [
   "Error fetching transcript",
-  "https://www.memex.garden/",
   "Failed to summarize text for indexing",
   "Failed to generate default summary",
   "Internal function invocation failed",
