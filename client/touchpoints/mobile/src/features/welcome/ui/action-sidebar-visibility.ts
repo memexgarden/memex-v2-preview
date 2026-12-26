@@ -1,29 +1,8 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { setMobileActionSidebarVisible } from "./welcome-screen-state-updates";
-
-/** Rule W: accepted preference writes and failure reports finish after teardown. */
-const saveAfterTeardown = (
-  deps: Pick<WelcomeScreenContext, "services">,
-  save: () => Promise<void>,
-  reportFailure: (error: unknown) => void,
-): void => {
-  void runTask({
-    name: "updateMobileActionSidebarVisibility",
-    deps,
-    task: () =>
-      Effect.uninterruptible(
-        Effect.gen(function* () {
-          const saved = yield* Effect.result(
-            Effect.tryPromise({ try: save, catch: (error) => error }),
-          );
-          if (Result.isSuccess(saved)) return;
-          yield* Effect.sync(() => reportFailure(saved.failure));
-        }),
-      ),
-  });
-};
 
 export const loadMobileActionSidebarVisibility = (
   deps: Pick<
@@ -77,6 +56,17 @@ export const loadMobileActionSidebarVisibility = (
   };
 };
 
+// The save can fail after its screen closes.
+function reportSaveFailure(
+  errorHandling: WelcomeScreenContext["services"]["errorHandling"],
+  error: unknown,
+) {
+  errorHandling.captureError(error, {
+    context: "Failed to save mobile action sidebar visibility",
+    errorClass: "yellow",
+  });
+}
+
 export const updateMobileActionSidebarVisibility = (
   deps: Pick<
     WelcomeScreenContext,
@@ -87,14 +77,15 @@ export const updateMobileActionSidebarVisibility = (
   setMobileActionSidebarVisible(deps, isVisible);
   const { welcome } = deps.getInputs().background;
   const { errorHandling } = deps.services;
-  saveAfterTeardown(
-    deps,
-    () => welcome.setMobileActionSidebarVisibility(isVisible),
-    (error) => {
-      errorHandling.captureError(error, {
-        context: "Failed to save mobile action sidebar visibility",
-        errorClass: "yellow",
-      });
-    },
+  // Rule W: the accepted write and its failure report finish after teardown.
+  void runBoundaryEffect(
+    Effect.tryPromise({
+      try: () => welcome.setMobileActionSidebarVisibility(isVisible),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => reportSaveFailure(errorHandling, error)),
+      ),
+    ),
   );
 };

@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE } from "@app/common/features/mobile-saved-page/types";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { WindowWithMobileBridge } from "@/features/core/utils/api-url";
 import { deserializeRpcError } from "@/features/core/utils/rpc-error-serialization";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "./types";
@@ -37,6 +38,7 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
 
   constructor(
     private readonly deps: {
+      logger: Pick<LoggerServiceInterface, "warn">;
       window: Pick<
         WindowWithMobileBridge,
         | "ReactNativeWebView"
@@ -124,7 +126,9 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
           this.post({ type: MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE, id });
         } catch (error) {
           // The WebView can disappear before cleanup posts the cancellation.
-          console.warn("Could not cancel the saved page read", error);
+          this.deps.logger.warn("Could not cancel the saved page read", {
+            error,
+          });
         }
       };
       const cancel = (reason: unknown) => {

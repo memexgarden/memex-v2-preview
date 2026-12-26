@@ -89,7 +89,7 @@ export const handleAuthWebViewMessage = (
           deps.getState().authWebViewState?.url,
       )
     ) {
-      void runInstanceSelection(deps, message, "auth");
+      runInstanceSelection(deps, message, "auth");
     }
     return;
   }

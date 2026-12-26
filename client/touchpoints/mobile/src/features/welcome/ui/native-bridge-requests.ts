@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getJwtSubject } from "~/features/core/utils/jwt";
 import type {
@@ -207,14 +207,14 @@ function selectInstance({
 }
 
 /** A successful switch reloads the app, so only a failure is reported back to the page. */
-export const runInstanceSelection = async (
+export const runInstanceSelection = (
   deps: Pick<
     WelcomeScreenContext,
     "services" | "getInputs" | "getSignal" | "nativeBridge"
   >,
   request: MobileSelectInstanceBridgeRequest,
   target: Extract<MobileBrowserWebViewSurface, "main" | "auth">,
-) => {
+): void => {
   if (deps.nativeBridge.isInstanceSelectionInFlight) {
     dispatchInstanceSelectionFailure(
       deps,
@@ -226,27 +226,33 @@ export const runInstanceSelection = async (
   }
   const signal = deps.getSignal();
   deps.nativeBridge.isInstanceSelectionInFlight = true;
-  try {
-    await runBoundaryEffect(
-      selectInstance({
-        deps,
-        origin: request.origin,
-        context: "Switch the mobile app to another Memex instance",
-      }),
-    );
-  } catch (error) {
-    if (signal.aborted) return;
-    dispatchInstanceSelectionFailure(
+  void runBoundaryEffect(
+    selectInstance({
       deps,
-      request.requestId,
-      error instanceof Error
-        ? error.message
-        : "Could not switch the Memex server",
-      target,
-    );
-  } finally {
-    deps.nativeBridge.isInstanceSelectionInFlight = false;
-  }
+      origin: request.origin,
+      context: "Switch the mobile app to another Memex instance",
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          const error = Cause.squash(cause);
+          dispatchInstanceSelectionFailure(
+            deps,
+            request.requestId,
+            error instanceof Error
+              ? error.message
+              : "Could not switch the Memex server",
+            target,
+          );
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          deps.nativeBridge.isInstanceSelectionInFlight = false;
+        }),
+      ),
+    ),
+  );
 };
 /** Return to the default deployment from the main web view failure screen. */
 export const switchToDefaultInstance = (

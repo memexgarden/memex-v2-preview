@@ -1,4 +1,5 @@
 import { expect, it, onTestFinished, vi } from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT } from "@app/common/features/mobile-saved-page/utils/bridge-protocol";
 import {
   MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE,
@@ -26,7 +27,11 @@ function setup() {
     setTimeout,
     clearTimeout,
   });
-  const bridge = new MobileSavedPageNativeBridgeService({ window: target });
+  const logger = new MemoryLoggerService();
+  const bridge = new MobileSavedPageNativeBridgeService({
+    window: target,
+    logger,
+  });
   function reply(id: string, result: unknown) {
     target.dispatchEvent(
       new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
@@ -37,7 +42,7 @@ function setup() {
       }),
     );
   }
-  return { bridge, messages, reply, target, requestAt };
+  return { bridge, messages, reply, target, requestAt, logger };
 }
 
 it("cancels the page and tag reads on cleanup and ignores late replies after restart", async () => {
@@ -81,8 +86,11 @@ it("keeps request IDs distinct across bridges created in the same tick", async (
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  const { bridge, reply, target, requestAt } = setup();
-  const next = new MobileSavedPageNativeBridgeService({ window: target });
+  const { bridge, reply, target, requestAt, logger } = setup();
+  const next = new MobileSavedPageNativeBridgeService({
+    window: target,
+    logger,
+  });
   const first = bridge.loadSavedPageTags();
   const second = next.loadSavedPageTags();
   const a = requestAt(0);
@@ -184,6 +192,27 @@ it("releases the read listener when posting fails", async () => {
   expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
   controller.abort();
   expect(messages).toHaveLength(0);
+});
+
+it("logs a cancellation that the closed WebView cannot take", async () => {
+  const { bridge, target, logger } = setup();
+  const controller = new AbortController();
+  const read = bridge.loadSavedPageTags(controller.signal);
+  const error = new Error("WebView closed");
+  vi.spyOn(target.ReactNativeWebView, "postMessage").mockImplementationOnce(
+    () => {
+      throw error;
+    },
+  );
+  controller.abort();
+  await expect(read).rejects.toBe(controller.signal.reason);
+  expect(logger.entries).toEqual([
+    {
+      level: "warn",
+      message: "Could not cancel the saved page read",
+      fields: { error },
+    },
+  ]);
 });
 
 it("rejects a native error and ignores a later reply for the same read", async () => {

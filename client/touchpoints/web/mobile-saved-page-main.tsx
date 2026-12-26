@@ -3,6 +3,7 @@
 // talks to it through MobileSavedPageNativeBridgeService.
 import "@/features/core/ui/app.css";
 import "@/features/ui-theme/fonts.css";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import ReactDOM from "react-dom/client";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
@@ -15,7 +16,10 @@ const rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("The saved screen has no root element.");
 }
-const bridge = new MobileSavedPageNativeBridgeService({ window });
+const bridge = new MobileSavedPageNativeBridgeService({
+  window,
+  logger: new ConsoleLoggerService({ minLevel: "debug" }),
+});
 
 ReactDOM.createRoot(rootElement).render(
   <OverlayEnvironmentProvider anchor={rootElement}>

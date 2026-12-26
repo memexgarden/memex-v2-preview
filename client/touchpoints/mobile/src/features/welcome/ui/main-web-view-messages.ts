@@ -175,7 +175,7 @@ export const handleWebViewMessage = (
           deps.getState().currentWebViewUrl,
       )
     ) {
-      void runInstanceSelection(deps, message, "main");
+      runInstanceSelection(deps, message, "main");
     }
     return;
   }

@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS } from "../utils/content-script-injection-scripts";
 import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
@@ -273,16 +273,20 @@ const refreshMobileContentScriptForChildUrl = (
       "child-webview:sidebar-runtime-source-unavailable",
     );
     showChildRuntimeSourceUnavailable(deps);
-  });
-  void runBoundaryEffect(refresh).catch((error: unknown) => {
-    reportRuntimeError(
-      deps.services.errorHandling,
-      error,
-      "child-webview:sidebar-runtime-refresh",
-    );
-    if (signal.aborted || !isCurrentOpen()) return;
-    showChildRuntimeSourceUnavailable(deps);
-  });
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        reportRuntimeError(
+          deps.services.errorHandling,
+          Cause.squash(cause),
+          "child-webview:sidebar-runtime-refresh",
+        );
+        if (signal.aborted || !isCurrentOpen()) return;
+        showChildRuntimeSourceUnavailable(deps);
+      }),
+    ),
+  );
+  void runBoundaryEffect(refresh);
 };
 
 // A failed shared refresh still needs a report after the child closes.
