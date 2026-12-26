@@ -181,6 +181,20 @@ it("keeps the first action through a failed load, and runs it after the retry", 
   expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
 });
 
+it("shows the progress of a retry after a load that nobody waited for", async () => {
+  const { logic, starts } = await setupStandby();
+  await isUnsavedShown(logic);
+  logic.prepareUi();
+  starts[0].fail(new Error("Failed to fetch dynamically imported module"));
+  await vi.waitFor(() => expect(logic.state.loadUiState).toBe("error"));
+  expect(logic.state.isPersonWaiting).toBe(false);
+  logic.retry();
+  expect(logic.state).toMatchObject({
+    loadUiState: "running",
+    isPersonWaiting: true,
+  });
+});
+
 it("drops the first action when the person closes the error, and works again", async () => {
   const { logic, received, showUi, starts } = await setupStandby();
   await isUnsavedShown(logic);

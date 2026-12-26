@@ -152,6 +152,8 @@ export class InPageStandbyLogic extends Logic<
   };
 
   retry = (): void => {
+    // The load that failed can be one that nobody waited for.
+    this.setState({ isPersonWaiting: true });
     this.loadUi();
   };
 

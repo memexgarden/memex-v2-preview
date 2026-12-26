@@ -14,6 +14,12 @@
 [hidden] {
   display: none !important;
 }
+/* Stops the text styles of the page, as `core/ui/project.css` does. */
+:host {
+  all: initial;
+  display: block;
+  -webkit-font-smoothing: antialiased;
+}
 
 .trigger {
   position: fixed;
@@ -67,6 +73,10 @@ button {
     background: var(--accent);
   }
 }
+/* The feedback of a touch, which never hovers. */
+button:active {
+  background: var(--accent);
+}
 button:focus-visible {
   box-shadow:
     0 0 0 1px var(--background),
@@ -104,10 +114,16 @@ button:focus-visible {
 .spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid var(--input);
-  border-top-color: currentColor;
   border-radius: 50%;
-  animation: spin 800ms linear infinite;
+  /* The open ring of the stock Spinner. */
+  background: conic-gradient(currentColor 80%, transparent 0);
+  mask: radial-gradient(
+    circle,
+    transparent 5.1px,
+    black 5.5px 6.5px,
+    transparent 6.9px
+  );
+  animation: spin 1s linear infinite;
 }
 @keyframes spin {
   to {
@@ -178,7 +194,7 @@ button:focus-visible {
   align-items: center;
   gap: 8px;
   max-width: min(360px, calc(100vw - 16px));
-  padding: 8px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--popover);
@@ -199,11 +215,17 @@ button:focus-visible {
 }
 .notice button {
   flex: none;
-  padding: 4px 8px;
+  padding: 3px 9px;
   border-color: var(--input);
   font: inherit;
   font-weight: 500;
 }
 .notice button.close {
   border-color: transparent;
+}
+:host(.dark) .notice button:not(.close) {
+  background: color-mix(in oklab, var(--input) 32%, transparent);
+}
+:host(.dark) .notice button:not(.close):is(:hover, :active) {
+  background: color-mix(in oklab, var(--input) 64%, transparent);
 }
