@@ -3,18 +3,36 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { setupMobileAppTest } from "~/features/core/tests/setup";
 import { TestErrorHandlingService } from "~/features/error-handling/services/test-error-handling-service";
 
+// The keys and the shape on the device. A change here signs people out.
+const SESSION_KEY = "memex-mobile-native-auth-session-v2:test";
+const THEME_KEY = "memex-mobile-shell-color-theme-preference-v1";
+
+const newSession = () => ({
+  accessToken: randomUUID(),
+  refreshToken: randomUUID(),
+  expiresAt: null,
+  tokenType: null,
+  providerToken: null,
+  providerRefreshToken: null,
+});
+const storedSession = (session: ReturnType<typeof newSession>) =>
+  JSON.stringify({ v: 2, storageScope: "test", session });
+
 async function setupTest() {
   const { globalLogic, services, storage } = await setupMobileAppTest({});
   const auth = globalLogic.plugins.auth;
   onTestFinished(() => globalLogic.cleanup());
   await globalLogic.initialize();
-  const reads: Promise<string | null>[] = [];
+  /** Each entry delays or fails one session read. The value stays the stored one. */
+  const reads: Promise<void>[] = [];
   const get = storage.asyncStorage.getItem.bind(storage.asyncStorage);
   let readCount = 0;
-  storage.asyncStorage.getItem = (key) => {
-    if (!key.includes("native-auth-session")) return get(key);
-    readCount++;
-    return reads.shift() ?? get(key);
+  storage.asyncStorage.getItem = async (key) => {
+    if (key === SESSION_KEY) {
+      readCount++;
+      await reads.shift();
+    }
+    return get(key);
   };
   const syncs: Promise<void>[] = [];
   const users: (string | null)[] = [];
@@ -44,9 +62,11 @@ async function setupTest() {
 
 describe("Mobile auth session lifecycle", () => {
   it("shares reads only within the same run", async () => {
-    const { auth, reads, readCount, capture } = await setupTest();
-    const old = Promise.withResolvers<string | null>();
-    const fresh = Promise.withResolvers<string | null>();
+    const { auth, storage, reads, readCount, capture } = await setupTest();
+    const session = newSession();
+    await storage.asyncStorage.setItem(SESSION_KEY, storedSession(session));
+    const old = Promise.withResolvers<void>();
+    const fresh = Promise.withResolvers<void>();
     reads.push(old.promise, fresh.promise);
     const first = auth.loadNativeAuthSession();
     await auth.cleanup();
@@ -58,17 +78,18 @@ describe("Mobile auth session lifecycle", () => {
     expect(readCount()).toBe(2);
     expect(auth.state.nativeAuthSessionState).toBe("running");
     expect(capture).toEqual([]);
-    fresh.resolve(null);
+    fresh.resolve();
     await Promise.all([second, shared]);
     expect(readCount()).toBe(2);
-    expect(auth.state.hasAuthSession).toBe(false);
+    expect(auth.state.currentAuthSession).toEqual(session);
+    expect(auth.state.hasAuthSession).toBe(true);
     expect(auth.state.nativeAuthSessionState).toBe("success");
   });
 
   it("discards a failed read after explicit sign-out", async () => {
     const { auth, globalLogic, reads, capture } = await setupTest();
     await globalLogic.cleanup();
-    const pending = Promise.withResolvers<string | null>();
+    const pending = Promise.withResolvers<void>();
     reads.push(pending.promise);
     const load = globalLogic.initialize();
     await vi.waitFor(() =>
@@ -155,23 +176,18 @@ describe("Mobile auth session lifecycle", () => {
       await save(key, value);
       persisted.resolve();
     };
-    const session = {
-      accessToken: randomUUID(),
-      refreshToken: randomUUID(),
-      expiresAt: null,
-      tokenType: null,
-      providerToken: null,
-      providerRefreshToken: null,
-    };
+    const session = newSession();
     auth.setNativeAuthSession(session);
     billing.resolve();
     await logout;
     expect(identities).toEqual([]);
     await globalLogic.cleanup();
-    expect(await storage.nativeAuthSession.getAuthSession()).toBeNull();
+    expect(await storage.asyncStorage.getItem(SESSION_KEY)).toBeNull();
     write.resolve();
     await persisted.promise;
-    expect(await storage.nativeAuthSession.getAuthSession()).toEqual(session);
+    expect(await storage.asyncStorage.getItem(SESSION_KEY)).toBe(
+      storedSession(session),
+    );
   });
 
   it("keeps sign-out and theme failures with the original reporter after restart", async () => {
@@ -194,7 +210,7 @@ describe("Mobile auth session lifecycle", () => {
     await vi.waitFor(() => expect(capture).toHaveLength(2));
     expect(capture).toContain(sessionError);
     expect(capture).toContain(themeError);
-    expect(await storage.shellTheme.getColorThemePreference()).toBe("dark");
+    expect(await storage.asyncStorage.getItem(THEME_KEY)).toBe("dark");
   });
 
   it("reports a late billing failure without changing the restarted session", async () => {
