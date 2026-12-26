@@ -1,41 +1,47 @@
 # CI
 
-How `.github/workflows/ci.yml` checks a pull request, and why. The workflow
-starts from the one of the template, and its comments say what each step does.
-
 ## When it runs
 
-Ready pull requests, groups of the [merge queue](#merge-queue) and pushes to
-`main` run `ci.yml`.
-A draft runs it only with the `remote-babysit` label. Adding the label starts
-"Draft CI" on the current commit. Later pushes run it again. Other labels
-cannot cancel the active run or replace the "CI passed" result.
+`.github/workflows/ci.yml` runs on ready pull requests, [merge groups](#merge-queue)
+and pushes to `main`. On drafts, the `remote-babysit` label starts "Draft CI"
+on the current head and later pushes. Other labels cannot cancel it or
+replace "CI passed".
 
 ## Draft CI or local checks
 
-For this public repository, use `pnpm run pr:ship` on a draft and
-`pnpm run pr:push` for a new commit on a ready pull request. The
-second command returns the pull request to draft before the push. Both apply
-the label. Exit code 2 means to wait for "Draft CI" on that commit and repeat
-the same command after it passes. The project check and agent review still
-run locally. The command checks the result again before it posts the sign-off
-and marks the pull request ready. Wait for the ready checks before merging.
+Run `pnpm run pr:ship` for a draft or `pnpm run pr:push` for a new commit on a
+ready pull request. The latter returns it to draft before pushing. Both add
+the label. On exit code 2, wait for Draft CI to pass on that commit, then
+repeat the command. It runs project checks and agent review locally and
+rechecks Draft CI before sign-off and marking ready. Wait for ready checks
+before merging.
 
-Without a flag, `pr:ship` and `pr:push` use "Draft CI" when the repository is
-public and its CI workflow supports labeled drafts. In every other case, or
-with `--local`, they run local checks and review in parallel.
-`pnpm run pr:ready mode` prints the choice, `remote` or `local`.
-`scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
-and `liveStart`. GitHub runs these checks on the ready pull request.
-The fast checks include `check:effect`. Unlabelled drafts also have a separate
-`effect-check.yml` workflow; drafts with `remote-babysit` skip it because
-`ci.yml` already runs `check:effect` in `Checks`.
+Public repositories with labelled drafts use Draft CI. Otherwise, or with
+`--local`, checks and review run locally in parallel. `pnpm run pr:ready mode` prints `remote` or `local`.
+`scripts/ci-inputs.project.json` reserves `appTests`, `browser` and `liveStart`
+for GitHub (`hostedOnly`). Fast checks include `check:effect`. Only unlabelled
+drafts need the separate `effect-check.yml` workflow.
 
-On a customized instance the local project check also runs
-`pnpm run memex:sync check-publish` after integration. It verifies that the
-customization log covers the changes and runs the black-box checks of
-affected entries. The [change guide](../../.agents/core/development/memex-change.md)
-uses local checks even on public forks without hosted CI.
+On customized instances, `pnpm run memex:sync check-publish` checks the change
+log and runs affected black-box checks after integration. The
+[change guide](../../.agents/core/development/memex-change.md) uses local
+checks on public forks without hosted CI.
+
+## Local review locks and rendering passes
+
+Worktrees share two locks in `ci:local:project`, `local-mobile-review` and
+`render-benchmark`. Skips take no lock. Wait messages name the owner. Locks
+live in `$TMPDIR/memex-machine-locks` or `MEMEX_MACHINE_LOCK_ROOT`. Waiters
+reclaim locks after the owner dies or the owner file is missing for 30 s.
+
+[Automatic measurements](testing.md#rendering-benchmark) are off. When enabled,
+the same base, head and rendering inputs reuse the summary and `REVIEW` lines
+in `.cache/render-benchmark/passes.json`. Set `RENDER_BENCHMARK=fresh` to measure
+now. An operator skip needs `RENDER_BENCHMARK=skip` and `RENDER_SKIP_REASON`.
+
+With both modes enabled, macOS can reuse the latest Draft CI Linux job for
+this PR and head. It prints the run URL if the artifact matches local inputs.
+Otherwise it measures locally. `RENDER_BENCHMARK=ci` requires proof on any OS.
 
 ## Instruction checks
 
