@@ -179,7 +179,7 @@ async function runBackendTests(backendShard) {
         ]
       : [];
   await ensureServiceDependencies();
-  await withStack(async ({ namespace }) => {
+  const useStack = async ({ namespace }) => {
     const runVitest = (extraArgs) =>
       run(
         "pnpm",
@@ -208,7 +208,9 @@ async function runBackendTests(backendShard) {
     if (backendShard.index === backendShard.total) {
       await runVitest(["--project=backend-serial", "--passWithNoTests"]);
     }
-  });
+  };
+  // These tests call only the API. The web app is most of the test build.
+  await withStack(useStack, { web: false });
 }
 
 async function runAppTests(shard) {
