@@ -188,6 +188,33 @@ it("imports a mobile share one time when the page opens again during the read of
     .toEqual([pageUrl, storedUrl].toSorted());
 }, 30_000);
 
+it("keeps a mobile share when the recipient read fails", async () => {
+  const {
+    logic,
+    globalLogic,
+    services,
+    savedUrls,
+    storeShare,
+    announceShare,
+    firstUser,
+  } = await openMobileShare({ signedOut: true });
+  window.history.replaceState(null, "", "/");
+  await logic.initialize();
+  storeShare({ kind: "url", value: pageUrl });
+  const readSession = vi
+    .spyOn(services.auth, "getCurrentUser")
+    .mockRejectedValue(new TypeError("Failed to fetch"));
+
+  announceShare();
+  await vi.waitFor(() => expect(readSession).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await logic.cleanup();
+  readSession.mockRestore();
+  globalLogic.acceptAuthenticatedUser(firstUser);
+  await logic.initialize();
+  await expect.poll(() => savedUrls(firstUser.id)).toEqual([pageUrl]);
+});
+
 it("imports a mobile share when the page closes during the recipient read and opens again", async () => {
   // The profile of the user has not loaded, so the share asks the session.
   const {

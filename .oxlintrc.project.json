@@ -137,22 +137,9 @@
   "overrides": [
     {
       "files": ["client/**", "common/**"],
-      // These files still use late or missing signal checks. Remove each path once fixed.
+      // Remove this exception when the Obsidian sidebar captures its signal before waiting.
       "excludeFiles": [
-        "client/src/features/mobile-saved-page/ui/saved-page-logic.ts",
-        "client/src/features/obsidian/ui/obsidian-sidebar-surface-logic.ts",
-        "client/touchpoints/mobile/src/features/auth/ui/auth-logic-plugin.ts",
-        "client/touchpoints/mobile/src/features/global-ui-state/ui/global-ui-logic.ts",
-        "client/touchpoints/mobile/src/features/welcome/logic/link-save-queue-background-logic.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/action-sidebar-visibility.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/child-content-script-injection.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/child-content-script-source.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/components/saved-page/saved-page-renderer-logic.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/image-share.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/native-bridge-requests.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/native-oauth-callbacks.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/native-share-intent.ts",
-        "client/touchpoints/mobile/src/features/welcome/ui/save-url-failure-actions.ts"
+        "client/src/features/obsidian/ui/obsidian-sidebar-surface-logic.ts"
       ],
       "rules": { "stack/logic-signal": ["error", { "strict": true }] }
     }

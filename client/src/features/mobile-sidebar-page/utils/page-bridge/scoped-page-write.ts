@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import type { RpcContext } from "@/features/web-extension-rpc/types";
 import type {
   PageHelperScopeAccess,
   ResolvedMobileSidebarPageScope,
@@ -59,7 +60,8 @@ interface PageCall<Sent, Answer> {
 /**
  * Makes the calls that the page can ask for. A write goes only to the account
  * that the page had then, and finishes for it. An account read also has no
- * answer after another account signed in.
+ * answer after another account signed in. A read stops when the page cancels
+ * its call. A write, also one of the device, always finishes.
  */
 export function createPageCalls(
   deps: PageAccountDeps & {
@@ -67,33 +69,47 @@ export function createPageCalls(
   },
 ) {
   const createCall =
-    (kind: "any-account" | "write" | "account-read") =>
+    (kind: "any-account" | "device-write" | "write" | "account-read") =>
     <Sent, Answer>({ check, finish }: PageCall<Sent, Answer>) =>
-    (...params: unknown[]): Promise<Answer> => {
-      const account = readPageAccount(deps);
-      return runCacheRead(
-        Effect.gen(function* () {
-          const scope = yield* cacheRead(() => deps.scopeAccess.requireScope());
-          const send = yield* Effect.try({
-            try: () => {
-              if (kind !== "any-account") account.require();
-              return check(scope, ...params);
-            },
-            catch: (error) => error,
-          });
-          const sent = yield* send({ expectedUserId: account.expectedUserId });
-          return yield* Effect.try({
-            try: () => {
-              if (kind === "account-read") account.require();
-              return finish(scope, sent);
-            },
-            catch: (error) => error,
-          });
-        }),
-      );
-    };
+      // A regular function, because the transport gives the call its signal
+      // through the receiver.
+      function (
+        this: { rpcContext?: RpcContext } | void,
+        ...params: unknown[]
+      ): Promise<Answer> {
+        const account = readPageAccount(deps);
+        const isWrite = kind === "write" || kind === "device-write";
+        const signal = isWrite ? undefined : this?.rpcContext?.signal;
+        return runCacheRead(
+          Effect.gen(function* () {
+            const scope = yield* cacheRead(() =>
+              deps.scopeAccess.requireScope(),
+            );
+            const send = yield* Effect.try({
+              try: () => {
+                if (kind === "write" || kind === "account-read")
+                  account.require();
+                return check(scope, ...params);
+              },
+              catch: (error) => error,
+            });
+            const sent = yield* send({
+              expectedUserId: account.expectedUserId,
+            });
+            return yield* Effect.try({
+              try: () => {
+                if (kind === "account-read") account.require();
+                return finish(scope, sent);
+              },
+              catch: (error) => error,
+            });
+          }),
+          signal,
+        );
+      };
   return {
     pageCall: createCall("any-account"),
+    pageDeviceWrite: createCall("device-write"),
     pageWrite: createCall("write"),
     pageAccountRead: createCall("account-read"),
   };

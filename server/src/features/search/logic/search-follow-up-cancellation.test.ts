@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { expect, test, vi } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
@@ -168,4 +170,71 @@ test.each([
   world.control.answer = [scopeRead, answer];
 
   expect(await world.search()).toMatchObject({ results: [], error });
+});
+
+test.each(["chunk text", "selector fallback", "demo caller"])(
+  "closing a sessionless stream stops reads after the anchors (%s)",
+  async (nextRead) => {
+    const backend = await createTestBackend();
+    const world = await createRecordedSearch(backend);
+    if (nextRead === "selector fallback") {
+      world.control.beforeHeldRead = async () => {
+        await backend.db.query(
+          `delete from public.content_search_chunk_anchors
+           where search_chunk_id in (
+             select id from public.content_search_chunks where content_entity_id = any($1)
+           )`,
+          [world.library],
+        );
+      };
+    }
+    world.control.holdResponse = "content_search_chunk_anchors";
+    const demo = nextRead === "demo caller";
+    const response = await world.stream(
+      {
+        ...(demo ? {} : { persistSearchSession: false }),
+        includeChunkContext: true,
+        limit: 3,
+      },
+      demo ? { sub: LOCAL_LANDING_DEMO_OWNER_USER_ID } : undefined,
+    );
+    const reader = response.body!.getReader();
+    const { value } = await reader.read();
+    const [page] = parseEvents(new TextDecoder().decode(value));
+    expect(page.results.map(({ id }) => id).sort()).toEqual(
+      world.library.toSorted(),
+    );
+    await world.responseReady;
+    const before = world.requests.length;
+
+    await reader.cancel();
+    world.release();
+    // The response is in memory. Drain its driver and Effect continuations.
+    await setImmediate();
+
+    expect(world.requests.slice(before)).toEqual([]);
+    expect(world.held[0]?.aborted).toBe(true);
+    expect(world.reported).toEqual([]);
+  },
+);
+
+test("a retained page keeps loading chunks after the first reader leaves", async () => {
+  const world = await setup();
+  world.control.holdResponse = "content_search_chunk_anchors";
+  const input = { includeChunkContext: true, limit: 3 };
+  const [first, second] = await Promise.all([
+    world.stream(input),
+    world.stream(input),
+  ]);
+  const reader = first.body!.getReader();
+  await reader.read();
+  await world.responseReady;
+  await reader.cancel();
+  world.release();
+  const events = parseEvents(await second.text());
+  expect(world.held).toHaveLength(1);
+  expect(world.held[0]?.aborted).toBe(false);
+  expect(world.requests).toContain("content_search_chunks");
+  expect(events.map(({ type }) => type)).toContain("complete");
+  expect(world.reported).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { ShareIntentFile } from "expo-share-intent";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
@@ -132,6 +133,7 @@ const fileShare = (files: ShareIntentFile[], webUrl: string | null = null) => ({
 });
 const dataUrlOf = (name: string) => `data:image/png;base64,${name}`;
 const forwarded = (name: string, mimeType = "image/png") => ({
+  recipientUserId: "u1",
   kind: "image",
   value: dataUrlOf(`file:///${name}`),
   fileName: name,
@@ -140,7 +142,7 @@ const forwarded = (name: string, mimeType = "image/png") => ({
 const withReads = (t: Test) =>
   vi
     .spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
-    .mockImplementation(async (path) => dataUrlOf(path));
+    .mockImplementation((path) => Effect.succeed(dataUrlOf(path)));
 
 describe("WelcomeScreenLogic shared files", () => {
   it("forwards a shared image to the dashboard once the dashboard loaded", async () => {
@@ -169,6 +171,30 @@ describe("WelcomeScreenLogic shared files", () => {
     expect(script).toContain("__MEMEX_MOBILE_PENDING_SHARE__");
     expect(t.webViewCalls.every((call) => call.surface === "main")).toBe(true);
   });
+
+  it.each([false, null] as const)(
+    "withholds local photos from preload and injection until sign-in (%s)",
+    async (user) => {
+      const t = await setup({ inputs: { searchParams: KEY }, user });
+      withReads(t);
+      await t.receive(fileShare([image("private.png")]));
+      const preload = () =>
+        t.viewModel().webViewInjectedJavaScriptBeforeContentLoaded;
+      expect(preload()).not.toContain("private.png");
+      loadMain(t);
+      await settle(t);
+      const scripts = () =>
+        t.scriptsFor("main").filter((script) => script.includes("private.png"));
+      expect(scripts()).toHaveLength(0);
+      await t.signIn("first");
+      expect(scripts()).toHaveLength(1);
+      expect(scripts()[0]).toContain('"recipientUserId":"first"');
+      expect(preload()).toContain('"recipientUserId":"first"');
+      await t.signIn("second");
+      expect(preload()).not.toContain("private.png");
+      expect(scripts()).toHaveLength(1);
+    },
+  );
 
   it("reads the images in order, skips other files and drops the URL of a mixed share", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
@@ -201,8 +227,8 @@ describe("WelcomeScreenLogic shared files", () => {
   it("drops an image whose read failed and forwards the others", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
-      .mockRejectedValueOnce(new Error("gone"))
-      .mockResolvedValue("data:image/png;base64,OK");
+      .mockReturnValueOnce(Effect.fail(new Error("gone")))
+      .mockReturnValue(Effect.succeed("data:image/png;base64,OK"));
     await t.receive(fileShare([image("a.png"), image("b.png")]));
     expect(t.logic.state.forwardedShareItems).toEqual([
       { ...forwarded("b.png"), value: "data:image/png;base64,OK" },
@@ -228,7 +254,7 @@ describe("WelcomeScreenLogic shared files", () => {
     const read = deferred<string>();
     const reads = vi
       .spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
-      .mockReturnValue(read.promise);
+      .mockReturnValue(Effect.promise(() => read.promise));
     await t.receive(fileShare([image("a.png")]));
     await t.receive({
       shareIntent: {
@@ -276,7 +302,7 @@ describe("WelcomeScreenLogic shared files", () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     const read = deferred<string>();
     vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
-      read.promise,
+      Effect.promise(() => read.promise),
     );
     await t.receive(fileShare([image("a.png")]));
     await t.receive({ hasShareIntent: false, shareIntent: emptyShareIntent });
@@ -286,11 +312,22 @@ describe("WelcomeScreenLogic shared files", () => {
     expect(t.resetShareIntent).not.toHaveBeenCalled();
   });
 
+  it("reports a file reader defect and releases the share for another attempt", async () => {
+    const t = await setup({ inputs: { searchParams: KEY } });
+    const error = new Error("Reader unavailable");
+    withReads(t).mockReturnValueOnce(Effect.die(error));
+    await t.receive(fileShare([image("a.png")]));
+    expect(t.capturedErrors()).toEqual([error]);
+    expect(t.resetShareIntent).not.toHaveBeenCalled();
+    await t.receive(fileShare([image("a.png")]));
+    expect(t.logic.state.forwardedShareItems).toEqual([forwarded("a.png")]);
+  });
+
   it("drops the read result after cleanup", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     const read = deferred<string>();
     vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
-      read.promise,
+      Effect.promise(() => read.promise),
     );
     await t.receive(fileShare([image("a.png")]));
     expect(t.logic.state.currentWebViewUrl).toBe(DASHBOARD);

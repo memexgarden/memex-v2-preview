@@ -1,1 +1,1 @@
-Bug fixes and stability improvements.
+When you share photos with Memex, starting a new share or switching accounts stops the previous import. Photos stay in the order you selected.

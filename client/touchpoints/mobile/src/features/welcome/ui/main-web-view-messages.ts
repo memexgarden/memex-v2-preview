@@ -24,6 +24,7 @@ import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
@@ -128,6 +129,8 @@ export const handleWebViewMessage = (
     | "save"
     | "auth"
     | "oauth"
+    | "sidebar"
+    | "runTask"
   >,
   event: WebViewMessageEvent,
 ) => {
@@ -174,7 +177,7 @@ export const handleWebViewMessage = (
           deps.getState().currentWebViewUrl,
       )
     ) {
-      void runInstanceSelection(deps, message, "main");
+      runInstanceSelection(deps, message, "main");
     }
     return;
   }
@@ -328,6 +331,9 @@ export const handleWebViewMessage = (
     return;
   }
   if (message.type === MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE) {
+    return;
+  }
+  if (message.type === MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE) {
     return;
   }
   if (message.type === MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE) {

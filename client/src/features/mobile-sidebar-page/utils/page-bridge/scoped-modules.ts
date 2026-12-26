@@ -7,6 +7,7 @@ import {
 } from "@/features/mobile-browser/types";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isYoutubeShortsSaveType } from "@app/common/features/content-tags/types";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
@@ -321,7 +322,11 @@ export function createPageHelperScopedModules(deps: {
           reject("people without notes on this page");
         }
         return () =>
-          cacheRead(() => pageInteractions.getUserProfilesByIds({ userIds }));
+          cacheRead((signal) =>
+            withRpcSignal(pageInteractions, signal).getUserProfilesByIds({
+              userIds,
+            }),
+          );
       },
       finish: (scope, sent) => answer(scope, sent),
     }),
@@ -414,7 +419,11 @@ export function createPageHelperScopedModules(deps: {
       check: (scope, params) => {
         const lookup = readLibraryLookup(scope, params);
         return () =>
-          cacheRead(() => pageInteractions.getContentInfoByExternalId(lookup));
+          cacheRead((signal) =>
+            withRpcSignal(pageInteractions, signal).getContentInfoByExternalId(
+              lookup,
+            ),
+          );
       },
       // Only an item of the page's own site is reported.
       finish: (scope, { page }) =>
@@ -521,8 +530,11 @@ export function createPageHelperScopedModules(deps: {
             reject("a transcript of another video");
           }
           return () =>
-            cacheRead(() =>
-              bgModules.youtubeTranscripts.fetchTranscript(videoId, language),
+            cacheRead((signal) =>
+              withRpcSignal(
+                bgModules.youtubeTranscripts,
+                signal,
+              ).fetchTranscript(videoId, language),
             );
         },
         finish: (scope, sent) => answer(scope, sent),

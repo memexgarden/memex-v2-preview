@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getOrderedWebLookupIds } from "../utils/web-lookup-ids";
 import type {
   PageEntity,
@@ -19,107 +23,123 @@ import {
 } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 import {
-  getCanonicalTagsForContentIds,
+  getCanonicalTagsForContentIdsEffect,
   getContentEntitiesByRpc,
+  getContentEntitiesByRpcEffect,
 } from "./content-entity-query-storage";
-import { Effect } from "effect";
-import { readDatabaseRow } from "@app/common/features/core/storage/database-row-read";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getPersonalPageStatusEffect } from "./personal-page-status-storage";
 
-export async function findContentEntityIdByExternalId(
+interface ContentEntityIdLookup {
+  externalId: string;
+  userId?: string;
+  excludeSelectors?: boolean;
+}
+
+export function findContentEntityIdByExternalId(
   db: CommonDataClient,
-  params: {
-    externalId: string;
-    userId?: string;
-    excludeSelectors?: boolean;
-  },
+  params: ContentEntityIdLookup,
 ): Promise<string | undefined> {
-  let exactQuery = db
-    .from("content_entities")
-    .select("id, type, user_id, metadata")
-    .eq("external_id", params.externalId);
+  return runBoundaryEffect(findContentEntityIdByExternalIdEffect(db, params));
+}
 
-  const inferredTypes = inferLookupContentTypesFromExternalId(
-    params.externalId,
-  );
-  if (inferredTypes && inferredTypes.length > 0) {
-    exactQuery = exactQuery.in("type", inferredTypes);
-  }
-  if (params.excludeSelectors) {
-    exactQuery = exactQuery.neq("type", "selector");
-  }
+function findContentEntityIdByExternalIdEffect(
+  db: CommonDataClient,
+  params: ContentEntityIdLookup,
+): Effect.Effect<string | undefined> {
+  const { externalId, userId } = params;
+  return Effect.gen(function* () {
+    let exactQuery = db
+      .from("content_entities")
+      .select("id, type, user_id, metadata")
+      .eq("external_id", externalId);
 
-  const { data: exactEntities, error: exactError } = await exactQuery.limit(20);
-
-  if (exactError) {
-    throw exactError;
-  }
-
-  const webEntities = (exactEntities ?? []).filter(
-    (entity) => entity.type === "web",
-  );
-  if (webEntities.length > 0) {
-    const publicWebId = await mapPublicWebContentIdDeterministic({
-      externalId: params.externalId,
-    });
-    const sharedPublicWebEntity = webEntities.find(
-      (entity) =>
-        entity.id === publicWebId &&
-        (entity.metadata as { public_web_scope?: unknown } | null)
-          ?.public_web_scope === "shared-public-web",
-    );
-    if (sharedPublicWebEntity?.id) {
-      return sharedPublicWebEntity.id;
+    const inferredTypes = inferLookupContentTypesFromExternalId(externalId);
+    if (inferredTypes && inferredTypes.length > 0) {
+      exactQuery = exactQuery.in("type", inferredTypes);
+    }
+    if (params.excludeSelectors) {
+      exactQuery = exactQuery.neq("type", "selector");
     }
 
-    const preferredWebIds = params.userId
-      ? [
-          await mapUserOwnedContentIdDeterministic({
-            userId: params.userId,
-            type: "web",
-            externalId: params.externalId,
-          }),
-          await mapLegacyUserOwnedWebContentIdDeterministic({
-            userId: params.userId,
-            externalId: params.externalId,
-          }),
-          publicWebId,
-        ]
-      : [publicWebId];
+    const exactEntities = yield* readDatabase(() => exactQuery.limit(20));
 
-    for (const preferredId of preferredWebIds) {
-      if (webEntities.some((entity) => entity.id === preferredId)) {
-        return preferredId;
+    const webEntities = (exactEntities ?? []).filter(
+      (entity) => entity.type === "web",
+    );
+    if (webEntities.length > 0) {
+      const publicWebId = yield* Effect.promise(() =>
+        mapPublicWebContentIdDeterministic({
+          externalId,
+        }),
+      );
+      const sharedPublicWebEntity = webEntities.find(
+        (entity) =>
+          entity.id === publicWebId &&
+          (entity.metadata as { public_web_scope?: unknown } | null)
+            ?.public_web_scope === "shared-public-web",
+      );
+      if (sharedPublicWebEntity?.id) {
+        return sharedPublicWebEntity.id;
+      }
+
+      const preferredWebIds = userId
+        ? [
+            yield* Effect.promise(() =>
+              mapUserOwnedContentIdDeterministic({
+                userId,
+                type: "web",
+                externalId,
+              }),
+            ),
+            yield* Effect.promise(() =>
+              mapLegacyUserOwnedWebContentIdDeterministic({
+                userId,
+                externalId,
+              }),
+            ),
+            publicWebId,
+          ]
+        : [publicWebId];
+
+      for (const preferredId of preferredWebIds) {
+        if (webEntities.some((entity) => entity.id === preferredId)) {
+          return preferredId;
+        }
+      }
+
+      const fallbackWebEntity = webEntities.find((entity) =>
+        userId
+          ? entity.user_id === userId || entity.user_id == null
+          : entity.user_id == null,
+      );
+      if (fallbackWebEntity?.id) {
+        return fallbackWebEntity.id;
       }
     }
 
-    const fallbackWebEntity = webEntities.find((entity) =>
-      params.userId
-        ? entity.user_id === params.userId || entity.user_id == null
-        : entity.user_id == null,
-    );
-    if (fallbackWebEntity?.id) {
-      return fallbackWebEntity.id;
+    const exactEntity = (exactEntities ?? []).find((entity) => {
+      if (entity.type !== "web") {
+        return true;
+      }
+      return userId
+        ? entity.user_id === userId || entity.user_id == null
+        : entity.user_id == null;
+    });
+    if (exactEntity?.id) {
+      return exactEntity.id;
     }
-  }
 
-  const exactEntity = (exactEntities ?? []).find((entity) => {
-    if (entity.type !== "web") {
-      return true;
-    }
-    return params.userId
-      ? entity.user_id === params.userId || entity.user_id == null
-      : entity.user_id == null;
+    return undefined;
   });
-  if (exactEntity?.id) {
-    return exactEntity.id;
-  }
-
-  return undefined;
 }
 
-export async function findPageEntityByNormalizedUrl(
+export function findPageEntityByNormalizedUrl(
+  ...args: Parameters<typeof findPageEntityByNormalizedUrlEffect>
+): Promise<PageEntity | undefined> {
+  return runBoundaryEffect(findPageEntityByNormalizedUrlEffect(...args));
+}
+
+function findPageEntityByNormalizedUrlEffect(
   db: CommonDataClient,
   normalized_url: string,
   options: {
@@ -127,29 +147,31 @@ export async function findPageEntityByNormalizedUrl(
     includeHtml?: boolean;
     includeFullText?: boolean;
   },
-): Promise<PageEntity | undefined> {
-  const userId = await getUserId(options);
+): Effect.Effect<PageEntity | undefined> {
+  return Effect.gen(function* () {
+    const userId = getUserId(options);
 
-  const entityId = await findContentEntityIdByExternalId(db, {
-    externalId: normalized_url,
-    userId,
+    const entityId = yield* findContentEntityIdByExternalIdEffect(db, {
+      externalId: normalized_url,
+      userId,
+    });
+    if (!entityId) {
+      return undefined;
+    }
+
+    const entities = yield* getContentEntitiesByRpcEffect(
+      db,
+      userId,
+      [entityId],
+      ["web"],
+      undefined,
+      {
+        includeHtml: options?.includeHtml,
+        includeFullText: options?.includeFullText,
+      },
+    );
+    return entities[0] as PageEntity | undefined;
   });
-  if (!entityId) {
-    return undefined;
-  }
-
-  const entities = await getContentEntitiesByRpc(
-    db,
-    userId,
-    [entityId],
-    ["web"],
-    undefined,
-    {
-      includeHtml: options?.includeHtml,
-      includeFullText: options?.includeFullText,
-    },
-  );
-  return entities[0] as PageEntity | undefined;
 }
 
 export async function findPageEntityByExternalId(
@@ -224,17 +246,29 @@ export async function findPdfContentEntityIdByFingerprint(
   return data?.id;
 }
 
-export async function findContentInUserLibraryByExternalId(
+interface LibraryContentLookupOptions {
+  user_id: string;
+  includeHtml?: boolean;
+  includeFullText?: boolean;
+}
+
+export function findContentInUserLibraryByExternalId(
   db: CommonDataClient,
   externalId: string,
-  options: {
-    user_id: string;
-    includeHtml?: boolean;
-    includeFullText?: boolean;
-  },
+  options: LibraryContentLookupOptions,
 ): Promise<ContentEntity | undefined> {
-  try {
-    const userId = await getUserId(options);
+  return runBoundaryEffect(
+    findContentInUserLibraryByExternalIdEffect(db, externalId, options),
+  );
+}
+
+export function findContentInUserLibraryByExternalIdEffect(
+  db: CommonDataClient,
+  externalId: string,
+  options: LibraryContentLookupOptions,
+): Effect.Effect<ContentEntity | undefined> {
+  return Effect.gen(function* () {
+    const userId = getUserId(options);
 
     let exactQuery = db
       .from("content_entities")
@@ -246,13 +280,9 @@ export async function findContentInUserLibraryByExternalId(
       exactQuery = exactQuery.in("type", inferredTypes);
     }
 
-    const { data: exactEntities, error: exactError } = await exactQuery
-      .neq("type", "selector")
-      .limit(20);
-
-    if (exactError) {
-      throw exactError;
-    }
+    const exactEntities = yield* readDatabase(() =>
+      exactQuery.neq("type", "selector").limit(20),
+    );
 
     const candidateEntities = (exactEntities ?? []).filter((entity) => {
       if (entity.type !== "web") {
@@ -270,7 +300,7 @@ export async function findContentInUserLibraryByExternalId(
       .map((entity) => entity.id);
 
     if (candidateEntityIds.length === 0) {
-      const aliasEntityId = await findContentEntityIdByExternalId(db, {
+      const aliasEntityId = yield* findContentEntityIdByExternalIdEffect(db, {
         externalId,
         userId,
         excludeSelectors: true,
@@ -287,26 +317,26 @@ export async function findContentInUserLibraryByExternalId(
     const isWebLookup =
       inferredTypes?.includes("web") ||
       (exactEntities ?? []).some((entity) => entity.type === "web");
-    const libraryRow = await runBoundaryEffect(
-      isWebLookup
-        ? findWebLibraryContentRowByExternalId(db, {
-            userId,
-            externalId,
-            candidateEntities,
-            candidateEntityIds,
-          })
-        : findLatestLibraryContentRowByContentIds(db, {
-            userId,
-            contentIds: candidateEntityIds,
-          }),
-    );
+    const libraryRow = isWebLookup
+      ? yield* findWebLibraryContentRowByExternalId(db, {
+          userId,
+          externalId,
+          candidateEntities,
+          candidateEntityIds,
+        })
+      : yield* findLatestLibraryContentRowByContentIds(db, {
+          userId,
+          contentIds: candidateEntityIds,
+        });
     if (!libraryRow) {
       return undefined;
     }
 
-    const tagsByContentId = await getCanonicalTagsForContentIds(db, userId, [
-      libraryRow.content_id,
-    ]);
+    const tagsByContentId = yield* getCanonicalTagsForContentIdsEffect(
+      db,
+      userId,
+      [libraryRow.content_id],
+    );
 
     return buildContentEntityFromLibraryLookupRow(
       libraryRow,
@@ -317,10 +347,16 @@ export async function findContentInUserLibraryByExternalId(
         includeFullText: options?.includeFullText,
       },
     );
-  } catch (error) {
-    console.error("findContentInUserLibraryByExternalId error:", error);
-    return undefined;
-  }
+  }).pipe(
+    // An interruption is not a defect, so a stopped lookup never becomes
+    // "not saved".
+    Effect.catchDefect((error) =>
+      Effect.sync(() => {
+        console.error("findContentInUserLibraryByExternalId error:", error);
+        return undefined;
+      }),
+    ),
+  );
 }
 
 const LIBRARY_ROW_COLUMNS =
@@ -389,14 +425,20 @@ function findWebLibraryContentRowByExternalId(
   });
 }
 
-export async function getPageInfo(
+export function getPageInfo(
+  ...args: Parameters<typeof getPageInfoEffect>
+): Promise<PageEntity | null> {
+  return runBoundaryEffect(getPageInfoEffect(...args));
+}
+
+export function getPageInfoEffect(
   db: CommonDataClient,
   normalized_url: string,
   options: { user_id: string },
-): Promise<PageEntity | null> {
-  const page = await findPageEntityByNormalizedUrl(db, normalized_url, options);
-  if (!page) return null;
-  return page;
+): Effect.Effect<PageEntity | null> {
+  return findPageEntityByNormalizedUrlEffect(db, normalized_url, options).pipe(
+    Effect.map((page) => page ?? null),
+  );
 }
 
 export function getPersonalPageStatus(

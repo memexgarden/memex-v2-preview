@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   NamedEntityFilterOptionsPage,
   NamedEntityKind,
@@ -150,6 +151,65 @@ async function startSearch() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 describe("search filter option reads", () => {
+  it("pages through the signed-in user's saved domains", async () => {
+    const app = await setupSearchApp();
+    await savePages(app, app.firstUser.id, [
+      "developer.mozilla.org",
+      "en.wikipedia.org",
+      "support.mozilla.org",
+    ]);
+    await savePages(app, app.secondUser.id, ["postgresql.org"]);
+    const { search } = app.bgModules;
+    await expect(search.getWebDomainFilterOptions({})).resolves.toEqual([
+      "developer.mozilla.org",
+      "en.wikipedia.org",
+      "support.mozilla.org",
+    ]);
+    await expect(
+      search.getWebDomainFilterOptions({ query: "mozilla", limit: 1 }),
+    ).resolves.toEqual(["developer.mozilla.org"]);
+    await expect(
+      search.getWebDomainFilterOptions({
+        query: "mozilla",
+        limit: 1,
+        offset: 1,
+      }),
+    ).resolves.toEqual(["support.mozilla.org"]);
+  });
+
+  it("preserves the database error when reading another account's domains", async () => {
+    const { storage, secondUser } = await setupSearchApp();
+    await expect(
+      runBoundaryEffect(
+        storage.pageInteractions.getWebDomainFilterOptions({
+          user_id: secondUser.id,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "42501", message: "Forbidden" });
+  });
+
+  it("skips a cancelled read and aborts a pending domain request", async () => {
+    const { bgModules, paths, holdNext } = await setupSearchApp();
+    const { search } = bgModules;
+    await expect(
+      search.getWebDomainFilterOptions({}, { signal: AbortSignal.abort() }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(paths).not.toContain(DOMAIN_READ);
+
+    const held = holdNext(DOMAIN_READ);
+    const caller = new AbortController();
+    const read = search.getWebDomainFilterOptions(
+      {},
+      { signal: caller.signal },
+    );
+    const request = await held.reached;
+    expect(request.signal.aborted).toBe(false);
+    caller.abort();
+    await expect(read).rejects.toMatchObject({ name: "AbortError" });
+    expect(request.signal.aborted).toBe(true);
+    held.release();
+  });
+
   it("drops the late failure of a domain search that newer text replaced", async () => {
     const { logic, holdNext, reportsOf, shownErrors } = await startSearch();
     const older = holdNext(DOMAIN_READ);

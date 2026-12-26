@@ -71,13 +71,28 @@ export async function createRecordedSearch(
   const requests: string[] = [];
   const held: Array<AbortSignal | null | undefined> = [];
   const released = Promise.withResolvers<void>();
-  const control: { hold?: string; answer?: [string, () => Response] } = {};
+  const responseReady = Promise.withResolvers<void>();
+  const control: {
+    hold?: string;
+    holdResponse?: string;
+    beforeHeldRead?: () => Promise<void>;
+    answer?: [string, () => Response];
+  } = {};
   const gatedFetch: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const target = url.pathname.includes("/transcript/")
       ? "transcript"
       : url.pathname.split("/").at(-1)!;
     requests.push(target);
+    if (target === control.holdResponse) {
+      await control.beforeHeldRead?.();
+      const response = await fetch(input, { ...init, signal: null });
+      const body = await response.arrayBuffer();
+      held.push(init?.signal);
+      responseReady.resolve();
+      await released.promise;
+      return new Response(body, response);
+    }
     if (target === control.hold) {
       held.push(init?.signal);
       await new Promise<void>((resolve, reject) => {
@@ -179,11 +194,12 @@ export async function createRecordedSearch(
     indexItem,
     library,
     saveCopy: () => saveItem(recordedItems[0]),
+    responseReady: responseReady.promise,
     release: released.resolve,
     reported,
     requests,
-    stream: (input = {}) => {
-      const request = depsOf();
+    stream: (input = {}, authClaims?: FunctionHandlerDeps["authClaims"]) => {
+      const request = { ...depsOf(), authClaims };
       return runBoundaryEffect(
         new StreamSearchLogic(request).execute(
           { query, limit: 1, enableRerank: false, ...input },

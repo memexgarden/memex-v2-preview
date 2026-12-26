@@ -294,6 +294,8 @@ export function openUrlFromSidebarView(
     | "main"
     | "runtime"
     | "save"
+    | "sidebar"
+    | "runTask"
   >,
   params: {
     url: string;

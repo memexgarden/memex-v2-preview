@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 import {
@@ -275,6 +276,19 @@ describe("WelcomeScreenLogic shared image URLs", () => {
     ]);
   });
 
+  it("reports a late upload failure without forwarding the URL after cleanup", async () => {
+    const { t, upload, placeholderId } = await sharedImage();
+    await t.logic.cleanup();
+    const error = new Error("upload failed");
+    upload.reject(error);
+    await settle(t);
+    expect(t.capturedErrors()).toEqual([error]);
+    expect(t.logic.state.forwardedShareItems).toEqual([
+      { kind: "image-placeholder", id: placeholderId },
+    ]);
+    expect(t.scriptsFor("main")).toEqual([]);
+  });
+
   it("does not forward the upload result after cleanup", async () => {
     const { t, upload, placeholderId } = await sharedImage();
     await t.logic.cleanup();
@@ -304,10 +318,9 @@ describe("WelcomeScreenLogic shared image URLs", () => {
 describe("WelcomeScreenLogic forwarded share payload", () => {
   it("injects each forwarded payload once into the Memex page of the main web view", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
-    vi.spyOn(
-      t.app.services.nativeSharedFile,
-      "readAsDataUrl",
-    ).mockResolvedValue("data:image/png;base64,AAA");
+    vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
+      Effect.succeed("data:image/png;base64,AAA"),
+    );
     await t.receive(fileShare("a.png"));
     loadMain(t);
     await settle(t);

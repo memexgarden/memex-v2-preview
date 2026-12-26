@@ -42,14 +42,14 @@ import {
   scheduleStateReactions,
 } from "./welcome-screen-reactions";
 import { cleanupTransientRequests } from "./save-url-requests";
-import { runNativeShareIntentHandling } from "./native-share-intent";
+import {
+  syncShareAccount,
+  runNativeShareIntentHandling,
+} from "./native-share-intent";
 import { connectSaveQueue } from "./link-save-queue-connection";
 import { subscribeMobileBackHandler } from "./back-navigation";
 import { subscribeIncomingOAuthCallbacks } from "./native-oauth-callbacks";
-import {
-  getForwardedSharePayload,
-  getImageShareAccountId,
-} from "./forwarded-share-payload";
+import { getForwardedSharePayload } from "./forwarded-share-payload";
 import { sidebarViewUrl } from "./sidebar-view";
 import { logInitialLaunchDiagnostic } from "./share-launch-values";
 import { loadMobileActionSidebarVisibility } from "./action-sidebar-visibility";
@@ -70,6 +70,7 @@ export class WelcomeScreenLogic extends Logic<
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
+    runTask: (name, task) => this.executeTask(name, task),
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
     ...createWelcomeScreenSessions(() => this.signal),
   };
@@ -80,7 +81,6 @@ export class WelcomeScreenLogic extends Logic<
   private readonly operations: WelcomeScreenOperations =
     createWelcomeScreenOperations({
       ctx: this.ctx,
-      runTask: (name, task) => this.executeTask(name, task),
     });
   // The saved page screen in index.tsx takes these from the Logic.
   ensureDashboardInMainWebView = this.operations.ensureDashboardInMainWebView;
@@ -109,14 +109,10 @@ export class WelcomeScreenLogic extends Logic<
     this.registerCleanup(loadMobileActionSidebarVisibility(this.ctx));
     this.registerCleanup(() => cancelChildWebViewMountFrame(this.ctx));
     this.registerCleanup(this.subscribe(this.scheduleStateReactions));
-    this.ctx.share.shareAccountId = getImageShareAccountId(this.ctx);
+    syncShareAccount(this.ctx);
     this.registerCleanup(
       this.deps.globalLogic.plugins.auth.subscribe(() => {
-        const accountId = getImageShareAccountId(this.ctx);
-        if (accountId !== this.ctx.share.shareAccountId) {
-          this.ctx.share.shareAccountId = accountId;
-          this.ctx.share.shareAccountGeneration++;
-        }
+        syncShareAccount(this.ctx);
         this.scheduleStateReactions();
       }),
     );

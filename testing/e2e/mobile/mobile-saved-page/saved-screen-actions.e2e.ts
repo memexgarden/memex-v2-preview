@@ -12,6 +12,7 @@ import { SavedScreenPageObject } from "../../page-objects/mobile/saved-screen-pa
 const ARTICLE_URL = "https://en.wikipedia.org/wiki/Ribosome";
 // What the person types; user input, not content expectations.
 const NOTE = "Read the section on translation before the exam.";
+const EDITED_NOTE = "Review how ribosomes translate messenger RNA.";
 const TAGS = ["Biology", "Cell structure"] as const;
 
 interface SavedEntity {
@@ -47,19 +48,18 @@ async function sharedPage(
   return entity!;
 }
 
-/** Notes (annotations) linked to the page, as stored rows serialised. */
 async function pageNotes(
   backend: BackendProbe,
   account: TestAccount,
   pageId: string,
-): Promise<string[]> {
+) {
   const links = await backend.rows<{ source_id: string }>(
     account,
     "content_entities_relationships",
     { select: "source_id", target_id: `eq.${pageId}` },
   );
   if (links.length === 0) return [];
-  const rows = await backend.rows<Record<string, unknown>>(
+  const rows = await backend.rows<{ id: string; metadata: { text: string } }>(
     account,
     "content_entities",
     {
@@ -67,7 +67,7 @@ async function pageNotes(
       id: `in.(${links.map((link) => link.source_id).join(",")})`,
     },
   );
-  return rows.map((row) => JSON.stringify(row));
+  return rows.map(({ id, metadata }) => ({ id, text: metadata.text }));
 }
 
 describe("act on a shared page from the saved screen", () => {
@@ -103,7 +103,18 @@ describe("act on a shared page from the saved screen", () => {
         timeout: 30_000,
       })
       .toHaveLength(1);
-    expect((await pageNotes(backend, account, page.id))[0]).toContain(NOTE);
+    const [original] = await pageNotes(backend, account, page.id);
+    expect(original!.text).toBe(NOTE);
+
+    await expect(savedScreen.noteField).toBeEnabled();
+    await savedScreen.noteField.fill(EDITED_NOTE);
+    await expect(savedScreen.saveNoteButton).toBeEnabled();
+    await savedScreen.saveNoteButton.tap();
+    await expect(savedScreen.noteField).toBeEnabled({ timeout: 30_000 });
+    await expect(savedScreen.saveNoteButton).toBeDisabled();
+    await expect
+      .poll(() => pageNotes(backend, account, page.id), { timeout: 30_000 })
+      .toEqual([{ id: original!.id, text: EDITED_NOTE }]);
 
     // Tags: filter, pick one, save.
     await savedScreen.addTagsButton.tap();
@@ -121,12 +132,31 @@ describe("act on a shared page from the saved screen", () => {
     await expect(savedScreen.savedHeading).toBeVisible({ timeout: 30_000 });
     await expect(savedScreen.savedTagPill(TAGS[1])).toBeVisible();
     await expect(savedScreen.savedTagPill(TAGS[0])).toBeHidden();
-    const links = await backend.rows<{ tag_id: string }>(
-      account,
-      "user_content_entity_tags",
-      { content_entity_id: `eq.${page.id}` },
-    );
-    expect(links.map((link) => link.tag_id)).toEqual([tags[1]!.id]);
+    const storedTagIds = async () => {
+      const links = await backend.rows<{ tag_id: string }>(
+        account,
+        "user_content_entity_tags",
+        { content_entity_id: `eq.${page.id}` },
+      );
+      return links.map((link) => link.tag_id);
+    };
+    expect(await storedTagIds()).toEqual([tags[1]!.id]);
+
+    await savedScreen.addTagsButton.tap();
+    await savedScreen.tagRow(TAGS[1], true).tap();
+    await expect(savedScreen.tagRow(TAGS[1], false)).toBeVisible();
+    await savedScreen.saveTagsButton.tap();
+    await expect(savedScreen.savedHeading).toBeVisible({ timeout: 30_000 });
+    await expect(savedScreen.savedTagPill(TAGS[1])).toBeHidden();
+    expect(await storedTagIds()).toEqual([]);
+
+    await savedScreen.addTagsButton.tap();
+    await savedScreen.tagRow(TAGS[1], false).tap();
+    await expect(savedScreen.tagRow(TAGS[1], true)).toBeVisible();
+    await savedScreen.saveTagsButton.tap();
+    await expect(savedScreen.savedHeading).toBeVisible({ timeout: 30_000 });
+    await expect(savedScreen.savedTagPill(TAGS[1])).toBeVisible();
+    expect(await storedTagIds()).toEqual([tags[1]!.id]);
   });
 
   test("Annotate page opens the shared page in the in-app browser", async ({

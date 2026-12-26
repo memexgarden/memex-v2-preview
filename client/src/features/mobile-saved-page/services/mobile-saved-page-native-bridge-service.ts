@@ -1,3 +1,8 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE } from "@app/common/features/mobile-saved-page/types";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { WindowWithMobileBridge } from "@/features/core/utils/api-url";
 import { deserializeRpcError } from "@/features/core/utils/rpc-error-serialization";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "./types";
@@ -30,9 +35,19 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
     string,
     { resolve(value: unknown): void; reject(error: Error): void }
   >();
-  private requestCounter = 0;
 
-  constructor(private readonly deps: { window: WindowWithMobileBridge }) {
+  constructor(
+    private readonly deps: {
+      logger: Pick<LoggerServiceInterface, "warn">;
+      window: Pick<
+        WindowWithMobileBridge,
+        | "ReactNativeWebView"
+        | "addEventListener"
+        | "setTimeout"
+        | "clearTimeout"
+      >;
+    },
+  ) {
     deps.window.addEventListener(
       MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT,
       this.handleNativeEvent,
@@ -41,27 +56,30 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
 
   loadSavedPage: MobileSavedPageNativeBridgeServiceInterface["loadSavedPage"] =
     (processingRequestId, signal) =>
-      this.call("loadSavedPage", [processingRequestId], signal);
-  loadSavedPageTags: MobileSavedPageNativeActions["loadSavedPageTags"] = () =>
-    this.call("loadSavedPageTags", []);
+      runBoundaryEffect(
+        this.call("loadSavedPage", [processingRequestId], signal),
+      );
+  loadSavedPageTags: MobileSavedPageNativeActions["loadSavedPageTags"] = (
+    signal,
+  ) => runBoundaryEffect(this.call("loadSavedPageTags", [], signal));
   savePageNote: MobileSavedPageNativeActions["savePageNote"] = (params) =>
-    this.call("savePageNote", [params]);
+    runBoundaryEffect(this.call("savePageNote", [params]));
   savePageTags: MobileSavedPageNativeActions["savePageTags"] = (params) =>
-    this.call("savePageTags", [params]);
+    runBoundaryEffect(this.call("savePageTags", [params]));
   reportError: MobileSavedPageNativeActions["reportError"] = (
     message,
     context,
-  ) => this.call("reportError", [message, context]);
+  ) => runBoundaryEffect(this.call("reportError", [message, context]));
   onBack: MobileSavedPageNativeActions["onBack"] = () =>
-    this.call("onBack", []);
+    runBoundaryEffect(this.call("onBack", []));
   onAnnotate: MobileSavedPageNativeActions["onAnnotate"] = () =>
-    this.call("onAnnotate", []);
+    runBoundaryEffect(this.call("onAnnotate", []));
   onRetrySave: MobileSavedPageNativeActions["onRetrySave"] = () =>
-    this.call("onRetrySave", []);
+    runBoundaryEffect(this.call("onRetrySave", []));
   onRetryQueuedSave: MobileSavedPageNativeActions["onRetryQueuedSave"] = (id) =>
-    this.call("onRetryQueuedSave", [id]);
+    runBoundaryEffect(this.call("onRetryQueuedSave", [id]));
   onResumeQueue: MobileSavedPageNativeActions["onResumeQueue"] = () =>
-    this.call("onResumeQueue", []);
+    runBoundaryEffect(this.call("onResumeQueue", []));
 
   subscribeToState(listener: (state: MobileSavedPageNativeState) => void) {
     this.stateListeners.add(listener);
@@ -89,37 +107,53 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
     methodName: MobileSavedPageActionName,
     args: unknown[],
     signal?: AbortSignal,
-  ): Promise<Result> {
-    this.requestCounter += 1;
-    const id = `saved-page:${Date.now()}:${this.requestCounter}`;
-    const timeoutMs =
-      methodName === "loadSavedPage"
-        ? LOAD_SAVED_PAGE_TIMEOUT_MS
-        : SAVED_PAGE_REQUEST_TIMEOUT_MS;
-    return new Promise<Result>((resolve, reject) => {
-      signal?.throwIfAborted();
-      const abort = () => {
-        cleanup();
-        reject(signal?.reason);
+  ): Effect.Effect<Result, unknown> {
+    return Effect.callback((resume) => {
+      if (signal?.aborted) return resume(Effect.fail(signal.reason));
+      const id = `saved-page:${generateUUID()}`;
+      const timeoutMs =
+        methodName === "loadSavedPage"
+          ? LOAD_SAVED_PAGE_TIMEOUT_MS
+          : SAVED_PAGE_REQUEST_TIMEOUT_MS;
+      const cancelNativeRead = () => {
+        if (!cleanup()) return;
+        if (
+          methodName !== "loadSavedPage" &&
+          methodName !== "loadSavedPageTags"
+        )
+          return;
+        try {
+          this.post({ type: MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE, id });
+        } catch (error) {
+          // The WebView can disappear before cleanup posts the cancellation.
+          this.deps.logger.warn("Could not cancel the saved page read", {
+            error,
+          });
+        }
       };
+      const cancel = (reason: unknown) => {
+        cancelNativeRead();
+        resume(Effect.fail(reason));
+      };
+      const abort = () => cancel(signal?.reason);
       const timeout = this.deps.window.setTimeout(() => {
-        cleanup();
-        reject(new Error(`The Memex app did not answer ${methodName}.`));
+        cancel(new Error(`The Memex app did not answer ${methodName}.`));
       }, timeoutMs);
       const cleanup = () => {
-        this.pendingRequests.delete(id);
+        if (!this.pendingRequests.delete(id)) return false;
         this.deps.window.clearTimeout(timeout);
         signal?.removeEventListener("abort", abort);
+        return true;
       };
       signal?.addEventListener("abort", abort, { once: true });
       this.pendingRequests.set(id, {
         resolve: (value) => {
           cleanup();
-          resolve(value as Result);
+          resume(Effect.succeed(value as Result));
         },
         reject: (error) => {
           cleanup();
-          reject(error);
+          resume(Effect.fail(error));
         },
       });
       try {
@@ -135,8 +169,13 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
         });
       } catch (error) {
         cleanup();
-        reject(error instanceof Error ? error : new Error(String(error)));
+        resume(
+          Effect.fail(
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+        );
       }
+      return Effect.sync(cancelNativeRead);
     });
   }
 

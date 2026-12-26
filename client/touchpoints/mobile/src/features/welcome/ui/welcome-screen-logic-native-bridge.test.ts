@@ -319,12 +319,15 @@ describe("WelcomeScreenLogic auth messages from the main web view", () => {
       ...initialState,
       hasResolvedInitialAuthState: true,
     });
-    expect(t.app.globalLogic.plugins.auth.state).toEqual({
-      ...initialAuth,
-      hasAuthSession: true,
-      currentUserId: "user-9",
-      remainingUsageBalanceMicros: 5000,
-    });
+    await vi.waitFor(() =>
+      expect(t.app.globalLogic.plugins.auth.state).toEqual({
+        ...initialAuth,
+        syncWebAuthState: "success",
+        hasAuthSession: true,
+        currentUserId: "user-9",
+        remainingUsageBalanceMicros: 5000,
+      }),
+    );
     expect(syncUser).toHaveBeenCalledWith("user-9");
     await t.logic.cleanup();
   });

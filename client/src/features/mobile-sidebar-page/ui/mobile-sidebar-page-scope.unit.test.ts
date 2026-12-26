@@ -45,6 +45,7 @@ describe("MobileSidebarPageLogic page scope", () => {
       "applyParentStateUpdate",
       "extractPageContent",
     ]);
+    expect(app.cancelledPageHelperCallIds).toEqual([]);
     expect(app.pageHelperCalls[0].args[0]).toMatchObject({
       currentContentEntity: pageId,
       pageTitle: "Story",
@@ -295,6 +296,9 @@ describe("MobileSidebarPageLogic page scope", () => {
       if (leave === "the view closes") await logic.cleanup();
       else app.openPage({ url: PAGE_URL, documentKey: "document-2" });
       await settle();
+      expect(app.cancelledPageHelperCallIds).toEqual(
+        leave === "the view closes" ? [app.pageHelperCalls[0].id] : [],
+      );
       expect(reports()).toEqual([]);
     });
   }
@@ -307,6 +311,7 @@ describe("MobileSidebarPageLogic page scope", () => {
     app.pageHelper.applyParentStateUpdate = () => new Promise(() => {});
     app.startPageHelper();
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(app.cancelledPageHelperCallIds).toEqual([app.pageHelperCalls[0].id]);
     expect(reports()).toHaveLength(1);
     expect(reports()[0]).toContain("mobile-sidebar:push-page-state");
   });

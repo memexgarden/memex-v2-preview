@@ -75,7 +75,9 @@ class FakeApp {
   /** The state and UI events that reached the page. */
   readonly pageEvents: { event: string; args: unknown[] }[] = [];
   /** The calls of the sidebar view that reached the page helper. */
-  readonly pageHelperCalls: { method: string; args: unknown[] }[] = [];
+  readonly pageHelperCalls: { id: string; method: string; args: unknown[] }[] =
+    [];
+  readonly cancelledPageHelperCallIds: string[] = [];
   /** The page helper that the website view runs; a missing method hangs. */
   pageHelper: PageHelper = {
     applyParentStateUpdate: () => undefined,
@@ -89,6 +91,7 @@ class FakeApp {
     string,
     { resolve(value: unknown): void; reject(error: Error): void }
   >();
+  private lastPageCallId: string | null = null;
 
   receive = (serialized: string): void => {
     const message = JSON.parse(serialized) as Message;
@@ -103,6 +106,8 @@ class FakeApp {
       this.pageEvents.push(message.event as { event: string; args: unknown[] });
     } else if (message.type === `${RPC}RESPONSE`) {
       this.settlePageCall(message.response as RpcResponse);
+    } else if (message.type === `${RPC}CANCEL`) {
+      this.cancelledPageHelperCallIds.push(message.id as string);
     } else {
       void this.answerSidebarCall(
         message.request as { id: string; methodName: string; args: unknown[] },
@@ -150,6 +155,7 @@ class FakeApp {
     ...args: unknown[]
   ): Promise<unknown> {
     const id = generateUUID();
+    this.lastPageCallId = id;
     return new Promise((resolve, reject) => {
       this.pageCalls.set(id, { resolve, reject });
       this.sendFromPage("REQUEST", {
@@ -162,6 +168,11 @@ class FakeApp {
         },
       });
     });
+  }
+
+  /** The script of the website view no longer needs its last call. */
+  cancelLastCallFromPage(): void {
+    this.sendFromPage("CANCEL", { id: this.lastPageCallId });
   }
 
   emitFromPage(moduleName: string, event: string, payload: unknown): void {
@@ -196,6 +207,7 @@ class FakeApp {
   }): Promise<void> {
     const documentKey = this.documentKey;
     this.pageHelperCalls.push({
+      id: request.id,
       method: request.methodName,
       args: request.args,
     });

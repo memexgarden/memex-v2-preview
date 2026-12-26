@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { SpecialTagType } from "@app/common/features/content-tags/types";
 import {
@@ -141,43 +144,47 @@ export async function getSpecialTagTypeMapByIds(
   }, {});
 }
 
-export async function getTagEntities(
+export function getTagEntities(
   db: CommonDataClient,
   tag_ids: string[],
-  options: { user_id: string },
+  options: { user_id: string; signal?: AbortSignal },
 ): Promise<TagEntity[]> {
-  const userId = await getUserId(options);
-  if (tag_ids.length === 0) {
-    return [];
-  }
-  const invalidTagIds = tag_ids.filter((tagId) => !isUuidString(tagId));
-  if (invalidTagIds.length > 0) {
-    const invalidTagIdsMessage = `getTagEntities expected UUID tag IDs, received invalid values: ${invalidTagIds.join(", ")}`;
-    const nodeEnv = (
-      globalThis as {
-        process?: { env?: { NODE_ENV?: string } };
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = getUserId(options);
+      if (tag_ids.length === 0) {
+        return [];
       }
-    ).process?.env?.NODE_ENV;
-    if (nodeEnv !== "production") {
-      throw new Error(invalidTagIdsMessage);
-    }
-    console.warn(invalidTagIdsMessage);
-  }
+      const invalidTagIds = tag_ids.filter((tagId) => !isUuidString(tagId));
+      if (invalidTagIds.length > 0) {
+        const invalidTagIdsMessage = `getTagEntities expected UUID tag IDs, received invalid values: ${invalidTagIds.join(", ")}`;
+        const nodeEnv = (
+          globalThis as {
+            process?: { env?: { NODE_ENV?: string } };
+          }
+        ).process?.env?.NODE_ENV;
+        if (nodeEnv !== "production") {
+          throw new Error(invalidTagIdsMessage);
+        }
+        console.warn(invalidTagIdsMessage);
+      }
 
-  const validTagIds = [...new Set(tag_ids.filter(isUuidString))];
-  if (validTagIds.length === 0) {
-    return [];
-  }
+      const validTagIds = [...new Set(tag_ids.filter(isUuidString))];
+      if (validTagIds.length === 0) {
+        return [];
+      }
 
-  const { data, error } = await db
-    .from("user_tags")
-    .select("*")
-    .or(`user_id.eq.${userId},user_id.is.null`)
-    .in("id", validTagIds);
-  if (error || !data) {
-    return [];
-  }
-  return data.map((row) => mapTagRowToEntity(row));
+      const data = yield* readDatabase(() =>
+        db
+          .from("user_tags")
+          .select("*")
+          .or(`user_id.eq.${userId},user_id.is.null`)
+          .in("id", validTagIds),
+      ).pipe(Effect.catchDefect(() => Effect.succeed(null)));
+      return (data ?? []).map((row) => mapTagRowToEntity(row));
+    }),
+    options,
+  );
 }
 
 export async function getTagIdsByName(
@@ -196,58 +203,71 @@ export async function getTagIdsByName(
   return data || [];
 }
 
-export async function getAllTagsSortedByLastUsed(
+export function getAllTagsSortedByLastUsed(
   db: CommonDataClient,
   params: {
     recentlyUsedTagIds: string[];
   },
-  options: { user_id: string },
+  options: { user_id: string; signal?: AbortSignal },
 ): Promise<TagEntity[]> {
-  const userId = await getUserId(options);
-  const { data, error } = await db
-    .from("user_tags")
-    .select("*")
-    .or(`user_id.eq.${userId},user_id.is.null`)
-    .is("tag_type", null)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  const tags = (data ?? []).map((row) => mapTagRowToEntity(row));
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = getUserId(options);
+      const data = yield* readDatabase(() =>
+        db
+          .from("user_tags")
+          .select("*")
+          .or(`user_id.eq.${userId},user_id.is.null`)
+          .is("tag_type", null)
+          .order("created_at", { ascending: false }),
+      );
+      const tags = (data ?? []).map((row) => mapTagRowToEntity(row));
 
-  const lastUsedTags = params.recentlyUsedTagIds;
-  if (lastUsedTags.length === 0) {
-    return tags;
-  }
+      const lastUsedTags = params.recentlyUsedTagIds;
+      if (lastUsedTags.length === 0) {
+        return tags;
+      }
 
-  const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
-  const prioritizedTags: TagEntity[] = [];
+      const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
+      const prioritizedTags: TagEntity[] = [];
 
-  for (const tagId of lastUsedTags) {
-    const tag = tagMap.get(tagId);
-    if (tag) {
-      prioritizedTags.push(tag);
-      tagMap.delete(tagId);
-    }
-  }
+      for (const tagId of lastUsedTags) {
+        const tag = tagMap.get(tagId);
+        if (tag) {
+          prioritizedTags.push(tag);
+          tagMap.delete(tagId);
+        }
+      }
 
-  const remainingTags = tags.filter((tag) => tagMap.has(tag.id));
+      const remainingTags = tags.filter((tag) => tagMap.has(tag.id));
 
-  return [...prioritizedTags, ...remainingTags];
+      return [...prioritizedTags, ...remainingTags];
+    }),
+    options,
+  );
 }
 
-export async function getAllTagEntities(
+export function getAllTagEntities(
   db: CommonDataClient,
   options: {
     user_id: string;
+    signal?: AbortSignal;
   },
 ): Promise<TagEntity[]> {
-  const userId = await getUserId(options);
-  const { data, error } = await db
-    .from("user_tags")
-    .select("*")
-    .or(`user_id.eq.${userId},user_id.is.null`)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((row) => mapTagRowToEntity(row));
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = getUserId(options);
+      const data = yield* readDatabase(() =>
+        db
+          .from("user_tags")
+          .select("*")
+          .or(`user_id.eq.${userId},user_id.is.null`)
+          .order("created_at", { ascending: false }),
+      );
+      return (data ?? []).map((row) => mapTagRowToEntity(row));
+    }),
+    options,
+  );
 }
 
 export async function getPageTagsByLibraryId(

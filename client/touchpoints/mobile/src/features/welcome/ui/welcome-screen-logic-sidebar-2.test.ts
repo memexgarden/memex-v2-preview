@@ -298,6 +298,7 @@ describe("WelcomeScreenLogic sidebar view requests and save", () => {
     await vi.waitFor(() =>
       expect(t.app.globalLogic.plugins.auth.state).toEqual({
         ...initialAuth,
+        syncWebAuthState: "success",
         hasAuthSession: true,
         currentUserId: "user-9",
       }),

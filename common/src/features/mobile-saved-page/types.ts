@@ -13,6 +13,8 @@ export const MOBILE_SAVED_PAGE_PATH = "/mobile-saved-page/";
 export const MOBILE_SAVED_PAGE_READY_MESSAGE_TYPE = "MEMEX_SAVED_PAGE_READY";
 export const MOBILE_SAVED_PAGE_PRESENTED_MESSAGE_TYPE =
   "MEMEX_SAVED_PAGE_PRESENTED";
+export const MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE =
+  "MEMEX_SAVED_PAGE_RPC_CANCEL";
 export const MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE =
   "MEMEX_SAVED_PAGE_RPC_REQUEST";
 export const MOBILE_SAVED_PAGE_STATE_MESSAGE_TYPE = "MEMEX_SAVED_PAGE_STATE";
@@ -49,7 +51,7 @@ export interface MobileSavedPageNativeActions {
   loadSavedPage(
     processingRequestId: string,
   ): Promise<{ contentId: string; tagIds: string[] }>;
-  loadSavedPageTags(): Promise<TagEntity[]>;
+  loadSavedPageTags(signal?: AbortSignal): Promise<TagEntity[]>;
   savePageNote(params: {
     contentId: string;
     note: string;
@@ -92,6 +94,7 @@ export function isMobileSavedPageActionName(
 
 /** Page → app, sent with `ReactNativeWebView.postMessage`. */
 export type MobileSavedPageWebMessage =
+  | { type: typeof MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE; id: string }
   | { type: typeof MOBILE_SAVED_PAGE_READY_MESSAGE_TYPE }
   | {
       type: typeof MOBILE_SAVED_PAGE_PRESENTED_MESSAGE_TYPE;
@@ -128,6 +131,7 @@ export function parseMobileSavedPageWebMessage(
   }
   const candidate = message as Partial<{
     type: unknown;
+    id: unknown;
     screenId: unknown;
     request: Partial<MobileRpcRequest>;
   }>;
@@ -140,6 +144,10 @@ export function parseMobileSavedPageWebMessage(
             type: MOBILE_SAVED_PAGE_PRESENTED_MESSAGE_TYPE,
             screenId: candidate.screenId,
           }
+        : null;
+    case MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE:
+      return typeof candidate.id === "string" && candidate.id.length > 0
+        ? { type: MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE, id: candidate.id }
         : null;
     case MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE: {
       const request = candidate.request;

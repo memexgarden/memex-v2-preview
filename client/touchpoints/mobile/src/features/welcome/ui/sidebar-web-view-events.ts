@@ -23,6 +23,7 @@ import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
   MOBILE_IMAGE_FULLSCREEN_REQUEST_MESSAGE_TYPE,
+  MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_EVENT_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE,
@@ -99,6 +100,7 @@ export const handleSidebarWebViewMessage = (
     | "save"
     | "sidebar"
     | "auth"
+    | "runTask"
   >,
   event: WebViewMessageEvent,
 ) => {
@@ -133,6 +135,7 @@ export const handleSidebarWebViewMessage = (
       return;
     case MOBILE_CONTENT_SCRIPT_RPC_REQUEST_MESSAGE_TYPE:
     case MOBILE_CONTENT_SCRIPT_RPC_RESPONSE_MESSAGE_TYPE:
+    case MOBILE_CONTENT_SCRIPT_RPC_CANCEL_MESSAGE_TYPE:
       relaySidebarMessageToChild(deps, message);
       return;
     case MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE:
@@ -252,6 +255,8 @@ export const handleSidebarShouldStartLoad = (
     | "main"
     | "runtime"
     | "save"
+    | "runTask"
+    | "sidebar"
   >,
   request: ShouldStartLoadRequest,
 ) => {
@@ -284,6 +289,8 @@ export const handleSidebarOpenWindow = (
     | "main"
     | "runtime"
     | "save"
+    | "runTask"
+    | "sidebar"
   >,
   event: WebViewOpenWindowEvent,
 ) => {

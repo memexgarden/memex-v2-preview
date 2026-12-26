@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { RefObject } from "react";
 import type { ScaledSize } from "react-native";
 import { WebView } from "react-native-webview";
@@ -8,6 +9,7 @@ import type { NativeTokens } from "~/features/core/ui/tokens";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { LinkSaveQueueSnapshot } from "../logic/types";
 import type {
+  MobileContentScriptRpcCancelMessage,
   MobileContentScriptRpcEventMessage,
   MobileContentScriptRpcRequestMessage,
   MobileContentScriptRpcResponseMessage,
@@ -66,6 +68,16 @@ export interface WelcomeScreenStateAccess {
   setState: (updates: Partial<WelcomeScreenState>) => void;
 }
 
+/** The task runner of the Logic, for the operations that record their progress in state. */
+type WelcomeScreenTaskRunner = (
+  name:
+    | "openSaveUrlTopUp"
+    | "openSaveUrlSupport"
+    | "returnToDefaultInstance"
+    | "saveSidebarVisibility",
+  task: () => Promise<void> | Effect.Effect<void, unknown>,
+) => Promise<void>;
+
 /**
  * What every operation that `WelcomeScreenLogic` calls may read. The Logic
  * gives accessors: inputs and the signal change while it runs.
@@ -75,6 +87,7 @@ export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
   globalLogic: WelcomeScreenLogicDeps["globalLogic"];
   getInputs: () => WelcomeScreenLogicProps;
   getSignal: () => AbortSignal;
+  runTask: WelcomeScreenTaskRunner;
   /** Runs the cleanup when the Logic cleans up (see `Logic.registerCleanup`). */
   registerCleanup: (cleanup: () => void) => () => void;
 }
@@ -101,6 +114,8 @@ export interface WelcomeScreenState {
   loadContentScriptError: string | null;
   loadSidebarVisibilityState: TaskState;
   loadSidebarVisibilityError: string | null;
+  saveSidebarVisibilityState: TaskState;
+  saveSidebarVisibilityError: string | null;
   openSaveUrlTopUpState: TaskState;
   openSaveUrlTopUpError: string | null;
   openSaveUrlSupportState: TaskState;
@@ -160,6 +175,7 @@ export type MobileSidebarRelayMessage = MobileDocumentBoundMessage<
   | MobileContentScriptRpcRequestMessage
   | MobileContentScriptRpcResponseMessage
   | MobileContentScriptRpcEventMessage
+  | MobileContentScriptRpcCancelMessage
 >;
 
 export type PendingChildWebViewOpen = {

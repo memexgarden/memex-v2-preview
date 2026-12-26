@@ -358,6 +358,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   ): Promise<AddNoteToContentOutput>;
   getSaveContentBulkImportProgress(
     params: GetSaveContentBulkImportProgressInput,
+    options?: RpcCallOptions,
   ): Promise<GetSaveContentBulkImportProgressOutput>;
   getContentProcessingTranscriptionProgress(params: {
     jobId: string;

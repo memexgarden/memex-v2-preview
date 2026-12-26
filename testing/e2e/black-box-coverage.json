@@ -1294,12 +1294,12 @@
         "add-note-on-saved-screen": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/mobile.md",
-          "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
+          "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Checks that editing a note updates the same annotation on the page. The first save passed on iOS. The repeat saves still need device verification. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
         },
         "add-tags-on-saved-screen": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/mobile.md",
-          "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Passes on iOS. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
+          "note": "Native scenario testing/e2e/mobile/mobile-saved-page/saved-screen-actions.e2e.ts (the manifest accepts only web scenario paths as covered). Checks that removing and restoring a tag changes its link to the page. The first save passed on iOS. The repeat saves still need device verification. Android + local backend: test.fail — the link-save queue rejects the session, issuer localhost vs API origin 10.0.2.2 (fixtures.ts ANDROID_LOCAL_SAVE_DEFECT)."
         },
         "annotate-from-saved-screen": {
           "status": "unstable",

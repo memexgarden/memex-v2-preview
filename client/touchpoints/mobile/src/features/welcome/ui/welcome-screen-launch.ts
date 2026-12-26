@@ -138,6 +138,8 @@ export function createWelcomeScreenInitialState(
     loadContentScriptError: null,
     loadSidebarVisibilityState: "pristine",
     loadSidebarVisibilityError: null,
+    saveSidebarVisibilityState: "pristine",
+    saveSidebarVisibilityError: null,
     openSaveUrlTopUpState: "pristine",
     openSaveUrlTopUpError: null,
     openSaveUrlSupportState: "pristine",

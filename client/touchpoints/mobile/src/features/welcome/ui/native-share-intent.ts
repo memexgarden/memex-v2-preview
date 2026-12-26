@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   extractFirstHttpUrl,
   getSharedHttpUrlFromShareIntent,
@@ -46,7 +48,10 @@ import {
   shouldLoadInitialMainWebView,
 } from "./share-launch-values";
 import { startPendingSharedSaveRequest } from "./native-share-save";
-import { forwardSharedItems } from "./forwarded-share-payload";
+import {
+  forwardSharedItems,
+  getImageShareAccountId,
+} from "./forwarded-share-payload";
 import { completeSharedImageUrl } from "./image-share";
 
 export const ensureInitialShareDashboardReturnState = (
@@ -115,6 +120,63 @@ export function runNativeShareIntentHandling(
     deps.getState().currentWebViewUrl;
   handleNativeShareIntentChange(deps);
 }
+const readShareSignature = (deps: Pick<WelcomeScreenContext, "getInputs">) => {
+  const { hasShareIntent, shareIntent } = deps.getInputs();
+  return hasShareIntent
+    ? JSON.stringify({
+        webUrl: shareIntent.webUrl ?? null,
+        text: shareIntent.text ?? null,
+        files: (shareIntent.files ?? []).map((file) => ({
+          path: file.path,
+          mimeType: file.mimeType,
+          fileName: file.fileName,
+        })),
+      })
+    : null;
+};
+export function syncShareAccount(
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getState" | "setState" | "share"
+  >,
+): void {
+  const accountId = getImageShareAccountId(deps);
+  const previous = deps.share.shareAccountId;
+  const items = deps.getState().forwardedShareItems;
+  // A closed screen can learn the account, but not store it with the photo.
+  const isUnassigned = items.some(
+    (item) => item.kind === "image" && !item.recipientUserId,
+  );
+  if (accountId === previous && !isUnassigned) return;
+  deps.share.shareAccountId = accountId;
+  const localPhotos =
+    !deps.share.forwardedImageShare &&
+    items.some((item) => item.kind === "image");
+  if (previous === null || accountId === previous) {
+    // A photo can finish loading before the stored session is restored.
+    if (localPhotos && accountId) {
+      deps.setState({
+        forwardedShareItems: items.map((item) =>
+          item.kind === "image"
+            ? { ...item, recipientUserId: accountId }
+            : item,
+        ),
+      });
+    }
+    return;
+  }
+  deps.share.shareAccountGeneration++;
+  if (localPhotos) forwardSharedItems(deps, []);
+  const signature = readShareSignature(deps);
+  if (
+    shareLaunchState(deps).hasShareIntentFiles &&
+    signature !== deps.share.lastHandledShareSignature
+  ) {
+    deps.share.shareIntentRequest.cancel();
+    deps.share.lastHandledShareSignature = signature;
+    deps.getInputs().resetShareIntent();
+  }
+}
 const handleNativeShareIntentChange = (
   deps: Pick<
     WelcomeScreenContext,
@@ -139,17 +201,7 @@ const handleNativeShareIntentChange = (
   if (!deps.getInputs().hasShareIntent) {
     deps.share.lastHandledShareSignature = null;
   }
-  const shareSignature = deps.getInputs().hasShareIntent
-    ? JSON.stringify({
-        webUrl: deps.getInputs().shareIntent.webUrl ?? null,
-        text: deps.getInputs().shareIntent.text ?? null,
-        files: (deps.getInputs().shareIntent.files ?? []).map((file) => ({
-          path: file.path,
-          mimeType: file.mimeType,
-          fileName: file.fileName,
-        })),
-      })
-    : null;
+  const shareSignature = readShareSignature(deps);
   const launch = shareLaunchState(deps);
   const fileSignature = launch.hasShareIntentFiles ? shareSignature : null;
   // A repeat must not cancel the request that owns the file reads.
@@ -215,20 +267,10 @@ const handleNativeShareIntentChange = (
       deps.share.shareIntentRequest.cancel();
     };
   }
-  void (async () => {
-    let sharedItems: MobileSharedPayloadItem[] = [];
-    try {
-      sharedItems = deps.getInputs().hasShareIntent
-        ? await extractForwardableShareItems(
-            deps.getInputs().shareIntent,
-            deps.services.nativeSharedFile,
-          )
-        : [];
-    } finally {
-      if (deps.share.inFlightFileShare?.signal === signal) {
-        deps.share.inFlightFileShare = null;
-      }
-    }
+  const inputs = deps.getInputs();
+  const apiUrl = getNativeApiUrl(deps);
+  const finish = (sharedItems: MobileSharedPayloadItem[]) => {
+    if (fileSignature && apiUrl !== getNativeApiUrl(deps)) return;
     if (signal.aborted) return;
     const firstSharedUrl = sharedItems.find(
       (
@@ -295,7 +337,16 @@ const handleNativeShareIntentChange = (
         openDashboardInMainWebView(deps);
       }
       if (sharedDashboardFileItems.length > 0) {
-        forwardSharedItems(deps, sharedDashboardFileItems);
+        const recipientUserId = deps.share.shareAccountId;
+        forwardSharedItems(
+          deps,
+          recipientUserId
+            ? sharedDashboardFileItems.map((item) => ({
+                ...item,
+                recipientUserId,
+              }))
+            : sharedDashboardFileItems,
+        );
         deps.getInputs().resetShareIntent();
       }
       return;
@@ -354,11 +405,46 @@ const handleNativeShareIntentChange = (
     }
     deps.share.lastHandledRouteParamUrl = routeParamHttpUrl;
     openSharedUrlImmediately(deps, routeParamHttpUrl);
-  })();
+  };
+  void runTask({
+    name: "readSharedFiles",
+    deps,
+    signal,
+    task: () =>
+      Effect.gen(function* () {
+        const items = inputs.hasShareIntent
+          ? yield* extractForwardableShareItems(
+              inputs.shareIntent,
+              deps.services.nativeSharedFile,
+            )
+          : [];
+        finish(items);
+      }).pipe(Effect.onExit(reportReadFailure(deps.services.errorHandling))),
+  }).then(() => {
+    if (deps.share.inFlightFileShare?.signal === signal) {
+      deps.share.inFlightFileShare = null;
+    }
+  });
   return () => {
     deps.share.shareIntentRequest.cancel();
   };
 };
+
+// Cancellation is normal. A reader defect still needs a report if the intent changed.
+function reportReadFailure(
+  errorHandling: WelcomeScreenContext["services"]["errorHandling"],
+) {
+  return (exit: Exit.Exit<void>) =>
+    Effect.sync(() => {
+      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+        errorHandling.captureError(Cause.squash(exit.cause), {
+          context: "mobile-share:read-files",
+          errorClass: "yellow",
+        });
+      }
+    });
+}
+
 const openDashboardForForwardedShareFiles = (
   deps: Pick<
     WelcomeScreenContext,

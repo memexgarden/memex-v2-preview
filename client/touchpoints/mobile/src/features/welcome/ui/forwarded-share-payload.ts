@@ -16,6 +16,25 @@ import {
   getNativeApiUrl,
 } from "./native-session-values";
 
+// Preload and load-end injection must agree on the photo recipient. The
+// dashboard treats a change of recipient as a different import.
+function deliveryNonce(
+  { share }: Pick<WelcomeScreenContext, "share">,
+  state: Readonly<WelcomeScreenState>,
+) {
+  if (
+    !share.forwardedImageShare &&
+    state.forwardedShareItems.some(
+      (item) =>
+        item.kind === "image" &&
+        (!item.recipientUserId ||
+          item.recipientUserId !== share.shareAccountId),
+    )
+  )
+    return undefined;
+  return state.forwardedShareNonce;
+}
+
 export const injectForwardedSharePayload = (
   deps: Pick<
     WelcomeScreenContext,
@@ -41,7 +60,7 @@ export const injectForwardedSharePayload = (
   if (!deps.getState().isWebViewLoaded || !webView) {
     return;
   }
-  const nonce = deps.getState().forwardedShareNonce;
+  const nonce = deliveryNonce(deps, deps.getState());
   const items: MobileSharedPayloadItem[] = [
     ...deps.share.cancelledImageShareIds,
   ].map((id) => ({ kind: "image-cancelled", id }));
@@ -76,9 +95,11 @@ export function getForwardedSharePayload(
   ) {
     return null;
   }
+  const nonce = deliveryNonce(deps, state);
+  if (!nonce) return null;
   return buildMobileSharedPayload({
     items: state.forwardedShareItems,
-    shareNonce: state.forwardedShareNonce,
+    shareNonce: nonce,
   });
 }
 export const forwardSharedItems = (

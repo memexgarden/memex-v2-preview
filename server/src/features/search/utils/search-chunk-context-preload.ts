@@ -55,8 +55,9 @@ export const preloadChunkMatchContextsForResultIds = Effect.fnUntraced(
       ),
     );
     const chunkContextStartedAt = Date.now();
-    return yield* readEffect(() =>
+    return yield* readEffect((signal) =>
       deps.storage.pageInteractions.getSearchChunkMatchContexts({
+        signal,
         matches: matchesToLoad,
         neighborRadius: 0,
       }),

@@ -15,11 +15,15 @@ const rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("The saved screen has no root element.");
 }
-const bridge = new MobileSavedPageNativeBridgeService({ window });
+const app = getPublicWebApp();
+const bridge = new MobileSavedPageNativeBridgeService({
+  window,
+  logger: app.services.logger,
+});
 
 ReactDOM.createRoot(rootElement).render(
   <OverlayEnvironmentProvider anchor={rootElement}>
-    <FrontendAppProvider app={getPublicWebApp()}>
+    <FrontendAppProvider app={app}>
       <MobileSavedPage bridge={bridge} themeProvider={ThemeProvider} />
     </FrontendAppProvider>
   </OverlayEnvironmentProvider>,
