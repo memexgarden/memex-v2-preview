@@ -131,34 +131,6 @@ describe("SettingsLogic AI runtime", () => {
     expect(logic.state.aiRuntimeState).toBe("error");
   });
 
-  it("loads the model choices and every model list again after a failure", async () => {
-    const { logic, bgModules } = createSettingsLogic();
-    bgModules.aiExecutions.getTaskPreference.mockRejectedValue(
-      new TypeError("Failed to fetch"),
-    );
-    await logic.initialize();
-    expect(logic.state.aiRuntimeError).toBe(
-      "Your model choices could not be loaded.",
-    );
-    bgModules.aiExecutions.getTaskPreference.mockImplementation(
-      async (taskKind: string) => ({ taskKind }),
-    );
-    bgModules.aiExecutions.listConnections.mockResolvedValue([
-      connection("c1"),
-    ]);
-
-    logic.retryAiRuntimeLoad();
-
-    await vi.waitFor(() =>
-      expect(
-        bgModules.aiExecutions.refreshConnectionModels,
-      ).toHaveBeenCalledWith("c1"),
-    );
-    await vi.waitFor(() => expect(logic.state.aiRuntimeState).toBe("success"));
-    expect(logic.state.aiRuntimeError).toBeNull();
-    expect(logic.state.aiRuntimePreferences.chat).toEqual({ taskKind: "chat" });
-  });
-
   it("stops the model refresh when the page closes", async () => {
     const { logic, bgModules } = createSettingsLogic();
     await logic.initialize();

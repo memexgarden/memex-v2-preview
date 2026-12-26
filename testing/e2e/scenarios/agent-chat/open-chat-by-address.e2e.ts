@@ -8,7 +8,6 @@ import {
   test,
 } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
-import { ChatPanelPageObject } from "../../page-objects/chat-panel-page-object.ts";
 import { PHONE_VIEWPORT } from "../../page-objects/phone-dashboard-page-object.ts";
 
 /** An account with one finished chat. */
@@ -53,8 +52,9 @@ describe("a chat opened by its address", () => {
       });
       await expect(ask.connectAiDialog).toBeVisible({ timeout: 30_000 });
       await evidence.capture("chat-by-address", undefined, { layout: true });
-      const panel = new ChatPanelPageObject(screen, browser);
-      await expect(panel.failedConnectionCheck).toBeHidden();
+      await expect(
+        screen.getByText(/^Could not check your AI connection/),
+      ).toBeHidden();
     },
   );
 

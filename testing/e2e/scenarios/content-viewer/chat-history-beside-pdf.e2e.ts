@@ -9,7 +9,6 @@ import {
   test,
 } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
-import { ChatPanelPageObject } from "../../page-objects/chat-panel-page-object.ts";
 import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 const PDF_PAGES = 183;
@@ -84,7 +83,8 @@ describe("the chat history beside a PDF", () => {
           isPhone,
         });
 
-        await new ChatPanelPageObject(screen, browser).pressBesideHistory();
+        // The message field is beside the history, not under it.
+        await chat.messageField.click();
 
         await evidence.capture("pressed-beside", undefined, { layout: true });
         await expect(chat.historySearchField).toBeHidden();
