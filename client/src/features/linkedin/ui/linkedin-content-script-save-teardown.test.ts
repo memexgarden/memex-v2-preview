@@ -1,10 +1,10 @@
-import type { Window as TestWindow } from "happy-dom";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import { LinkedInContentScriptLogic } from "./linkedin-content-script-logic";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
-import { setupContentScriptServices } from "@/features/core/live/services/content-script";
+import { setupSiteScriptPage } from "@/features/core/tests/test-site-script-page";
+import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 
 const LINKEDIN_POST = encodeURIComponent("urn:li:activity:7300000000000000001");
 const FEED_MENU = `<div>
@@ -12,23 +12,11 @@ const FEED_MENU = `<div>
   <a role="menuitem" href="/preload/embed-modal/?targetUrn=${LINKEDIN_POST}"><svg></svg><div><p>Embed this post</p></div></a>
 </div>`;
 
-const DOM_CLASSES = [
-  "Element",
-  "HTMLElement",
-  "HTMLAnchorElement",
-  "MutationObserver",
-  "MouseEvent",
-  "DOMParser",
-  "SVGElement",
-  "SVGSVGElement",
-] as const;
-
 it("reports a failed LinkedIn save once after cleanup and follows rebound events", async () => {
-  const app = await setupSharedReadApp();
-  const page = window as unknown as TestWindow;
-  page.happyDOM.setURL("https://www.linkedin.com/feed/");
-  for (const name of DOM_CLASSES) vi.stubGlobal(name, page[name]);
-  document.body.innerHTML = FEED_MENU;
+  const { app, siteDeps } = await setupSiteScriptPage(
+    "https://www.linkedin.com/feed/",
+    FEED_MENU,
+  );
 
   const requested = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<void>();
@@ -39,18 +27,7 @@ it("reports a failed LinkedIn save once after cleanup and follows rebound events
     return { entity: { id: "unused" }, entities: [], isNew: true };
   });
 
-  const services = setupContentScriptServices({
-    webExtAPIs: app.webExtAPIs,
-    window,
-    document,
-    runtimeConfig: createAppRuntimeConfig(),
-    bgModules: app.bgModules,
-  });
-  const logged: string[] = [];
-  vi.spyOn(services.logger, "error").mockImplementation((message) => {
-    logged.push(message);
-  });
-
+  const logger = new MemoryLoggerService();
   const firstShown: string[] = [];
   const firstEvents = new EventEmitter<ExtUIEvent>();
   firstEvents.listen((event) => {
@@ -63,11 +40,14 @@ it("reports a failed LinkedIn save once after cleanup and follows rebound events
     if (event.type === "showSaveNotification") reboundShown.push(event.status);
   });
 
-  const logic = services.linkedin!;
-  logic.attachEvents(firstEvents);
-  await logic.initialize();
-  onTestFinished(() => logic.cleanup());
-
+  const { logic } = await setupLogicTest({}, () => {
+    const script = new LinkedInContentScriptLogic({
+      ...siteDeps,
+      services: { logger },
+    });
+    script.attachEvents(firstEvents);
+    return script;
+  });
   await vi.waitFor(() => {
     expect(
       document.querySelector(".memex-linkedin-save-post-menu-item"),
@@ -96,5 +76,9 @@ it("reports a failed LinkedIn save once after cleanup and follows rebound events
     type: "captureError",
     options: { context: "linkedin:save-post", errorClass: "red" },
   });
-  expect(logged).toEqual(["Memex: Failed to save LinkedIn post"]);
+  expect(
+    logger.entries
+      .filter((entry) => entry.level === "error")
+      .map((entry) => entry.message),
+  ).toEqual(["Memex: Failed to save LinkedIn post"]);
 }, 30_000);
