@@ -17,7 +17,6 @@ test("defaults to the shared dev-slots heavy pool with hardware RAM limit", () =
   assert.equal(config.slotLimit, 1);
   assert.equal(config.sharedWithDevSlot, true);
   assert.equal(config.isHeldByParent, false);
-  assert.equal(config.slotDirName(0), "slot-0");
   assert.equal(config.workerHeldPools, "heavy");
 });
 
@@ -49,7 +48,6 @@ test("preserves isolated MEMEX_HEAVY_CHECK_SLOT_ROOT layout and override", () =>
   assert.equal(config.slotLimit, 4);
   assert.equal(config.sharedWithDevSlot, false);
   assert.equal(config.isHeldByParent, false);
-  assert.equal(config.slotDirName(0), "0");
 });
 
 test("honors DEV_SLOT_BYPASS when using the shared dev-slots pool", () => {

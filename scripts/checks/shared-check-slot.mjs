@@ -56,8 +56,6 @@ export function resolveSharedCheckSlotConfig(
     slotLimit,
     sharedWithDevSlot,
     isHeldByParent,
-    slotDirName: (index) =>
-      sharedWithDevSlot ? `slot-${index}` : String(index),
     workerHeldPools: [...nextHeld].join(","),
   };
 }

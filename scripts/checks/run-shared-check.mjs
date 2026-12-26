@@ -42,7 +42,7 @@ const confirmationText = "run full check";
 const runRoot = process.env.MEMEX_SHARED_CHECK_ROOT?.trim()
   ? resolve(process.env.MEMEX_SHARED_CHECK_ROOT)
   : resolve(repoRoot, "build/check-runs");
-const { slotRoot, slotLimit, isHeldByParent, slotDirName, workerHeldPools } =
+const { slotRoot, slotLimit, isHeldByParent, workerHeldPools } =
   resolveSharedCheckSlotConfig(process.env);
 
 // Environment that changes what a command does. Callers only share a run
@@ -146,7 +146,7 @@ async function tryLock(lockDir, owner) {
 async function tryAcquireSlot(owner) {
   await mkdir(slotRoot, { recursive: true });
   for (let index = 0; index < slotLimit; index++) {
-    const slotDir = join(slotRoot, slotDirName(index));
+    const slotDir = join(slotRoot, String(index));
     if (await tryLock(slotDir, owner)) return slotDir;
   }
   return null;
