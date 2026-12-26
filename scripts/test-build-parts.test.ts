@@ -76,18 +76,15 @@ test("pruneParts with keepOld 2 keeps the two newest older folders of each part"
   ]);
 });
 
-test("only the jobs that use the web app wait for the test build", () => {
+test("no test job waits for the build job", () => {
   const workflow = readFileSync(
     path.join(repoRoot, ".github/workflows/ci.yml"),
     "utf8",
   );
-  const needs = (job: string) =>
-    workflow
+  for (const job of ["tests", "backend-tests", "browser-tests", "live-start"]) {
+    const needs = workflow
       .split(`\n  ${job}:\n`)[1]!
-      .match(/^ {4}needs: (.*)$/m)![1]!
-      .match(/[\w-]+/g);
-  assert.deepEqual(needs("backend-tests"), ["plan"]);
-  for (const job of ["browser-tests", "live-start"]) {
-    assert.deepEqual(needs(job), ["plan", "build"]);
+      .match(/^ {4}needs: (.*)$/m)![1];
+    assert.equal(needs, "plan", job);
   }
 });

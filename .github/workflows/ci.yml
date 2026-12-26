@@ -153,11 +153,12 @@ jobs:
       - name: Run script tests
         run: pnpm run test:scripts --shard=${{ matrix.shard }}/2
 
-  # Builds once per unique backend input key; pushes to `main` warm the cache.
+  # Saves the build and the programs of `main`, from which the test jobs of pull
+  # requests start. No other job waits for it.
   build:
     name: Build the test backend
     needs: plan
-    if: ${{ (github.event_name == 'push' && (needs.plan.outputs.build-found != 'true' || needs.plan.outputs.programs-found != 'true')) || needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    if: ${{ github.event_name == 'push' && (needs.plan.outputs.build-found != 'true' || needs.plan.outputs.programs-found != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -170,7 +171,7 @@ jobs:
         uses: ./.github/actions/setup-ci-deps
 
       - name: Save the backend programs on main
-        if: ${{ github.event_name == 'push' && needs.plan.outputs.programs-found != 'true' }}
+        if: ${{ needs.plan.outputs.programs-found != 'true' }}
         uses: ./.github/actions/backend-programs
 
       - name: Build and save the test build
@@ -180,6 +181,7 @@ jobs:
         uses: ./.github/actions/test-build
         with:
           key: ${{ needs.plan.outputs.build-key }}
+          save: "true"
 
   # Non-backend app shards run immediately after `plan`.
   tests:
@@ -280,8 +282,8 @@ jobs:
   # scripts/ci/browser-skip-blocked.sh.
   browser-tests:
     name: Browser tests ${{ matrix.shard }} of 4
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.browser-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: plan
+    if: ${{ needs.plan.outputs.browser-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
@@ -297,10 +299,11 @@ jobs:
       - name: Set up dependencies
         uses: ./.github/actions/setup-ci-deps
 
-      - name: Get the test build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Make the test build
+        env:
+          MEMEX_HEAVY_CHECK_CONCURRENCY: "4"
+        uses: ./.github/actions/test-build
         with:
-          path: .cache/e2e/_build
           key: ${{ needs.plan.outputs.build-key }}
 
       - name: Get backend programs
@@ -323,8 +326,8 @@ jobs:
 
   live-start:
     name: Live start
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.live-start-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: plan
+    if: ${{ needs.plan.outputs.live-start-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -336,10 +339,11 @@ jobs:
       - name: Set up dependencies
         uses: ./.github/actions/setup-ci-deps
 
-      - name: Get the test build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Make the test build
+        env:
+          MEMEX_HEAVY_CHECK_CONCURRENCY: "4"
+        uses: ./.github/actions/test-build
         with:
-          path: .cache/e2e/_build
           key: ${{ needs.plan.outputs.build-key }}
 
       - name: Get backend programs
@@ -350,8 +354,8 @@ jobs:
 
   browser:
     name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
-    needs: [plan, build, browser-tests, live-start]
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    needs: [plan, browser-tests, live-start]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

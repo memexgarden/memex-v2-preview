@@ -385,7 +385,6 @@ describe("the workflow and the action of the test build", () => {
       "checks",
       "lint",
       "scripts",
-      "build",
       "tests",
       "backend-tests",
       "distributions",
@@ -403,13 +402,17 @@ describe("the workflow and the action of the test build", () => {
     assert.equal(new Set([draft.group, selected.group, ready.group]).size, 3);
     const push = runCi({ action: "push" });
     assert.deepEqual(
-      push.jobs,
+      push.jobs.filter((name) => name !== "build"),
       ready.jobs.filter((name) => name !== "performance"),
     );
+    assert.ok(push.jobs.includes("build"));
     assert.equal(push.check, "CI passed");
     const queued = runCi({ action: "checks_requested" });
     assert.match(workflow, /merge_group:\s+types:\s*\[checks_requested\]/);
-    assert.deepEqual(queued.jobs, push.jobs);
+    assert.deepEqual(
+      queued.jobs,
+      push.jobs.filter((name) => name !== "build"),
+    );
     assert.equal(queued.check, "CI passed");
     assert.notEqual(queued.group, selected.group);
     assert.notEqual(queued.group, ready.group);
@@ -459,24 +462,25 @@ describe("the workflow and the action of the test build", () => {
     }
   });
 
-  test("the build job calls the action with the key of the plan job", () => {
-    assert.match(
-      workflow,
-      /uses: \.\/\.github\/actions\/test-build\n +with:\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n/,
-    );
+  test("three jobs call the action with the key of the plan job, and one saves", () => {
+    const calls = workflow.match(
+      /uses: \.\/\.github\/actions\/test-build\n +with:\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n(?: +save: "true"\n)?/g,
+    )!;
+    assert.equal(calls.length, 3);
+    assert.equal(calls.filter((call) => call.includes("save:")).length, 1);
     assert.doesNotMatch(
       workflow,
       /cache\/save@.*\n +with:\n +path: \.cache\/e2e\/_build\n/,
     );
   });
 
-  test("the test jobs restore the exact key and no older build", () => {
+  test("the backend tests restore the exact key and no older build", () => {
     const restores = [
       ...workflow.matchAll(
         /Get the test build\n(?: +if: .*\n)? +uses: actions\/cache\/restore@.*\n +with:\n +path: \.cache\/e2e\/_build\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n/g,
       ),
     ];
-    assert.equal(restores.length, 3);
+    assert.equal(restores.length, 1);
     assert.doesNotMatch(workflow, /restore-keys/);
   });
 
@@ -499,10 +503,13 @@ describe("the workflow and the action of the test build", () => {
     const restore = stepOf("Restore the React Compiler results of main");
     assert.match(
       restore,
-      /if: \$\{\{ github\.event_name != 'push' && github\.run_attempt == 1 \}\}\n/,
+      /if: \$\{\{ \(github\.event_name != 'push' \|\| inputs\.save != 'true'\) && github\.run_attempt == 1 \}\}\n/,
     );
     const look = stepOf("Look for new React Compiler results");
-    assert.match(look, /if: \$\{\{ github\.event_name == 'push' \}\}\n/);
+    assert.match(
+      look,
+      /if: \$\{\{ github\.event_name == 'push' && inputs\.save == 'true' \}\}\n/,
+    );
     assert.ok(look.includes(`[ -d ${folder} ]`));
     const save = stepOf("Save the React Compiler results on main");
     assert.match(
@@ -569,6 +576,7 @@ describe("the workflow and the action of the test build", () => {
 
   test("the save uses the exact key only", () => {
     const save = stepOf("Save the test build");
+    assert.match(save, /if: \$\{\{ inputs\.save == 'true' \}\}\n/);
     assert.match(save, /uses: actions\/cache\/save@/);
     assert.match(save, /^ +key: \$\{\{ inputs\.key \}\}$/m);
     assert.doesNotMatch(save, /restore-keys/);

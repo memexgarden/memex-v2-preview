@@ -412,10 +412,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
     browserGate,
     /name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)/,
   );
-  assert.match(
-    browserGate,
-    /needs: \[plan, build, browser-tests, live-start\]/,
-  );
+  assert.match(browserGate, /needs: \[plan, browser-tests, live-start\]/);
   assert.match(browserGate, /if: \$\{\{ always\(\) && !cancelled\(\)/);
   assert.match(browserGate, /needs\.browser-tests\.result == 'failure'/);
   assert.match(browserGate, /needs\.live-start\.result == 'failure'/);

@@ -1,9 +1,13 @@
-name: Build and save the test build
-description: Builds the test backend and the web app, and saves them under the key of the plan job.
+name: Make the test build
+description: Restores or builds the test backend and the web app, and can save them under the key of the plan job.
 inputs:
   key:
     description: Cache key of the build (the build-key output of the plan job).
     required: true
+  save:
+    description: Whether to save the build for later runs.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -37,7 +41,7 @@ runs:
     # (client/build-config/plugins/react-babel-cache.ts). Only `main` saves the
     # results, and it starts without older ones, so the cache does not grow.
     - name: Restore the React Compiler results of main
-      if: ${{ github.event_name != 'push' && github.run_attempt == 1 }}
+      if: ${{ (github.event_name != 'push' || inputs.save != 'true') && github.run_attempt == 1 }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: node_modules/.cache/react-compiler-babel
@@ -55,6 +59,7 @@ runs:
     # the build was made from must be the ones in the key. The hashes hold
     # the Node version, so this runs on the Node of the build.
     - name: Check that the build matches the key
+      if: ${{ inputs.save == 'true' }}
       shell: bash
       env:
         KEY: ${{ inputs.key }}
@@ -67,6 +72,7 @@ runs:
         fi
 
     - name: Save the test build
+      if: ${{ inputs.save == 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .cache/e2e/_build
@@ -75,7 +81,7 @@ runs:
     # Without this folder the web app was not built, so there is nothing new.
     - name: Look for new React Compiler results
       id: react-compiler
-      if: ${{ github.event_name == 'push' }}
+      if: ${{ github.event_name == 'push' && inputs.save == 'true' }}
       shell: bash
       run: |
         if [ -d node_modules/.cache/react-compiler-babel ]; then

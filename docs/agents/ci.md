@@ -74,27 +74,22 @@ extension locations.
   and must match (`scripts/ci-check-selection.test.ts`).
 - **Script tests** runs `test:scripts` across two parallel shards (`1 of 2` and
   `2 of 2`), starting the heaviest test file first.
-- **Build the test backend** builds stale `runtime` and `web` parts in parallel
-  one time, and saves the build under a key of the hashes of both parts. The
-  browser tests and live start wait for that build. The backend test shards use
-  it when it exists. Otherwise they build only the `runtime` part, which takes
-  seconds, and do not wait. The job does not run when a build with that key
-  exists, or when the browser tests and live start already passed. One exception is a push to `main` without a cache of the
-  backend programs. The job then saves only those. On the
-  first attempt of a run, the job first restores the newest build of the same
-  runtime part, or else of the same platform, and builds only the parts whose
-  hashes differ (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`).
-  With `--no-old-parts`, the build deletes the older folders of each part, so a
-  restored cache does not grow. A push to `main` saves its build also when the
-  tests do not run again, because a pull request can restore only its own
-  caches and those of `main`. The same job saves the native programs of the
-  backend when `main` has no cache of them, and the React Compiler results of
-  the web build. Pull requests, distribution builds, staging artifacts and the
-  rendering benchmark restore those results, so their web builds compile only
-  changed files. When the build job failed, its re-run builds from clean. Before
-  the save, the job fails when the hashes in the build are not the ones in the
-  key. The steps are in the local action `.github/actions/test-build`, and a
-  change to it runs the test jobs again.
+- **The test build** has a `runtime` part (server bundles) and a `web` part. Each
+  job that needs it makes it, so no job waits for another. The browser and live
+  start jobs use the local action `.github/actions/test-build`. It restores the
+  build of the same key, or else the newest build of `main` with the same
+  runtime part or platform, and builds the parts whose hashes differ
+  (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`). A re-run of a job
+  builds from clean. The backend shards restore only the build of the same key,
+  and otherwise build only the `runtime` part, which takes seconds.
+  **Build the test backend** runs only on a push to `main` without a saved build
+  or without the native programs of the backend. It saves both, and the React
+  Compiler results of the web build, for later pull requests. Before the save,
+  it fails when the hashes in the build are not the ones in the key.
+  With `--no-old-parts`, the build deletes the older folders of each part, so
+  the cache does not grow. Distribution builds, staging artifacts and the
+  rendering benchmark also restore the React Compiler results. A change to the
+  action runs the test jobs again.
 - **Distribution builds** builds the extension, the mobile JavaScript bundles,
   the Obsidian plugin, the provider runtime, the SDK and the agent plugins. It
   builds only those whose inputs differ from the base branch, two at a time,
@@ -338,9 +333,9 @@ review is such a job, and [its document](agent-review.md) has the details.
   across five parallel runners that do not wait for the test build.
 - `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
   on pushes to `main`) and `lockfile-verified.jsonl` across workflows.
-- The build job restores an older build, builds stale `runtime` and `web` parts
-  in parallel, and checks the result against the key before the save. On `main`
-  it also saves the build and the native programs for pull requests.
+- The browser and live start jobs restore an older build and build the stale
+  `runtime` and `web` parts themselves. On `main` the build job saves the build
+  and the native programs for pull requests.
 - "Distribution builds" builds each changed distribution before the merge.
 - The marker lookups of the plan job are in the local action
   `.github/actions/find-markers`.
