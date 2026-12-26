@@ -67,6 +67,18 @@ export function updateMentionRow(
   return deps.storage.twitterBot.updateMention(mentionId, updates);
 }
 
+/**
+ * The intent of a mention in progress says that its reply may be on X. A later
+ * run must not post that reply again.
+ */
+export function markReplyStarted(
+  mentionId: string,
+  deps: MentionRowDeps,
+  intent: TwitterBotMentionIntent,
+): Effect.Effect<void, unknown> {
+  return updateMentionRow(mentionId, deps, { intent });
+}
+
 export function upsertMentionRow(params: {
   deps: MentionRowDeps;
   tweetId: string;

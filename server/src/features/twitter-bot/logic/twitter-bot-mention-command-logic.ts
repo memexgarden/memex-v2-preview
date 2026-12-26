@@ -1,8 +1,9 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  OpenRouterBillingContext,
-  OpenRouterServiceInterface,
+import {
+  OpenRouterApiError,
+  type OpenRouterBillingContext,
+  type OpenRouterServiceInterface,
 } from "~/features/open-router/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import { chat } from "../utils/bot-effects";
@@ -25,7 +26,7 @@ export class TwitterBotMentionCommandLogic extends Logic<
   execute(params: {
     text: string;
     billingContext: OpenRouterBillingContext;
-  }): Effect.Effect<DetectedMentionCommand> {
+  }): Effect.Effect<DetectedMentionCommand, Error> {
     const { text, billingContext } = params;
     const fallbackCommand = createFallbackCommand(text);
     if (fallbackCommand.intent !== "ignored") {
@@ -65,6 +66,15 @@ Rules:
         billingContext,
       },
       (content) => parseCommandResponse(text, content),
-    ).pipe(Effect.catch(() => Effect.succeed(fallbackCommand)));
+    ).pipe(
+      Effect.mapError(
+        (error) =>
+          new Error(
+            error instanceof OpenRouterApiError
+              ? `The command model failed with status ${error.status}`
+              : "The command model failed",
+          ),
+      ),
+    );
   }
 }
