@@ -3,7 +3,7 @@ import type {
   ManageXSyncInput,
   ManageXSyncOutput,
 } from "@app/common/features/x-sync/types";
-import type { AuthServiceInterface } from "@/features/auth/services/types";
+import type { AppAuthServiceInterface } from "@/features/auth/services/types";
 import type { CloudFunctionsServiceInterface } from "@app/common/features/cloud-functions/services/types";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
@@ -15,7 +15,7 @@ export function manageXSyncEffect({
   input,
   expectedUserId,
 }: {
-  auth: AuthServiceInterface;
+  auth: AppAuthServiceInterface;
   cloudFunctions: CloudFunctionsServiceInterface;
   input: ManageXSyncInput;
   expectedUserId?: string;
