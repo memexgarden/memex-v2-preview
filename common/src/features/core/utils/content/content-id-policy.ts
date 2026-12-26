@@ -660,3 +660,5 @@ export async function mapLinkedInMediaAssetIdDeterministic(params: {
 
   return uuidV5(`linkedin:${contentEntityId}:${params.type}:${params.index}`);
 }
+
+// Temporary: makes CI build and test every part for a measurement.
