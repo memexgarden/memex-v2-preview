@@ -5,7 +5,6 @@ import type { AddressInfo } from "node:net";
 /** A password page or a proxy before a server: it refuses every request. */
 export class RefusingServer {
   readonly #server: Server;
-  /** The HTTP status of each answer. */
   status = 401;
 
   private constructor() {

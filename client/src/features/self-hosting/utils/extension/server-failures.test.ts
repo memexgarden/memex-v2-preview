@@ -133,7 +133,7 @@ it("says that a server is no longer in the list", async () => {
 it("reports a change that breaks the background one time", async () => {
   await runtime.command({ action: "add", origin: TEAM_ORIGIN });
   const error = new Error("The extension context is gone");
-  vi.stubGlobal("setTimeout", () => {
+  const timer = vi.spyOn(globalThis, "setTimeout").mockImplementation(() => {
     throw error;
   });
 
@@ -141,6 +141,8 @@ it("reports a change that breaks the background one time", async () => {
     action: "remove",
     profileId: TEAM_ID,
   });
+  // The fake timers must be back before the end of the test restores them.
+  timer.mockRestore();
 
   expect(answered).toEqual({ ok: false, error: error.message });
   expect(runtime.captureError).toHaveBeenCalledExactlyOnceWith(error, {
