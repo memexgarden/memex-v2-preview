@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { Services } from "~/features/core/types";
@@ -66,7 +68,7 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
   private snapshotSource = this.items;
   private snapshotUserId: string | null = null;
   private loaded = false;
-  private writes: Promise<void> = Promise.resolve();
+  private writes = Promise.resolve();
   private running = false;
   private auth: LinkSaveQueueAuth | null = null;
   private authConnectionPromise: Promise<void> | null = null;
@@ -133,189 +135,261 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
     );
   }
 
-  private async waitForAuthConnection() {
-    while (!this.auth) {
-      this.authConnectionPromise ??= new Promise<void>((resolve) => {
-        this.resolveAuthConnection = resolve;
+  private waitForAuthConnection() {
+    return Effect.gen({ self: this }, function* () {
+      while (!this.auth) {
+        this.authConnectionPromise ??= new Promise<void>((resolve) => {
+          this.resolveAuthConnection = resolve;
+        });
+        const connected = this.authConnectionPromise;
+        yield* Effect.promise(() => connected);
+      }
+    });
+  }
+
+  private reportFailure(
+    operation: "storage" | "send" | "drain",
+    error: unknown,
+  ) {
+    return Effect.sync(() => {
+      this.deps.services.errorHandling.captureError(error, {
+        context: `mobile-link-save-queue:${operation}`,
+        errorClass: operation === "send" ? "yellow" : "red",
       });
-      await this.authConnectionPromise;
-    }
+    });
   }
 
   // Serialize disk mutations, never the network request. A new share can be
   // persisted immediately even while an older link is being sent.
   private update(change: (items: QueuedLinkSave[]) => QueuedLinkSave[]) {
-    const operation = this.writes.then(async () => {
-      if (!this.loaded) {
-        this.items = await this.deps.storage.readLinkSaveQueue();
-        this.loaded = true;
-      }
-      const next = change(this.items);
-      if (!sameQueueItems(this.items, next)) {
-        await this.deps.storage.writeLinkSaveQueue(next);
-        this.items = next;
-      }
-      this.error = null;
-      this.notifyIfChanged();
-    });
-    this.writes = operation.catch((error) => {
-      this.error = `Could not update saved links on this device: ${error instanceof Error ? error.message : String(error)}`;
-      this.deps.services.errorHandling.captureError(error, {
-        context: "mobile-link-save-queue:storage",
-        errorClass: "red",
-      });
-      this.notifyIfChanged();
-    });
-    return operation;
-  }
-
-  async enqueue(params: { id: string; url: string }) {
-    // A cold-start share can arrive before the shared-session provider connects.
-    await this.waitForAuthConnection();
-    const userId = this.userId;
-    if (!userId) throw new Error("Sign in before saving this link.");
-    await this.update((items) =>
-      items.some((item) => item.id === params.id)
-        ? items
-        : [
-            ...items,
-            {
-              ...params,
-              userId,
-              apiUrl: this.apiUrl,
-              createdAt: Date.now(),
-              status: "pending",
-            },
-          ],
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const previous = this.writes;
+        let release!: () => void;
+        this.writes = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        yield* Effect.promise(() => previous);
+        const result = yield* Effect.exit(this.persist(change)).pipe(
+          Effect.ensuring(Effect.sync(release)),
+        );
+        if (Exit.isFailure(result)) {
+          const error = Cause.squash(result.cause);
+          this.error = `Could not update saved links on this device: ${error instanceof Error ? error.message : String(error)}`;
+          yield* this.reportFailure("storage", error);
+          this.notifyIfChanged();
+          return yield* Effect.fail(error);
+        }
+      }),
     );
-    this.resume();
   }
 
-  async retry(id: string) {
-    await this.update((items) =>
-      items.map((item) =>
-        item.id === id && this.owns(item) && item.status === "failed"
-          ? { ...item, status: "pending" }
-          : item,
+  private persist(change: (items: QueuedLinkSave[]) => QueuedLinkSave[]) {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        if (!this.loaded) {
+          this.items = yield* Effect.tryPromise({
+            try: () => this.deps.storage.readLinkSaveQueue(),
+            catch: (error) => error,
+          });
+          this.loaded = true;
+        }
+        const next = change(this.items);
+        if (!sameQueueItems(this.items, next)) {
+          yield* Effect.tryPromise({
+            try: () => this.deps.storage.writeLinkSaveQueue(next),
+            catch: (error) => error,
+          });
+          this.items = next;
+        }
+        this.error = null;
+        this.notifyIfChanged();
+      }),
+    );
+  }
+
+  enqueue(params: { id: string; url: string }) {
+    return runBoundaryEffect(
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          // A cold-start share can arrive before the shared-session provider connects.
+          yield* this.waitForAuthConnection();
+          const userId = this.userId;
+          if (!userId)
+            return yield* Effect.fail(
+              new Error("Sign in before saving this link."),
+            );
+          yield* this.update((items) =>
+            items.some((item) => item.id === params.id)
+              ? items
+              : [
+                  ...items,
+                  {
+                    ...params,
+                    userId,
+                    apiUrl: this.apiUrl,
+                    createdAt: Date.now(),
+                    status: "pending",
+                  },
+                ],
+          );
+          this.resume();
+        }),
       ),
     );
-    this.resume();
+  }
+
+  retry(id: string) {
+    return runBoundaryEffect(
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          yield* this.update((items) =>
+            items.map((item) =>
+              item.id === id && this.owns(item) && item.status === "failed"
+                ? { ...item, status: "pending" }
+                : item,
+            ),
+          );
+          this.resume();
+        }),
+      ),
+    );
   }
 
   resume() {
     // A session change can hide or reveal items without a disk mutation.
     this.notifyIfChanged();
-    void this.drain().catch(() => {
-      // update() exposes storage failures without dropping queued items.
-    });
-  }
-
-  private async drain() {
     if (this.running || !this.session) return;
     this.running = true;
-    try {
-      await this.update((items) =>
-        items.map((item) =>
-          this.owns(item) && item.status === "sending"
-            ? { ...item, status: "pending" }
-            : item,
-        ),
-      );
-      while (this.session) {
-        const item = this.items.find(
-          (entry) => this.owns(entry) && entry.status === "pending",
-        );
-        if (!item) break;
-        await this.update((items) =>
-          items.map((entry) =>
-            entry.id === item.id ? { ...entry, status: "sending" } : entry,
+    // update reports storage failures. Unexpected defects still need a report.
+    void runBoundaryEffect(
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const result = yield* Effect.exit(Effect.result(this.drain()));
+          this.running = false;
+          if (Exit.isFailure(result)) {
+            yield* this.reportFailure("drain", Cause.squash(result.cause));
+          }
+        }),
+      ),
+    );
+  }
+
+  private drain() {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        yield* this.update((items) =>
+          items.map((item) =>
+            this.owns(item) && item.status === "sending"
+              ? { ...item, status: "pending" }
+              : item,
           ),
         );
-        let session: AuthSessionPayload | null = this.session;
-        try {
-          if (!session || !this.owns(item)) {
-            await this.update((items) =>
+        while (this.session) {
+          const item = this.items.find(
+            (entry) => this.owns(entry) && entry.status === "pending",
+          );
+          if (!item) break;
+          yield* this.update((items) =>
+            items.map((entry) =>
+              entry.id === item.id ? { ...entry, status: "sending" } : entry,
+            ),
+          );
+          const sent = yield* Effect.exit(this.send(item));
+          if (Exit.isFailure(sent)) {
+            const error = Cause.squash(sent.cause);
+            yield* this.reportFailure("send", error);
+            yield* this.update((items) =>
+              items.map((entry) =>
+                entry.id === item.id
+                  ? {
+                      ...entry,
+                      status: "failed",
+                      error:
+                        error instanceof Error ? error.message : String(error),
+                    }
+                  : entry,
+              ),
+            );
+          }
+        }
+      }),
+    );
+  }
+
+  private send(item: QueuedLinkSave) {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        let session = this.session;
+        if (!session || !this.owns(item)) {
+          yield* this.update((items) =>
+            items.map((entry) =>
+              entry.id === item.id ? { ...entry, status: "pending" } : entry,
+            ),
+          );
+          return;
+        }
+        if (
+          !session.expiresAt ||
+          session.expiresAt * 1000 <= Date.now() + 60_000
+        ) {
+          const previous = session;
+          const refreshed = yield* Effect.tryPromise({
+            try: () => this.refreshSession(previous),
+            catch: (error) => error,
+          });
+          if (this.session !== session) {
+            yield* this.update((items) =>
               items.map((entry) =>
                 entry.id === item.id ? { ...entry, status: "pending" } : entry,
               ),
             );
-            continue;
+            return;
           }
           if (
-            !session.expiresAt ||
-            session.expiresAt * 1000 <= Date.now() + 60_000
+            getJwtSubject(refreshed.accessToken) !== item.userId ||
+            !this.matchesBackend(refreshed)
           ) {
-            const refreshed = await this.refreshSession(session);
-            if (this.session !== session) {
-              await this.update((items) =>
-                items.map((entry) =>
-                  entry.id === item.id
-                    ? { ...entry, status: "pending" }
-                    : entry,
-                ),
-              );
-              continue;
-            }
-            if (
-              getJwtSubject(refreshed.accessToken) !== item.userId ||
-              !this.matchesBackend(refreshed)
-            ) {
-              throw new Error(
+            return yield* Effect.fail(
+              new Error(
                 "Your sign-in changed. Sign in to the account that saved this link, then retry.",
-              );
-            }
-            if (!this.auth?.acceptRefresh(session, refreshed)) {
-              await this.update((items) =>
-                items.map((entry) =>
-                  entry.id === item.id
-                    ? { ...entry, status: "pending" }
-                    : entry,
-                ),
-              );
-              continue;
-            }
-            session = refreshed;
+              ),
+            );
           }
-          const receipt =
-            await this.deps.services.welcomeCloud.saveContentEntity({
+          if (!this.auth?.acceptRefresh(session, refreshed)) {
+            yield* this.update((items) =>
+              items.map((entry) =>
+                entry.id === item.id ? { ...entry, status: "pending" } : entry,
+              ),
+            );
+            return;
+          }
+          session = refreshed;
+        }
+        const authSession = session;
+        const receipt = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.services.welcomeCloud.saveContentEntity({
               url: item.url,
-              authSession: session,
+              authSession,
               functionsUrl:
                 this.deps.services.nativeRuntime.getNativeMobileFunctionsUrl(),
               publishableKey:
                 this.deps.services.nativeRuntime.getNativeMobilePublishableKey(),
               timeoutMs: 30_000,
-            });
-          await this.update((items) =>
-            items.filter((entry) => entry.id !== item.id),
-          );
-          this.emit({
-            type: "sent",
-            id: item.id,
-            processingRequestId: receipt.processingRequestId,
-          });
-        } catch (error) {
-          this.deps.services.errorHandling.captureError(error, {
-            context: "mobile-link-save-queue:send",
-            errorClass: "yellow",
-          });
-          await this.update((items) =>
-            items.map((entry) =>
-              entry.id === item.id
-                ? {
-                    ...entry,
-                    status: "failed",
-                    error:
-                      error instanceof Error ? error.message : String(error),
-                  }
-                : entry,
-            ),
-          );
-        }
-      }
-    } finally {
-      this.running = false;
-    }
+            }),
+          catch: (error) => error,
+        });
+        yield* this.update((items) =>
+          items.filter((entry) => entry.id !== item.id),
+        );
+        this.emit({
+          type: "sent",
+          id: item.id,
+          processingRequestId: receipt.processingRequestId,
+        });
+      }),
+    );
   }
 
   private async refreshSession(session: AuthSessionPayload) {
