@@ -7,9 +7,7 @@ import {
   type PendingCacheRead,
 } from "@/features/core/utils/cache-read";
 import { combinePageNotes, loadPageNoteSourcesEffect } from "./page-note-load";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
-  AnnotationEntity,
   ContentReferences,
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
@@ -34,21 +32,23 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 type GlobalUINotesLoadControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bgModules"
-  | "clearAnnotationsConfirmedByOwnReferences"
+  | "confirmReadAnnotations"
+  | "deletedContent"
   | "ensureValidContext"
   | "events"
   | "getAnnotationIdsAwaitingReadConfirmation"
   | "getPageNoteLoad"
   | "getSignal"
   | "getState"
+  | "loadUnsavedAnnotationSavesFromLocalStorage"
   | "mergeContentReferencesIntoCache"
   | "services"
   | "setSharedState"
 >;
 
 /**
- * Loads the notes of a content entity and the replies of its notes into the
- * cache, also for a shared resource.
+ * Loads the notes of a content entity into the cache, also for a shared
+ * resource.
  */
 export class GlobalUINotesLoadController {
   constructor(private readonly deps: GlobalUINotesLoadControllerDeps) {}
@@ -322,6 +322,7 @@ export class GlobalUINotesLoadController {
       },
     });
 
+    const startedAt = this.deps.deletedContent.startRead();
     const work = Effect.gen({ self: this }, function* () {
       if (isAnnotationTarget) {
         const references = yield* cacheRead(() =>
@@ -335,6 +336,7 @@ export class GlobalUINotesLoadController {
         );
         if (!current()) return;
         this.deps.mergeContentReferencesIntoCache({
+          startedAt,
           references,
           loadStateKeys: [referenceCacheKey],
         });
@@ -367,6 +369,7 @@ export class GlobalUINotesLoadController {
           : rootReferences;
 
         this.deps.mergeContentReferencesIntoCache({
+          startedAt,
           references,
           referenceCacheKey: contentId,
           rootReferences: scopedRootReferences,
@@ -375,6 +378,7 @@ export class GlobalUINotesLoadController {
 
         if (sharedResourceId) {
           this.deps.mergeContentReferencesIntoCache({
+            startedAt,
             references,
             referenceCacheKey,
             rootReferences: scopedRootReferences,
@@ -412,25 +416,31 @@ export class GlobalUINotesLoadController {
             }),
           ),
         (references) => {
-          this.deps.clearAnnotationsConfirmedByOwnReferences({
-            references,
-            contentId,
-          });
+          this.deps.confirmReadAnnotations({ references, contentId });
           this.deps.mergeContentReferencesIntoCache({
+            startedAt,
             references,
             referenceCacheKey: contentId,
             preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
           });
         },
-        (references) =>
+        (references) => {
+          this.deps.confirmReadAnnotations({ references, contentId });
           this.deps.mergeContentReferencesIntoCache({
+            startedAt,
             references,
             referenceCacheKey: contentId,
             mergeRootReferences: true,
-          }),
+          });
+        },
       );
       if (!current() || !sources) return;
       const { ownReferences, sharedReferences } = sources;
+      // The server can have an older text of a note that waits for a retry.
+      yield* cacheRead(() =>
+        this.deps.loadUnsavedAnnotationSavesFromLocalStorage(),
+      );
+      if (!current()) return;
 
       if (sharedResourceId) {
         const selectedSharedRootReferences =
@@ -441,6 +451,7 @@ export class GlobalUINotesLoadController {
             sharedResourceId,
           });
         this.deps.mergeContentReferencesIntoCache({
+          startedAt,
           references: sharedReferences,
           referenceCacheKey,
           rootReferences: selectedSharedRootReferences,
@@ -484,131 +495,5 @@ export class GlobalUINotesLoadController {
       .finally(() => scope.reads.delete(readKey));
     scope.reads.set(readKey, { promise, cancel: read.cancel });
     return promise;
-  };
-
-  loadAnnotationRepliesForContentIds = async (
-    annotationsOrIds: Array<string | AnnotationEntity>,
-    force?: boolean,
-    sourceContext?: {
-      publicToken?: string;
-      sharedResourceId?: string;
-    },
-  ): Promise<Record<string, ContentReferences> | void> => {
-    const uniqueAnnotationIds = [
-      ...new Set(
-        annotationsOrIds.map((item) =>
-          typeof item === "string" ? item : item.id,
-        ),
-      ),
-    ]
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
-    if (uniqueAnnotationIds.length === 0) {
-      return;
-    }
-
-    if (!this.deps.ensureValidContext()) {
-      return;
-    }
-
-    const idsToLoad = uniqueAnnotationIds.filter((annotationId) => {
-      const currentStatus =
-        this.state.notesLoadStateByContentEntityId[annotationId];
-      return (
-        force || (currentStatus !== "running" && currentStatus !== "success")
-      );
-    });
-    if (idsToLoad.length === 0) {
-      return;
-    }
-
-    this.deps.setSharedState({
-      notesLoadStateByContentEntityId: {
-        ...this.state.notesLoadStateByContentEntityId,
-        ...Object.fromEntries(
-          idsToLoad.map((annotationId) => [
-            annotationId,
-            "running" as TaskState,
-          ]),
-        ),
-      },
-    });
-
-    const signal = this.signal;
-    try {
-      const publicToken =
-        sourceContext?.publicToken ??
-        this.state.publicTokenByContentEntityId[idsToLoad[0]];
-      const shouldUseCloudFunctionPerAnnotation =
-        publicToken != null ||
-        (this.state.user == null && sourceContext?.sharedResourceId != null);
-
-      if (shouldUseCloudFunctionPerAnnotation) {
-        const relationshipReferences = await Promise.all(
-          idsToLoad.map((annotationId) =>
-            this.deps.bgModules.pageInteractions.getReferencesForContentId({
-              contentId: annotationId,
-              publicToken:
-                sourceContext?.publicToken ??
-                this.state.publicTokenByContentEntityId[annotationId],
-              sharedResourceId: sourceContext?.sharedResourceId,
-              mode: "annotation-relationships",
-            }),
-          ),
-        );
-
-        const repliesByAnnotationId: Record<string, ContentReferences> = {};
-        for (let index = 0; index < relationshipReferences.length; index += 1) {
-          const annotationId = idsToLoad[index];
-          const references = relationshipReferences[index];
-          this.deps.mergeContentReferencesIntoCache({
-            references,
-            loadStateKeys: [annotationId],
-          });
-          repliesByAnnotationId[annotationId] = references;
-        }
-
-        return repliesByAnnotationId;
-      }
-
-      if (signal.aborted) return;
-      const references =
-        await this.deps.bgModules.pageInteractions.getReferencesForContentId({
-          contentId: idsToLoad[0],
-          contentIds: idsToLoad,
-          publicToken,
-          sharedResourceId: sourceContext?.sharedResourceId,
-          mode: "annotation-relationships",
-        });
-
-      this.deps.mergeContentReferencesIntoCache({
-        references,
-        loadStateKeys: idsToLoad,
-      });
-
-      return Object.fromEntries(
-        idsToLoad.map((annotationId) => [annotationId, references]),
-      );
-    } catch (error) {
-      this.deps.setSharedState({
-        notesLoadStateByContentEntityId: {
-          ...this.state.notesLoadStateByContentEntityId,
-          ...Object.fromEntries(
-            idsToLoad.map((annotationId) => [
-              annotationId,
-              "error" as TaskState,
-            ]),
-          ),
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        // The host gives the Logic event emitter with a narrower type.
-        events: this.deps.events as EventEmitter<ExtUIEvent>,
-        message:
-          "Error loading annotation replies: " + (error as Error).message,
-      });
-      throw error;
-    }
   };
 }

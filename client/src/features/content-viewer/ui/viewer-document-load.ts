@@ -40,6 +40,8 @@ export function loadViewerDocumentEffect(
     viewer: ViewerDocumentLoadViewer;
     inputs: ContentViewerPageInputs;
     selectedLocalFile: File | null;
+    /** The route can change without a new load while this one runs. */
+    getLatestInputs: () => ContentViewerPageInputs;
     startSharedReaderInviteClaim: (token: string) => Promise<boolean> | null;
   },
   loadSignal: AbortSignal,
@@ -52,9 +54,7 @@ export function loadViewerDocumentEffect(
     viewerPublicNoteId,
     viewerSharedResourceId,
     context,
-    searchParams,
-    setSearchParams,
-    onSavedContentEntityId,
+    takeOpenedEntity,
   } = params.inputs;
   const { selectedLocalFile } = params;
   const startSharedReaderInviteClaim = (token: string) =>
@@ -184,19 +184,16 @@ export function loadViewerDocumentEffect(
       }
     }
 
-    const backendResolution = yield* Effect.tryPromise({
-      try: () =>
-        resolveViewerBackend({
-          contentId,
-          demoId,
-          url,
-          publicNoteId: viewerPublicNoteId,
-          publicToken: viewerPublicToken,
-          sharedResourceId: viewerSharedResourceId,
-          runtimeConfig: context.services.runtimeConfig,
-          bgModules: bgModulesRef.current,
-        }),
-      catch: (error) => error,
+    const backendResolution = yield* resolveViewerBackend({
+      contentId,
+      demoId,
+      url,
+      publicNoteId: viewerPublicNoteId,
+      publicToken: viewerPublicToken,
+      sharedResourceId: viewerSharedResourceId,
+      openedEntity: contentId ? takeOpenedEntity?.(contentId) : null,
+      runtimeConfig: context.services.runtimeConfig,
+      bgModules: bgModulesRef.current,
     });
     if (loadSignal.aborted) {
       return;
@@ -242,47 +239,49 @@ export function loadViewerDocumentEffect(
       scheduleViewerNotesLoad(currentContentEntityId);
     }
 
-    const documentResolution = yield* Effect.tryPromise({
-      try: () =>
-        backendResolution.backend
-          .resolveDocument({
-            contentId,
-            demoId,
-            url,
-            contentEntity: backendResolution.contentEntity,
-            localFile: selectedLocalFile,
-            publicToken: viewerPublicToken,
-            sharedResourceId: viewerSharedResourceId,
-            userId: viewerUser?.id,
-            runtimeConfig: context.services.runtimeConfig,
-            bgModules: bgModulesRef.current,
-            services: {
-              pdfSource: {
-                fetchPdfSource: (sourceUrl) =>
-                  Effect.runPromise(
-                    context.services.pdfSource.fetchPdfSource(
-                      sourceUrl,
-                      loadSignal,
-                    ),
-                    { signal: loadSignal },
-                  ),
-              },
-            },
-            storage: getContentViewerStorage(context),
-          })
-          .then((resolution) => {
-            // An interrupted Effect no longer receives a late document.
-            if (resolution.status !== "requires-user-file") {
-              const release = () =>
-                destroyDocumentIfPossible(resolution.resolvedDocument.document);
-              if (loadSignal.aborted) release();
-              else
-                loadSignal.addEventListener("abort", release, { once: true });
-            }
-            return resolution;
-          }),
+    const storage = yield* Effect.try({
+      try: () => getContentViewerStorage(context),
       catch: (error) => error,
     });
+    const documentResolution = yield* backendResolution.backend
+      .resolveDocument({
+        contentId,
+        demoId,
+        url,
+        contentEntity: backendResolution.contentEntity,
+        localFile: selectedLocalFile,
+        publicToken: viewerPublicToken,
+        sharedResourceId: viewerSharedResourceId,
+        userId: viewerUser?.id,
+        runtimeConfig: context.services.runtimeConfig,
+        bgModules: bgModulesRef.current,
+        services: {
+          pdfSource: context.services.pdfSource,
+          reportSourceUrlFailure: (error) =>
+            context.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "content-viewer:pdf-source-url",
+                errorClass: "yellow",
+              },
+            }),
+        },
+        storage,
+      })
+      .pipe(
+        Effect.tap((resolution) =>
+          Effect.sync(() => {
+            if (resolution.status === "requires-user-file") return;
+            const { document } = resolution.resolvedDocument;
+            loadSignal.addEventListener(
+              "abort",
+              () => destroyDocumentIfPossible(document),
+              { once: true },
+            );
+          }),
+        ),
+      );
 
     if (loadSignal.aborted) {
       return;
@@ -343,6 +342,8 @@ export function loadViewerDocumentEffect(
       const nextContentId = getCanonicalViewerContentEntityId(
         resolvedDocument.entity,
       );
+      const { searchParams, setSearchParams, onSavedContentEntityId } =
+        params.getLatestInputs();
       if (onSavedContentEntityId) {
         onSavedContentEntityId(nextContentId);
         return;

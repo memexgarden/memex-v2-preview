@@ -1,9 +1,11 @@
+import { Effect } from "effect";
 import type { YoutubeVideoInfo } from "@app/common/features/youtube/types";
 import type {
   YoutubeChannelImage,
   YoutubeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 
 function pickLargestYoutubeChannelImage(
   images: YoutubeVideoInfo["channel_thumbnail"],
@@ -22,42 +24,46 @@ function pickLargestYoutubeChannelImage(
   })[0];
 }
 
-export async function ensureYoutubeChannelSaved(params: {
+export function ensureYoutubeChannelSaved(params: {
   deps: FunctionHandlerDeps;
   metadata: Partial<YoutubeContentEntity>;
   videoInfo?: YoutubeVideoInfo | null;
-}): Promise<boolean> {
-  const channelId = params.metadata.channel_id?.trim();
-  if (!channelId) {
-    return false;
-  }
+}): Effect.Effect<boolean, unknown> {
+  const { deps, metadata, videoInfo } = params;
+  const channelId = metadata.channel_id?.trim();
+  if (!channelId) return Effect.succeed(false);
 
-  const existingChannel =
-    await params.deps.storage.pageInteractions.getContentEntityByExternalId(
-      channelId,
-      params.deps.userId ?? "",
+  return Effect.gen(function* () {
+    const existingChannel = yield* attempt(async () =>
+      deps.storage.pageInteractions.getContentEntityByExternalId(
+        channelId,
+        deps.userId ?? "",
+      ),
     );
-  if (existingChannel?.type === "youtubeChannel") {
-    return false;
-  }
+    if (existingChannel?.type === "youtubeChannel") return false;
 
-  const channelAvatar = pickLargestYoutubeChannelImage(
-    params.videoInfo?.channel_thumbnail,
-  );
-  const channelTitle = params.metadata.channel_title?.trim();
-  const saveResult = await params.deps.sharingRuntimeWorkflow.saveContentEntity(
-    {
-      data: {
-        type: "youtubeChannel",
-        external_id: channelId,
-        url: `https://www.youtube.com/channel/${channelId}`,
-        ...(channelTitle ? { title: channelTitle } : {}),
-        ...(channelAvatar ? { avatar: [channelAvatar] } : {}),
-      },
-      skipUserLibrary: true,
-      skipBilling: true,
-    },
-    params.deps,
-  );
-  return saveResult.isNew;
+    const channelAvatar = pickLargestYoutubeChannelImage(
+      videoInfo?.channel_thumbnail,
+    );
+    const channelTitle = metadata.channel_title?.trim();
+    const saved = yield* Effect.uninterruptible(
+      attempt(async () =>
+        deps.sharingRuntimeWorkflow.saveContentEntity(
+          {
+            data: {
+              type: "youtubeChannel",
+              external_id: channelId,
+              url: `https://www.youtube.com/channel/${channelId}`,
+              ...(channelTitle ? { title: channelTitle } : {}),
+              ...(channelAvatar ? { avatar: [channelAvatar] } : {}),
+            },
+            skipUserLibrary: true,
+            skipBilling: true,
+          },
+          deps,
+        ),
+      ),
+    );
+    return saved.isNew;
+  });
 }

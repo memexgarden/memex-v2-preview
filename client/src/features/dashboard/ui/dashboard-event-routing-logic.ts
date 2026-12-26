@@ -1,12 +1,21 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   routeDashboardEventCommands,
   type DashboardEventRouterHandlers,
+  type DashboardMentionRequest,
+  type EditorCommandRequest,
 } from "../utils/event-router";
 import type { DashboardInnerProps } from "../types";
 import { withDefaultInstantExecutePrompt } from "../utils/dashboard-instant-execute-prompt";
 import { normalizeDashboardEventWithDiagnostics } from "./dashboard-event-diagnostics";
+
+type RoutedEditorHandler<Request> = (
+  request: Request,
+  options: { navigationSignal: AbortSignal },
+) => void | Promise<void>;
 
 export interface DashboardEventRoutingInputs {
   dashboardContext: DashboardDisplayContext;
@@ -14,8 +23,8 @@ export interface DashboardEventRoutingInputs {
   canConsumeDashboardBack: boolean;
   openRoute: DashboardEventRouterHandlers["openRoute"];
   showNotes: DashboardEventRouterHandlers["showNotes"];
-  addMention: DashboardEventRouterHandlers["addMention"];
-  executeEditorCommand: DashboardEventRouterHandlers["executeEditorCommand"];
+  addMention: RoutedEditorHandler<DashboardMentionRequest>;
+  executeEditorCommand: RoutedEditorHandler<EditorCommandRequest>;
   viewNote: DashboardEventRouterHandlers["viewNote"];
   openSearchRoute: () => void;
   handleNotesRouteBack: (params: { openSearch: () => void }) => void;
@@ -78,31 +87,45 @@ export class DashboardEventRoutingLogic extends Logic<
     });
   }
 
-  private async routeEvent(
+  private routeEvent(
     event: Parameters<typeof withDefaultInstantExecutePrompt>[0],
   ): Promise<void> {
-    const eventWithDefaultPrompt = await withDefaultInstantExecutePrompt(
-      event,
-      this.deps.promptTemplates,
+    const { promptTemplates, services } = this.deps;
+    const signal = this.signal;
+    const handlers = this.getHandlers(signal);
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const eventWithDefaultPrompt = yield* Effect.tryPromise({
+          try: () => withDefaultInstantExecutePrompt(event, promptTemplates),
+          catch: (error) => error,
+        });
+        const commands = normalizeDashboardEventWithDiagnostics({
+          event: eventWithDefaultPrompt,
+          logger: services.logger,
+        });
+        const pending = signal.aborted
+          ? commands.filter(
+              ({ type }) =>
+                type === "executeEditorCommand" ||
+                type === "addMention" ||
+                type === "deleteNotesForSelector",
+            )
+          : commands;
+        yield* routeDashboardEventCommands(pending, handlers).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed dashboard event command even after the dashboard closes.
+              services.logger.error("Error routing dashboard event", { error }),
+            ),
+          ),
+        );
+      }),
     );
-    const commands = normalizeDashboardEventWithDiagnostics({
-      event: eventWithDefaultPrompt,
-      logger: this.deps.services.logger,
-    });
-    if (commands.length === 0) {
-      return;
-    }
-    try {
-      await routeDashboardEventCommands(commands, this.getHandlers());
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the requested dashboard command is logged also after the dashboard closes.
-      this.deps.services.logger.error("Error routing dashboard event", {
-        error,
-      });
-    }
   }
 
-  private getHandlers(): DashboardEventRouterHandlers {
+  private getHandlers(
+    navigationSignal: AbortSignal,
+  ): DashboardEventRouterHandlers {
     const inputs = this.currentInputs;
     return {
       openRoute: inputs.openRoute,
@@ -115,8 +138,9 @@ export class DashboardEventRoutingLogic extends Logic<
           openSearch: this.currentInputs.openSearchRoute,
         });
       },
-      addMention: inputs.addMention,
-      executeEditorCommand: inputs.executeEditorCommand,
+      addMention: (request) => inputs.addMention(request, { navigationSignal }),
+      executeEditorCommand: (request) =>
+        inputs.executeEditorCommand(request, { navigationSignal }),
       viewNote: inputs.viewNote,
       deleteNotesForSelector: inputs.deleteNotesForSelector,
     };

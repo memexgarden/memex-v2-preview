@@ -76,8 +76,7 @@ the local review requires both files to be updated: the agent writes them from
   `APP_STORE_CONNECT_API_KEY_BASE64`.
 - Android: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_JSON`.
-- Both: `EXPO_TOKEN`, `E2E_OPENROUTER_API_KEY`, and optionally
-  `E2E_STRIPE_SECRET_KEY`.
+- Both: `EXPO_TOKEN`, and optionally `E2E_STRIPE_SECRET_KEY`.
 
 ## Local mobile review
 
@@ -95,16 +94,19 @@ merge base of `origin/main`:
   changes have their own tests.
 - **Neither changed**: prints one line and passes.
 
-It also checks the store release notes when the fingerprint changed, and runs
+`pr:check` does not run this review, so a contributor needs no Mac. It names the
+review in its output when the branch changes one of these inputs.
+
+The review also checks the store release notes when the fingerprint changed, and runs
 `scripts/checks/check-share-receptor-paths.mjs`. That check fails when the
 share receptor imports a feature outside its pathspecs, so the list cannot
 silently miss a dependency.
 
 Builds and passes are cached in `.cache/local-mobile-review/`; `--fresh`
 reruns. The review needs an isolated E2E namespace
-(`pnpm run e2e:ns up <ns>`, default `mobile`) with `STRIPE_SECRET_KEY` and
-`OPENROUTER_API_KEY` in its `provider-keys.env` and a current web build, plus
-an iPhone simulator. When something is missing it fails and prints the
+(`pnpm run e2e:ns up <ns>`, default `mobile`) with
+`STRIPE_SECRET_KEY` in its `provider-keys.env` and a current web build, plus an
+iPhone simulator. When something is missing it fails and prints the
 command that fixes it.
 
 Reviews of several worktrees can run at the same time. Each one leases its own

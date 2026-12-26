@@ -91,6 +91,18 @@ const resolveSearchResultTagIds = (
     : resultTagIds != null && resultTagIds.length > 0
       ? resultTagIds
       : (resultTagIds ?? []);
+/** The cached entity of a result, or of the content that a selected result shows. */
+export const getHydratedSearchResultEntity = (
+  entity: SearchResultEntity,
+  contentEntitiesById: Record<string, ContentEntity>,
+): ContentEntity | undefined => {
+  const selectionContentId = (entity as SelectedSearchResultEntity)
+    .selectedResultContentId;
+  return (
+    contentEntitiesById[entity.id] ??
+    (selectionContentId ? contentEntitiesById[selectionContentId] : undefined)
+  );
+};
 export const getEffectiveSearchResultEntity = ({
   entity,
   hydratedEntity,
@@ -119,6 +131,14 @@ export const getEffectiveSearchResultEntity = ({
     tag_ids: resolveSearchResultTagIds(hydratedEntity.tag_ids, entity.tag_ids),
   } as SearchResultEntity;
 };
+export const getEffectiveSearchResultTagIds = (
+  entity: SearchResultEntity,
+  contentEntitiesById: Record<string, ContentEntity>,
+): NonNullable<SearchResultEntity["tag_ids"]> =>
+  resolveSearchResultTagIds(
+    getHydratedSearchResultEntity(entity, contentEntitiesById)?.tag_ids,
+    entity.tag_ids,
+  ) ?? [];
 const getSelectorTargetEntity = (
   selector: SelectorEntity,
 ): ContentEntity | undefined => {

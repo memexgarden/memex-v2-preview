@@ -10,7 +10,6 @@ import { getEntityShareTitle } from "./logic";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
 
 export const ResultCardTagPickerHost = ({
-  hasFullscreenTagPicker,
   tagPickerContentId,
   entity,
   shouldRenderTagPickerAsBottomSheet,
@@ -22,7 +21,6 @@ export const ResultCardTagPickerHost = ({
   dashboardViewType,
   state,
 }: {
-  hasFullscreenTagPicker: boolean;
   tagPickerContentId: string;
   entity: SearchResultEntity;
   shouldRenderTagPickerAsBottomSheet: boolean;
@@ -34,12 +32,11 @@ export const ResultCardTagPickerHost = ({
   dashboardViewType: DashboardViewType | undefined;
   state: ResultCardLogicState;
 }) =>
-  hasFullscreenTagPicker ? (
+  shouldRenderTagPickerAsBottomSheet ? (
     <LazyResultCardTagPickerOverlay
       contentId={tagPickerContentId}
       title={getEntityShareTitle(entity)}
-      fullscreen
-      renderAsBottomSheet={shouldRenderTagPickerAsBottomSheet}
+      renderAsBottomSheet
       bottomSheetPortalContainer={mobileActionSheetPortalContainer}
       portalContainer={hasShadowRoot ? "shadow-root" : "document-body"}
       onClose={() => logic.closeTagPicker()}
@@ -58,7 +55,7 @@ export const ResultCardTagPickerHost = ({
     <LazyResultCardTagPicker
       contentIds={[tagPickerContentId]}
       targetRef={state.resolvedTagPickerTarget}
-      placement={state.resolvedTagPickerPlacement}
+      placement="left-start"
       onEscape={() => logic.closeTagPicker()}
       onSurfaceElementChange={logic.setTagPickerSurfaceElement}
       errorHandling={bgModules?.errorHandling}

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   AI_RUNTIME_EXECUTION_SPEEDS,
@@ -13,6 +14,7 @@ import {
   type AiRuntimeTaskKind,
   type AiRuntimeTaskSelection,
 } from "@app/common/features/ai-runtime/services/types";
+import { attempt } from "../../core/utils/attempt";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 
 export function isTaskKind(value: string): value is AiRuntimeTaskKind {
@@ -122,11 +124,11 @@ interface ExecutionRequestDeps {
   createForTask(
     userId: string,
     taskKind: AiRuntimeTaskKind,
-    prepareRequest: () => Promise<{
-      request: AiExecutionRequest;
-      connection: AiRuntimeConnection;
-    }>,
-  ): Promise<AiExecution>;
+    prepareRequest: Effect.Effect<
+      { request: AiExecutionRequest; connection: AiRuntimeConnection },
+      unknown
+    >,
+  ): Effect.Effect<AiExecution, unknown>;
   resolveForExecution(params: {
     userId: string;
     taskKind: AiRuntimeTaskKind;
@@ -135,12 +137,15 @@ interface ExecutionRequestDeps {
     requestedThinkingLevel?: string;
     requestedSpeed?: AiRuntimeExecutionSpeed;
     persistPreference: boolean;
-  }): Promise<{
-    selection: AiRuntimeTaskSelection;
-    thinkingLevel?: string;
-    speed: AiRuntimeExecutionSpeed;
-    fastServiceTier?: string;
-  }>;
+  }): Effect.Effect<
+    {
+      selection: AiRuntimeTaskSelection;
+      thinkingLevel?: string;
+      speed: AiRuntimeExecutionSpeed;
+      fastServiceTier?: string;
+    },
+    unknown
+  >;
 }
 
 export class ExecutionRequestLogic extends Logic<
@@ -155,7 +160,7 @@ export class ExecutionRequestLogic extends Logic<
     userId: string,
     executionId: string,
     options?: { includeLastEventSequence?: boolean },
-  ): Promise<AiExecution> {
+  ): Effect.Effect<AiExecution, unknown> {
     return this.deps.storage.getExecution(userId, executionId, options);
   }
 
@@ -163,37 +168,37 @@ export class ExecutionRequestLogic extends Logic<
     userId: string;
     taskKind: AiRuntimeTaskKind;
     body: Partial<AiExecutionStartRequest>;
-  }): Promise<AiExecution> {
+  }): Effect.Effect<AiExecution, unknown> {
     const { userId, taskKind, body } = params;
-    const requestedSpeed = parseExecutionSpeed(body.metadata?.speed);
-    return this.deps.createForTask(userId, taskKind, async () => {
-      const { selection, thinkingLevel, speed, fastServiceTier } =
-        await this.deps.resolveForExecution({
+    const { model, thinkingLevel, speed } = body.metadata ?? {};
+    return Effect.gen({ self: this }, function* () {
+      const requestedSpeed = yield* attempt(() => parseExecutionSpeed(speed));
+      const prepareRequest = Effect.gen({ self: this }, function* () {
+        const { selection, ...options } = yield* this.deps.resolveForExecution({
           persistPreference: true,
           userId,
           taskKind,
           requestedConnectionId: body.connectionId,
-          requestedModel:
-            typeof body.metadata?.model === "string"
-              ? body.metadata.model
-              : undefined,
+          requestedModel: typeof model === "string" ? model : undefined,
           requestedThinkingLevel:
-            typeof body.metadata?.thinkingLevel === "string"
-              ? body.metadata.thinkingLevel
-              : undefined,
+            typeof thinkingLevel === "string" ? thinkingLevel : undefined,
           requestedSpeed,
         });
-      return {
-        request: normalizeExecutionRequest(body, {
-          userId,
-          connectionId: selection.connection.id,
-          modelId: selection.modelId,
-          thinkingLevel,
-          speed,
-          fastServiceTier,
-        }),
-        connection: selection.connection,
-      };
+        const { connection, modelId } = selection;
+        const request = yield* attempt(() =>
+          normalizeExecutionRequest(body, {
+            userId,
+            connectionId: connection.id,
+            modelId,
+            ...options,
+          }),
+        );
+        return { request, connection };
+      });
+      // A run that is saved must also start, so only its preparation can stop.
+      return yield* Effect.uninterruptibleMask((restore) =>
+        this.deps.createForTask(userId, taskKind, restore(prepareRequest)),
+      );
     });
   }
 }

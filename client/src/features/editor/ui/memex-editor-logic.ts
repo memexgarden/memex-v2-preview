@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { Content, Editor } from "@tiptap/react";
 import { hasFocusElsewhere } from "@/features/core/utils/has-focus-elsewhere";
@@ -20,7 +22,7 @@ import type {
 } from "../types";
 import { createEditorActions } from "../utils/editor-actions";
 import { isAskAiDebugEnabled } from "../utils/ask-ai-debug";
-import { runPendingEditorCommands } from "../utils/editor-bootstrap";
+import { runPendingEditorCommandsEffect } from "../utils/editor-bootstrap";
 import { runEditorCommand } from "../utils/editor-commands";
 import { createEditorRef } from "../utils/editor-ref";
 import { showInputsInEditor } from "../utils/editor-input-sync";
@@ -71,7 +73,6 @@ export class MemexEditorLogic extends Logic<
     isSoftwareKeyboardOpen: () => this.softwareKeyboard?.isOpen() === true,
     confirmEdit: (options) => this.confirmEdit(options),
   });
-  hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
   private softwareKeyboard: ReturnType<
     typeof observeComposerSoftwareKeyboard
@@ -130,8 +131,7 @@ export class MemexEditorLogic extends Logic<
         },
       }),
     );
-    if (!this.hasInitialized && this.currentInputs.events) {
-      this.hasInitialized = true;
+    if (this.currentInputs.events) {
       this.listen(this.currentInputs.events, this.popups.handleSuggestionEvent);
     }
   }
@@ -344,6 +344,9 @@ export class MemexEditorLogic extends Logic<
   }
 
   executeEditorCommand = (request: EditorCommandRequest): Promise<boolean> =>
+    runBoundaryEffect(this.commandEffect(request));
+
+  private readonly commandEffect = (request: EditorCommandRequest) =>
     runEditorCommand(this.editorContext, {
       request,
       actions: this.actions,
@@ -410,24 +413,35 @@ export class MemexEditorLogic extends Logic<
       await this.editorBootstrapPromise;
     }
     if (signal.aborted) return;
-    this.setEditor(editor);
-    this.registerEditorRef();
-    this.editorBootstrapPromise = this.executeTask(
-      "bootstrapEditor",
-      async () => {
-        try {
-          await this.drainPendingEditorCommands(editor, signal);
-        } finally {
-          if (!signal.aborted) {
-            this.setState({
-              isInitialCommandBootstrapComplete: true,
-            });
-            this.currentInputs.onEditorReady?.(editor);
-          }
-        }
-      },
+    this.editorBootstrapPromise = this.executeTask("bootstrapEditor", () =>
+      this.bootstrapEditor(editor, signal),
     );
     await this.editorBootstrapPromise;
+  }
+
+  /**
+   * Rule W: the page can close as soon as the editor is ready, and the queued
+   * commands must still leave the queue.
+   */
+  private bootstrapEditor(
+    editor: Editor,
+    signal: AbortSignal,
+  ): Effect.Effect<void> {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.setEditor(editor);
+        this.registerEditorRef();
+        yield* this.drainPendingEditorCommands(editor, signal);
+      }).pipe(
+        Effect.onExit(() =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.setState({ isInitialCommandBootstrapComplete: true });
+            this.currentInputs.onEditorReady?.(editor);
+          }),
+        ),
+      ),
+    );
   }
 
   private notifyInitialDisplayReady() {
@@ -438,12 +452,12 @@ export class MemexEditorLogic extends Logic<
   }
 
   private drainPendingEditorCommands(editor: Editor, signal: AbortSignal) {
-    return runPendingEditorCommands(this.editorContext, {
+    return runPendingEditorCommandsEffect(this.editorContext, {
       editor,
       signal,
       initialCommand: this.initialDocumentCommand,
       getEditorWrapper: () => this.editorWrapper,
-      executeCommand: this.executeEditorCommand,
+      executeCommand: this.commandEffect,
       onDisplayReady: () => this.notifyInitialDisplayReady(),
     });
   }
@@ -507,6 +521,5 @@ export class MemexEditorLogic extends Logic<
   getEditorId = this.actions.getEditorId;
   updateReferenceNodeAttrs = this.actions.updateReferenceNodeAttrs;
   insertAndUploadImage = this.actions.insertAndUploadImage;
-  insertImageFromBase64 = this.actions.insertImageFromBase64;
   trimEditorContent = trimEditorContent;
 }

@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { EntitlementsCheckoutLogic } from "../../entitlements/logic/entitlements-checkout-logic";
 import type { UsersAccountLogic } from "../../users/types";
 import { getEnv } from "../utils/env";
@@ -13,7 +12,7 @@ export function createCheckoutWorkflow(deps: {
   catalog: BillingCatalogConfig;
   webAppOrigin: string;
 }): EntitlementsFunctionWorkflowDeps["checkoutWorkflow"] {
-  const logic = new EntitlementsCheckoutLogic({
+  return new EntitlementsCheckoutLogic({
     storage: deps.storage,
     services: deps.services,
     users: deps.users,
@@ -23,11 +22,4 @@ export function createCheckoutWorkflow(deps: {
       webAppOrigin: deps.webAppOrigin,
     },
   });
-
-  return {
-    checkout: (params) => Effect.runPromise(logic.checkout(params)),
-    openCheckoutLink: (token) =>
-      Effect.runPromise(logic.openCheckoutLink(token)),
-    getSavedCard: (userId) => logic.getSavedCard(userId),
-  };
 }

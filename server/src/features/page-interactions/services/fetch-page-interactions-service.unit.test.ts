@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { backendLogger } from "../../core/live/backend-logger";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
@@ -14,12 +15,14 @@ it("reports an outbound header timeout as a PDF gateway timeout", async () => {
     },
   });
   await expect(
-    service.fetchPdfSource({
-      url: "https://example.com/document.pdf",
-      rangeHeader: null,
-      timeoutMs: 100,
-      maxResponseBytes: 1024,
-    }),
+    runBoundaryEffect(
+      service.fetchPdfSource({
+        url: "https://example.com/document.pdf",
+        rangeHeader: null,
+        timeoutMs: 100,
+        maxResponseBytes: 1024,
+      }),
+    ),
   ).rejects.toMatchObject({ status: 504 });
 });
 
@@ -127,4 +130,76 @@ it("sends no refused destination to Firecrawl", async () => {
     ),
   ).rejects.toThrow("Blocked outbound destination");
   expect(scrape).not.toHaveBeenCalled();
+});
+
+type FetchOutbound = ConstructorParameters<
+  typeof FetchPageInteractionsService
+>[0]["fetchOutboundResponse"];
+
+const createService = (fetchOutboundResponse: FetchOutbound) =>
+  new FetchPageInteractionsService({
+    fetch,
+    logger: { ...backendLogger, warn: () => undefined },
+    firecrawl: { apiKey: "", baseUrl: "", maxConcurrency: 1 },
+    fetchOutboundResponse,
+  });
+const page = {
+  url: "https://example.com/",
+  headers: {},
+  timeoutMs: 1_000,
+};
+
+it.each<
+  [
+    string,
+    (service: FetchPageInteractionsService) => Effect.Effect<unknown, unknown>,
+  ]
+>([
+  ["page download", (service) => service.fetchPublicUrlResponse(page)],
+  ["redirect", (service) => service.fetchRedirectResponse(page.url)],
+  ["feed request", (service) => service.fetchFeedCandidate(page.url, "GET")],
+])("ends a %s when its caller stops", async (_name, request) => {
+  const stop = new AbortController();
+  const signals: AbortSignal[] = [];
+  const service = createService((_url, { signal }) => {
+    signals.push(signal!);
+    return new Promise((_resolve, reject) => {
+      signal!.addEventListener("abort", () => reject(signal!.reason));
+    });
+  });
+
+  const result = runBoundaryEffect(request(service), { signal: stop.signal });
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  stop.abort();
+
+  await expect(result).rejects.toThrow("Request cancelled");
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
+});
+
+it("does not download a page again when its caller stops during the wait", async () => {
+  const stop = new AbortController();
+  const download = vi.fn(async () => new Response(null, { status: 503 }));
+
+  const result = runBoundaryEffect(
+    createService(download).fetchPublicUrlResponse(page),
+    { signal: stop.signal },
+  );
+  await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  stop.abort();
+
+  await expect(result).rejects.toThrow("Request cancelled");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(download).toHaveBeenCalledTimes(1);
+});
+
+it("downloads a page a second time after a retryable answer", async () => {
+  const answers = [new Response(null, { status: 503 }), new Response("page")];
+  const { response, bytes } = await runBoundaryEffect(
+    createService(async () => answers.shift()!).fetchPublicUrlResponse(page),
+  );
+
+  expect(response.status).toBe(200);
+  expect(new TextDecoder().decode(bytes)).toBe("page");
+  expect(answers).toEqual([]);
 });

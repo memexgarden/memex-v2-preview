@@ -6,19 +6,28 @@ type LogicInputs = ConstructorParameters<
 >[0]["initialInputs"];
 
 /** An overlay on a parsed clippings file. `finishSave` ends the save. */
-function setup() {
+function setup(readSavedBooks: () => unknown[] = () => []) {
   let finishSave = () => {};
   const steps: string[] = [];
-  const saveLastManualImportStartedAt = vi.fn(async () => {});
+  const saveLastManualImport = vi.fn(async () => {});
   const emitDetached = vi.fn();
   const onClose = vi.fn();
+  const cacheWrites = vi.fn();
+  const globalState: { contentEntities: object; user?: { id: string } } = {
+    contentEntities: {},
+    user: { id: "user-a" },
+  };
   const uiContext = {
     events: { emitDetached },
-    bgModules: { kindleClippingsTool: { saveLastManualImportStartedAt } },
+    bgModules: {
+      pageInteractions: {},
+      errorHandling: { events: { emitDetached: vi.fn() } },
+      kindleClippingsTool: { saveLastManualImport },
+    },
     globalLogic: {
-      state: { contentEntities: {} },
+      state: globalState,
       addContentEntitiesAndReferencesToCache: () => {},
-      addContentEntitiesToCache: () => {},
+      addContentEntitiesToCache: cacheWrites,
       runWithTabBlocking: (run: () => Promise<void>) => run(),
     },
     uiCapabilities: {
@@ -28,6 +37,7 @@ function setup() {
             contentEntities: [],
             referencesByContentEntityId: {},
             skippedBooks: [],
+            skippedBookKeys: ["skipped"],
             importContentEntityIds: [],
           }),
           formatSkippedBooksMessage: () => null,
@@ -36,7 +46,7 @@ function setup() {
               steps.push("save");
               finishSave = resolve;
             }),
-          updateDashboardImportContentEntitySaveState: () => [],
+          updateDashboardImportContentEntitySaveState: readSavedBooks,
         }),
       },
     },
@@ -44,7 +54,7 @@ function setup() {
   const inputs = {
     sourceText: "clippings",
     manualImportStartedAt: 2_000,
-    previousManualImportStartedAt: 1_000,
+    previousManualImport: { startedAt: 1_000, skippedBookKeys: [] },
     uiContext,
     onClose,
     tool: { getBookMetadataForStorage: () => [] },
@@ -63,8 +73,15 @@ function setup() {
     logic,
     steps,
     onClose,
+    cacheWrites,
+    signOut: () => {
+      delete globalState.user;
+    },
+    switchAccount: () => {
+      globalState.user = { id: "user-b" };
+    },
     emitDetached,
-    saveLastManualImportStartedAt,
+    saveLastManualImport,
     finishSave: () => finishSave(),
   };
 }
@@ -88,8 +105,86 @@ describe("DashboardKindleClippingsImportOverlayLogic", () => {
     overlay.finishSave();
     await imported;
 
-    expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledWith(2_000);
+    expect(overlay.saveLastManualImport).toHaveBeenCalledWith({
+      userId: "user-a",
+      startedAt: 2_000,
+      skippedBookKeys: ["skipped"],
+    });
     expect(overlay.onClose).not.toHaveBeenCalled();
     expect(overlay.emitDetached).not.toHaveBeenCalled();
   });
+});
+
+it("does not submit the same clippings import again after a restart", async () => {
+  const overlay = setup();
+  await overlay.logic.initialize();
+  const imported = overlay.logic.handleImport();
+  await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+  await overlay.logic.cleanup();
+  overlay.finishSave();
+  await imported;
+  await overlay.logic.initialize();
+  const second = overlay.logic.handleImport();
+  expect(overlay.logic.state.saveState).not.toBe("running");
+  await second;
+  expect(overlay.steps.filter((step) => step === "save")).toHaveLength(1);
+  expect(overlay.saveLastManualImport).toHaveBeenCalledTimes(1);
+});
+
+it("shows the error and allows a retry when the saved books cannot be read", async () => {
+  const overlay = setup(() => {
+    throw new Error("A saved book has no content");
+  });
+  await overlay.logic.initialize();
+  for (const saves of [1, 2]) {
+    const imported = overlay.logic.handleImport();
+    await vi.waitFor(() =>
+      expect(overlay.steps.filter((step) => step === "save")).toHaveLength(
+        saves,
+      ),
+    );
+    overlay.finishSave();
+    await imported;
+  }
+
+  expect(overlay.logic.state).toMatchObject({
+    saveState: "error",
+    saveError: "A saved book has no content",
+  });
+  expect(overlay.emitDetached).toHaveBeenLastCalledWith({
+    type: "showError",
+    errorCategory: "red",
+    message: "A saved book has no content",
+  });
+  expect(overlay.onClose).not.toHaveBeenCalled();
+});
+
+it("finishes an import after an account change and shows nothing to the next account", async () => {
+  const overlay = setup();
+  await overlay.logic.initialize();
+  const imported = overlay.logic.handleImport();
+  await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+
+  overlay.switchAccount();
+  overlay.finishSave();
+  await imported;
+
+  expect(overlay.logic.state.saveState).toBe("success");
+  expect(overlay.saveLastManualImport).toHaveBeenCalledWith({
+    userId: "user-a",
+    startedAt: 2_000,
+    skippedBookKeys: ["skipped"],
+  });
+  expect(overlay.cacheWrites).not.toHaveBeenCalled();
+  expect(overlay.emitDetached).not.toHaveBeenCalled();
+});
+
+it("stops before saving if the account signed out before import", async () => {
+  const overlay = setup();
+  await overlay.logic.initialize();
+  overlay.signOut();
+  await overlay.logic.handleImport();
+  expect(overlay.steps).not.toContain("save");
+  expect(overlay.logic.state.saveError).toContain("Your account changed");
+  expect(overlay.saveLastManualImport).not.toHaveBeenCalled();
 });

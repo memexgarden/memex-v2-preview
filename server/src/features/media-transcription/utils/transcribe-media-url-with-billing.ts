@@ -1,5 +1,7 @@
+import { Effect, Result } from "effect";
 import type { BackendServicesModules } from "../../core/types";
 import type {
+  MediaTranscriptionOptions,
   MediaTranscriptionResponse,
   MediaTranscriptionDeps,
   MediaTranscriptionBilling,
@@ -64,13 +66,6 @@ function shouldRetryDirectXaiAfterMediaServiceError(url: string): boolean {
   return !/\.m3u8(?:$|\?)/i.test(url);
 }
 
-async function transcribeDirectXaiSpeakerId(params: {
-  deps: MediaTranscriptionDeps;
-  url: string;
-}): Promise<MediaTranscriptionResponse> {
-  return params.deps.services.xaiSpeechToText.transcribeMediaUrl(params.url);
-}
-
 function getMediaDurationSeconds(
   mediaDurationMs: number | null | undefined,
 ): number | undefined {
@@ -99,7 +94,11 @@ function getTranscriptionDurationSeconds(transcription: {
   return Math.max(...segmentEnds);
 }
 
-export async function transcribeMediaUrlWithBilling(params: {
+/**
+ * A stop ends the provider call. From the provider's answer on, the charge
+ * is completed first, so a transcript that is paid for is never unbilled.
+ */
+export function transcribeMediaUrlWithBilling(params: {
   deps: MediaTranscriptionDeps;
   url: string;
   redactMediaUrlFromTrace?: boolean;
@@ -113,328 +112,232 @@ export async function transcribeMediaUrlWithBilling(params: {
     processingRequestId: string;
     mediaKey: string;
   };
-}): Promise<MediaTranscriptionResponse> {
-  let transcription: MediaTranscriptionResponse;
+}): Effect.Effect<MediaTranscriptionResponse, unknown> {
+  return Effect.uninterruptible(transcribeAndCharge(params));
+}
+
+function transcribeAndCharge(
+  params: Parameters<typeof transcribeMediaUrlWithBilling>[0],
+): Effect.Effect<MediaTranscriptionResponse, unknown> {
+  const { mediaTranscription, xaiSpeechToText } = params.deps.services;
+  const callMediaService = (options: MediaTranscriptionOptions) =>
+    Effect.interruptible(
+      mediaTranscription.transcribeMediaUrl(params.url, options),
+    );
+  const callXai = () =>
+    Effect.interruptible(xaiSpeechToText.transcribeMediaUrl(params.url));
+  const { billing } = params;
+  const { backendSentry, logger } = params.deps.services;
   const traceUrl = params.redactMediaUrlFromTrace ? undefined : params.url;
   const mediaDurationSeconds = getMediaDurationSeconds(params.mediaDurationMs);
-  const transcriptionProvider =
-    params.transcriptionProvider ??
-    (params.transcriptionQuality
-      ? getTranscriptionProviderForQuality(params.transcriptionQuality, {
-          speakerId: params.speakerId,
-        })
-      : undefined);
-  const mediaServiceRequestTimeoutMs = getMediaTranscriptionRequestTimeoutMs({
-    speakerId: params.speakerId,
-    mediaDurationMs: params.mediaDurationMs,
-  });
-
-  if (params.billing?.userId && (!params.deps.storage || !params.deps.db)) {
-    throw new Error("Transcription billing dependencies are unavailable");
-  }
-  const transcriptionCharge = params.billing?.userId
-    ? await params.deps.mediaEnrichmentWorkflow.prepareTranscriptionCharge({
-        transcriptionQuality:
-          params.transcriptionQuality ??
-          (transcriptionProvider === "elevenlabs"
-            ? "premium"
-            : params.speakerId === true
-              ? "standard"
-              : "cheap"),
-        speakerId: params.speakerId,
-        userId: params.billing.userId,
-        durationSeconds: mediaDurationSeconds,
-        action: params.billing.action,
-        details: {
-          ...params.billing.details,
-          transcriptionUrl: params.url,
-        },
-      })
-    : null;
-
-  if (transcriptionProvider) {
+  const log = (message: string, details: Record<string, unknown>) =>
     logTranscriptionBackend(
-      params.deps.services.logger,
+      logger,
       params.deps.mediaTranscriptionTimingLogs,
-      "starting selected media transcription service",
+      message,
       {
-        billingAction: params.billing?.action,
+        billingAction: billing?.action,
         mediaDurationMs: params.mediaDurationMs,
         mediaDurationSeconds,
-        transcriptionProvider,
-        url: traceUrl,
+        ...details,
       },
     );
-    const startedAt = Date.now();
-    transcription =
-      await params.deps.services.mediaTranscription.transcribeMediaUrl(
-        params.url,
-        {
-          transcriptionProvider,
-          ...(transcriptionCharge?.elevenLabsApiKey
-            ? {
-                elevenLabsApiKey: transcriptionCharge.elevenLabsApiKey,
-              }
-            : {}),
-          ...(params.speakerId === true ? { speakerId: true } : {}),
-          mediaMimeType: params.mediaMimeType,
-          requestTimeoutMs: mediaServiceRequestTimeoutMs,
-          ...(params.transcriptionProgress
-            ? { progress: params.transcriptionProgress }
-            : {}),
-        },
+  const captureProviderError = (context: string, error: unknown) =>
+    backendSentry.captureException(error, {
+      context,
+      extras: {
+        url: params.url,
+        billingAction: billing?.action,
+        userId: billing?.userId,
+        mediaDurationMs: params.mediaDurationMs,
+        mediaDurationSeconds,
+      },
+    });
+  const traceError = (error: unknown) =>
+    params.redactMediaUrlFromTrace ? undefined : getErrorMessage(error);
+  /** Logs how long the call took and how it ended. */
+  const timed = (
+    messages: { started: string; completed: string; failed?: string },
+    call: Effect.Effect<MediaTranscriptionResponse, unknown>,
+    details: Record<string, unknown> = {},
+  ) =>
+    Effect.gen(function* () {
+      log(messages.started, { ...details, url: traceUrl });
+      const startedAt = Date.now();
+      const transcription = yield* call.pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (messages.failed) {
+              log(messages.failed, {
+                elapsedMs: Date.now() - startedAt,
+                error: traceError(error),
+              });
+            }
+          }),
+        ),
       );
-    logTranscriptionBackend(
-      params.deps.services.logger,
-      params.deps.mediaTranscriptionTimingLogs,
-      "completed selected media transcription service",
-      {
-        billingAction: params.billing?.action,
+      log(messages.completed, {
+        ...details,
         elapsedMs: Date.now() - startedAt,
-        mediaDurationMs: params.mediaDurationMs,
-        mediaDurationSeconds,
         segmentCount: transcription.segments?.length ?? 0,
-        transcriptionProvider,
-      },
-    );
-  } else if (params.speakerId === true) {
+      });
+      return transcription;
+    });
+  const serviceOptions = {
+    mediaMimeType: params.mediaMimeType,
+    requestTimeoutMs: getMediaTranscriptionRequestTimeoutMs({
+      speakerId: params.speakerId,
+      mediaDurationMs: params.mediaDurationMs,
+    }),
+    ...(params.transcriptionProgress
+      ? { progress: params.transcriptionProgress }
+      : {}),
+  };
+
+  const transcribeSpeakers = Effect.gen(function* () {
     if (
       shouldUseDirectXaiSpeechToText({
         mediaDurationMs: params.mediaDurationMs,
       })
     ) {
-      const startedAt = Date.now();
-      logTranscriptionBackend(
-        params.deps.services.logger,
-        params.deps.mediaTranscriptionTimingLogs,
-        "starting direct xAI speaker-id transcription",
+      return yield* timed(
         {
-          billingAction: params.billing?.action,
-          mediaDurationMs: params.mediaDurationMs,
-          mediaDurationSeconds,
-          url: traceUrl,
+          started: "starting direct xAI speaker-id transcription",
+          completed: "completed direct xAI speaker-id transcription",
+          failed:
+            "direct xAI speaker-id transcription failed; falling back to media transcription service",
         },
+        callXai(),
+      ).pipe(
+        Effect.catch((error) => {
+          captureProviderError("xai-speech-to-text-fallback", error);
+          return callMediaService({ ...serviceOptions, speakerId: true });
+        }),
       );
-      try {
-        transcription = await transcribeDirectXaiSpeakerId({
-          deps: params.deps,
-          url: params.url,
-        });
-        logTranscriptionBackend(
-          params.deps.services.logger,
-          params.deps.mediaTranscriptionTimingLogs,
-          "completed direct xAI speaker-id transcription",
-          {
-            billingAction: params.billing?.action,
-            elapsedMs: Date.now() - startedAt,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-            segmentCount: transcription.segments?.length ?? 0,
-          },
-        );
-      } catch (error) {
-        logTranscriptionBackend(
-          params.deps.services.logger,
-          params.deps.mediaTranscriptionTimingLogs,
-          "direct xAI speaker-id transcription failed; falling back to media transcription service",
-          {
-            billingAction: params.billing?.action,
-            elapsedMs: Date.now() - startedAt,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-            error: params.redactMediaUrlFromTrace
-              ? undefined
-              : getErrorMessage(error),
-          },
-        );
-        params.deps.services.backendSentry.captureException(error, {
-          context: "xai-speech-to-text-fallback",
-          extras: {
-            url: params.url,
-            billingAction: params.billing?.action,
-            userId: params.billing?.userId,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-          },
-        });
-        transcription =
-          await params.deps.services.mediaTranscription.transcribeMediaUrl(
-            params.url,
-            {
-              speakerId: true,
-              mediaMimeType: params.mediaMimeType,
-              requestTimeoutMs: mediaServiceRequestTimeoutMs,
-              ...(params.transcriptionProgress
-                ? { progress: params.transcriptionProgress }
-                : {}),
-            },
-          );
-      }
-    } else {
-      logTranscriptionBackend(
-        params.deps.services.logger,
-        params.deps.mediaTranscriptionTimingLogs,
-        "starting media transcription service speaker-id transcription",
+    }
+
+    const read = yield* Effect.result(
+      timed(
         {
-          billingAction: params.billing?.action,
-          mediaDurationMs: params.mediaDurationMs,
-          mediaDurationSeconds,
-          url: traceUrl,
+          started:
+            "starting media transcription service speaker-id transcription",
+          completed:
+            "completed media transcription service speaker-id transcription",
+          failed: "media transcription service speaker-id transcription failed",
         },
-      );
-      const startedAt = Date.now();
-      try {
-        transcription =
-          await params.deps.services.mediaTranscription.transcribeMediaUrl(
-            params.url,
-            {
-              speakerId: true,
-              mediaMimeType: params.mediaMimeType,
-              requestTimeoutMs: mediaServiceRequestTimeoutMs,
-              ...(params.transcriptionProgress
-                ? { progress: params.transcriptionProgress }
-                : {}),
-            },
-          );
-        logTranscriptionBackend(
-          params.deps.services.logger,
-          params.deps.mediaTranscriptionTimingLogs,
-          "completed media transcription service speaker-id transcription",
-          {
-            billingAction: params.billing?.action,
-            elapsedMs: Date.now() - startedAt,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-            segmentCount: transcription.segments?.length ?? 0,
-          },
-        );
-      } catch (error) {
-        logTranscriptionBackend(
-          params.deps.services.logger,
-          params.deps.mediaTranscriptionTimingLogs,
-          "media transcription service speaker-id transcription failed",
-          {
-            billingAction: params.billing?.action,
-            elapsedMs: Date.now() - startedAt,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-            error: params.redactMediaUrlFromTrace
-              ? undefined
-              : getErrorMessage(error),
-          },
-        );
-        params.deps.services.backendSentry.captureException(error, {
-          context: "media-transcription-speaker-id-error",
-          extras: {
-            url: params.url,
-            billingAction: params.billing?.action,
-            userId: params.billing?.userId,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-          },
-        });
-
-        if (!shouldRetryDirectXaiAfterMediaServiceError(params.url)) {
-          throw error;
-        }
-
-        const fallbackStartedAt = Date.now();
-        logTranscriptionBackend(
-          params.deps.services.logger,
-          params.deps.mediaTranscriptionTimingLogs,
+        callMediaService({ ...serviceOptions, speakerId: true }),
+      ),
+    );
+    if (Result.isSuccess(read)) return read.success;
+    const error = read.failure;
+    captureProviderError("media-transcription-speaker-id-error", error);
+    if (!shouldRetryDirectXaiAfterMediaServiceError(params.url)) {
+      return yield* Effect.fail(error);
+    }
+    return yield* timed(
+      {
+        started:
           "retrying direct xAI speaker-id transcription after media service failure",
-          {
-            billingAction: params.billing?.action,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-            url: traceUrl,
-          },
-        );
-        try {
-          transcription = await transcribeDirectXaiSpeakerId({
-            deps: params.deps,
-            url: params.url,
-          });
-        } catch (fallbackError) {
-          throw new Error(
-            `Media transcription service speaker-id failed (${getErrorMessage(error)}); direct xAI speaker-id retry failed (${getErrorMessage(fallbackError)})`,
-          );
-        }
-        logTranscriptionBackend(
-          params.deps.services.logger,
-          params.deps.mediaTranscriptionTimingLogs,
+        completed:
           "completed direct xAI speaker-id retry after media service failure",
-          {
-            billingAction: params.billing?.action,
-            elapsedMs: Date.now() - fallbackStartedAt,
-            mediaDurationMs: params.mediaDurationMs,
-            mediaDurationSeconds,
-            segmentCount: transcription.segments?.length ?? 0,
-          },
-        );
-      }
-    }
-  } else {
-    logTranscriptionBackend(
-      params.deps.services.logger,
-      params.deps.mediaTranscriptionTimingLogs,
-      "starting media transcription service transcription",
-      {
-        billingAction: params.billing?.action,
-        mediaDurationMs: params.mediaDurationMs,
-        mediaDurationSeconds,
-        url: traceUrl,
       },
+      callXai(),
+    ).pipe(
+      Effect.mapError(
+        (fallbackError) =>
+          new Error(
+            `Media transcription service speaker-id failed (${getErrorMessage(error)}); direct xAI speaker-id retry failed (${getErrorMessage(fallbackError)})`,
+          ),
+      ),
     );
-    const startedAt = Date.now();
-    transcription =
-      await params.deps.services.mediaTranscription.transcribeMediaUrl(
-        params.url,
-        {
-          mediaMimeType: params.mediaMimeType,
-          requestTimeoutMs: mediaServiceRequestTimeoutMs,
-          ...(params.transcriptionProgress
-            ? { progress: params.transcriptionProgress }
-            : {}),
-        },
+  });
+
+  return Effect.gen(function* () {
+    const transcriptionProvider =
+      params.transcriptionProvider ??
+      (params.transcriptionQuality
+        ? getTranscriptionProviderForQuality(params.transcriptionQuality, {
+            speakerId: params.speakerId,
+          })
+        : undefined);
+    if (billing?.userId && (!params.deps.storage || !params.deps.db)) {
+      return yield* Effect.fail(
+        new Error("Transcription billing dependencies are unavailable"),
       );
-    logTranscriptionBackend(
-      params.deps.services.logger,
-      params.deps.mediaTranscriptionTimingLogs,
-      "completed media transcription service transcription",
-      {
-        billingAction: params.billing?.action,
-        elapsedMs: Date.now() - startedAt,
-        mediaDurationMs: params.mediaDurationMs,
-        mediaDurationSeconds,
-        segmentCount: transcription.segments?.length ?? 0,
-      },
-    );
-  }
-
-  const hasTranscript =
-    (transcription.segments?.length ?? 0) > 0 ||
-    Boolean(transcription.text?.trim());
-  if (transcriptionCharge && hasTranscript) {
-    try {
-      await transcriptionCharge.complete({
-        transcribedDurationSeconds: Math.max(
-          transcription.transcription_info?.duration ?? 0,
-          getTranscriptionDurationSeconds(transcription),
-        ),
-      });
-    } catch (error) {
-      // The transcript is kept: failing here would throw away work the
-      // provider has already been paid for.
-      params.deps.services.backendSentry.captureException(error, {
-        context: "transcription-charge",
-        extras: {
-          billingAction: params.billing?.action,
-          userId: params.billing?.userId,
-        },
-      });
     }
-  }
+    const charge = billing?.userId
+      ? yield* params.deps.mediaEnrichmentWorkflow.prepareTranscriptionCharge({
+          transcriptionQuality:
+            params.transcriptionQuality ??
+            (transcriptionProvider === "elevenlabs"
+              ? "premium"
+              : params.speakerId === true
+                ? "standard"
+                : "cheap"),
+          speakerId: params.speakerId,
+          userId: billing.userId,
+          durationSeconds: mediaDurationSeconds,
+          action: billing.action,
+          details: { ...billing.details, transcriptionUrl: params.url },
+        })
+      : null;
 
-  return transcription;
+    let transcription: MediaTranscriptionResponse;
+    if (transcriptionProvider) {
+      transcription = yield* timed(
+        {
+          started: "starting selected media transcription service",
+          completed: "completed selected media transcription service",
+        },
+        callMediaService({
+          ...serviceOptions,
+          transcriptionProvider,
+          ...(charge?.elevenLabsApiKey
+            ? { elevenLabsApiKey: charge.elevenLabsApiKey }
+            : {}),
+          ...(params.speakerId === true ? { speakerId: true } : {}),
+        }),
+        { transcriptionProvider },
+      );
+    } else if (params.speakerId === true) {
+      transcription = yield* transcribeSpeakers;
+    } else {
+      transcription = yield* timed(
+        {
+          started: "starting media transcription service transcription",
+          completed: "completed media transcription service transcription",
+        },
+        callMediaService(serviceOptions),
+      );
+    }
+
+    const hasTranscript =
+      (transcription.segments?.length ?? 0) > 0 ||
+      Boolean(transcription.text?.trim());
+    if (charge && hasTranscript) {
+      yield* charge
+        .complete({
+          transcribedDurationSeconds: Math.max(
+            transcription.transcription_info?.duration ?? 0,
+            getTranscriptionDurationSeconds(transcription),
+          ),
+        })
+        .pipe(
+          // The transcript is kept: failing here would throw away work the
+          // provider has already been paid for.
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              backendSentry.captureException(error, {
+                context: "transcription-charge",
+                extras: {
+                  billingAction: billing?.action,
+                  userId: billing?.userId,
+                },
+              });
+            }),
+          ),
+        );
+    }
+    return transcription;
+  });
 }

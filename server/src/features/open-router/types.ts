@@ -107,12 +107,12 @@ export interface OpenRouterBillingDispatch {
 export interface OpenRouterChatBillingGateway {
   beforeDispatch(params: {
     context: OpenRouterBillingContext;
-  }): Promise<OpenRouterBillingDispatch>;
+  }): Effect.Effect<OpenRouterBillingDispatch, unknown>;
   failDispatch(params: {
     context: OpenRouterBillingContext;
     dispatch: OpenRouterBillingDispatch;
     error: unknown;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export interface OpenRouterMemexServicesCredentials {
@@ -231,7 +231,9 @@ export interface OpenRouterServiceInterface {
   ): Promise<
     AsyncGenerator<string, OpenRouterUsageMetadata | undefined, unknown>
   >;
-  proxyChatCompletions?(options: OpenRouterProxyChatOptions): Promise<Response>;
+  proxyChatCompletions?(
+    options: OpenRouterProxyChatOptions,
+  ): Effect.Effect<Response, unknown>;
   listModels(options?: {
     apiKey?: string;
     signal?: AbortSignal;
@@ -286,10 +288,12 @@ export interface OpenRouterServiceInterface {
   rewriteSearchQuery(
     query: string,
     billingContext: OpenRouterBillingContext,
+    options?: OpenRouterCallOptions,
   ): Promise<SearchRewriteResult>;
   translateQuery(
     query: string,
     billingContext: OpenRouterBillingContext,
+    options?: OpenRouterCallOptions,
   ): Promise<string>;
 }
 

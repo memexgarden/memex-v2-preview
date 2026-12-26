@@ -33,8 +33,8 @@ export class ExtensionAutoTaggingPageObject {
       exact: true,
     });
     this.addRuleHeading = inPage.getByRole("heading", {
-      name: "Add Auto Tagging Rule",
-      exact: true,
+      // A narrow window shows the short title.
+      name: /^Add (Auto Tagging )?Rule$/,
     });
     this.addTagButton = this.dialog.getByRole("button", {
       name: "Add tag",

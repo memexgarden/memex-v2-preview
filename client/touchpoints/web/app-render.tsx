@@ -1,6 +1,5 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
-import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
 import WebsiteApp from "./app-routes";
 import { preloadDashboardBoot, type DashboardBoot } from "./frontend-app";
 import { registerAppShellServiceWorker } from "./app-shell-cache";
@@ -18,7 +17,7 @@ function renderWebsite(dashboardBoot?: DashboardBoot): void {
 
   const root = (
     <OverlayEnvironmentProvider anchor={rootElement}>
-      <ResponsiveToastProvider>{app}</ResponsiveToastProvider>
+      {app}
     </OverlayEnvironmentProvider>
   );
 

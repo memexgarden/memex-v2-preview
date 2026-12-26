@@ -13,7 +13,10 @@ export function createViewsWorkflow({
   viewReadAccess,
   resolveViewExpressionContentEntityIds,
 }: Pick<BackendLogicDeps, "db"> &
-  BackendLogicProps<"searchQdrant" | "sharing" | "user" | "views", "crypto"> & {
+  BackendLogicProps<
+    "searchQdrant" | "sharing" | "user" | "views",
+    "crypto" | "backendSentry"
+  > & {
     viewReadAccess: Pick<ViewReadAccessLogic, "resolveViewAccessById">;
     resolveViewExpressionContentEntityIds: SearchWorkflow["resolveViewExpressionContentEntityIds"];
   }): ViewsWorkflow {

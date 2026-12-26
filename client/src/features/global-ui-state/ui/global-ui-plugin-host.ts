@@ -20,6 +20,7 @@ export type GlobalUIPluginHost = {
   isActionAllowed: HostLogic["isActionAllowed"];
   checkExtensionValidity: HostLogic["checkExtensionValidity"];
   deleteAnnotation: HostLogic["deleteAnnotation"];
+  hasReaderDocument(): boolean;
   getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
   applyTrackedOnboardingPath: GlobalUIHostUpdatesController["applyTrackedOnboardingPath"];
   getHighlightUserBubbleContext: HostLogic["getHighlightUserBubbleContext"];
@@ -38,6 +39,7 @@ export type GlobalUIPluginFactories = {
   autoTagging: () => ExtUIPlugins["autoTagging"];
   highlightAnchoring: () => ExtUIPlugins["highlightAnchoring"];
   onboarding: () => ExtUIPlugins["onboarding"];
+  highlightSaves: () => ExtUIPlugins["highlightSaves"];
 };
 
 /** Makes the factories of the global plugins; the composition supplies it. */

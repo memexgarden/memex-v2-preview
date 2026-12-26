@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { DashboardRoute } from "@/features/core/live/ui/types";
 import type { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import {
@@ -8,6 +9,7 @@ import {
 } from "./dashboard-persisted-layout";
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
+  getDashboardStateCacheForAccount,
   getDefaultDashboardStateCache,
   parseDashboardSearchViewMode,
   parseDashboardStateCache,
@@ -53,36 +55,41 @@ interface PersistedDashboardBootstrapValues {
   rawDashboardStateCache: unknown;
   legacyDashboardInitialState: LegacyDashboardInitialState;
   persistedDashboardSearchViewMode: unknown;
+  /** Who opens the dashboard. Undefined when the page cannot tell yet. */
+  userId: string | undefined;
 }
 
-export async function loadDashboardBootstrap(
+export function loadDashboardBootstrap(
   params: DashboardBootstrapParams & {
     localStorage: LocalStorageServiceInterface;
+    loadUserId: () => Promise<string | undefined>;
   },
-): Promise<DashboardBootstrap> {
+): Effect.Effect<DashboardBootstrap> {
   if (!params.shouldUsePersistedDashboardState) {
-    return params.initialBootstrap;
+    return Effect.succeed(params.initialBootstrap);
   }
-  const [
-    rawDashboardStateCache,
-    legacyDashboardInitialState,
-    persistedDashboardSearchViewMode,
-  ] = await Promise.all([
-    getOptionalLocalStorageItem(
-      params.localStorage,
-      DASHBOARD_STATE_CACHE_STORAGE_KEY,
-    ),
-    readLegacyDashboardInitialState(params.localStorage),
-    getOptionalLocalStorageItem(
-      params.localStorage,
-      params.dashboardSearchViewModeStorageKey,
-    ),
-  ]);
-  return resolvePersistedDashboardBootstrap(params, {
-    rawDashboardStateCache,
-    legacyDashboardInitialState,
-    persistedDashboardSearchViewMode,
-  });
+  return Effect.all(
+    {
+      rawDashboardStateCache: getOptionalLocalStorageItem(
+        params.localStorage,
+        DASHBOARD_STATE_CACHE_STORAGE_KEY,
+      ),
+      legacyDashboardInitialState: readLegacyDashboardInitialState(
+        params.localStorage,
+      ),
+      persistedDashboardSearchViewMode: getOptionalLocalStorageItem(
+        params.localStorage,
+        params.dashboardSearchViewModeStorageKey,
+      ),
+      userId: Effect.tryPromise(params.loadUserId).pipe(
+        // The layout still opens when the account is unknown.
+        Effect.orElseSucceed(() => undefined),
+      ),
+    },
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.map((values) => resolvePersistedDashboardBootstrap(params, values)),
+  );
 }
 
 /**
@@ -93,6 +100,7 @@ export async function loadDashboardBootstrap(
 export function readDashboardBootstrapSync(
   params: DashboardBootstrapParams & {
     storage: PageLocalStorageInterface | null;
+    getUserId: () => string | undefined;
   },
 ): DashboardBootstrap | null {
   if (!params.shouldUsePersistedDashboardState || params.storage == null) {
@@ -108,6 +116,7 @@ export function readDashboardBootstrapSync(
     persistedDashboardSearchViewMode: params.storage.getItem(
       params.dashboardSearchViewModeStorageKey,
     ),
+    userId: params.getUserId(),
   });
 }
 
@@ -120,7 +129,10 @@ function resolvePersistedDashboardBootstrap(
     legacyDashboardInitialState,
     persistedDashboardSearchViewMode,
   } = values;
-  const dashboardStateCache = parseDashboardStateCache(rawDashboardStateCache);
+  const dashboardStateCache = getDashboardStateCacheForAccount(
+    parseDashboardStateCache(rawDashboardStateCache),
+    values.userId,
+  );
   const rawDashboardSearch =
     rawDashboardStateCache != null &&
     typeof rawDashboardStateCache === "object" &&

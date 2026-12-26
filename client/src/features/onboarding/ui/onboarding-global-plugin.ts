@@ -125,8 +125,11 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           const contentType = event.entity.type;
           void this.submit({
             key: contentType,
-            write: () =>
-              this.deps.onboarding.trackContentSaved({ contentType }),
+            write: (expectedUserId) =>
+              this.deps.onboarding.trackContentSaved({
+                contentType,
+                expectedUserId,
+              }),
             message: "Failed to track saved onboarding content",
             contentType,
           });
@@ -175,7 +178,8 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
 
     return this.submit({
       key: substepIds.join(","),
-      write: () => this.deps.onboarding.completeSubsteps({ substepIds }),
+      write: (expectedUserId) =>
+        this.deps.onboarding.completeSubsteps({ substepIds, expectedUserId }),
       message: "Failed to complete onboarding substeps",
     });
   }
@@ -187,7 +191,9 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     contentType,
   }: {
     key: string;
-    write: () => Promise<OnboardingPathDoc | null>;
+    write: (
+      expectedUserId: string | undefined,
+    ) => Promise<OnboardingPathDoc | null>;
     message: string;
     contentType?: OnboardingContentType;
   }) {
@@ -198,6 +204,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     const work = Effect.gen({ self: this }, function* () {
       if (contentType) {
         const { applyOnboardingContentSavedEvent } = yield* loadFlow();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before applying an uninterruptible onboarding write.
         if (userId !== getCurrentUserId()) return null;
         if (
           current() &&
@@ -213,9 +220,10 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           );
         }
       }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before submitting an uninterruptible onboarding write.
       if (userId !== getCurrentUserId()) return null;
       const path = yield* Effect.tryPromise({
-        try: write,
+        try: () => write(userId),
         catch: (error) => error,
       });
       if (path && current()) this.applyPath(path);
@@ -280,10 +288,12 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       this.setState({ refreshPathState: "pristine" });
   }
 
-  private async refreshPath(): Promise<void> {
+  private async refreshPath({ isPoll = false } = {}): Promise<void> {
     const owner = this.signal;
     const signal = this.refresh.start();
     if (signal.aborted) return;
+    // Polls run every few seconds, so only the first failure is reported.
+    const isReported = isPoll && this.state.refreshPathState === "error";
     const userId = this.deps.getCurrentUserId();
     this.setState({ refreshPathState: "running", refreshPathError: null });
     let path: OnboardingPathDoc | null = null;
@@ -313,15 +323,20 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       this.setState({ refreshPathState: "success" });
       this.applyPath(path);
     } else {
-      this.deps.logger.error("Failed to sync onboarding state", {
-        error: outcome.error,
-      });
-      this.deps.captureError(outcome.error, "Failed to sync onboarding state");
+      if (!isReported) {
+        this.deps.logger.error("Failed to sync onboarding state", {
+          error: outcome.error,
+        });
+        this.deps.captureError(
+          outcome.error,
+          "Failed to sync onboarding state",
+        );
+      }
+      // The last path stays, so the tutorial and its polls go on.
       this.setState({
         refreshPathState: "error",
         refreshPathError: outcome.message,
       });
-      this.applyPath(null);
     }
   }
 
@@ -390,7 +405,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           if (this.pollIntervalId == null) {
             this.pollIntervalId = setInterval(() => {
               if (this.state.refreshPathState !== "running")
-                void this.refreshPath();
+                void this.refreshPath({ isPoll: true });
             }, 3000);
           }
         }),

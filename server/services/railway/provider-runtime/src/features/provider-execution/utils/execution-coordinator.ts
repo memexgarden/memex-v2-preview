@@ -1,14 +1,22 @@
+import { randomUUID } from "node:crypto";
 import { Effect, type Scope } from "effect";
 import { parseAiExecutionSourceEffectsProtocolVersion } from "../../core/utils/common-runtime-values";
+import { attempt } from "../../core/utils/attempt";
 import type {
   AiExecution,
+  AiExecutionEventPayload,
   AiExecutionApprovalDecision,
   AiExecutionRequest,
   AiRuntimeConnection,
 } from "../../core/types";
 import {
+  ExecutionAlreadyTerminalError,
+  ExecutionNotFoundError,
+} from "../../core/utils/execution-state-errors";
+import {
+  addSyncRuntimeFinalizer,
   forkInRuntimeScope,
-  sleepUnrefEffect,
+  runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
 import {
   runExecutionAttempt,
@@ -19,15 +27,26 @@ import { runWithRetries } from "./execution-retries";
 import type { ExecutionEventSink } from "./execution-event-writer";
 import type { ActiveExecution } from "./provider-output";
 import type { ProviderProcessRunner } from "./provider-process-runner";
+import { ProviderStops } from "./provider-stops";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { assertNoLocalTools, STOPPABLE_STATUSES } from "./execution-limits";
+import { ConversationAdmissions } from "./conversation-admissions";
 import { assertRestartRequestMatches } from "./conversation-restart";
 import {
   admitConversationRestart,
   admitExecution,
 } from "./execution-admission";
+import { EarlyCancellations } from "./early-cancellations";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ConnectionRevokedError } from "./execution-failure";
+import {
+  failUnsavedExecution,
+  persistInitialChatOnce,
+} from "./persist-initial-chat";
+import type { ChatIndexingServiceInterface } from "../services/types";
+import { ExecutionWatcher } from "./execution-watcher";
+import { endStoppedExecution, saveStop } from "./stopped-execution";
 import {
   ExecutionScopeRegistry,
   type AdmittedExecution,
@@ -40,6 +59,7 @@ type ExecutionCoordinatorStorage = ExecutionAttemptDeps["storage"] &
     AiRuntimeStorageInterface,
     | "decideApproval"
     | "getAuthorizedConnectionOwners"
+    | "listCancelledExecutions"
     | "getConnection"
     | "getExecution"
     | "getExecutionIfExists"
@@ -47,20 +67,22 @@ type ExecutionCoordinatorStorage = ExecutionAttemptDeps["storage"] &
     | "updateExecution"
   >;
 
-const MAX_FAILED_CONNECTION_CHECKS = 5;
-const STOP_GRACE_PERIOD_MS = 5_000;
-
 export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
-  private readonly activeStops = new Map<
-    ActiveExecution,
-    { clearTimer?: () => void }
-  >();
+  private readonly providerStops = new ProviderStops();
   private readonly pendingCancellations = new Set<string>();
-  private readonly conversationAdmissions = new Map<string, Promise<void>>();
+  private readonly earlyCancellations = new EarlyCancellations();
+  /**
+   * Of each run here until its last attempt ends. Aborted when the run must not
+   * wait for its next attempt.
+   */
+  private readonly runStops = new Map<
+    string,
+    { userId: string; stop: AbortController }
+  >();
+  private readonly conversationAdmissions = new ConversationAdmissions();
   private readonly scopes: ExecutionScopeRegistry;
-  private connectionWatcherActive = false;
-  private failedConnectionChecks = 0;
+  private readonly watcher: ExecutionWatcher;
   private stopping = false;
 
   constructor(
@@ -74,202 +96,202 @@ export class ExecutionCoordinator {
     private readonly credentials: ExecutionAttemptDeps["credentials"] & {
       shutdown(): void;
     },
+    private readonly chatIndexing: ChatIndexingServiceInterface,
     private readonly capacity = new ExecutionCapacity(),
     processScope?: Scope.Scope,
   ) {
     this.scopes = new ExecutionScopeRegistry(processScope);
+    addSyncRuntimeFinalizer(this.scopes.coordinatorScope, () =>
+      this.earlyCancellations.clear(),
+    );
+    this.watcher = new ExecutionWatcher({
+      storage,
+      scopes: this.scopes,
+      stop: (executionId) => this.stop(executionId),
+    });
   }
 
   hasActiveExecutions(): boolean {
     return (
       this.active.size > 0 ||
       this.scopes.hasActiveWork() ||
-      this.conversationAdmissions.size > 0
+      this.conversationAdmissions.isActive()
     );
   }
 
-  async create(
-    userId: string,
-    request: AiExecutionRequest,
-  ): Promise<AiExecution> {
-    return this.createForTask(userId, request.taskKind, async () => ({
-      request,
-      connection: await this.storage.getConnection(
+  create(userId: string, request: AiExecutionRequest): Promise<AiExecution> {
+    return runRuntimeEffect(
+      this.createForTask(
         userId,
-        request.connectionId,
+        request.taskKind,
+        this.storage
+          .getConnection(userId, request.connectionId)
+          .pipe(Effect.map((connection) => ({ request, connection }))),
       ),
-    }));
+    );
   }
 
-  async createForTask(
+  createForTask(
     userId: string,
     taskKind: AiExecutionRequest["taskKind"],
-    prepareRequest: () => Promise<{
-      request: AiExecutionRequest;
-      connection: AiRuntimeConnection;
-    }>,
-  ): Promise<AiExecution> {
-    if (this.stopping || this.scopes.isClosed()) {
-      throw new Error("Provider runtime is shutting down");
-    }
-    const { request, connection } = await prepareRequest();
-    if (request.userId !== userId || request.taskKind !== taskKind) {
-      throw new Error("Execution user id or task kind mismatch");
-    }
-    // Provider CLIs run as this server's own user. One that can still run
-    // commands or read files here could read this server's secrets.
-    const provider = connection.provider;
-    const { capabilities } = this.adapters.get(provider);
-    if (capabilities.supportsShell || capabilities.supportsFilesystem) {
-      throw new Error(
-        `${provider} runs are turned off until its local tools can be disabled`,
-      );
-    }
-    const threadId = request.metadata?.memexThreadId;
-    return this.withConversationAdmission(
-      userId,
-      typeof threadId === "string" ? threadId : undefined,
-      async () => {
-        if (request.conversationRestart) {
-          const existing = await this.storage.getExecutionIfExists(
-            userId,
-            request.executionId,
-            connection.capabilities,
-          );
-          if (existing) {
-            assertRestartRequestMatches(existing, request);
-            return existing;
-          }
-        }
-        let releaseCapacity: () => void = () => undefined;
-        try {
-          return await this.createAdmitted(userId, request, connection, () => {
-            releaseCapacity = this.capacity.acquire(userId, taskKind);
-            return releaseCapacity;
-          });
-        } catch (error) {
-          releaseCapacity();
-          throw error;
-        }
-      },
-    );
-  }
-
-  private async withConversationAdmission<T>(
-    userId: string,
-    threadId: string | undefined,
-    admit: () => Promise<T>,
-  ): Promise<T> {
-    if (!threadId) return admit();
-    const key = `${userId}:${threadId}`;
-    const previous = this.conversationAdmissions.get(key);
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.conversationAdmissions.set(key, pending);
-    await previous;
-    try {
-      return await admit();
-    } finally {
-      release();
-      if (this.conversationAdmissions.get(key) === pending) {
-        this.conversationAdmissions.delete(key);
+    prepareRequest: Effect.Effect<
+      { request: AiExecutionRequest; connection: AiRuntimeConnection },
+      unknown
+    >,
+  ): Effect.Effect<AiExecution, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.stopping || this.scopes.isClosed()) {
+        return yield* Effect.fail(
+          new Error("Provider runtime is shutting down"),
+        );
       }
-    }
+      const { request, connection } = yield* prepareRequest;
+      if (request.userId !== userId || request.taskKind !== taskKind) {
+        return yield* Effect.fail(
+          new Error("Execution user id or task kind mismatch"),
+        );
+      }
+      yield* attempt(() =>
+        assertNoLocalTools(this.adapters.get(connection.provider)),
+      );
+      const threadId = request.metadata?.memexThreadId;
+      const admit = this.admitOnce(userId, request, connection);
+      return yield* typeof threadId === "string" && threadId
+        ? this.conversationAdmissions.run(`${userId}:${threadId}`, admit)
+        : admit;
+    });
   }
 
-  private async createAdmitted(
+  /** Gives the saved execution of a restart that an earlier request made. */
+  private admitOnce(
+    userId: string,
+    request: AiExecutionRequest,
+    connection: AiRuntimeConnection,
+  ): Effect.Effect<AiExecution, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (request.conversationRestart) {
+        const existing = yield* this.storage.getExecutionIfExists(
+          userId,
+          request.executionId,
+          connection.capabilities,
+        );
+        if (existing) {
+          yield* attempt(() => assertRestartRequestMatches(existing, request));
+          return existing;
+        }
+      }
+      let releaseCapacity: () => void = () => undefined;
+      return yield* this.createAdmitted(userId, request, connection, () => {
+        releaseCapacity = this.capacity.acquire(userId, request.taskKind);
+        return releaseCapacity;
+      }).pipe(Effect.onError(() => Effect.sync(() => releaseCapacity())));
+    });
+  }
+
+  private createAdmitted(
     userId: string,
     request: AiExecutionRequest,
     connection: AiRuntimeConnection,
     acquireCapacity: () => () => void,
-  ): Promise<AiExecution> {
-    const executionRequest: AiExecutionRequest = {
-      ...request,
-      sourceEffectsProtocolVersion:
-        parseAiExecutionSourceEffectsProtocolVersion(
-          request.sourceEffectsProtocolVersion,
-        ),
-    };
-    if (
-      connection.userId !== userId ||
-      connection.id !== executionRequest.connectionId
-    ) {
-      throw new Error("Execution credential account mismatch");
-    }
-    if (connection.status !== "connected") {
-      throw new Error("Runtime connection requires authentication");
-    }
-    const control = {
-      isStopping: () => this.stopping || this.scopes.isClosed(),
-      cancelActiveExecutions: (owner: string, threadId: string) =>
-        this.cancelActiveExecutionsForRestart(owner, threadId),
-      acquireCapacity,
-    };
-    const restart = executionRequest.conversationRestart;
-    const admitted = restart
-      ? await admitConversationRestart(
-          { ...control, storage: this.storage, stateHomes: this.stateHomes },
-          { userId, connection, request: executionRequest, restart },
-        )
-      : await admitExecution(
-          {
-            ...control,
-            storage: this.storage,
-            getSessionRun: (sessionId) => this.scopes.getSessionRun(sessionId),
-          },
-          { userId, connection, request: executionRequest },
-        );
-    if ("existing" in admitted) return admitted.existing;
-    const { execution, session, previousRun, releaseCapacity } = admitted;
-    let initialChatPersistence: Promise<void> | undefined;
-    const persistInitialChat = () =>
-      (initialChatPersistence ??= (previousRun ?? Promise.resolve()).then(() =>
-        this.storage.persistChatExecution({
-          execution,
-          session,
-          assistantText: "",
-          committedStateGeneration: session.stateGeneration,
-          nativeSessionId: session.nativeSessionId,
-          persistencePhase: "initial",
-        }),
-      ));
-    if (!executionRequest.conversationRestart) {
-      try {
+  ): Effect.Effect<AiExecution, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const admitted = yield* this.admit(
+        userId,
+        request,
+        connection,
+        acquireCapacity,
+      );
+      if ("existing" in admitted) return admitted.existing;
+      const { execution, session, previousRun, releaseCapacity } = admitted;
+      const persistInitialChat = yield* persistInitialChatOnce(
+        { storage: this.storage, chatIndexing: this.chatIndexing },
+        { execution, session, previousRun },
+      );
+      if (!request.conversationRestart) {
         // Acceptance guarantees the message ID is durable, even when a
         // user retries before the provider finishes its answer.
-        await persistInitialChat();
-      } catch (error) {
-        await this.storage.updateExecution({
-          userId,
-          executionId: execution.id,
-          status: "failed",
-          error: {
-            code: "internal_error",
-            message: error instanceof Error ? error.message : String(error),
-            retryable: false,
-          },
-        });
-        throw error;
+        yield* persistInitialChat.pipe(
+          Effect.tapError((error) =>
+            failUnsavedExecution(this.storage, execution, error),
+          ),
+        );
       }
-    }
-    this.scopes.admit({
-      execution,
-      session,
-      releaseCapacity,
-      runEffect: (admission) => this.runEffect(admission, persistInitialChat),
+      // Without a wait before the admission, so that a Stop finds the run either
+      // here or among the admitted ones. The run then ends before its provider
+      // starts, as with a Stop that comes directly after the admission.
+      if (this.earlyCancellations.take(userId, execution.id)) {
+        this.requestStop(execution.id);
+      }
+      this.scopes.admit({
+        execution,
+        session,
+        releaseCapacity,
+        runEffect: (admission) => this.runEffect(admission, persistInitialChat),
+      });
+      this.watcher.start();
+      return execution;
     });
-    this.watchConnections();
-    return execution;
+  }
+
+  private admit(
+    userId: string,
+    request: AiExecutionRequest,
+    connection: AiRuntimeConnection,
+    acquireCapacity: () => () => void,
+  ): ReturnType<typeof admitConversationRestart> {
+    return Effect.suspend(() => {
+      const executionRequest: AiExecutionRequest = {
+        ...request,
+        sourceEffectsProtocolVersion:
+          parseAiExecutionSourceEffectsProtocolVersion(
+            request.sourceEffectsProtocolVersion,
+          ),
+      };
+      if (
+        connection.userId !== userId ||
+        connection.id !== executionRequest.connectionId
+      ) {
+        return Effect.fail(new Error("Execution credential account mismatch"));
+      }
+      if (connection.status !== "connected") {
+        return Effect.fail(
+          new Error("Runtime connection requires authentication"),
+        );
+      }
+      const control = {
+        isStopping: () => this.stopping || this.scopes.isClosed(),
+        cancelActiveExecutions: (owner: string, threadId: string) =>
+          this.cancelActiveExecutionsForRestart(owner, threadId),
+        acquireCapacity,
+      };
+      const restart = executionRequest.conversationRestart;
+      return restart
+        ? admitConversationRestart(
+            { ...control, storage: this.storage, stateHomes: this.stateHomes },
+            { userId, connection, request: executionRequest, restart },
+          )
+        : admitExecution(
+            {
+              ...control,
+              storage: this.storage,
+              getSessionRun: (sessionId) =>
+                this.scopes.getSessionRun(sessionId),
+            },
+            { userId, connection, request: executionRequest },
+          );
+    });
   }
 
   shutdown(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       this.stopping = true;
       this.credentials.shutdown();
+      for (const { stop } of this.runStops.values()) {
+        stop.abort(new Error("Provider runtime is shutting down"));
+      }
       for (const active of this.active.values()) active.process.cancel();
       yield* this.scopes.awaitAllRunning();
+      yield* this.chatIndexing.settled();
       yield* this.scopes.close();
     });
   }
@@ -285,237 +307,191 @@ export class ExecutionCoordinator {
     }
   }
 
-  // Disconnect can be committed by another replica while a CLI is silent.
-  // Keep at most one batched check in flight, only while runs are admitted.
-  private watchConnections(): void {
-    if (this.connectionWatcherActive || this.scopes.isClosed()) return;
-    if (!this.scopes.admittedCount()) {
-      this.failedConnectionChecks = 0;
-      return;
-    }
-    this.connectionWatcherActive = true;
-    const loop = Effect.gen({ self: this }, function* () {
-      while (this.scopes.admittedCount() > 0 && !this.scopes.isClosed()) {
-        yield* sleepUnrefEffect(1_000);
-        const admitted = this.scopes.admittedValues();
-        if (!admitted.length) break;
-        const result = yield* Effect.result(
-          Effect.tryPromise({
-            try: () => this.verifyConnections(admitted),
-            catch: (error) => error,
-          }),
-        );
-        if (result._tag === "Success") {
-          this.failedConnectionChecks = 0;
-        } else {
-          // One slow database response must not end every running task.
-          this.failedConnectionChecks += 1;
-          if (this.failedConnectionChecks >= MAX_FAILED_CONNECTION_CHECKS) {
-            for (const { authority } of admitted) {
-              authority.abort(result.failure);
-            }
-          }
-        }
+  private getActive(
+    userId: string,
+    executionId: string,
+  ): Effect.Effect<ActiveExecution, unknown> {
+    return Effect.suspend(() => {
+      const active = this.active.get(executionId);
+      return active?.execution.userId === userId
+        ? Effect.succeed(active)
+        : Effect.fail(new Error("Active execution not found"));
+    });
+  }
+
+  /** A failed check refuses the message. Only a revoked connection ends the run. */
+  private verifyActiveConnection(
+    active: ActiveExecution,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const admission = this.scopes.getExecution(active.execution.id);
+      if (!admission) {
+        return yield* Effect.fail(new Error("Active execution not found"));
       }
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          this.connectionWatcherActive = false;
-          if (!this.scopes.admittedCount()) {
-            this.failedConnectionChecks = 0;
-          } else if (!this.scopes.isClosed()) {
-            this.watchConnections();
-          }
-        }),
-      ),
-    );
-    forkInRuntimeScope(this.scopes.coordinatorScope, loop);
+      yield* this.watcher.verifyConnections([admission]);
+      yield* this.assertStillActive(active);
+    });
   }
 
-  private async verifyConnections(
-    admitted: AdmittedExecution[],
-  ): Promise<void> {
-    const ids = new Set(
-      admitted.map(({ execution }) => execution.connectionId),
-    );
-    if (!ids.size) return;
-    let owners: Map<string, string>;
-    try {
-      owners = await this.storage.getAuthorizedConnectionOwners([...ids]);
-    } catch (error) {
-      console.error("Provider connection authorization check failed", {
-        connectionCount: ids.size,
-        errorType: error instanceof Error ? error.name : typeof error,
-      });
-      throw new Error("Could not verify provider connection");
-    }
-    for (const { execution, authority } of admitted) {
-      if (owners.get(execution.connectionId) !== execution.userId) {
-        authority.abort(new ConnectionRevokedError());
+  private append(execution: AiExecution, payload: AiExecutionEventPayload) {
+    return attempt(() => this.events.append({ execution, payload }));
+  }
+
+  private assertStillActive(
+    active: ActiveExecution,
+  ): Effect.Effect<void, unknown> {
+    return attempt(() => {
+      const { id } = active.execution;
+      this.scopes.getExecution(id)?.authority.signal.throwIfAborted();
+      if (this.active.get(id) !== active) {
+        throw new Error("Active execution not found");
       }
-    }
+    });
   }
 
-  private async verifyActiveConnection(active: ActiveExecution): Promise<void> {
-    const admission = this.scopes.getExecution(active.execution.id);
-    if (!admission) throw new Error("Active execution not found");
-    try {
-      await this.verifyConnections([admission]);
-    } catch (error) {
-      admission.authority.abort(error);
-    }
-    admission.authority.signal.throwIfAborted();
-    if (this.active.get(active.execution.id) !== active) {
-      throw new Error("Active execution not found");
-    }
-  }
-
-  private async cancelActiveExecutionsForRestart(
+  private cancelActiveExecutionsForRestart(
     userId: string,
     memexThreadId: string,
-  ): Promise<void> {
-    const draining = new Set<Promise<void>>();
-    for (const admitted of this.scopes.admittedValues()) {
-      if (
-        admitted.execution.userId !== userId ||
-        admitted.session.memexThreadId !== memexThreadId
-      ) {
-        continue;
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const draining = new Set<Promise<void>>();
+      for (const admitted of this.scopes.admittedValues()) {
+        if (
+          admitted.execution.userId !== userId ||
+          admitted.session.memexThreadId !== memexThreadId
+        ) {
+          continue;
+        }
+        this.requestStop(admitted.execution.id);
+        const active = this.active.get(admitted.execution.id);
+        if (active) {
+          this.providerStops.send(active, true);
+        }
+        const running = this.scopes.getSessionRun(admitted.session.id);
+        if (running) draining.add(running);
       }
-      this.pendingCancellations.add(admitted.execution.id);
-      const active = this.active.get(admitted.execution.id);
-      if (active) {
-        this.dispatchStopToActive(active, true);
-      }
-      const running = this.scopes.getSessionRun(admitted.session.id);
-      if (running) draining.add(running);
-    }
-    await Promise.allSettled(draining);
+      return Effect.promise(() => Promise.allSettled(draining));
+    }).pipe(Effect.asVoid);
   }
 
-  private dispatchStopToActive(
-    active: ActiveExecution,
-    immediateCancel: boolean,
-  ): void {
-    let stop = this.activeStops.get(active);
-    if (!stop) {
-      const command = active.protocol.encodeCancel(active.execution);
-      if (command) active.process.write(command);
-      let clearTimer: (() => void) | undefined;
-      if (!immediateCancel) {
-        const timer = setTimeout(
-          () => active.process.cancel(),
-          STOP_GRACE_PERIOD_MS,
-        );
-        timer.unref();
-        clearTimer = () => clearTimeout(timer);
-      }
-      stop = { clearTimer };
-      this.activeStops.set(active, stop);
-    }
-    if (immediateCancel) {
-      stop.clearTimer?.();
-      stop.clearTimer = undefined;
-      active.process.cancel();
-    }
+  private requestStop(executionId: string): void {
+    this.pendingCancellations.add(executionId);
+    this.runStops
+      .get(executionId)
+      ?.stop.abort(new Error("Execution cancelled"));
   }
 
-  async approve(
+  approve(
     userId: string,
     executionId: string,
     decision: AiExecutionApprovalDecision,
-  ): Promise<void> {
-    const active = this.active.get(executionId);
-    if (!active || active.execution.userId !== userId) {
-      throw new Error("Active execution not found");
-    }
-    await this.storage.decideApproval({
-      executionId,
-      userId,
-      decision,
+  ): Effect.Effect<void, unknown> {
+    const work = Effect.gen({ self: this }, function* () {
+      const active = yield* this.getActive(userId, executionId);
+      const { execution, process, protocol } = active;
+      // Before the save, so that a failed check leaves the approval open.
+      yield* this.verifyActiveConnection(active);
+      yield* this.storage.decideApproval({ executionId, userId, decision });
+      yield* this.storage.updateExecution({
+        userId,
+        executionId,
+        status: "running",
+        expectedStatuses: ["waiting_for_approval", "running"],
+      });
+      yield* this.assertStillActive(active);
+      // The provider waits for the saved decision, so nothing that can fail
+      // comes before this.
+      yield* Effect.try({
+        try: () => process.write(protocol.encodeApproval(decision)),
+        catch: (error) => error,
+      });
+      // An append takes its place when it starts. Concurrent work starts in its
+      // order and without a wait, so no output of the provider comes between.
+      yield* Effect.all(
+        [
+          this.append(execution, { type: "approval_decided", decision }),
+          this.append(execution, { type: "status", status: "running" }),
+        ],
+        { concurrency: "unbounded", discard: true },
+      );
     });
-    await this.storage.updateExecution({
-      userId,
-      executionId,
-      status: "running",
-      expectedStatuses: ["waiting_for_approval", "running"],
-    });
-    await this.events.append({
-      execution: active.execution,
-      payload: { type: "approval_decided", decision },
-    });
-    await this.events.append({
-      execution: active.execution,
-      payload: { type: "status", status: "running" },
-    });
-    await this.verifyActiveConnection(active);
-    active.process.write(active.protocol.encodeApproval(decision));
+    return this.events.duringRun(executionId, work);
   }
 
+  /**
+   * Stops a run of this process. For another run, this saves the Stop: its
+   * own replica finds it, and a run whose replica is gone ends with it. This
+   * remembers the Stop of a run that is not saved yet. The run of another user
+   * gives the same answer as an unknown one.
+   */
   cancel(userId: string, executionId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const active = this.active.get(executionId);
-      if (!active) {
-        const admitted = this.scopes.getExecution(executionId);
-        if (admitted && admitted.execution.userId !== userId) {
-          return yield* Effect.fail(new Error("Active execution not found"));
-        }
-        const execution = yield* Effect.tryPromise({
-          try: () => this.storage.getExecution(userId, executionId),
-          catch: (error) => error,
-        });
-        if (
-          [
-            "completed",
-            "failed",
-            "cancelled",
-            "interrupted",
-            "outcome_unknown",
-          ].includes(execution.status)
-        ) {
-          return yield* Effect.fail(new Error("Execution is already terminal"));
-        }
-        this.pendingCancellations.add(executionId);
-        return;
+      const isRunningHere = () =>
+        this.runStops.get(executionId)?.userId === userId;
+      // Without a read, so that a slow database cannot delay the Stop.
+      if (isRunningHere()) return this.stop(executionId);
+      const execution = yield* this.storage
+        .getExecution(userId, executionId)
+        .pipe(
+          Effect.catchIf(
+            (error) => error instanceof ExecutionNotFoundError,
+            () => Effect.succeed(undefined),
+          ),
+        );
+      if (execution && !STOPPABLE_STATUSES.includes(execution.status)) {
+        return yield* Effect.fail(new ExecutionAlreadyTerminalError());
       }
-      if (active.execution.userId !== userId) {
-        return yield* Effect.fail(new Error("Active execution not found"));
+      // The run can start here during the read above.
+      if (isRunningHere()) return this.stop(executionId);
+      if (!execution) return this.earlyCancellations.add(userId, executionId);
+      yield* saveStop(this.storage, { userId, executionId });
+      const { sessionBindingId: sessionId } = execution;
+      if (sessionId && !this.scopes.isClosed()) {
+        forkInRuntimeScope(
+          this.scopes.coordinatorScope,
+          endStoppedExecution(this.storage, { userId, sessionId }),
+        );
       }
-      // A successful provider result can still complete during the cancellation grace period.
-      this.pendingCancellations.add(executionId);
-      this.dispatchStopToActive(active, false);
     });
   }
 
-  async steer(
+  private stop(executionId: string): void {
+    this.requestStop(executionId);
+    // A successful provider result can still complete during the cancellation grace period.
+    const active = this.active.get(executionId);
+    if (active) this.providerStops.send(active, false);
+  }
+
+  steer(
     userId: string,
     executionId: string,
     text: string,
-  ): Promise<void> {
-    const active = this.active.get(executionId);
-    if (!active || active.execution.userId !== userId) {
-      throw new Error("Active execution not found");
-    }
-    await this.verifyActiveConnection(active);
-    const steer = await active.protocol.prepareSteer(text);
-    if (!steer) {
-      throw new Error("The active provider does not support steering");
-    }
-    active.process.write(steer.command);
-    await steer.accepted;
-    await this.events.append({
-      execution: active.execution,
-      payload: {
+  ): Effect.Effect<void, unknown> {
+    const work = Effect.gen({ self: this }, function* () {
+      const active = yield* this.getActive(userId, executionId);
+      yield* this.verifyActiveConnection(active);
+      const steer = yield* attempt(() => active.protocol.prepareSteer(text));
+      if (!steer) {
+        return yield* Effect.fail(
+          new Error("The active provider does not support steering"),
+        );
+      }
+      // The provider can need seconds to become ready for the message.
+      yield* this.assertStillActive(active);
+      yield* attempt(() => active.process.write(steer.command));
+      yield* attempt(() => steer.accepted);
+      yield* this.append(active.execution, {
         type: "user_message",
-        messageId: `${executionId}:steer:${Date.now()}`,
+        messageId: `${executionId}:steer:${randomUUID()}`,
         input: { type: "text", text },
-      },
+      });
     });
+    return this.events.duringRun(executionId, work);
   }
 
   private runEffect(
     admission: AdmittedExecution,
-    persistInitialChat: () => Promise<void>,
+    persistInitialChat: Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
     const { execution, session, authority } = admission;
     const { signal } = authority;
@@ -528,35 +504,52 @@ export class ExecutionCoordinator {
       events: this.events,
       memexMcpUrl: this.memexMcpUrl,
       credentials: this.credentials,
+      chatIndexing: this.chatIndexing,
     };
     const control: ExecutionAttemptControl = {
       isCancellationPending: () => this.pendingCancellations.has(execution.id),
-      dispatchPendingStop: (active) => this.dispatchStopToActive(active, true),
-      verifyConnection: () => this.verifyConnections([admission]),
+      dispatchPendingStop: (active) => this.providerStops.send(active, true),
+      isStopping: () => this.stopping,
+      verifyConnection: () => this.watcher.verifyConnections([admission]),
+      findStop: () => this.watcher.findStops([admission]),
       onProviderStarted: (active) => this.active.set(execution.id, active),
+      onLeaseLost: (error) => authority.abort(error),
       onAttemptEnded: ({ retrying }) => {
         const active = this.active.get(execution.id);
         if (active) {
-          this.activeStops.get(active)?.clearTimer?.();
-          this.activeStops.delete(active);
+          active.protocol.close?.();
+          this.providerStops.end(active);
           this.active.delete(execution.id);
         }
-        if (!retrying) this.pendingCancellations.delete(execution.id);
+        if (retrying) return;
+        this.runStops.delete(execution.id);
+        this.pendingCancellations.delete(execution.id);
       },
     };
-    return runWithRetries(
-      {
-        events: this.events,
-        runAttempt: (options) =>
-          runExecutionAttempt(attemptDeps, control, {
-            ...options,
-            execution,
-            session,
-            persistInitialChat,
-            signal,
-          }),
-      },
-      { execution, signal },
+    const run = Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const stop = new AbortController();
+        this.runStops.set(execution.id, { userId: execution.userId, stop });
+        return stop.signal;
+      }),
+      (stopSignal) =>
+        runWithRetries(
+          {
+            events: this.events,
+            runAttempt: (options) =>
+              runExecutionAttempt(attemptDeps, control, {
+                ...options,
+                execution,
+                session,
+                persistInitialChat,
+                signal,
+                stopSignal,
+              }),
+          },
+          { execution, signal, stopSignal },
+        ),
+      () => Effect.sync(() => this.runStops.delete(execution.id)),
     );
+    return this.events.duringRun(execution.id, run);
   }
 }

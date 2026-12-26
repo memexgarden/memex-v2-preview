@@ -1,3 +1,4 @@
+import { Effect, Stream } from "effect";
 import type {
   SearchContentRawOutput,
   SearchResultEntity,
@@ -11,14 +12,17 @@ import {
   getChunkMatchContextsFromStreamResults,
 } from "./stream-chunk-contexts";
 
-/** Collects the events of one streamed search into one search answer. */
-export async function collectStreamedSearch({
+/**
+ * Collects the events of one streamed search into one search answer. An
+ * interruption closes the event stream.
+ */
+export function collectStreamedSearch({
   events,
   params,
 }: {
   events: AsyncIterable<SearchStreamEvent>;
   params: Pick<SearchBackgroundContentInput, "offset" | "limit" | "query">;
-}): Promise<SearchContentRawOutput> {
+}): Effect.Effect<SearchContentRawOutput, unknown> {
   let results: SearchResultEntity[] = [];
   let meta: SearchContentRawOutput["meta"] | undefined;
   let referencesByResultId: SearchContentRawOutput["referencesByResultId"] = {};
@@ -29,7 +33,7 @@ export async function collectStreamedSearch({
   let chunkMatchContextsByResultId: SearchContentRawOutput["chunkMatchContextsByResultId"] =
     {};
 
-  for await (const event of events) {
+  const addEvent = (event: SearchStreamEvent): void => {
     if (event.type === "results") {
       results = event.results;
       referencesByResultId = event.referencesByResultId || {};
@@ -41,17 +45,17 @@ export async function collectStreamedSearch({
       chunkMatchContextsByResultId =
         event.chunkMatchContextsByResultId ??
         getChunkMatchContextsFromStreamResults(event.results);
-      continue;
+      return;
     }
 
     if (event.type === "browse_tags") {
       referencedTags = event.tags;
-      continue;
+      return;
     }
     if (event.type === "browse_references") {
       referencedEntities = event.referencedEntities;
       referencesByResultId = event.referencesByResultId;
-      continue;
+      return;
     }
     if (
       event.type === "browse_detail_error" &&
@@ -111,28 +115,33 @@ export async function collectStreamedSearch({
           };
         });
       }
-      continue;
+      return;
     }
 
     if (event.type === "complete") {
       meta = event.meta;
     }
-  }
-
-  return {
-    results,
-    extraEntities: [],
-    referencesByResultId,
-    referencedEntities,
-    referencedTags,
-    chunkContextsByResultId,
-    chunkMatchContextsByResultId,
-    meta:
-      meta ??
-      buildSearchMeta({
-        offset: params.offset ?? 0,
-        limit: params.limit ?? getSearchResultPageSize(params.query),
-        returnedCount: results.length,
-      }),
   };
+
+  return Stream.fromAsyncIterable(events, (error) => error).pipe(
+    Stream.runForEach((event) =>
+      Effect.try({ try: () => addEvent(event), catch: (error) => error }),
+    ),
+    Effect.map(() => ({
+      results,
+      extraEntities: [],
+      referencesByResultId,
+      referencedEntities,
+      referencedTags,
+      chunkContextsByResultId,
+      chunkMatchContextsByResultId,
+      meta:
+        meta ??
+        buildSearchMeta({
+          offset: params.offset ?? 0,
+          limit: params.limit ?? getSearchResultPageSize(params.query),
+          returnedCount: results.length,
+        }),
+    })),
+  );
 }

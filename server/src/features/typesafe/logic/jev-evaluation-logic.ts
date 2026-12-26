@@ -98,19 +98,11 @@ export class JevEvaluationLogic extends Logic<
         }
       }
 
-      const directModel = options.model?.startsWith("jev-")
-        ? options.model
-        : undefined;
-      const response = yield* Effect.tryPromise({
-        try: (effectSignal) =>
-          this.deps.typeSafe.evaluate({
-            ...options,
-            signal: options.signal
-              ? combineSignals(options.signal, effectSignal)
-              : effectSignal,
-            ...(directModel ? { model: directModel } : { model: undefined }),
-          }),
-        catch: (error) => error,
+      const response = yield* this.deps.typeSafe.evaluate({
+        state: options.state,
+        questions: options.questions,
+        timeoutMs: options.timeoutMs,
+        model: options.model?.startsWith("jev-") ? options.model : undefined,
       });
       return { ...response, source: "typesafe" };
     });

@@ -72,6 +72,24 @@ function renderActivity(
 }
 
 describe("AgentRunActivity", () => {
+  it.each([
+    ["mcp__memex__read", "tags.search", "Search Tags"],
+    // The provider's own file tool also takes a path.
+    ["Read", "notes.txt", "Read"],
+  ])("names a %s call with the path %s", (toolName, path, name) => {
+    const { stages } = renderActivity(
+      runState([
+        [
+          "tool_call_started",
+          { toolCallId: "call-1", toolName, input: { path, input: {} } },
+        ],
+        ["tool_call_completed", { toolCallId: "call-1" }],
+      ]),
+    );
+
+    expect(stages).toEqual([expect.stringMatching(new RegExp(`^${name}`))]);
+  });
+
   it("names a finished tool call after its action and shows two inputs", () => {
     const { stages } = renderActivity(
       runState([

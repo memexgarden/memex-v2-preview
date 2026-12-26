@@ -3,21 +3,24 @@ import type { ResultCardCore } from "./result-card-core";
 
 export type ResultCardClickSuppressionContext = Pick<
   ResultCardCore,
-  "commitState"
+  "commitState" | "getState"
 >;
 
 /** Swallows the click that follows a long press, a text selection or a closed overlay. */
 export function createResultCardClickSuppression(
   ctx: ResultCardClickSuppressionContext,
 ) {
-  let suppressUnderlyingClickUntil = 0;
-  let suppressUnderlyingClickTimeout: number | null = null;
   let suppressNextCardClick = false;
   let suppressNextCardClickTimeout: number | null = null;
 
   const suppressUnderlyingClick = (event: globalThis.MouseEvent): void => {
+    // A drag gives no click and leaves this armed. A click with detail 0 comes
+    // from the keyboard or a script, so it never belongs to the press.
+    if (!ctx.getState().isSuppressingUnderlyingClick || event.detail === 0) {
+      return;
+    }
+    disarmUnderlyingClickSuppression();
     if (
-      Date.now() > suppressUnderlyingClickUntil ||
       event
         .composedPath()
         .some(
@@ -40,13 +43,6 @@ export function createResultCardClickSuppression(
     }
   };
 
-  const clearUnderlyingClickSuppressionTimeout = () => {
-    if (suppressUnderlyingClickTimeout != null) {
-      window.clearTimeout(suppressUnderlyingClickTimeout);
-      suppressUnderlyingClickTimeout = null;
-    }
-  };
-
   const armNextCardClickSuppression = (timeoutMs = 0) => {
     suppressNextCardClick = true;
     clearSuppressNextCardClickTimeout();
@@ -57,14 +53,14 @@ export function createResultCardClickSuppression(
   };
 
   const armUnderlyingClickSuppression = () => {
-    suppressUnderlyingClickUntil = Date.now() + 400;
-    clearUnderlyingClickSuppressionTimeout();
     ctx.commitState({ isSuppressingUnderlyingClick: true });
-    suppressUnderlyingClickTimeout = window.setTimeout(() => {
-      suppressUnderlyingClickTimeout = null;
-      suppressUnderlyingClickUntil = 0;
+  };
+
+  /** A press can end without a click, so the next press also disarms. */
+  const disarmUnderlyingClickSuppression = () => {
+    if (ctx.getState().isSuppressingUnderlyingClick) {
       ctx.commitState({ isSuppressingUnderlyingClick: false });
-    }, 400);
+    }
   };
 
   /** Takes the armed suppression, so the next click works again. */
@@ -79,13 +75,13 @@ export function createResultCardClickSuppression(
 
   const clearTimeouts = () => {
     clearSuppressNextCardClickTimeout();
-    clearUnderlyingClickSuppressionTimeout();
   };
 
   return {
     suppressUnderlyingClick,
     armNextCardClickSuppression,
     armUnderlyingClickSuppression,
+    disarmUnderlyingClickSuppression,
     consumeNextCardClickSuppression,
     clearTimeouts,
   };

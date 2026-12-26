@@ -4,6 +4,7 @@ import { parseConnectInstanceSearch } from "@app/common/features/core/utils/inst
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import {
   extractTwitterPreviewHandleFromPostAuthPath,
@@ -16,35 +17,59 @@ import {
   getOAuthAuthorizeRouteState,
   OAuthConnectorConsent,
   OAuthConnectorRequestError,
-} from "./features/auth/ui/oauth-connector-consent";
+} from "@/features/auth/ui/oauth-connector-consent";
 import {
-  ConnectInstanceConsent,
   ConnectInstanceFrame,
   ConnectInstanceInvalidLink,
-} from "./features/auth/ui/connect-instance-consent";
+} from "@/features/auth/ui/connect-instance-consent";
+import { ConnectInstanceConsent } from "@/features/app-runtime/ui/connect-instance-consent";
 import {
+  buildObsidianProtocolCallbackUrl,
   isObsidianAuthFlow,
   isObsidianHostedDashboard,
+  OBSIDIAN_SIGN_IN_QUERY_PARAM,
 } from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import {
   buildLandingDemoQuestionnairePath,
+  getLandingDemoConversionExpectedUserId,
   isLandingDemoSignupConversionSearch,
+  setLandingDemoConversionUserId,
 } from "@/features/demo-mode/utils/config";
-import { OAuthRelayService } from "./features/auth/services/oauth-relay-service";
-import { SignInLinkService } from "./features/auth/services/sign-in-link-service";
+import { OAuthRelayService } from "@/features/auth/services/oauth-relay-service";
+import { SignInLinkService } from "@/features/auth/services/sign-in-link-service";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AuthPageRouteLogic,
   isCompletingAuth,
+  type AuthPageRouteHandoffs,
   type AuthPageRouteLogicInputs,
-} from "./auth-page-route-logic";
+} from "@/features/auth/ui/auth-page-route-logic";
+import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
+import { websiteSessionBackground } from "./website-session";
 
 const AuthPage = lazy(() => import("@/features/app-runtime/ui/auth-page"));
-const oauthRelayService = new OAuthRelayService(
-  globalThis.fetch.bind(globalThis),
-);
+const oauthRelayService = new OAuthRelayService({
+  fetch: globalThis.fetch.bind(globalThis),
+});
 const signInLinkService = new SignInLinkService();
+const authPageRouteHandoffs: AuthPageRouteHandoffs = {
+  buildObsidianCallbackUrl: ({ accessToken, refreshToken, search }) =>
+    buildObsidianProtocolCallbackUrl({
+      accessToken,
+      refreshToken,
+      signInId: new URLSearchParams(search).get(OBSIDIAN_SIGN_IN_QUERY_PARAM),
+    }),
+  landingDemoConversion: {
+    getExpectedUserId: getLandingDemoConversionExpectedUserId,
+    clear: () => setLandingDemoConversionUserId(null),
+  },
+  prepareNavigation: (target) => {
+    if (typeof window !== "undefined" && isDashboardRootTarget(target)) {
+      websiteSessionBackground.markDashboardAuthRedirectPending();
+    }
+  },
+};
 function getPreservedMobileSearch(search: string): string {
   const currentParams = new URLSearchParams(search);
   const preservedParams = new URLSearchParams();
@@ -163,6 +188,7 @@ export const AuthPageWrapper: FC<{
     deps: {
       bgModules: context.bgModules,
       services: { signInLink: signInLinkService },
+      handoffs: authPageRouteHandoffs,
     },
     inputs: authPageRouteInputs,
   });
@@ -199,7 +225,17 @@ export const AuthPageWrapper: FC<{
     );
   }
   if (isAuthRelay && hasUser) {
-    return null;
+    if (location.state?.isSignedInTab) {
+      return (
+        <main className="flex min-h-dvh items-center justify-center p-4">
+          <MessagePanel
+            title="You are signed in to Memex"
+            subtitle="You can close this tab."
+          />
+        </main>
+      );
+    }
+    return <FullPageLoadingFallback label="Signing you in to Memex…" />;
   }
   const authPage = (
     <AuthComponent

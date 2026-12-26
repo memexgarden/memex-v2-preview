@@ -1,11 +1,15 @@
 import { expect, it } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
+import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import {
   buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
   setupSharedReadApp,
+  runOnTestServer,
 } from "./test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
 const withNote = (id = crypto.randomUUID()): ContentReferences => ({
@@ -183,22 +187,26 @@ it("discards a signed-in read of the cached public link after the link changes",
 });
 
 it("keeps a submitted note when the reader opens another public link", async () => {
-  const { globalLogic, cloud, note, page, noteIds } = await setupOwnPage();
+  const app = await setupOwnPage();
+  const { globalLogic, note, page, noteIds } = app;
   globalLogic.addContentEntitiesToCache([buildSavedPage(page)]);
-  const saves = holdCloudCalls(cloud, "save-content-entity");
+  const server = watchCloudCalls(app);
+  const save = server.holdRequest("save-content-entity");
   await globalLogic.loadNotesForContentId(page, true, null);
   await globalLogic.loadNotesForContentId(page, true, crypto.randomUUID());
   const id = crypto.randomUUID();
-  const saved = globalLogic.saveNoteToPage(
+  const submitted = globalLogic.saveNoteToPage(
     { type: "doc", content: [{ type: "paragraph" }] },
     page,
     id,
   );
-  const save = await saves.next();
+  await save.reached;
   expect(noteIds()?.toSorted()).toEqual([id, note].toSorted());
   await globalLogic.loadNotesForContentId(page, true, crypto.randomUUID());
   expect(noteIds()).toEqual([id]);
-  save.reply.resolve({ entities: [] });
-  await saved;
+  save.release();
+  await submitted;
   expect(noteIds()).toEqual([id]);
+  const stored = await server.saved(app.first.user.id);
+  expect(stored.map((entity) => entity.id)).toContain(id);
 });

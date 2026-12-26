@@ -14,5 +14,7 @@ export type PdfLoadedSource =
       sourceStorage: PdfSourceStorageReference;
       sourceBytes: Uint8Array;
       sourceUrl?: undefined;
+      /** An earlier run of the save has a job that reads this object. */
+      belongsToJob?: boolean;
     }
   | { sourceKind: "url"; sourceUrl: string; sourceBytes: Uint8Array };

@@ -21,6 +21,7 @@ import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-st
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { createPageScope } from "@/features/mobile-sidebar-page/utils/page-bridge/page-scope";
+import { toModule } from "@/features/mobile-sidebar-page/utils/page-bridge/scoped-module-sanitizers";
 import { createScopedSettingsModule } from "@/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module";
 import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
 import { ChromeExtensionManagementService } from "@/features/settings/services/chrome-extension-management-service";
@@ -35,6 +36,7 @@ import { setupBackgroundTestServices } from "@/features/core/live/services/backg
 import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { setupStorage } from "@/features/core/live/storage";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { renderCapturedShortsDom } from "./test-captured-shorts-dom";
@@ -258,6 +260,10 @@ async function setupShortsPage(
       browser: webExtAPIs,
     }),
   });
+  bgTransport.register(
+    "auth",
+    toModule({ getCurrentAuthUser: () => bgServices.auth.getCurrentUser() }),
+  );
   const unregisterBackground = createRpcServer(bgTransport, {
     settings,
     pageInteractions,
@@ -309,6 +315,7 @@ async function setupShortsPage(
         bgModules,
         globalLogic,
         requireScope: async () => scope,
+        getPageUserId: () => null,
         answer: (_scope, value) => value,
       }),
     );
@@ -323,6 +330,12 @@ async function setupShortsPage(
     bgModules: options?.mobilePageBridge
       ? createRpcClient<BackgroundModuleRemoteInterfaces>(pageTransport)
       : bgModules,
+    // The page on a phone has its account in its state, and no auth calls.
+    ...(options?.mobilePageBridge && {
+      readSaveAccount: createPageStateAccountReader(() => ({
+        id: account.userId,
+      })),
+    }),
   });
   const uiEvents = new EventEmitter<ExtUIEvent>();
   const notifications: ExtUIEvent[] = [];
@@ -465,7 +478,7 @@ describe("YouTube Shorts content script", () => {
     page.failSavesWith(
       Object.assign(
         new Error(
-          "[CloudFunctionsService] save-content-entity failed (500 Internal Server Error): Internal server error",
+          "Memex could not complete the request (500 Internal Server Error): Internal server error",
         ),
         { errorCode: SAVE_INSUFFICIENT_CREDITS_ERROR_CODE },
       ),
@@ -487,7 +500,7 @@ describe("YouTube Shorts content script", () => {
     renderCapturedShortsDom();
     const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
     const message =
-      "[CloudFunctionsService] save-content-entity could not reach Memex. Check your internet connection and try again.";
+      "Could not reach Memex. Check your internet connection and try again.";
     page.failSavesWith(new Error(message));
 
     click("shorts-bookmark-btn");
@@ -500,6 +513,19 @@ describe("YouTube Shorts content script", () => {
     });
     expect(page.statuses()).toEqual(["saving", "error"]);
     expect(page.openedUrls).toEqual([]);
+  });
+
+  it("reports a save once that fails after the script stops", async () => {
+    renderCapturedShortsDom();
+    const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
+    page.failSavesWith(new Error("offline"));
+
+    click("shorts-bookmark-btn");
+    await page.youtubeShorts.cleanup();
+
+    await vi.waitFor(() => expect(page.capturedErrors).toHaveLength(1));
+    expect(page.saveRequests).toHaveLength(1);
+    expect(page.statuses()).toEqual(["saving", "error"]);
   });
 
   it("listens to clicks again only after a restart", async () => {

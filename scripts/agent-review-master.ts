@@ -140,7 +140,7 @@ function openEntry({
     ...(issue.lineComment ? [`[on its line](${issue.lineComment})`] : []),
   ];
   return [
-    `${issuePrefix(issue)} <a id="${anchorOf(issue.id)}"></a>**${view.title(issue)}** in ${view.link(issue)} (${issue.models.join(", ")}) · ${kindOf(issue) === "N" ? "Nonblocking note" : permitsApproval(issue) ? "Maintainer approval permitted" : "Fix required"} · ${marks.join(" · ")}`,
+    `${issuePrefix(issue)} <a id="${anchorOf(issue.id)}"></a>**${view.title(issue)}** in ${view.link({ ...issue, commit: issue.commit ?? issue.head })} (${issue.models.join(", ")}) · ${kindOf(issue) === "N" ? "Nonblocking note" : permitsApproval(issue) ? "Maintainer approval permitted" : "Fix required"} · ${marks.join(" · ")}`,
     "",
     ...(view.showsQuote(issue) ? [quoteBlock(issue.quote), ""] : []),
     escapeOutsideCode(flatten(issue.explanation).slice(0, 1000)),

@@ -1,0 +1,139 @@
+{
+  "slug": "youtube-note-taker",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free YouTube Note Taker with Timestamps"
+  },
+  "description": {
+    "en": "Paste a YouTube URL, take timestamped notes beside the video and transcript, discuss specific moments, and let collaborators reply."
+  },
+  "seoTitle": {
+    "en": "Free YouTube Note Taker with Timestamps | Memex"
+  },
+  "seoDescription": {
+    "en": "Take timestamped notes on YouTube videos, keep transcript context, discuss moments, invite replies, and export or share your notes."
+  },
+  "toolType": "youtube",
+  "status": "active",
+  "mode": "notes",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I take notes on a YouTube video?"
+      },
+      "answer": {
+        "en": "Paste the YouTube URL, then write notes while the video and transcript stay available for context."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I add timestamps to my YouTube notes?"
+      },
+      "answer": {
+        "en": "Yes. You can save notes with timestamp references and ranges, so each note points back to the right part of the video."
+      }
+    },
+    {
+      "question": {
+        "en": "Can collaborators reply to my YouTube notes?"
+      },
+      "answer": {
+        "en": "Yes. You can share timestamped notes for discussion so collaborators can reply to specific moments and review the same video context."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export YouTube notes?"
+      },
+      "answer": {
+        "en": "Yes. You can export your notes as Markdown, HTML, or rich text."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I take YouTube notes on mobile?"
+      },
+      "answer": {
+        "en": "Yes. You can paste a YouTube URL and take timestamped notes from your phone, tablet, or desktop browser."
+      }
+    },
+    {
+      "question": {
+        "en": "Does this work for YouTube lectures and tutorials?"
+      },
+      "answer": {
+        "en": "Yes. You can use it for lectures, tutorials, interviews, podcasts, product demos, and research videos."
+      }
+    },
+    {
+      "question": {
+        "en": "Is this only for YouTube?"
+      },
+      "answer": {
+        "en": "This page is optimized for YouTube. You can also use Memex for notes and annotations across web pages, PDFs, and saved sources."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Take notes without losing the timestamp"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Your notes stay connected to the exact moment in the video, so you can return to the source fast. Timestamped video notes help when you review lectures, interviews, tutorials, or research videos later."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Keep the transcript beside your notes"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Use transcript context while you watch. You can capture a quote, summarize an explanation, or write your own takeaway without losing the surrounding source material."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Capture ranges, not just moments"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Save timestamp ranges when an explanation, demo, or argument spans more than one clip. You can keep longer ideas connected to the right part of the video."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export into your writing workflow"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Move your notes into Markdown, HTML, or rich text for Notion, Google Docs, Obsidian, or research docs. Your video notes can become outlines, summaries, study guides, or project documentation."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Discuss video notes with replies"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Share notes with source context so collaborators can review the same video evidence and reply to specific moments. You can turn a lecture, interview, demo, or research video into a focused discussion without asking anyone to search through the whole video."
+      }
+    }
+  ]
+}

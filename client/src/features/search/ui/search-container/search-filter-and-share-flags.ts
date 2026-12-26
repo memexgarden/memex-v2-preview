@@ -3,6 +3,7 @@ import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "./logic";
 import { getSearchCurrentSharedDefinition } from "../../utils/search-shared-definition";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
+import { isSearchingCurrentPage } from "./search-placeholder";
 import { hasSharedSearchFilterRefinements } from "./shared-search-refinements";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 
@@ -23,8 +24,10 @@ export const getSearchFilterAndShareFlags = ({
         excludedContentTypes: state.excludedContentTypes,
       });
   const canSearchCurrentPage = Boolean(props.pageScopeContentEntityId?.trim());
-  const isPageScopeSelected =
-    canSearchCurrentPage && state.selectedContentScope === "page";
+  const isPageScopeSelected = isSearchingCurrentPage({
+    pageScopeContentEntityId: props.pageScopeContentEntityId,
+    selectedContentScope: state.selectedContentScope,
+  });
   const hasActiveSearchFilters =
     state.query.trim().length > 0 ||
     state.startDate != null ||
@@ -56,7 +59,10 @@ export const getSearchFilterAndShareFlags = ({
     : isPageScopeSelected
       ? state.query.trim().length > 0 ||
         state.relevanceThreshold !== DEFAULT_SEARCH_RELEVANCE_THRESHOLD
-      : hasActiveSearchFilters;
+      : hasActiveSearchFilters ||
+        // A shared link cannot hold these two filters.
+        state.selectedDomains.length > 0 ||
+        state.selectedNamedEntityIds.length > 0;
   const sharedContentTypeScope = sharedBaseDefinition?.contentTypes;
   return {
     isPageScopeSelected,

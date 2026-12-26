@@ -1,42 +1,55 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { mapReadsWithConcurrencyEffect } from "../../core/utils/map-with-concurrency";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import { stripRedundantDocumentConditions } from "./qdrant-document-conditions";
 import type {
+  QdrantChunkScore,
   QdrantCondition,
   QdrantFilter,
-  QdrantSearchQuery,
   QdrantGroupedSearchQuery,
-  QdrantSearchGroup,
+  QdrantSearchQuery,
 } from "../types";
 
 // Each dense search carries its query vector (~60 KB as JSON) and Qdrant
 // rejects request bodies over 32 MB.
 const DENSE_CHUNK_BATCH_SIZE = 128;
 const DENSE_CHUNK_BATCH_CONCURRENCY = 4;
+const MAX_DENSE_GROUP_HNSW_EF = 1_024;
 
 export type QdrantDenseGroupedSearchQuery = QdrantGroupedSearchQuery & {
   kind: "dense";
 };
 
-function queryDenseGroupsEffect(
-  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch" | "queryGroupsBatch">,
+export interface QdrantDenseSearchGroup {
+  id: string;
+  hits: QdrantChunkScore[];
+}
+
+/**
+ * Dense grouped search in two steps for wide candidate pools. Find the
+ * documents with one chunk each, then score each found document's best chunks
+ * without fetching point payloads or rescoring float32 vectors from disk.
+ */
+export function queryDenseGroupsEffect(
+  qdrant: Pick<
+    QdrantSearchStorageInterface,
+    "queryChunkScoresBatch" | "queryGroupsBatch"
+  >,
   queries: QdrantDenseGroupedSearchQuery[],
-): Effect.Effect<QdrantSearchGroup[][], unknown> {
+): Effect.Effect<QdrantDenseSearchGroup[][], unknown> {
+  if (!queries.length) return Effect.succeed([]);
   return Effect.gen(function* () {
-    const discovered = yield* Effect.tryPromise({
-      try: (signal) =>
-        qdrant.queryGroupsBatch(
-          queries.map((query) => ({
-            ...query,
-            groupSize: 1,
-            hnswEf: query.limit * query.groupSize,
-          })),
-          { signal },
+    const discovered = yield* qdrant.queryGroupsBatch(
+      queries.map((query) => ({
+        ...query,
+        groupSize: 1,
+        hnswEf: Math.min(
+          query.limit * query.groupSize,
+          Math.max(query.limit, MAX_DENSE_GROUP_HNSW_EF),
         ),
-      catch: (error) => error,
-    });
+        quantizationRescore: false,
+      })),
+    );
     const chunkSearches = discovered.flatMap((groups, index) => {
       const query = queries[index];
       const extraFilter = stripRedundantDocumentConditions(query.filter);
@@ -56,6 +69,7 @@ function queryDenseGroupsEffect(
           vector: query.vector,
           filter,
           limit: query.groupSize,
+          quantizationRescore: false,
           ...(query.scoreThreshold == null
             ? {}
             : { scoreThreshold: query.scoreThreshold }),
@@ -72,11 +86,7 @@ function queryDenseGroupsEffect(
     const chunkHits = (yield* mapReadsWithConcurrencyEffect({
       items: batches,
       concurrency: DENSE_CHUNK_BATCH_CONCURRENCY,
-      mapper: (batch) =>
-        Effect.tryPromise({
-          try: (signal) => qdrant.queryBatch(batch, { signal }),
-          catch: (error) => error,
-        }),
+      mapper: (batch) => qdrant.queryChunkScoresBatch(batch),
     })).flat();
     let next = 0;
     // A document deleted between the two steps has no chunks left.
@@ -87,26 +97,4 @@ function queryDenseGroupsEffect(
       }),
     );
   });
-}
-
-/**
- * Dense grouped search in two steps. Qdrant's grouped search keeps searching
- * until each of the best groups holds `groupSize` chunks, which a document
- * with fewer chunks never does, so it spends all its rounds. Instead, find
- * the documents with one chunk each, as wide as the grouped search's first
- * round, then score each found document's best chunks with a search filtered
- * to that document (exact, since it covers only that document's chunks).
- */
-export function queryDenseGroups(
-  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch" | "queryGroupsBatch">,
-  queries: QdrantDenseGroupedSearchQuery[],
-  signal?: AbortSignal,
-): Promise<QdrantSearchGroup[][]> {
-  if (signal?.aborted) {
-    return runBoundaryEffect(Effect.interrupt, { signal });
-  }
-  return runBoundaryEffect(
-    queryDenseGroupsEffect(qdrant, queries),
-    signal ? { signal } : undefined,
-  );
 }

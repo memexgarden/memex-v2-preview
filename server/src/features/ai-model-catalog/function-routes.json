@@ -1,0 +1,7 @@
+{
+  "refresh-openrouter-models": {
+    "source": "handlers/refresh-openrouter-models.ts",
+    "handler": "refreshOpenRouterModels",
+    "options": "refreshOpenRouterModelsOptions"
+  }
+}

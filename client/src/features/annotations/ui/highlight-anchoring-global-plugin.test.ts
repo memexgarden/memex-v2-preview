@@ -306,6 +306,13 @@ describe("the handlers of a rendered highlight", () => {
       expect(failed.outcome).toBe(error);
       expect(failed.updated).toEqual([]);
       expect(failed.logger.entries).toHaveLength(1);
+      expect(failed.reports).toEqual([
+        {
+          type: "captureError",
+          error,
+          options: { context: "annotations:move-drawing", errorClass: "red" },
+        },
+      ]);
       expect(failed.events).toEqual([
         {
           type: "showError",
@@ -511,9 +518,15 @@ describe("a selector on another page", () => {
     await logic.anchorAndScrollToSelector(otherImage.id);
     await vi.waitFor(() =>
       expect(events).toEqual([
-        { type: "showError", errorCategory: "red", message: "No tab" },
+        {
+          type: "showError",
+          errorCategory: "red",
+          message: "Could not open the page of the highlight.",
+        },
       ]),
     );
+    expect(reports).toHaveLength(2);
+    expect(reports[1]).toMatchObject({ error: new Error("No tab") });
     expect(browser.openedUrls).toHaveLength(1);
   });
 

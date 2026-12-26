@@ -219,6 +219,18 @@ export class ThreadHistoryPlugin extends LogicPlugin<
       : { currentPage, allChats };
   }
 
+  /** Drops the chats and the search text of an account that left. */
+  clear = (): void => {
+    this.clearSearchTimeout();
+    this.cancelRequests();
+    this.setState({
+      query: "",
+      sections: { currentPage: createSection(), allChats: createSection() },
+      threadHiddenDuringDeletion: undefined,
+      loadError: null,
+    });
+  };
+
   /**
    * Loads the first page of each shown, unfolded section. A folded section
    * loads when it unfolds.
@@ -368,77 +380,68 @@ export class ThreadHistoryPlugin extends LogicPlugin<
     section: ThreadHistorySectionKey,
     after?: ChatThreadHistoryCursor,
   ): Promise<void> {
-    const requestSignal = this.requests[section].start();
-    if (requestSignal.aborted) {
-      return;
-    }
-
-    const isNextPage = after != null;
-    const limit = isNextPage ? NEXT_PAGE_SIZE : FIRST_PAGE_SIZE;
-    const query = this.state.query;
-    this.setSection(
-      section,
-      isNextPage
-        ? { loadMoreState: "running" }
-        : { loadState: "running", loadMoreState: "pristine" },
-    );
-
-    const outcome = await runTask({
-      name: isNextPage ? `loadMore:${section}` : `loadFirstPage:${section}`,
-      signal: requestSignal,
+    const signal = this.requests[section].start();
+    if (signal.aborted) return;
+    await runTask({
+      name: after ? `loadMore:${section}` : `loadFirstPage:${section}`,
+      signal,
       deps: this.deps,
-      task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const threads = await this.fetchPage({
-              query,
-              section,
-              limit,
-              after,
-              signal: requestSignal,
-            });
-            if (requestSignal.aborted || this.signal.aborted) {
-              return;
-            }
-            const hasMore = this.isFullPage(threads, limit, query);
-            this.setSection(
-              section,
-              isNextPage
-                ? {
-                    threads: [
-                      ...this.state.sections[section].threads,
-                      ...threads,
-                    ],
-                    hasMore,
-                    loadMoreState: "success",
-                  }
-                : {
-                    threads,
-                    loadState: "success",
-                    hasMore,
-                    loadMoreState: "pristine",
-                  },
-            );
-          },
-          catch: (error) => error,
-        }),
+      task: () => this.loadPageEffect({ section, after, signal }),
     });
+  }
 
-    if (
-      requestSignal.aborted ||
-      this.signal.aborted ||
-      outcome.kind === "interrupted" ||
-      outcome.kind === "success"
-    ) {
-      return;
-    }
-
-    const error =
-      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    this.reportLoadError(error);
-    this.setSection(
-      section,
-      isNextPage ? { loadMoreState: "error" } : { loadState: "error" },
+  private loadPageEffect({
+    section,
+    after,
+    signal,
+  }: {
+    section: ThreadHistorySectionKey;
+    after?: ChatThreadHistoryCursor;
+    signal: AbortSignal;
+  }): Effect.Effect<void> {
+    const limit = after ? NEXT_PAGE_SIZE : FIRST_PAGE_SIZE;
+    const query = this.state.query;
+    return Effect.gen({ self: this }, function* () {
+      this.setSection(
+        section,
+        after
+          ? { loadMoreState: "running" }
+          : { loadState: "running", loadMoreState: "pristine" },
+      );
+      const threads = yield* this.fetchPage({
+        query,
+        section,
+        limit,
+        after,
+        signal,
+      });
+      const hasMore = this.isFullPage(threads, limit, query);
+      this.setSection(
+        section,
+        after
+          ? {
+              threads: [...this.state.sections[section].threads, ...threads],
+              hasMore,
+              loadMoreState: "success",
+            }
+          : {
+              threads,
+              loadState: "success",
+              hasMore,
+              loadMoreState: "pristine",
+            },
+      );
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.reportLoadError(error);
+          this.setSection(
+            section,
+            after ? { loadMoreState: "error" } : { loadState: "error" },
+          );
+        }),
+      ),
     );
   }
 
@@ -457,19 +460,23 @@ export class ThreadHistoryPlugin extends LogicPlugin<
     limit: number;
     after?: ChatThreadHistoryCursor;
     signal: AbortSignal;
-  }): Promise<ChatThreadHistoryItem[]> {
-    return this.deps.bgModules.aiChat.getThreads(
-      params.query,
-      {
-        ...(params.section === "currentPage" &&
-        this.currentPageContentId != null
-          ? { referenceContentEntityId: this.currentPageContentId }
-          : {}),
-        limit: params.limit,
-        ...(params.after != null ? { after: params.after } : {}),
-      },
-      { signal: params.signal },
-    );
+  }): Effect.Effect<ChatThreadHistoryItem[], unknown> {
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.bgModules.aiChat.getThreads(
+          params.query,
+          {
+            ...(params.section === "currentPage" &&
+            this.currentPageContentId != null
+              ? { referenceContentEntityId: this.currentPageContentId }
+              : {}),
+            limit: params.limit,
+            ...(params.after != null ? { after: params.after } : {}),
+          },
+          { signal: params.signal },
+        ),
+      catch: (error) => error,
+    });
   }
 
   private setSection(

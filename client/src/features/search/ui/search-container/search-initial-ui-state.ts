@@ -1,5 +1,9 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
+import type { SearchFilterOptions } from "./search-filter-options";
 import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
 import type { SearchResultMerges } from "./search-result-merges";
@@ -23,20 +27,15 @@ export interface SearchInitialUiStateContext extends Pick<
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
-    | "inputsReady"
-    | "latestFilterSidebarSearchRequestId"
-    | "latestNamedEntityFilterSearchRequestId"
-    | "latestSearchId"
-    | "latestWebDomainFilterSearchRequestId"
-    | "pendingExternalAgentRequest"
-    | "pendingNamedEntityFilterSearchTimeout"
-    | "pendingTimeRangeSearchTimeout"
-    | "pendingWebDomainFilterSearchTimeout"
-    | "unobserveContainerResize"
+    "inputsReady" | "pendingExternalAgentRequest" | "unobserveContainerResize"
   >;
   readonly filterUpdates: () => Pick<
     SearchFilterUpdates,
     "applySearchFilterUpdates" | "notifyFiltersOpenChange"
+  >;
+  readonly filterOptions: () => Pick<
+    SearchFilterOptions,
+    "cancelFilterOptionReads"
   >;
   readonly persist: () => Pick<
     SearchDashboardPersistence,
@@ -55,7 +54,10 @@ export interface SearchInitialUiStateContext extends Pick<
     SearchContainerWidth,
     "clearPendingContainerWidthUpdate"
   >;
-  readonly streams: () => Pick<SearchEventStreams, "abortActiveSearchStreams">;
+  readonly streams: () => Pick<
+    SearchEventStreams,
+    "abortActiveSearchStreams" | "getSearchSignal"
+  >;
 }
 
 /** Loads the initial UI state and the dashboard cache, applies entity events and cleans up when the Logic stops. */
@@ -92,11 +94,12 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
     );
   };
 
+  /** Gives whether the start of the page can continue. */
   const loadInitialUiState = async (): Promise<boolean> => {
     const signal = ctx.getSignal();
     let didInitialize = false;
-    await ctx.executeTask("initLoad", async () => {
-      try {
+    await ctx.executeTask("initLoad", () =>
+      Effect.gen(function* () {
         const shouldForceClosedOnMobileDashboard =
           ctx.getInputs().displayContext === "dashboard" &&
           ctx.getInputs().dashboardViewType === "mobilePhone";
@@ -107,114 +110,113 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
           persistedGridMaxColumnCount,
           persistedDashboardFilterSidebarMode,
           persistedSelectedContentIds,
-        ] = await Promise.all([
-          ctx.getInputs().selectionController?.initializeFromStorage() ??
-            Promise.resolve(),
-          ctx.getInputs().displayContext === "dashboard"
-            ? Promise.resolve(
-                ctx.getInputs().initialDashboardFilterSidebarState?.isOpen,
-              )
-            : ctx.deps.bgModules.settings.getLocalSetting(
-                "isSearchFiltersOpen",
-              ),
-          ctx.persist().shouldPersistDashboardResultViewMode()
-            ? ctx.deps.bgModules.dashboard.getPersistedValue(
-                DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
-              )
-            : Promise.resolve(null),
-          ctx.deps.bgModules.searchPersistence.getGridMaxColumnCount(),
-          ctx.getInputs().displayContext === "dashboard"
-            ? Promise.resolve(
-                ctx.getInputs().initialDashboardFilterSidebarState?.mode,
-              )
-            : Promise.resolve(null),
-          !ctx.getInputs().selectionController
-            ? ctx.deps.bgModules.searchPersistence.getSelectedContentIds()
-            : Promise.resolve(null),
-        ]);
-        if (signal.aborted) {
-          return;
-        }
-
-        if (
-          !ctx.getInputs().selectionController &&
-          Array.isArray(persistedSelectedContentIds)
-        ) {
-          ctx.setState({
-            selectedContentIds: persistedSelectedContentIds,
-          });
-        }
-
-        if (
-          !shouldForceClosedOnMobileDashboard &&
-          typeof isFiltersOpen === "boolean"
-        ) {
-          ctx.filterUpdates().notifyFiltersOpenChange(isFiltersOpen);
-          ctx.setState({ isFiltersOpen });
-        }
-
-        if (
-          ctx.getInputs().displayContext === "dashboard" &&
-          ctx.getInputs().persistDashboardViewMode !== false &&
-          isResultCardViewMode(persistedDashboardViewMode)
-        ) {
-          ctx.setState({
-            viewMode: persistedDashboardViewMode,
-          });
-        }
-
-        const gridMaxColumnCount = parsePersistedGridColumnCount(
-          persistedGridMaxColumnCount,
+        ] = yield* cacheRead(() =>
+          Promise.all([
+            ctx.getInputs().selectionController?.initializeFromStorage() ??
+              Promise.resolve(),
+            ctx.getInputs().displayContext === "dashboard"
+              ? Promise.resolve(
+                  ctx.getInputs().initialDashboardFilterSidebarState?.isOpen,
+                )
+              : ctx.deps.bgModules.settings.getLocalSetting(
+                  "isSearchFiltersOpen",
+                ),
+            ctx.persist().shouldPersistDashboardResultViewMode()
+              ? ctx.deps.bgModules.dashboard.getPersistedValue(
+                  DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY,
+                )
+              : Promise.resolve(null),
+            ctx.deps.bgModules.searchPersistence.getGridMaxColumnCount(),
+            ctx.getInputs().displayContext === "dashboard"
+              ? Promise.resolve(
+                  ctx.getInputs().initialDashboardFilterSidebarState?.mode,
+                )
+              : Promise.resolve(null),
+            !ctx.getInputs().selectionController
+              ? ctx.deps.bgModules.searchPersistence.getSelectedContentIds()
+              : Promise.resolve(null),
+          ]),
         );
-        if (
-          gridMaxColumnCount != null &&
-          gridMaxColumnCount !== ctx.getState().gridMaxColumnCount
-        ) {
-          ctx.setState({ gridMaxColumnCount });
-          // The dashboard's copy was missing or out of date, so the
-          // next first render takes this one.
-          if (
-            ctx.getInputs().displayContext === "dashboard" &&
-            ctx.getInputs().persistDashboardViewMode !== false &&
-            ctx.getInputs().initialDashboardSearchState != null
-          ) {
-            ctx
-              .persist()
-              .persistDashboardGridMaxColumnCount(gridMaxColumnCount);
-          }
-        }
+        yield* Effect.try({
+          try: () => {
+            if (
+              !ctx.getInputs().selectionController &&
+              Array.isArray(persistedSelectedContentIds)
+            ) {
+              ctx.setState({
+                selectedContentIds: persistedSelectedContentIds,
+              });
+            }
 
-        if (ctx.getInputs().displayContext === "dashboard") {
-          ctx.setState({
-            dashboardFilterSidebarMode: isDashboardFilterSidebarMode(
-              persistedDashboardFilterSidebarMode,
-            )
-              ? persistedDashboardFilterSidebarMode
-              : "locked",
-          });
-        }
-        didInitialize = true;
-      } catch (error) {
-        if (signal.aborted) {
-          return;
-        }
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-initial-preferences-load-failed",
-            errorClass: "yellow",
+            if (
+              !shouldForceClosedOnMobileDashboard &&
+              typeof isFiltersOpen === "boolean"
+            ) {
+              ctx.filterUpdates().notifyFiltersOpenChange(isFiltersOpen);
+              ctx.setState({ isFiltersOpen });
+            }
+
+            if (
+              ctx.getInputs().displayContext === "dashboard" &&
+              ctx.getInputs().persistDashboardViewMode !== false &&
+              isResultCardViewMode(persistedDashboardViewMode)
+            ) {
+              ctx.setState({
+                viewMode: persistedDashboardViewMode,
+              });
+            }
+
+            const gridMaxColumnCount = parsePersistedGridColumnCount(
+              persistedGridMaxColumnCount,
+            );
+            if (
+              gridMaxColumnCount != null &&
+              gridMaxColumnCount !== ctx.getState().gridMaxColumnCount
+            ) {
+              ctx.setState({ gridMaxColumnCount });
+              // The dashboard's copy was missing or out of date, so the
+              // next first render takes this one.
+              if (
+                ctx.getInputs().displayContext === "dashboard" &&
+                ctx.getInputs().persistDashboardViewMode !== false &&
+                ctx.getInputs().initialDashboardSearchState != null
+              ) {
+                ctx
+                  .persist()
+                  .persistDashboardGridMaxColumnCount(gridMaxColumnCount);
+              }
+            }
+
+            if (ctx.getInputs().displayContext === "dashboard") {
+              ctx.setState({
+                dashboardFilterSidebarMode: isDashboardFilterSidebarMode(
+                  persistedDashboardFilterSidebarMode,
+                )
+                  ? persistedDashboardFilterSidebarMode
+                  : "locked",
+              });
+            }
           },
+          catch: (error) => error,
         });
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not load your search preferences.",
-        });
-        throw error;
-      }
-    });
-    return didInitialize && !signal.aborted;
+        didInitialize = true;
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            ctx.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search-initial-preferences-load-failed",
+                errorClass: "yellow",
+              },
+            });
+          }),
+        ),
+      ),
+    );
+    return didInitialize;
   };
 
   /**
@@ -225,7 +227,6 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
   const refreshResultsChangedElsewhere = (
     entityIds: Set<string> | null,
   ): void => {
-    const signal = ctx.getSignal();
     const results = ctx
       .getState()
       .filteredResults.filter(
@@ -235,41 +236,53 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
     if (results.length === 0) {
       return;
     }
-    const searchId = ctx.runtime.latestSearchId;
-    void Promise.all([
-      ctx.deps.bgModules.search.loadSearchResultNotePresence({
-        results,
-      }),
-      entityIds == null
-        ? ctx.deps.globalLogic.refreshContentEntities(
-            results.map((result) => result.id),
-          )
-        : undefined,
-    ])
-      .then(([notePresence]) => {
-        if (signal.aborted || searchId !== ctx.runtime.latestSearchId) {
-          return;
-        }
-        ctx.setState({
-          searchResultNotePresenceByContentEntityId: {
-            ...ctx.getState().searchResultNotePresenceByContentEntityId,
-            ...notePresence,
-          },
-        });
-      })
-      .catch((error: unknown) => {
-        if (signal.aborted) {
-          return;
-        }
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-results:refresh-changed-elsewhere",
-            errorClass: "yellow",
-          },
-        });
-      });
+    const { deps } = ctx;
+    const signal = ctx.getSignal();
+    void runSearch(
+      Effect.all(
+        [
+          cacheRead((signal) =>
+            deps.bgModules.search.loadSearchResultNotePresence(
+              { results },
+              { signal },
+            ),
+          ),
+          entityIds == null
+            ? cacheRead(async () =>
+                deps.globalLogic.refreshContentEntities(
+                  results.map((result) => result.id),
+                ),
+              )
+            : Effect.void,
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map(([notePresence]) =>
+          ctx.setState({
+            searchResultNotePresenceByContentEntityId: {
+              ...ctx.getState().searchResultNotePresenceByContentEntityId,
+              ...notePresence,
+            },
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search-results:refresh-changed-elsewhere",
+                errorClass: "yellow",
+              },
+            });
+          }),
+        ),
+      ),
+      // A new search replaces the results that this read belongs to.
+      ctx.streams().getSearchSignal(),
+      undefined,
+    );
   };
 
   const applyEntityEvent = (event: {
@@ -313,23 +326,7 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
     ctx.deps.globalLogic.releaseDeferredBootBundle?.();
     ctx.runtime.pendingExternalAgentRequest?.window?.close();
     ctx.runtime.pendingExternalAgentRequest = null;
-    // Invalidate callbacks that are waiting for a paint or a background
-    // response before disposing this logic instance.
-    ctx.runtime.latestFilterSidebarSearchRequestId += 1;
-    ctx.runtime.latestNamedEntityFilterSearchRequestId += 1;
-    ctx.runtime.latestWebDomainFilterSearchRequestId += 1;
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      window.clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-    }
-    if (ctx.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-      window.clearTimeout(ctx.runtime.pendingNamedEntityFilterSearchTimeout);
-      ctx.runtime.pendingNamedEntityFilterSearchTimeout = null;
-    }
-    if (ctx.runtime.pendingWebDomainFilterSearchTimeout != null) {
-      window.clearTimeout(ctx.runtime.pendingWebDomainFilterSearchTimeout);
-      ctx.runtime.pendingWebDomainFilterSearchTimeout = null;
-    }
+    ctx.filterOptions().cancelFilterOptionReads();
     ctx.container().clearPendingContainerWidthUpdate();
     ctx.runtime.unobserveContainerResize?.();
     ctx.runtime.unobserveContainerResize = null;

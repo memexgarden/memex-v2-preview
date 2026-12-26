@@ -62,11 +62,7 @@ describe("launcher health", () => {
     expect(workers.status).toBe(200);
     expect(workers.body.ok).toBe(true);
     expect(workers.body.enabledRunnerNames).toEqual(
-      expect.arrayContaining([
-        "content-indexing-resume",
-        "content-body-cleanup",
-        "pdf-ingestion",
-      ]),
+      expect.arrayContaining(["content-body-cleanup", "pdf-ingestion"]),
     );
   });
 });

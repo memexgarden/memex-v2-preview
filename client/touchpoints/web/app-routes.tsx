@@ -19,15 +19,19 @@ import {
 import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
-import { ScrollToTop } from "./features/navigation/ui/scroll-to-top";
-import { getInitialWebsiteTheme } from "./app-routes-helpers";
+import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
+import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
+import {
+  getInitialWebsiteTheme,
+  getRouteToastLayout,
+} from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { buildAuthRedirectPath } from "@/features/auth/types";
-import { getLandingDemoContentConfigForOrigin } from "./website/features/landing-page/demo-content";
+import { getLandingDemoContentConfigForOrigin } from "@/features/landing-page/utils/demo-content";
 import {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
   LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-} from "./website/features/landing-demo-toast/ui";
+} from "@/features/landing-page/ui/demo-toast";
 import { initializeBrowserDeviceInfoTracking } from "@/features/core/utils/device-info";
 import {
   OBSIDIAN_SIDEBAR_HOST_QUERY_PARAM,
@@ -52,7 +56,7 @@ const AuthPageWrapper = lazy(() =>
   import("./auth-page-wrapper").then((m) => ({ default: m.AuthPageWrapper })),
 );
 const CheckoutRoute = lazy(() =>
-  import("./features/entitlements/ui/checkout-route").then((m) => ({
+  import("@/features/entitlements/ui/checkout-route").then((m) => ({
     default: m.CheckoutRoute,
   })),
 );
@@ -61,13 +65,8 @@ const SharedInviteRoute = lazy(() =>
     default: m.SharedInviteRoute,
   })),
 );
-const MobileContentScriptBridgePage = lazy(() =>
-  import("./mobile-content-script-bridge").then((m) => ({
-    default: m.MobileContentScriptBridgePage,
-  })),
-);
 const UpgradeSuccessPage = lazy(() =>
-  import("./features/entitlements/ui/upgrade-success").then((m) => ({
+  import("@/features/entitlements/ui/upgrade-success").then((m) => ({
     default: m.UpgradeSuccessPage,
   })),
 );
@@ -84,7 +83,9 @@ const ExtensionPairingPage = lazy(() =>
 initializeBrowserDeviceInfoTracking();
 const GetStartedPage = lazy(() => import("./get-started-route"));
 const MigrationPage = lazy(() => import("./migration-page"));
-const IntegrationsPage = lazy(() => import("./features/integrations/ui"));
+const IntegrationsPage = lazy(
+  () => import("@/features/onboarding/ui/integrations-redirect"),
+);
 const AuthRoutePage: FC = () => {
   const location = useLocation();
   const authPath = location.pathname === "/login" ? "/login" : "/auth";
@@ -176,22 +177,6 @@ const AppRoutes: FC<{ dashboardBoot?: DashboardBoot }> = ({
                 buildAuthRedirectPath={buildAuthRedirectPath}
               />
             )}
-          />
-        }
-      />
-      <Route
-        path={"/mobile-content-script-bridge"}
-        element={
-          <AppSurfaceRoute
-            title={"Memex Mobile Bridge"}
-            render={({ context }) => (
-              <MobileContentScriptBridgePage context={context} />
-            )}
-            setupOptions={{
-              disableExtensionAuthSync: true,
-              disableAuthBootstrap: true,
-              skipAuthBootGate: true,
-            }}
           />
         }
       />
@@ -312,12 +297,23 @@ const WebsiteProviders: FC<{
     </FrontendAppProvider>
   );
 };
+const RouteToastProvider: FC<{ children: ReactNode }> = ({ children }) => (
+  // The notes panel and the sheets open over the place of the toasts.
+  <ResponsiveToastProvider
+    {...getRouteToastLayout(useLocation())}
+    isAboveOverlays
+  >
+    {children}
+  </ResponsiveToastProvider>
+);
 const WebsiteApp: FC<{ dashboardBoot?: DashboardBoot }> = ({
   dashboardBoot,
 }) => (
   <WebsiteProviders>
     <BrowserRouter>
-      <AppRoutes dashboardBoot={dashboardBoot} />
+      <RouteToastProvider>
+        <AppRoutes dashboardBoot={dashboardBoot} />
+      </RouteToastProvider>
     </BrowserRouter>
   </WebsiteProviders>
 );

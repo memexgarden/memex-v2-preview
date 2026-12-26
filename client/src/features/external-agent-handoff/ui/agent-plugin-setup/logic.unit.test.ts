@@ -1,12 +1,14 @@
-// @vitest-environment happy-dom
 import { expect, it, onTestFinished, vi } from "vitest";
+import type { DetachedWindowAPI } from "happy-dom";
 import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { RpcContext } from "@/features/web-extension-rpc/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
-  buildTestUser,
-  setupGlobalUILogicTest,
-} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   CAPTURED_CEREMONY_ID,
   CAPTURED_CONNECTION_ID,
@@ -22,35 +24,29 @@ import { AgentPluginSetupLogic } from "./logic";
 
 const CEREMONY_PATH = `/connections/subscription/${CAPTURED_CEREMONY_ID}`;
 
-/** A tab for a site outside the app, which the test must not load. */
+/** A tab that takes the address of a site outside the app, but does not load it. */
 function externalTab(): Window {
   const tab = window.open("about:blank")!;
   // happy-dom has no setter for `opener`, but browsers do.
   Object.defineProperty(tab, "opener", { value: window, writable: true });
-  vi.spyOn(tab.location, "replace").mockImplementation(() => {});
   return tab;
 }
 
+/** The plugin setup of the first of two accounts, with the real settings. */
 async function setup() {
-  const settingsWrite = Promise.withResolvers<void>();
-  const settingsReads: AbortSignal[] = [];
+  const app = await setupSharedReadApp();
   const { rpcClient, calls } = setupLazyRpcHarness();
-  const { globalLogic, bgModules, services, capturedErrors } =
-    await setupGlobalUILogicTest({
-      initialUser: buildTestUser(),
-      remote: {
-        settings: {
-          updateSettings: async (settings: unknown) => {
-            await settingsWrite.promise;
-            return settings;
-          },
-          refreshSettings(this: { rpcContext: RpcContext }) {
-            settingsReads.push(this.rpcContext.signal);
-            return new Promise(() => {});
-          },
-        },
-      },
-    });
+  const { globalLogic, bgModules, uiServices: services, capturedErrors } = app;
+  vi.stubGlobal("MutationObserver", window.MutationObserver);
+  const { happyDOM } = window as typeof window & {
+    happyDOM: DetachedWindowAPI;
+  };
+  happyDOM.settings.navigation.disableMainFrameNavigation = true;
+  await globalLogic.plugins.settings.loadSettings();
+  const settingsReads = vi.spyOn(
+    app.modules.settings.remoteInterface,
+    "refreshSettings",
+  );
   const context: Pick<
     ExtUIContextType,
     "services" | "globalLogic" | "globalState"
@@ -140,7 +136,6 @@ async function setup() {
     services,
     onConnected,
     capturedErrors,
-    settingsWrite,
     settingsReads,
     sent,
     request,
@@ -149,15 +144,59 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
-    changeAccount: () =>
-      globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" })),
+    failFirstSettingsRequests: (failures: number) => {
+      const requests = { count: 0 };
+      const send = app.cloud.call;
+      vi.spyOn(app.cloud, "call").mockImplementation(async (name, ...rest) => {
+        if (name === "get-current-user-settings") {
+          requests.count += 1;
+          if (requests.count <= failures) throw new Error("Network is down");
+        }
+        return send(name, ...rest);
+      });
+      return requests;
+    },
+    holdSettingsAnswer: () =>
+      holdCloudCalls(app.cloud, "get-current-user-settings").next(),
+    /** Holds the next save after each of its requests, until the last one. */
+    holdNextSave: () => {
+      app.storage.user.clearUserCache();
+      const read = app.holdNext("user_profiles");
+      return async () => {
+        await read.reached;
+        const write = app.holdNext("user_profiles");
+        read.release();
+        await write.reached;
+        const readback = app.holdNext("user_profiles");
+        write.release();
+        await readback.reached;
+        return readback;
+      };
+    },
+    launchPreferences: async () => {
+      const { rows } = await app.sql.query<{
+        settings: Record<string, unknown>;
+      }>(
+        "select settings from public.user_profiles where id in ($1, $2) order by id = $1 desc",
+        [app.firstUser.id, app.secondUser.id],
+      );
+      return rows.map(
+        (row) =>
+          hydrateUserSettingsFromStorage(row.settings).aiChat.config
+            .externalAgentLaunchPreference,
+      );
+    },
+    changeAccount: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser(app.secondUser);
+    },
   };
 }
 
 it("cancels an old account's pending sign-in", async () => {
   const t = await setup();
   await t.startSignIn();
-  t.changeAccount();
+  await t.changeAccount();
   await t.request(`${CEREMONY_PATH}/cancel`);
   expect(t.logic.state.step).toBe("select-provider");
   expect(t.logic.state.selectedAgentPlugin).toBeNull();
@@ -207,23 +246,75 @@ it("finishes one submitted code after teardown without cancelling the sign-in", 
 
 it("closes the reserved tab when the account changes during a preference write", async () => {
   const t = await setup();
+  const { externalAgentLaunchPreference: unchanged } =
+    SETTINGS_CONFIG.aiChat.config;
+  const stored = t.holdNextSave();
   const tab = await t.openWebApp();
+  const save = await stored();
   expect(tab.closed).toBe(false);
-  t.changeAccount();
-  t.settingsWrite.resolve();
+  await t.changeAccount();
+  save.release();
   await vi.waitFor(() => expect(tab.closed).toBe(true));
-  expect(t.settingsReads).toHaveLength(0);
+  expect(await t.launchPreferences()).toEqual([
+    { provider: "claude", destination: "web" },
+    unchanged,
+  ]);
+  expect(t.settingsReads).not.toHaveBeenCalled();
   expect(t.onConnected).not.toHaveBeenCalled();
 });
 
 it("Back cancels the settings read that waits for the plugin", async () => {
   const t = await setup();
+  const answer = t.holdSettingsAnswer();
   await t.openWebApp();
-  t.settingsWrite.resolve();
-  await vi.waitFor(() => expect(t.settingsReads).toHaveLength(1));
-  expect(t.settingsReads[0].aborted).toBe(false);
+  await answer;
+  const [read] = t.settingsReads.mock.contexts as { rpcContext: RpcContext }[];
+  expect(read.rpcContext.signal.aborted).toBe(false);
   t.logic.returnToDestinationSelection();
-  await vi.waitFor(() => expect(t.settingsReads[0].aborted).toBe(true));
+  await vi.waitFor(() => expect(read.rpcContext.signal.aborted).toBe(true));
+  expect(t.logic.state.step).toBe("choose-destination");
+});
+
+it("keeps the tab and the wait when one settings read fails", async () => {
+  const t = await setup();
+  const requests = t.failFirstSettingsRequests(1);
+  const tab = await t.openWebApp();
+  await vi.waitFor(() => expect(requests.count).toBe(3), 4_000);
+
+  expect(t.logic.state.step).toBe("plugin-waiting");
+  expect(tab.closed).toBe(false);
+  expect(t.logic.state.connectionError).toBeNull();
+  expect(t.capturedErrors).toEqual([]);
+});
+
+it("closes the tab when the settings reads keep failing", async () => {
+  const t = await setup();
+  const requests = t.failFirstSettingsRequests(Infinity);
+  const tab = await t.openWebApp();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const setTimer = vi.spyOn(globalThis, "setTimeout");
+  onTestFinished(() => {
+    setTimer.mockRestore();
+    vi.useRealTimers();
+  });
+  for (let failed = 1; failed <= 5; failed += 1) {
+    await expect.poll(() => requests.count).toBe(failed);
+    // The test database sets timers too, so wait for the timer of this retry.
+    const wait = 1_000 * 2 ** (failed - 1);
+    await expect
+      .poll(() => setTimer.mock.calls.some(([, delay]) => delay === wait))
+      .toBe(true);
+    expect(tab.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(wait);
+  }
+  await expect.poll(() => tab.closed).toBe(true);
+
+  expect(requests.count).toBe(6);
+  expect(t.logic.state).toMatchObject({
+    step: "choose-destination",
+    connectionError: "Network is down",
+  });
+  expect(t.capturedErrors).toHaveLength(1);
 });
 
 it("copies the code and opens the sign-in page with one user activation", async () => {
@@ -246,9 +337,7 @@ it("copies the code and opens the sign-in page with one user activation", async 
   onTestFinished(() => open.mockRestore());
   await t.logic.continueSubscriptionLogin();
   expect(copied).toBe("ABCD-1234");
-  expect(tab.location.replace).toHaveBeenCalledWith(
-    "https://example.com/device",
-  );
+  expect(tab.location.href).toBe("https://example.com/device");
   expect(tab.closed).toBe(false);
   expect(t.logic.state.step).toBe("oauth-waiting");
 });

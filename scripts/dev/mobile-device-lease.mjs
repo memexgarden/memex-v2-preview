@@ -58,6 +58,17 @@ export function leasedByReview(id) {
 /**
  * Leases a simulator that is shut down, so nobody uses it. One that is booted
  * is taken only when a review that stopped halfway left it like that.
+ *
+ * @param {{
+ *   simctlJson: {
+ *     devices: Record<
+ *       string,
+ *       { udid: string, name: string, state: string, isAvailable: boolean }[]
+ *     >,
+ *   },
+ *   preferredUdid?: string,
+ *   claimed?: Set<string>,
+ * }} options
  */
 export async function leaseIosSimulator({
   simctlJson,

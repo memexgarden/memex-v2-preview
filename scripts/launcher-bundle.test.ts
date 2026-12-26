@@ -15,7 +15,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -23,6 +22,7 @@ import { pathToFileURL } from "node:url";
 import { installPrograms } from "../server/launcher/installer.mjs";
 import { resolveInstalledBinaries } from "../server/launcher/services.mjs";
 import { makeSocketDir } from "../server/launcher/state-dirs.mjs";
+import { getFreePort } from "../testing/e2e/pglite/free-port.ts";
 
 test("the release launcher installs a program before node_modules exists", async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "memex-release-"));
@@ -89,6 +89,19 @@ test("the release launcher installs a program before node_modules exists", async
     /server\/launcher\/exec\.sh core --mode self-hosted/,
   );
   assert.equal(existsSync(path.join(bundle, "node_modules")), false);
+  // The runner takes its lock from the launcher, also before a restore has
+  // installed the packages.
+  assert.match(
+    execFileSync(
+      process.execPath,
+      [path.join(current, "client/touchpoints/self-hosting/ops/runner.mjs")],
+      {
+        encoding: "utf8",
+        env: { HOME: root, MEMEX_ENABLE_SELF_HOSTED_OPS: "false" },
+      },
+    ),
+    /operations loop disabled/,
+  );
 
   // Install the release's own command offline through the real download and receipt path.
   const command = readFileSync(path.join(bundle, "bin/memex"));
@@ -181,14 +194,7 @@ test("the release launcher installs a program before node_modules exists", async
   await t.test(
     "the watchdog starts core and stops it on SIGTERM",
     async (t) => {
-      const listener = createServer();
-      listener.listen(0, "127.0.0.1");
-      await once(listener, "listening");
-      const address = listener.address();
-      listener.close();
-      await once(listener, "close");
-      assert.ok(address && typeof address === "object");
-      const { port } = address;
+      const port = await getFreePort();
       const specPath = path.join(root, "watchdog.json");
       const pidFile = path.join(root, "core.pid");
       const logPath = path.join(root, "core.log");

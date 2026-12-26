@@ -9,7 +9,7 @@
  * worker with `prefetchedXPost` and `prefetchedXProfile`. The replay lookup on
  * X's broadcast API, the transcription
  * and the agent context run live, so the namespace's provider-keys.env needs
- * GROQ_API_KEY, OPENROUTER_API_KEY and MEMEX_MEDIA_TRANSCRIPTION_ENABLED=true,
+ * GROQ_API_KEY and MEMEX_MEDIA_TRANSCRIPTION_ENABLED=true,
  * and the machine needs ffmpeg.
  */
 import { readFileSync } from "node:fs";

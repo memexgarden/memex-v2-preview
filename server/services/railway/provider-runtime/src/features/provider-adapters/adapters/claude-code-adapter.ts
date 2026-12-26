@@ -46,11 +46,22 @@ const capabilities: AiRuntimeCapabilitySnapshot = {
 
 class ClaudeProtocolSession implements ProviderProtocolSession {
   readonly launchSpec: ProcessLaunchSpec;
+  private readonly servers: ReturnType<typeof toHttpMcpServers>;
   private sessionId?: string;
   private readonly nativeApprovalIds = new Map<string, string>();
   private reasoningSegment = 0;
 
   constructor(private readonly context: ProviderLaunchContext) {
+    this.servers = toHttpMcpServers(
+      context.execution.request.mcpPolicy.servers,
+    );
+    const webSearch = isProviderWebSearchEnabled(context);
+    const allowedTools = [
+      ...(webSearch ? ["WebSearch"] : []),
+      ...(this.servers.some(({ id }) => id === "memex")
+        ? ["mcp__memex__read", "mcp__memex__write"]
+        : []),
+    ];
     const args = [
       "--print",
       "--verbose",
@@ -63,14 +74,19 @@ class ClaudeProtocolSession implements ProviderProtocolSession {
       "default",
       // The CLI runs as this server's own user, so no built-in tool
       // may run commands, read or write files, or fetch URLs from
-      // here. WebSearch runs on Anthropic's side and is allowed without
-      // a prompt, since nothing here answers Claude's permission
-      // prompts; Memex tools come in over --mcp-config. Settings files
-      // and other MCP configs are skipped, so a restored home cannot
-      // add hooks or servers.
-      ...(isProviderWebSearchEnabled(context)
-        ? ["--tools", "WebSearch", "--allowedTools", "WebSearch"]
-        : ["--tools", ""]),
+      // here. WebSearch runs on Anthropic's side.
+      "--tools",
+      webSearch ? "WebSearch" : "",
+      // Claude refuses every tool that is not allowed here, because it sends
+      // no permission request to this server. The Memex gateway applies the
+      // action catalogue's authorization and approval policy for each action,
+      // so its read and write tools need no second question. Tools of other
+      // servers stay refused.
+      ...(allowedTools.length
+        ? ["--allowedTools", allowedTools.join(",")]
+        : []),
+      // Settings files and other MCP configs are skipped, so a restored home
+      // cannot add hooks or servers.
       "--setting-sources=",
       "--strict-mcp-config",
       "--disable-slash-commands",
@@ -110,24 +126,20 @@ class ClaudeProtocolSession implements ProviderProtocolSession {
     // as the run's MCP bearer out of argv.
     const headerEnv: Record<string, string> = {};
     const mcpServers = Object.fromEntries(
-      toHttpMcpServers(context.execution.request.mcpPolicy.servers).map(
-        (server, serverIndex) => [
-          server.id,
-          {
-            type: "http",
-            url: server.url,
-            headers: Object.fromEntries(
-              Object.entries(server.headers).map(
-                ([name, value], headerIndex) => {
-                  const variable = `MEMEX_MCP_HEADER_${serverIndex}_${headerIndex}`;
-                  headerEnv[variable] = value;
-                  return [name, `\${${variable}}`];
-                },
-              ),
-            ),
-          },
-        ],
-      ),
+      this.servers.map((server, serverIndex) => [
+        server.id,
+        {
+          type: "http",
+          url: server.url,
+          headers: Object.fromEntries(
+            Object.entries(server.headers).map(([name, value], headerIndex) => {
+              const variable = `MEMEX_MCP_HEADER_${serverIndex}_${headerIndex}`;
+              headerEnv[variable] = value;
+              return [name, `\${${variable}}`];
+            }),
+          ),
+        },
+      ]),
     );
     if (Object.keys(mcpServers).length > 0) {
       args.push("--mcp-config", JSON.stringify({ mcpServers }));
@@ -162,6 +174,20 @@ class ClaudeProtocolSession implements ProviderProtocolSession {
     if (sessionId) this.sessionId = sessionId;
 
     if (type === "system" && getString(record, "subtype") === "init") {
+      const servers = Array.isArray(record.mcp_servers)
+        ? record.mcp_servers.map(getRecord)
+        : [];
+      const failed = this.servers.find(({ id }) =>
+        servers.some(({ name, status }) => name === id && status === "failed"),
+      );
+      // Claude goes on without the server and would complete an answer that
+      // never saw the library.
+      if (failed) {
+        return this.error(
+          `Claude could not connect to the MCP server ${failed.id}`,
+          "mcp_failed",
+        );
+      }
       return { events: [], nativeSessionId: this.sessionId };
     }
     if (type === "stream_event") {
@@ -341,13 +367,16 @@ class ClaudeProtocolSession implements ProviderProtocolSession {
     return { events: [event], nativeSessionId: this.sessionId };
   }
 
-  private error(message: string): ProviderFrameResult {
+  private error(
+    message: string,
+    code: "internal_error" | "mcp_failed" = "internal_error",
+  ): ProviderFrameResult {
     return {
       events: [
         {
           type: "error",
           error: {
-            code: "internal_error",
+            code,
             message,
             retryable: false,
           },

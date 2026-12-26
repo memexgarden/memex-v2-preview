@@ -1,30 +1,29 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import {
   clearMcpOAuthEnvForEachTest,
   SELF_HOSTED_ORIGIN as ORIGIN,
-  TEST_USER_ID,
-  createTestHarness,
 } from "./test-oauth-linking-harness";
 import {
   createOAuthTestClient,
-  extractResourceMetadataUrl,
-} from "./test-oauth-linking-helpers";
-import {
-  InMemoryMcpOAuthStorage,
   sha256Base64Url,
-} from "./test-oauth-linking-storage";
+} from "./test-oauth-linking-helpers";
 
 const REDIRECT_URI = "https://connector.example/callback";
-const NOW = new Date("2026-03-04T05:06:07.000Z");
+const CODES = "mcp_oauth_authorization_codes";
+const TEN_MINUTES = 10 * 60 * 1000;
 // The local demo account of @app/common/features/demo-mode/types.
 const DEMO_USER_ID = "11111111-1111-4111-8111-111111111111";
 
-const createClient = (redirectUri = REDIRECT_URI, origin = ORIGIN) => {
-  const harness = createTestHarness();
-  return createOAuthTestClient({ harness, origin, redirectUri }).then(
-    (client) => ({ harness, storage: harness.storage, ...client }),
-  );
-};
+let backend: TestBackend;
+
+beforeAll(async () => {
+  backend = await createTestBackend();
+  return () => backend.close();
+});
+
+const createClient = (redirectUri = REDIRECT_URI, origin = ORIGIN) =>
+  createOAuthTestClient({ backend, origin, redirectUri });
 
 function locationOf(response: Response) {
   return new URL(response.headers.get("location") ?? "");
@@ -33,79 +32,8 @@ function locationOf(response: Response) {
 describe("MCP OAuth authorization contract", () => {
   clearMcpOAuthEnvForEachTest();
 
-  it("publishes the exact RFC 8414 and RFC 9728 documents", async () => {
-    const { dispatchMcpServer } = createTestHarness();
-    const read = async (path: string) => {
-      const response = await dispatchMcpServer(new Request(ORIGIN + path));
-      expect(response.status).toBe(200);
-      expect(response.headers.get("content-type")).toBe("application/json");
-      return response.json();
-    };
-
-    expect(await read("/api/.well-known/oauth-authorization-server")).toEqual({
-      issuer: `${ORIGIN}/api`,
-      authorization_endpoint: `${ORIGIN}/api/oauth/authorize`,
-      token_endpoint: `${ORIGIN}/api/oauth/token`,
-      revocation_endpoint: `${ORIGIN}/api/oauth/revoke`,
-      revocation_endpoint_auth_methods_supported: ["none"],
-      registration_endpoint: `${ORIGIN}/api/oauth/register`,
-      response_types_supported: ["code"],
-      grant_types_supported: ["authorization_code", "refresh_token"],
-      code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none"],
-      scopes_supported: ["api:read", "api:write"],
-      service_documentation: "https://docs.memex.garden",
-    });
-    expect(await read("/api/.well-known/oauth-protected-resource/mcp")).toEqual(
-      {
-        resource: `${ORIGIN}/api/mcp`,
-        authorization_servers: [`${ORIGIN}/api`],
-        scopes_supported: ["api:read", "api:write"],
-        bearer_methods_supported: ["header"],
-        resource_documentation_uri: "https://docs.memex.garden",
-      },
-    );
-    expect(await read("/.well-known/oauth-protected-resource")).toMatchObject({
-      resource: ORIGIN,
-      authorization_servers: [ORIGIN],
-    });
-  });
-
-  it("answers wrong methods with 405 and unknown paths with 404", async () => {
-    const { dispatchMcpServer } = createTestHarness();
-    const status = async (method: string, path: string) =>
-      (await dispatchMcpServer(new Request(ORIGIN + path, { method }))).status;
-
-    for (const path of ["register", "token", "revoke", "authorize/complete"]) {
-      expect(await status("GET", `/api/oauth/${path}`)).toBe(405);
-    }
-    for (const path of ["authorize", "authorize/deny", "authorize/client"]) {
-      expect(await status("POST", `/api/oauth/${path}`)).toBe(405);
-    }
-    expect(await status("GET", "/api/oauth/unknown")).toBe(404);
-  });
-
-  it("points each MCP path at its own protected resource document", async () => {
-    const { dispatchMcpServer } = createTestHarness();
-    const metadataUrl = async (path: string) =>
-      extractResourceMetadataUrl(
-        (await dispatchMcpServer(new Request(ORIGIN + path))).headers.get(
-          "www-authenticate",
-        ),
-      );
-    const prefix = "/.well-known/oauth-protected-resource";
-
-    expect(await metadataUrl("/mcp")).toBe(`${ORIGIN}${prefix}/mcp`);
-    expect(await metadataUrl("/mcp-server")).toBe(
-      `${ORIGIN}${prefix}/mcp-server`,
-    );
-    expect(await metadataUrl("/api/v1/functions/mcp-server")).toBe(
-      `${ORIGIN}/api${prefix}/api/v1/functions/mcp-server`,
-    );
-  });
-
   it("stores and returns the registered client metadata", async () => {
-    const { post, storage } = await createClient();
+    const { post } = await createClient();
     const metadata = {
       client_name: "  Codex  ",
       client_uri: "https://connector.example",
@@ -114,10 +42,13 @@ describe("MCP OAuth authorization contract", () => {
       redirect_uris: [REDIRECT_URI, "http://localhost:4000/callback"],
       grant_types: ["authorization_code"],
     };
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    const from = Math.floor(Date.now() / 1000);
     const response = await post("/oauth/register", metadata);
-    const body = (await response.json()) as { client_id: string };
-    vi.useRealTimers();
+    const to = Math.floor(Date.now() / 1000);
+    const body = (await response.json()) as {
+      client_id: string;
+      client_id_issued_at: number;
+    };
 
     expect(response.status).toBe(201);
     expect(body.client_id).toMatch(/^memex_[\w-]{24}$/);
@@ -132,16 +63,24 @@ describe("MCP OAuth authorization contract", () => {
     };
     expect(body).toEqual({
       ...registered,
-      client_id_issued_at: NOW.getTime() / 1000,
+      client_id_issued_at: body.client_id_issued_at,
     });
-    expect(storage.clients.get(body.client_id)).toMatchObject({
-      ...registered,
-      metadata: {
-        client_name: "Codex",
-        client_uri: "https://connector.example",
-        memex_client_source: "memex_codex_plugin",
+    expect(body.client_id_issued_at).toBeGreaterThanOrEqual(from);
+    expect(body.client_id_issued_at).toBeLessThanOrEqual(to);
+    const { rows } = await backend.db.query(
+      "select * from public.mcp_oauth_clients where client_id = $1",
+      [body.client_id],
+    );
+    expect(rows).toMatchObject([
+      {
+        ...registered,
+        metadata: {
+          client_name: "Codex",
+          client_uri: "https://connector.example",
+          memex_client_source: "memex_codex_plugin",
+        },
       },
-    });
+    ]);
   });
 
   it("returns an uncached RFC 7591 error body", async () => {
@@ -246,7 +185,7 @@ describe("MCP OAuth authorization contract", () => {
   });
 
   it("checks the client, redirect URI, denial, resource, response type, request and scope in that order", async () => {
-    const { authorize, clientId, pkce, storage } = await createClient();
+    const { authorize, clientId, pkce, rows } = await createClient();
     const query: Record<string, string> = {
       client_id: "unknown",
       redirect_uri: "https://attacker.example/steal",
@@ -264,6 +203,7 @@ describe("MCP OAuth authorization contract", () => {
         "text/html; charset=utf-8",
       );
       expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("location")).toBeNull();
       return response.text();
     };
     const errorRedirect = async (path?: string) => {
@@ -306,20 +246,20 @@ describe("MCP OAuth authorization contract", () => {
       error_description: "Unsupported scope requested.",
     });
 
-    storage.disableClient(clientId);
+    await rows.disableClient(clientId);
     expect(await refusedPage()).toBe("<h1>Unknown connector client</h1>");
     expect((await authorize(query, "/client")).status).toBe(404);
   });
 
   it("stores the approved grant with a hashed code that lives for ten minutes", async () => {
-    const { complete, clientId, pkce, storage } = await createClient();
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    const { complete, clientId, pkce, rows, userId } = await createClient();
+    const from = Date.now();
     const response = await complete({
       state: "opaque",
       scope: "api:read",
       resource: `${ORIGIN}/api/mcp`,
     });
-    vi.useRealTimers();
+    const to = Date.now();
     const { redirectTo } = (await response.json()) as { redirectTo: string };
     const code = new URL(redirectTo).searchParams.get("code") ?? "";
 
@@ -327,26 +267,31 @@ describe("MCP OAuth authorization contract", () => {
     expect(redirectTo).toBe(`${REDIRECT_URI}?code=${code}&state=opaque`);
     const grant = {
       client_id: clientId,
-      user_id: TEST_USER_ID,
+      user_id: userId,
       resource: `${ORIGIN}/api/mcp`,
       scope: "api:read",
     };
-    expect([...storage.consents.values()]).toMatchObject([grant]);
-    expect([...storage.codes.values()]).toMatchObject([
+    expect(await rows.ofClient("mcp_oauth_consents", clientId)).toMatchObject([
+      grant,
+    ]);
+    const codes = await rows.ofClient(CODES, clientId);
+    expect(codes).toMatchObject([
       {
         ...grant,
         code_hash: sha256Base64Url(code),
         redirect_uri: REDIRECT_URI,
         code_challenge: pkce.challenge,
         code_challenge_method: "S256",
-        expires_at: "2026-03-04T05:16:07.000Z",
         consumed_at: null,
       },
     ]);
+    const start = codes[0].expires_at.getTime() - TEN_MINUTES;
+    expect(start).toBeGreaterThanOrEqual(from);
+    expect(start).toBeLessThanOrEqual(to);
   });
 
   it("refuses an approval with a wrong client, redirect URI, resource or PKCE method and stores nothing", async () => {
-    const { complete, storage } = await createClient();
+    const { clientId, complete, rows } = await createClient();
     const refusal = async (overrides: Record<string, unknown>) => {
       const response = await complete(overrides);
       expect(response.status).toBe(400);
@@ -383,37 +328,35 @@ describe("MCP OAuth authorization contract", () => {
     expect(await refusal({ code_challenge_method: "plain" })).toMatchObject({
       error: "invalid_request",
     });
-    expect(storage.consents.size).toBe(0);
-    expect(storage.codes.size).toBe(0);
+    expect(await rows.ofClient("mcp_oauth_consents", clientId)).toEqual([]);
+    expect(await rows.ofClient(CODES, clientId)).toEqual([]);
   });
 
   it("does not let the read-only demo account approve a connector", async () => {
-    const storage = new InMemoryMcpOAuthStorage();
-    const { complete } = await createOAuthTestClient({
-      harness: createTestHarness(
-        storage,
-        new Map([["demo-session", DEMO_USER_ID]]),
-      ),
-      origin: ORIGIN,
-      redirectUri: REDIRECT_URI,
+    const { clientId, complete, rows } = await createOAuthTestClient({
+      backend,
+      userId: DEMO_USER_ID,
     });
 
-    await expect(complete({}, "demo-session")).rejects.toMatchObject({
+    await expect(complete()).rejects.toMatchObject({
       errorCode: "READ_ONLY_DEMO_ACCOUNT",
     });
-    expect(storage.consents.size).toBe(0);
-    expect(storage.codes.size).toBe(0);
+    expect(await rows.ofClient("mcp_oauth_consents", clientId)).toEqual([]);
+    expect(await rows.ofClient(CODES, clientId)).toEqual([]);
   });
 
   it("treats loopback hosts as one resource and stores the resource of the request", async () => {
     const origin = "http://localhost:3000";
-    const { complete, storage } = await createClient(REDIRECT_URI, origin);
+    const { clientId, complete, rows } = await createClient(
+      REDIRECT_URI,
+      origin,
+    );
 
     const response = await complete({
       resource: "http://127.0.0.1:9999/api/mcp",
     });
     expect(response.status).toBe(200);
-    expect([...storage.codes.values()]).toMatchObject([
+    expect(await rows.ofClient(CODES, clientId)).toMatchObject([
       { resource: `${origin}/api/mcp` },
     ]);
   });

@@ -62,6 +62,7 @@ export function setupCoreBackgroundModules(
     }),
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: deps.webExtAPIs.storage.local,
+      locks: navigator.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: deps.webExtAPIs.storage.local,
@@ -139,7 +140,7 @@ export function setupCoreBackgroundModules(
       const [{ KindleImportBackgroundLogic }, kindleImportServices] =
         await Promise.all([
           import("@/features/kindle-import/logic/kindle-import-background-logic"),
-          createKindleImportServices(deps.webExtAPIs),
+          createKindleImportServices(deps),
         ]);
       return new KindleImportBackgroundLogic({
         ...deps,
@@ -230,7 +231,6 @@ export function setupCoreBackgroundModules(
       {
         transcribeMedia: "call",
         processVoiceInput: "call",
-        findExistingTranscription: "call",
       },
     ).module,
     search: new SearchBackgroundLogic({
@@ -240,17 +240,6 @@ export function setupCoreBackgroundModules(
           EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY,
         )) === true,
     }),
-    favicons: lazyBackgroundModule(
-      errorHandling,
-      async () => {
-        const { FaviconsBackgroundLogic } =
-          await import("@/features/favicons/logic/favicons-background-logic");
-        return new FaviconsBackgroundLogic(deps);
-      },
-      {
-        getFaviconDataUrlForDomain: "call",
-      },
-    ).module,
     promptTemplates: lazyBackgroundModule(
       errorHandling,
       async () => {
@@ -293,6 +282,7 @@ export function setupCoreBackgroundModules(
           ]);
         return new TagPickerBackgroundLogic({
           ...deps,
+          folderLocks: navigator.locks,
           preferencesStorage: new TagPickerPreferencesStorage({
             storage: deps.webExtAPIs.storage.local,
           }),
@@ -341,6 +331,7 @@ export function setupCoreBackgroundModules(
       },
     ).module,
     searchPersistence: new SearchPersistenceBackgroundLogic({
+      errorHandling,
       storage: new SearchStorage({
         storage: deps.webExtAPIs.storage.local,
         browserLocalStorage:
@@ -380,8 +371,8 @@ export function setupCoreBackgroundModules(
         getLastImportState: "call",
         saveLastImportState: "call",
         deleteLastImportState: "call",
-        getLastManualImportStartedAt: "call",
-        saveLastManualImportStartedAt: "call",
+        getLastManualImport: "call",
+        saveLastManualImport: "call",
       },
     ).module,
     tutorial: lazyBackgroundModule(
@@ -427,8 +418,8 @@ export function setupCoreBackgroundModules(
     ).module,
     userProfile: new UserProfileBackgroundLogic(deps),
     libraryResources: new LibraryResourcesBackgroundLogic(deps),
-    // Outside the extension the alarms API is a no-op mock, so there is
-    // no sync schedule to reconcile.
+    // Only the extension has an alarms API, so there is no sync schedule to
+    // reconcile elsewhere.
     kindleImport: Object.assign(kindleImport.module, {
       refreshForCurrentUser: async () => {
         if (!isExtensionServiceWorker) return;
@@ -482,13 +473,13 @@ export function setupCoreBackgroundModules(
       },
       {
         saveThread: "call",
-        getThreadEntity: "call",
         getThreadReferences: "call",
         getThread: "call",
         getThreads: "call",
         deleteThread: "call",
         isDebugAskAIEnabled: "call",
-        prepareProviderRuntimeReferences: "call",
+        startProviderRuntimeChat: "call",
+        stopProviderRuntimeChat: "call",
       },
     ).module,
   };

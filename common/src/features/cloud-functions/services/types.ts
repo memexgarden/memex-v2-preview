@@ -1,9 +1,5 @@
 import type { NamedEntitySearchEvidence } from "../../named-entities/types";
 import type {
-  FetchFaviconInput,
-  FetchFaviconOutput,
-} from "@app/common/features/favicons/types";
-import type {
   FetchTweetInput,
   FetchTweetOutput,
 } from "@app/common/features/twitter/handlers/types";
@@ -229,6 +225,11 @@ export type SearchContentMeta = {
   searchSessionReused?: boolean;
   searchQueryEventId?: string;
   baseResultIds?: string[];
+  /**
+   * The returned results that match the query itself. The other results share
+   * only its topic. Absent when the results are not ordered by relevance.
+   */
+  goodMatchResultIds?: string[];
   searchRewriteStatus?: SearchRewriteStatus;
   searchRewriteWarning?: SearchRewriteWarning;
   searchQualityWarning?: SearchQualityWarning;
@@ -448,6 +449,7 @@ export type SearchStreamEvent =
         | "searchSessionId"
         | "searchSessionExpiresAt"
         | "searchSessionReused"
+        | "goodMatchResultIds"
         | "searchRewriteStatus"
         | "searchRewriteWarning"
         | "searchQualityWarning"
@@ -495,6 +497,8 @@ export type IndexContentInput = {
   cleanup_on_failure?: boolean;
   skipEmbeddings?: boolean;
   skip_embeddings?: boolean;
+  /** The enrichment that started this run already asked for the summary. */
+  summary_in_enrichment?: boolean;
 };
 
 export type IndexContentOutput = {
@@ -653,8 +657,6 @@ export interface CloudFunctionsServiceInterface {
 
   /** @deprecated Use `callFunction` instead.  */
   fetchTweet(input: FetchTweetInput): Promise<FetchTweetOutput>;
-  /** @deprecated Use `callFunction` instead.  */
-  fetchFavicon(input: FetchFaviconInput): Promise<FetchFaviconOutput>;
   /** @deprecated Use `callFunction` instead.  */
   analyzeImageContent(
     input: AnalyzeImageContentInput,

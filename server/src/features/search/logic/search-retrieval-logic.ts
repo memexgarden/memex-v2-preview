@@ -25,6 +25,7 @@ import {
   readCandidateLimits,
   readSemanticAnchors,
 } from "../utils/qdrant-candidate-queries";
+import { buildSearchMatchPlan } from "../utils/search-match-plan";
 import { collectQdrantCandidates } from "../utils/collect-qdrant-candidates";
 import {
   hasActiveNamedEntities,
@@ -38,6 +39,12 @@ import type { DirectSearchPgTiming } from "../types";
 import type { QdrantContentScope, SearchRetrievalInput } from "./types";
 
 type SearchRetrievalDeps = BackendLogicProps<"searchQdrant", "search"> & {
+  storage: {
+    search: Pick<
+      BackendLogicProps<"search">["storage"]["search"],
+      "getSearchChunkTexts"
+    >;
+  };
   directUserScopeEnabled: boolean;
   directQueries: Pick<
     ReturnType<typeof createDirectSearchQueries>,
@@ -89,9 +96,10 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
     );
     // Empty-query browsing remains relational; all text/semantic retrieval uses Qdrant.
     if (!text && !embedding) {
-      const result = yield* fromPromise(() =>
-        this.deps.services.search.executeSearchRpc({ ...context, ...params }),
-      );
+      const result = yield* this.deps.services.search.executeSearchRpc({
+        ...context,
+        ...params,
+      });
       onTiming?.({
         backend: "postgres",
         scopeMs: 0,
@@ -123,13 +131,11 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         preResolvedScope?.scopeKey === requestedScopeKey
           ? yield* fromPromise(() => preResolvedScope.resolve())
           : compileQdrantSearchScope(
-              yield* fromPromise(() =>
-                this.deps.services.search.executeSearchRpc({
-                  ...context,
-                  rpcName: "qdrant_search_content_scope_v1",
-                  payload: { p_search_params: payload },
-                }),
-              ),
+              yield* this.deps.services.search.executeSearchRpc({
+                ...context,
+                rpcName: "qdrant_search_content_scope_v1",
+                payload: { p_search_params: payload },
+              }),
             );
     }
     const scopeMs = useDirectUserScope ? 0 : Date.now() - scopeStartedAt;
@@ -149,10 +155,12 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       return [];
     }
     const requestedRanking = record(payload.p_ranking_config);
-    const coverageTerms =
-      requestedRanking.internalOutputMode === "ranking"
-        ? normalizeStringArray(requestedRanking.internalCoverageTerms)
-        : [];
+    const { internalMatchQuery, ...ranking } = requestedRanking;
+    const matchPlan =
+      requestedRanking.internalOutputMode === "ranking" &&
+      typeof internalMatchQuery === "string"
+        ? buildSearchMatchPlan(internalMatchQuery)
+        : undefined;
     // Qdrant's user_ids follow saves asynchronously, so they only skip
     // the library when the caller checks membership per visible page.
     const pageMembershipCheck =
@@ -160,15 +168,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       requestedRanking.internalPageMembershipCheck === true &&
       requestedRanking.internalOutputMode === "ranking" &&
       canRankWithPageMembershipCheck(payload);
-    const ranking =
-      requestedRanking.internalOutputMode === "ranking"
-        ? {
-            ...requestedRanking,
-            // Postgres reads no text for ranking: it learns the
-            // coverage words from internalCoverageTermChunkIds.
-            internalCoverageTerms: [],
-          }
-        : requestedRanking;
     const anchors = readSemanticAnchors(payload.p_anchor_embeddings);
     const { limit, fixedCandidateLimit, ...firstRound } = readCandidateLimits({
       payload,
@@ -192,17 +191,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         ranking,
         candidateLimit,
       });
-      const candidateStartedAt = Date.now();
-      const candidates = yield* fromPromise((signal) =>
-        collectQdrantCandidates({
-          qdrant,
-          queries,
-          embedding,
-          anchors,
-          coverageTerms,
-          signal,
-        }),
-      );
       const matchMode =
         typeof payload.p_query_text_match_mode === "string"
           ? payload.p_query_text_match_mode
@@ -210,23 +198,34 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       const requireStrictTextMatch =
         Boolean(text) && matchMode.toUpperCase() !== "OR";
       const activeNamedEntities = hasActiveNamedEntities(ranking);
-      const strictNamedEntityChunkRequirements =
+      const needsStrictNamedEntityRequirements =
         requireStrictTextMatch &&
-        embedding &&
+        Boolean(embedding) &&
         activeNamedEntities &&
-        scope.namedEntityContentIds.length > 0
-          ? yield* fromPromise((signal) =>
-              resolveNamedEntityChunkRequirements({
-                qdrant,
-                text,
-                matchMode,
-                payload,
-                ranking,
-                namedEntityContentIds: scope.namedEntityContentIds,
-                dense: candidates.dense,
-                signal,
-              }),
-            )
+        scope.namedEntityContentIds.length > 0;
+      const candidateStartedAt = Date.now();
+      const candidates = yield* collectQdrantCandidates({
+        qdrant,
+        queries,
+        embedding,
+        anchors,
+        strictNamedEntityContentIds: needsStrictNamedEntityRequirements
+          ? scope.namedEntityContentIds
+          : undefined,
+        matchPlan,
+        getSearchChunkTexts: (ids) =>
+          this.deps.storage.search.getSearchChunkTexts(ids),
+      });
+      const strictNamedEntityChunkRequirements =
+        needsStrictNamedEntityRequirements
+          ? yield* resolveNamedEntityChunkRequirements({
+              qdrant,
+              text,
+              matchMode,
+              payload,
+              ranking,
+              namedEntityCandidateChunkIds: candidates.namedEntityDenseIds,
+            })
           : undefined;
       candidateMs += Date.now() - candidateStartedAt;
       // When direct Qdrant user-scoping runs with a pure excluded-content-type
@@ -240,7 +239,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         payload,
         ranking,
         candidates,
-        coverageTerms,
         strictNamedEntityChunkRequirements,
         candidatesInScope,
         pageMembershipCheck,
@@ -263,13 +261,11 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
               directPgTiming.commitMs += timing.commitMs;
             },
           )
-        : yield* fromPromise(() =>
-            this.deps.services.search.executeSearchRpc({
-              ...context,
-              rpcName,
-              payload: compositionPayload,
-            }),
-          );
+        : yield* this.deps.services.search.executeSearchRpc({
+            ...context,
+            rpcName,
+            payload: compositionPayload,
+          });
       compositionMs += Date.now() - compositionStartedAt;
       if (!Array.isArray(result))
         throw new Error(

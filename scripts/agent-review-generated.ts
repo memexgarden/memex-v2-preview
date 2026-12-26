@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { root } from "./agent-review-constants.ts";
+import { reviewRoot } from "./agent-review-constants.ts";
 
 export function generatedFiles(files: string[]): Set<string> {
   const checked = [...new Set(files)].filter(
@@ -17,7 +17,7 @@ export function generatedFiles(files: string[]): Set<string> {
     "git",
     ["check-attr", "-z", "--stdin", "linguist-generated"],
     {
-      cwd: root,
+      cwd: reviewRoot(),
       encoding: "utf8",
       input: checked.join("\0") + "\0",
     },
@@ -35,7 +35,7 @@ export function generatedFiles(files: string[]): Set<string> {
 
 export function generatedChanges(base: string, head: string): string {
   const files = execFileSync("git", ["diff", "--name-only", "-z", base, head], {
-    cwd: root,
+    cwd: reviewRoot(),
     encoding: "utf8",
   })
     .split("\0")

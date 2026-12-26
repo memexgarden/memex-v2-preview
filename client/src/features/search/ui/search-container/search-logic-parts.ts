@@ -14,6 +14,7 @@ import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
 import { createSearchMobileShare } from "./search-mobile-share";
 import { createSearchExternalAgent } from "./search-external-agent";
 import { createSearchResultSelection } from "./search-result-selection";
+import { createSearchResultDeletion } from "./search-result-deletion";
 import { createSearchResultClipboard } from "./search-result-clipboard";
 import { createSearchResultMutations } from "./search-result-mutations";
 import { createSearchResultList } from "./search-result-list";
@@ -74,10 +75,7 @@ export function createSearchLogicParts({
   const view = createSearchViewSettings({
     ...core,
     clearSummarySelection: () => keyboard.clearSummarySelection(),
-    handleSelectSummary: (entity) => keyboard.selectSummaryFromCard(entity),
-    handleSelect: (...args) => keyboard.handleSelect(...args),
-    applySearchFilterUpdates: (...args) =>
-      filterUpdates.applySearchFilterUpdates(...args),
+    filterUpdates: () => filterUpdates,
     persist: () => persist,
   });
   const related = createSearchRelatedContent({
@@ -120,10 +118,13 @@ export function createSearchLogicParts({
     ...core,
     runtime: runtime,
     getNavigableResults: (...args) => nav.getNavigableResults(...args),
-    removeEntitiesFromLocalCache: (...args) =>
-      mutations.removeEntitiesFromLocalCache(...args),
-    deleteEntity: (...args) => mutations.deleteEntity(...args),
-    addTag: (...args) => mutations.addTag(...args),
+    deletion: () => deletion,
+    saveTags: (...args) => mutations.saveTags(...args),
+  });
+  const deletion = createSearchResultDeletion({
+    ...core,
+    runtime: runtime,
+    selection: () => selection,
   });
   const clipboard = createSearchResultClipboard({
     ...core,
@@ -132,6 +133,7 @@ export function createSearchLogicParts({
   });
   const mutations = createSearchResultMutations({
     ...core,
+    deletion: () => deletion,
     selection: () => selection,
     merges: () => merges,
     getOpenSearchResultContext: (...args) =>
@@ -214,7 +216,6 @@ export function createSearchLogicParts({
   });
   const filterActions = createSearchFilterActions({
     ...core,
-    runtime: runtime,
     filterUpdates: () => filterUpdates,
     postInitial: () => postInitial,
     persist: () => persist,
@@ -271,6 +272,7 @@ export function createSearchLogicParts({
   const initialLoad = createSearchInitialUiState({
     ...core,
     runtime: runtime,
+    filterOptions: () => filterOptions,
     filterUpdates: () => filterUpdates,
     persist: () => persist,
     merges: () => merges,
@@ -284,6 +286,7 @@ export function createSearchLogicParts({
     clearSummarySelection: () => keyboard.clearSummarySelection(),
     loadTriggers: () => loadTriggers,
     filterOptions: () => filterOptions,
+    inbox: () => inbox,
     views: () => views,
     query: () => query,
     mobileShare: () => mobileShare,

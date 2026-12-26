@@ -84,7 +84,8 @@ function isTrailingRpcOptions(
         key === "signal" ||
         key === "timeoutMs" ||
         key === "tabId" ||
-        key === "extraRetries",
+        key === "extraRetries" ||
+        key === "repeatable",
     ) &&
     ("signal" in lastArg && lastArg.signal !== undefined
       ? isAbortSignal(lastArg.signal) && (args.length > 1 || keys.length > 1)

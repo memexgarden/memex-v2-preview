@@ -12,17 +12,14 @@ import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/
 
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
 import { getDashboardRouteBoot } from "./web-app-boot-state";
-import type { WebsiteBootResult } from "./website-entry-logic";
+import type { WebsiteBootResult } from "./website-context-logic";
 
-const websiteSetupErrors = new BackgroundSentryErrorHandlingService({
+const websiteErrors = new BackgroundSentryErrorHandlingService({
   logger: new ConsoleLoggerService({ minLevel: "debug" }),
 });
 
-export function captureWebsiteSetupError(error: unknown): void {
-  websiteSetupErrors.captureError(error, {
-    context: "web-app:website-context-setup",
-    errorClass: "red",
-  });
+export function captureWebsiteError(error: unknown, context: string): void {
+  websiteErrors.captureError(error, { context, errorClass: "red" });
 }
 
 export const DASHBOARD_SETUP_OPTIONS = { deferAuthBootstrap: true };

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   QdrantFilter,
   QdrantGroupedSearchQuery,
@@ -12,7 +13,7 @@ const DEFAULT_KEYWORD_GROUP_LIMIT = 10_000;
  * intersection prevents stopwords like "of" or "the" inside multi-word
  * keywords (e.g. "state of the art") from yielding empty sparse queries.
  */
-const QDRANT_BM25_ENGLISH_STOPWORDS = new Set([
+export const QDRANT_BM25_ENGLISH_STOPWORDS: ReadonlySet<string> = new Set([
   "a",
   "about",
   "above",
@@ -275,15 +276,15 @@ function intersectContentIdSets(sets: ReadonlyArray<Set<string>>): Set<string> {
   return result;
 }
 
-async function queryLexicalContentIdsByTerm(params: {
+function queryLexicalContentIdsByTerm(params: {
   terms: readonly string[];
   filter: QdrantFilter;
   qdrant: QdrantLexicalReader;
   limit: number;
-}): Promise<Map<string, Set<string>>> {
+}): Effect.Effect<Map<string, Set<string>>, unknown> {
   const uniqueTerms = [...new Set(params.terms.filter((t) => t.length > 0))];
   if (uniqueTerms.length === 0) {
-    return new Map();
+    return Effect.succeed(new Map());
   }
 
   const queries: QdrantGroupedSearchQuery[] = uniqueTerms.map((term) => ({
@@ -294,13 +295,16 @@ async function queryLexicalContentIdsByTerm(params: {
     groupBy: "content_id",
     groupSize: 1,
   }));
-  const batchResults = await params.qdrant.queryGroupsBatch(queries);
-  const map = new Map<string, Set<string>>();
-  for (let i = 0; i < uniqueTerms.length; i += 1) {
-    const groups = batchResults[i] ?? [];
-    map.set(uniqueTerms[i], new Set(groups.map((group) => group.id)));
-  }
-  return map;
+  return params.qdrant.queryGroupsBatch(queries).pipe(
+    Effect.map((batchResults) => {
+      const map = new Map<string, Set<string>>();
+      for (let i = 0; i < uniqueTerms.length; i += 1) {
+        const groups = batchResults[i] ?? [];
+        map.set(uniqueTerms[i], new Set(groups.map((group) => group.id)));
+      }
+      return map;
+    }),
+  );
 }
 
 export function hasViewExpressionQueryNode(expression: unknown): boolean {
@@ -320,120 +324,124 @@ export function hasViewExpressionQueryNode(expression: unknown): boolean {
   return false;
 }
 
-export async function resolveViewExpressionQueries(params: {
-  expression: unknown;
-  filter: QdrantFilter;
-  qdrant?: QdrantLexicalReader;
-  limit?: number;
-}): Promise<unknown> {
-  if (!hasViewExpressionQueryNode(params.expression)) {
-    return params.expression;
-  }
+export const resolveViewExpressionQueriesEffect = Effect.fnUntraced(
+  function* (params: {
+    expression: unknown;
+    filter: QdrantFilter;
+    qdrant?: QdrantLexicalReader;
+    limit?: number;
+  }): Effect.fn.Return<unknown, unknown> {
+    if (!hasViewExpressionQueryNode(params.expression)) {
+      return params.expression;
+    }
 
-  const parsedByQueryText = new Map<string, ParsedWebsearchBranch[]>();
-  const allTerms = new Set<string>();
-  const collect = (node: unknown): void => {
-    if (!isPlainObject(node)) return;
-    if (node.type === "query") {
-      if (typeof node.text !== "string") return;
-      const trimmed = node.text.trim();
-      if (!trimmed || parsedByQueryText.has(trimmed)) return;
-      const branches = parseViewQueryBranches(trimmed);
-      parsedByQueryText.set(trimmed, branches);
-      for (const branch of branches) {
-        for (const term of branch.positiveTerms) {
-          allTerms.add(term);
-        }
-        for (const clause of branch.excludedClauses) {
-          for (const term of clause) {
+    const parsedByQueryText = new Map<string, ParsedWebsearchBranch[]>();
+    const allTerms = new Set<string>();
+    const collect = (node: unknown): void => {
+      if (!isPlainObject(node)) return;
+      if (node.type === "query") {
+        if (typeof node.text !== "string") return;
+        const trimmed = node.text.trim();
+        if (!trimmed || parsedByQueryText.has(trimmed)) return;
+        const branches = parseViewQueryBranches(trimmed);
+        parsedByQueryText.set(trimmed, branches);
+        for (const branch of branches) {
+          for (const term of branch.positiveTerms) {
             allTerms.add(term);
           }
+          for (const clause of branch.excludedClauses) {
+            for (const term of clause) {
+              allTerms.add(term);
+            }
+          }
+        }
+        return;
+      }
+      if (node.type === "not") {
+        collect(node.child);
+        return;
+      }
+      if (node.type === "group" && Array.isArray(node.children)) {
+        for (const child of node.children) {
+          collect(child);
         }
       }
-      return;
-    }
-    if (node.type === "not") {
-      collect(node.child);
-      return;
-    }
-    if (node.type === "group" && Array.isArray(node.children)) {
-      for (const child of node.children) {
-        collect(child);
-      }
-    }
-  };
-  collect(params.expression);
+    };
+    collect(params.expression);
 
-  let contentIdsByTerm = new Map<string, Set<string>>();
-  if (allTerms.size > 0) {
-    if (!params.qdrant) {
-      throw new Error(
-        "Qdrant search is required to match saved-view keyword rules",
-      );
-    }
-    contentIdsByTerm = await queryLexicalContentIdsByTerm({
-      terms: [...allTerms],
-      filter: params.filter,
-      qdrant: params.qdrant,
-      limit: params.limit ?? DEFAULT_KEYWORD_GROUP_LIMIT,
-    });
-  }
-
-  const matchedIdsByQueryText = new Map<string, string[]>();
-  for (const [queryText, branches] of parsedByQueryText) {
-    const unionIds = new Set<string>();
-    for (const branch of branches) {
-      if (branch.positiveTerms.length === 0) {
-        continue;
-      }
-      const branchMatches = intersectContentIdSets(
-        branch.positiveTerms.map(
-          (term) => contentIdsByTerm.get(term) ?? new Set(),
-        ),
-      );
-      if (branchMatches.size === 0) {
-        continue;
-      }
-      for (const clause of branch.excludedClauses) {
-        const excluded = intersectContentIdSets(
-          clause.map((term) => contentIdsByTerm.get(term) ?? new Set()),
+    let contentIdsByTerm = new Map<string, Set<string>>();
+    if (allTerms.size > 0) {
+      if (!params.qdrant) {
+        return yield* Effect.fail(
+          new Error(
+            "Qdrant search is required to match saved-view keyword rules",
+          ),
         );
-        for (const id of excluded) {
-          branchMatches.delete(id);
+      }
+      contentIdsByTerm = yield* queryLexicalContentIdsByTerm({
+        terms: [...allTerms],
+        filter: params.filter,
+        qdrant: params.qdrant,
+        limit: params.limit ?? DEFAULT_KEYWORD_GROUP_LIMIT,
+      });
+    }
+
+    const matchedIdsByQueryText = new Map<string, string[]>();
+    for (const [queryText, branches] of parsedByQueryText) {
+      const unionIds = new Set<string>();
+      for (const branch of branches) {
+        if (branch.positiveTerms.length === 0) {
+          continue;
+        }
+        const branchMatches = intersectContentIdSets(
+          branch.positiveTerms.map(
+            (term) => contentIdsByTerm.get(term) ?? new Set(),
+          ),
+        );
+        if (branchMatches.size === 0) {
+          continue;
+        }
+        for (const clause of branch.excludedClauses) {
+          const excluded = intersectContentIdSets(
+            clause.map((term) => contentIdsByTerm.get(term) ?? new Set()),
+          );
+          for (const id of excluded) {
+            branchMatches.delete(id);
+          }
+        }
+        for (const id of branchMatches) {
+          unionIds.add(id);
         }
       }
-      for (const id of branchMatches) {
-        unionIds.add(id);
+      matchedIdsByQueryText.set(queryText, [...unionIds]);
+    }
+
+    const enrich = (node: unknown): unknown => {
+      if (!isPlainObject(node)) return node;
+      if (node.type === "query") {
+        if (typeof node.text !== "string") return { ...node };
+        const trimmed = node.text.trim();
+        if (!trimmed) return { ...node };
+        return {
+          ...node,
+          matchedContentIds: matchedIdsByQueryText.get(trimmed) ?? [],
+        };
       }
-    }
-    matchedIdsByQueryText.set(queryText, [...unionIds]);
-  }
+      if (node.type === "not") {
+        return {
+          ...node,
+          child: enrich(node.child),
+        };
+      }
+      if (node.type === "group" && Array.isArray(node.children)) {
+        return {
+          ...node,
+          children: node.children.map(enrich),
+        };
+      }
+      return { ...node };
+    };
 
-  const enrich = (node: unknown): unknown => {
-    if (!isPlainObject(node)) return node;
-    if (node.type === "query") {
-      if (typeof node.text !== "string") return { ...node };
-      const trimmed = node.text.trim();
-      if (!trimmed) return { ...node };
-      return {
-        ...node,
-        matchedContentIds: matchedIdsByQueryText.get(trimmed) ?? [],
-      };
-    }
-    if (node.type === "not") {
-      return {
-        ...node,
-        child: enrich(node.child),
-      };
-    }
-    if (node.type === "group" && Array.isArray(node.children)) {
-      return {
-        ...node,
-        children: node.children.map(enrich),
-      };
-    }
-    return { ...node };
-  };
-
-  return enrich(params.expression);
-}
+    return enrich(params.expression);
+  },
+);

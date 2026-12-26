@@ -1,10 +1,10 @@
 import type {
-  formatSkippedKindleImportBooksMessage,
+  prepareKindleDashboardImport,
   PreparedKindleDashboardImport,
   savePreparedKindleDashboardImport,
-  StoredKindleClippingsImportStateForDashboard,
   updateKindleImportContentEntitySaveState,
 } from "./utils/dashboard-import";
+import type { formatSkippedKindleImportBooksMessage } from "./utils/skipped-kindle-books-message";
 
 export {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
@@ -16,9 +16,14 @@ export const KINDLE_IMPORT_ONBOARDING_QUERY_PARAM = "kindleImport";
 /** The Kindle dashboard import, which loads when an import starts. */
 export type KindleDashboardImportModule = {
   prepareDashboardImport: (
-    state: StoredKindleClippingsImportStateForDashboard,
+    params: Pick<
+      Parameters<typeof prepareKindleDashboardImport>[0],
+      "state" | "contentLookup" | "userId"
+    >,
   ) => Promise<PreparedKindleDashboardImport>;
   formatSkippedBooksMessage: typeof formatSkippedKindleImportBooksMessage;
-  savePreparedDashboardImport: typeof savePreparedKindleDashboardImport;
+  savePreparedDashboardImport: (
+    params: Parameters<typeof savePreparedKindleDashboardImport>[0],
+  ) => Promise<void>;
   updateDashboardImportContentEntitySaveState: typeof updateKindleImportContentEntitySaveState;
 };

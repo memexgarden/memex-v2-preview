@@ -5,20 +5,22 @@ import {
   createView,
   deleteView,
   enablePrivateBetaFeature,
-  savePage,
   signIn,
   switchAccount,
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import {
+  saveCapturedPagesFromTwoDomains,
+  waitUntilSearchable,
+} from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
-// A real public page; its title is the one Wikipedia serves.
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PAGE_TITLE = "Sourdough - Wikipedia";
 const VIEW_TITLE = "Bread reading";
+// Only in the text of the recorded Wikipedia page.
+const WIKIPEDIA_BODY_WORD = "puggles";
 
 describe("open a view without a key", () => {
   test("the owner turns keyless access on and off, and the choice survives a reload", async ({
@@ -37,7 +39,7 @@ describe("open a view without a key", () => {
       const appShell = new AppShellPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.dialogHeading(VIEW_TITLE)).toBeVisible();
       await expect(sharing.keylessSwitch).not.toBeChecked();
 
@@ -50,7 +52,7 @@ describe("open a view without a key", () => {
       await browser.reload();
       await expect(appShell.accountMenuButton).toBeEnabled();
       await expect(appShell.accountMenuButton).toBeEnabled();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.keylessSwitch).toBeChecked();
 
       await sharing.keylessSwitch.click();
@@ -62,7 +64,7 @@ describe("open a view without a key", () => {
       await browser.reload();
       await expect(appShell.accountMenuButton).toBeEnabled();
       await expect(appShell.accountMenuButton).toBeEnabled();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.keylessSwitch).not.toBeChecked();
     } finally {
       await deleteView(owner, view.id);
@@ -77,22 +79,32 @@ describe("open a view without a key", () => {
   }) => {
     const owner = await accounts.create();
     await enablePrivateBetaFeature(owner, "sharingViews");
-    await savePage(owner, PAGE_URL);
+    const pages = await saveCapturedPagesFromTwoDomains(owner);
+    await waitUntilSearchable(pages);
     const view = await createView(owner, VIEW_TITLE, { type: "library" });
     try {
       await signIn(app, browser, owner);
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.keylessSwitch.click();
       await expect(sharing.keylessSwitch).toBeChecked();
 
       await switchAccount(app, browser, null);
       await sharing.openView(view.id);
 
-      await expect(library.card(PAGE_TITLE)).toBeVisible();
-      await expect(sharing.viewMessage(/Stream function failed/)).toBeHidden();
+      const [wikipedia, mdn] = pages;
+      await expect(library.card(wikipedia.title)).toBeVisible();
+      await expect(library.card(mdn.title)).toBeVisible();
+      // No dialog covers the view, also on a server without an AI key.
+      await library.search(WIKIPEDIA_BODY_WORD);
+      await expect(library.card(mdn.title)).toBeHidden();
+      await expect(library.card(wikipedia.title)).toBeVisible();
+      await expect(sharing.openDialog).toBeHidden();
+      await expect(
+        sharing.viewMessage(/Memex could not complete the request/),
+      ).toBeHidden();
     } finally {
       await deleteView(owner, view.id);
     }

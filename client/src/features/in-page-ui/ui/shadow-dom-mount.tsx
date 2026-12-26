@@ -1,7 +1,14 @@
 import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
+import { keepHostAttached } from "../utils/keep-host-attached";
 import type { Mount } from "./shadow-dom-container";
 
 export { mountComponent, type Mount } from "./shadow-dom-container";
+
+/** A mount with its own host element in the page. */
+export interface PageMount extends Mount {
+  /** Takes the host element out of the page for good. */
+  remove: () => void;
+}
 
 // Reviewed: RX-09
 const DEFAULT_HOST_ELEMENT_CSS =
@@ -23,7 +30,7 @@ export const createMount = (params: {
   hostElementCss?: string;
   containerElementId: string;
   containerElementCss?: string;
-}): Mount => {
+}): PageMount => {
   if (shouldSkipContentScriptMount()) {
     throw new Error("Memex mount prevented on chrome-extension pages");
   }
@@ -49,5 +56,15 @@ export const createMount = (params: {
   shadow.appendChild(container);
   document.documentElement.appendChild(host);
 
-  return { host, shadow, container };
+  const stopKeepingAttached = keepHostAttached(host);
+
+  return {
+    host,
+    shadow,
+    container,
+    remove: () => {
+      stopKeepingAttached();
+      host.remove();
+    },
+  };
 };

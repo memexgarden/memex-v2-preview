@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION } from "@app/common/features/ai-runtime/types";
 import type { Database } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
@@ -15,7 +16,9 @@ export type McpActiveClient = Pick<
 >;
 
 export interface McpActiveClientStorage {
-  listActiveClientsForUser(userId: string): Promise<McpActiveClient[]>;
+  listActiveClientsForUser(
+    userId: string,
+  ): Effect.Effect<McpActiveClient[], unknown>;
 }
 
 /** What one MCP request may do, and as whom. */
@@ -30,7 +33,7 @@ export type McpRuntimeContext = {
 };
 
 export interface McpServerLogicInterface {
-  execute(payload: unknown): Promise<Response>;
+  execute(payload: unknown): Effect.Effect<Response, unknown>;
 }
 
 export type AuthResolution =

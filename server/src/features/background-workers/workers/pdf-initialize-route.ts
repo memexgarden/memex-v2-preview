@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { backendLogger } from "../../core/live/backend-logger";
+import { attempt } from "../../core/utils/attempt";
 import {
   isWorkerPayload,
   type BackgroundWorkerRunner,
@@ -10,15 +12,17 @@ import {
   readJsonBody,
   resolveBackgroundWorkerAuthToken,
   sendJson,
+  sendStopping,
   type BackgroundWorkerRequest,
 } from "./runtime-helpers";
 
-export async function handlePdfInitializeRequest(
+export const handlePdfInitializeRequest = Effect.fnUntraced(function* (
   { request, response, requestId }: BackgroundWorkerRequest,
   deps: {
     enabledRunnerNames: string[];
     startedRunnersByName: ReadonlyMap<string, BackgroundWorkerRunner>;
     captureException: CaptureBackgroundWorkerException;
+    isStopping: () => boolean;
   },
 ) {
   const expectedToken = resolveBackgroundWorkerAuthToken();
@@ -38,8 +42,9 @@ export async function handlePdfInitializeRequest(
     return;
   }
 
-  const runner = deps.startedRunnersByName.get("pdf-ingestion");
-  if (!runner || typeof runner.initializeSource !== "function") {
+  const initializeSource =
+    deps.startedRunnersByName.get("pdf-ingestion")?.initializeSource;
+  if (!initializeSource) {
     sendJson(
       response,
       404,
@@ -52,10 +57,14 @@ export async function handlePdfInitializeRequest(
     return;
   }
 
-  let payload: unknown = {};
-  try {
-    payload = await readJsonBody(request);
-    const result = await runner.initializeSource(payload);
+  yield* Effect.gen(function* () {
+    const payload = yield* attempt(() => readJsonBody(request));
+    // The stop can come while the body still arrives.
+    if (deps.isStopping()) {
+      sendStopping({ response, requestId });
+      return;
+    }
+    const result = yield* attempt(() => initializeSource(payload));
     sendJson(
       response,
       200,
@@ -65,44 +74,48 @@ export async function handlePdfInitializeRequest(
       },
       { "x-request-id": requestId },
     );
-  } catch (error) {
-    if (
-      isWorkerPayload(error) &&
-      error.errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
-    ) {
-      sendJson(
-        response,
-        402,
-        {
-          ok: false,
-          error: error.message,
-          errorCode: error.errorCode,
-        },
-        { "x-request-id": requestId },
-      );
-      return;
-    }
-    const { normalizedError, errorBody } =
-      serializeBackgroundWorkerError(error);
-    backendLogger.error("[background-workers] pdf initialize failed", {
-      requestId,
-      error: normalizedError,
-    });
-    void deps.captureException(normalizedError, {
-      context: "background-workers.pdf-initialize",
-      extras: {
-        requestId: String(requestId),
-      },
-    });
-    sendJson(
-      response,
-      500,
-      {
-        ok: false,
-        error: errorBody.message,
-        errorDetails: errorBody,
-      },
-      { "x-request-id": requestId },
-    );
-  }
-}
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (
+          isWorkerPayload(error) &&
+          error.errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
+        ) {
+          sendJson(
+            response,
+            402,
+            {
+              ok: false,
+              error: error.message,
+              errorCode: error.errorCode,
+            },
+            { "x-request-id": requestId },
+          );
+          return;
+        }
+        const { normalizedError, errorBody } =
+          serializeBackgroundWorkerError(error);
+        backendLogger.error("[background-workers] pdf initialize failed", {
+          requestId,
+          error: normalizedError,
+        });
+        void deps.captureException(normalizedError, {
+          context: "background-workers.pdf-initialize",
+          extras: {
+            requestId: String(requestId),
+          },
+        });
+        sendJson(
+          response,
+          500,
+          {
+            ok: false,
+            error: errorBody.message,
+            errorDetails: errorBody,
+          },
+          { "x-request-id": requestId },
+        );
+      }),
+    ),
+  );
+});

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   computeStripeSignature,
@@ -14,19 +15,23 @@ describe("verifyStripeSignature", () => {
     const timestamp = String(
       nowSeconds - DEFAULT_STRIPE_SIGNATURE_TOLERANCE_SECONDS,
     );
-    const sig = await computeStripeSignature({
-      secret: webhookSecret,
-      timestamp,
-      rawBody,
-    });
+    const sig = await Effect.runPromise(
+      computeStripeSignature({
+        secret: webhookSecret,
+        timestamp,
+        rawBody,
+      }),
+    );
 
     expect(
-      await verifyStripeSignature({
-        rawBody,
-        signatureHeader: `t=${timestamp},v1=${sig}`,
-        webhookSecret,
-        nowSeconds,
-      }),
+      await Effect.runPromise(
+        verifyStripeSignature({
+          rawBody,
+          signatureHeader: `t=${timestamp},v1=${sig}`,
+          webhookSecret,
+          nowSeconds,
+        }),
+      ),
     ).toBe(true);
   });
 
@@ -34,35 +39,43 @@ describe("verifyStripeSignature", () => {
     const staleTimestamp = String(
       nowSeconds - DEFAULT_STRIPE_SIGNATURE_TOLERANCE_SECONDS - 1,
     );
-    const staleSig = await computeStripeSignature({
-      secret: webhookSecret,
-      timestamp: staleTimestamp,
-      rawBody,
-    });
-    expect(
-      await verifyStripeSignature({
+    const staleSig = await Effect.runPromise(
+      computeStripeSignature({
+        secret: webhookSecret,
+        timestamp: staleTimestamp,
         rawBody,
-        signatureHeader: `t=${staleTimestamp},v1=${staleSig}`,
-        webhookSecret,
-        nowSeconds,
       }),
+    );
+    expect(
+      await Effect.runPromise(
+        verifyStripeSignature({
+          rawBody,
+          signatureHeader: `t=${staleTimestamp},v1=${staleSig}`,
+          webhookSecret,
+          nowSeconds,
+        }),
+      ),
     ).toBe(false);
 
     const futureTimestamp = String(
       nowSeconds + DEFAULT_STRIPE_SIGNATURE_TOLERANCE_SECONDS + 1,
     );
-    const futureSig = await computeStripeSignature({
-      secret: webhookSecret,
-      timestamp: futureTimestamp,
-      rawBody,
-    });
-    expect(
-      await verifyStripeSignature({
+    const futureSig = await Effect.runPromise(
+      computeStripeSignature({
+        secret: webhookSecret,
+        timestamp: futureTimestamp,
         rawBody,
-        signatureHeader: `t=${futureTimestamp},v1=${futureSig}`,
-        webhookSecret,
-        nowSeconds,
       }),
+    );
+    expect(
+      await Effect.runPromise(
+        verifyStripeSignature({
+          rawBody,
+          signatureHeader: `t=${futureTimestamp},v1=${futureSig}`,
+          webhookSecret,
+          nowSeconds,
+        }),
+      ),
     ).toBe(false);
   });
 
@@ -76,66 +89,82 @@ describe("verifyStripeSignature", () => {
       "1e9",
       `0x${nowSeconds.toString(16)}`,
     ]) {
-      const sig = await computeStripeSignature({
-        secret: webhookSecret,
-        timestamp: badTimestamp,
-        rawBody,
-      });
-      expect(
-        await verifyStripeSignature({
+      const sig = await Effect.runPromise(
+        computeStripeSignature({
+          secret: webhookSecret,
+          timestamp: badTimestamp,
           rawBody,
-          signatureHeader: `t=${badTimestamp},v1=${sig}`,
-          webhookSecret,
-          nowSeconds,
         }),
+      );
+      expect(
+        await Effect.runPromise(
+          verifyStripeSignature({
+            rawBody,
+            signatureHeader: `t=${badTimestamp},v1=${sig}`,
+            webhookSecret,
+            nowSeconds,
+          }),
+        ),
       ).toBe(false);
     }
 
     const timestamp = String(nowSeconds);
-    const sig = await computeStripeSignature({
-      secret: webhookSecret,
-      timestamp,
-      rawBody,
-    });
-    expect(
-      await verifyStripeSignature({
+    const sig = await Effect.runPromise(
+      computeStripeSignature({
+        secret: webhookSecret,
+        timestamp,
         rawBody,
-        signatureHeader: `t=${timestamp},t=${timestamp},v1=${sig}`,
-        webhookSecret,
-        nowSeconds,
       }),
+    );
+    expect(
+      await Effect.runPromise(
+        verifyStripeSignature({
+          rawBody,
+          signatureHeader: `t=${timestamp},t=${timestamp},v1=${sig}`,
+          webhookSecret,
+          nowSeconds,
+        }),
+      ),
     ).toBe(false);
   });
 
   it("accepts when one of multiple v1= signatures matches and rejects wrong signatures", async () => {
     const timestamp = String(nowSeconds);
-    const sig = await computeStripeSignature({
-      secret: webhookSecret,
-      timestamp,
-      rawBody,
-    });
-    const wrongSig = await computeStripeSignature({
-      secret: "whsec_other",
-      timestamp,
-      rawBody,
-    });
+    const sig = await Effect.runPromise(
+      computeStripeSignature({
+        secret: webhookSecret,
+        timestamp,
+        rawBody,
+      }),
+    );
+    const wrongSig = await Effect.runPromise(
+      computeStripeSignature({
+        secret: "whsec_other",
+        timestamp,
+        rawBody,
+      }),
+    );
 
     expect(
-      await verifyStripeSignature({
-        rawBody,
-        signatureHeader: `t=${timestamp},v1=not-hex,v1=${wrongSig},v1=${sig}`,
-        webhookSecret,
-        nowSeconds,
-      }),
+      await Effect.runPromise(
+        verifyStripeSignature({
+          rawBody,
+          signatureHeader: `t=${timestamp},v1=not-hex,v1=${wrongSig},v1=${sig}`,
+          webhookSecret,
+          nowSeconds,
+        }),
+      ),
     ).toBe(true);
 
     expect(
-      await verifyStripeSignature({
-        rawBody,
-        signatureHeader: `t=${timestamp},v1=${wrongSig}`,
-        webhookSecret,
-        nowSeconds,
-      }),
+      await Effect.runPromise(
+        verifyStripeSignature({
+          rawBody,
+          signatureHeader: `t=${timestamp},v1=${wrongSig}`,
+          webhookSecret,
+          nowSeconds,
+        }),
+      ),
     ).toBe(false);
   });
 });

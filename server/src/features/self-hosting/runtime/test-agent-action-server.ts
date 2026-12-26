@@ -8,7 +8,8 @@ import type { TestBackend } from "~/features/core/tests/api";
 
 /**
  * The real self-hosted server and database, with a network between them that
- * can hold one answer. The test then knows which step the action waits for.
+ * can hold one answer or refuse one request. The test then knows which step the
+ * action waits for, or where it stops.
  */
 export async function startAgentActionServer(backend: TestBackend) {
   const user = await backend.createUser();
@@ -19,10 +20,22 @@ export async function startAgentActionServer(backend: TestBackend) {
     held: PromiseWithResolvers<void>;
     release: PromiseWithResolvers<void>;
   }[] = [];
+  const failures: { method: string; path: string }[] = [];
 
   const transport = http.createServer((request, response) => {
     const url = new URL(request.url!, stack.apiUrl);
     requests.push(url.pathname);
+    const failure = failures.findIndex(
+      ({ method, path: failing }) =>
+        request.method === method && url.pathname.endsWith(failing),
+    );
+    if (failure !== -1) {
+      failures.splice(failure, 1);
+      request.resume();
+      response.writeHead(400, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ message: "The database refused" }));
+      return;
+    }
     const upstream = http.request(
       url,
       {
@@ -86,27 +99,23 @@ export async function startAgentActionServer(backend: TestBackend) {
   });
   const [port] = await once(worker, "message");
 
-  const run = (
-    action: AgentAction,
-    {
-      signal,
-      requestId = "",
-    }: { signal?: AbortSignal; requestId?: string } = {},
-  ) =>
-    fetch("http://127.0.0.1:" + port + "/api/v1/functions/execute-action", {
+  const serverOrigin = "http://127.0.0.1:" + port;
+  const send: SendRequest = ({ path, headers, body }, signal) =>
+    fetch(serverOrigin + path, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-agent-service-token": token,
-        "x-memex-user-id": user.id,
-        "x-test-request-id": requestId,
-      },
+      headers: { "Content-Type": "application/json", ...headers },
       signal,
-      body: JSON.stringify(action),
+      body: JSON.stringify(body),
     });
+  const toRequest = (action: AgentAction): AgentRequest => ({
+    path: "/api/v1/functions/execute-action",
+    headers: { "x-agent-service-token": token, "x-memex-user-id": user.id },
+    body: action,
+  });
+  const run = (action: AgentAction) => send(toRequest(action));
 
-  /** Leaves while the action waits for `path`, then lets the answer through. */
-  const runAndLeaveDuring = async (action: AgentAction, path: string) => {
+  /** Holds the next answer from `path` until the test releases it. */
+  const holdAnswer = (path: string) => {
     const hold = {
       path,
       held: Promise.withResolvers<void>(),
@@ -114,6 +123,16 @@ export async function startAgentActionServer(backend: TestBackend) {
     };
     holds.push(hold);
     onTestFinished(() => hold.release.resolve());
+    return hold;
+  };
+
+  /** Refuses the next request with `method` to `path`. */
+  const failNext = (failure: { method: string; path: string }) =>
+    failures.push(failure);
+
+  /** Leaves while the server waits for `path`, then lets the answer through. */
+  const sendAndLeaveDuring = async (request: AgentRequest, path: string) => {
+    const hold = holdAnswer(path);
     const requestId = crypto.randomUUID();
     const closed = new Promise<void>((resolve) => {
       worker.on("message", (closedId) => {
@@ -121,12 +140,18 @@ export async function startAgentActionServer(backend: TestBackend) {
       });
     });
     const controller = new AbortController();
-    const result = run(action, { signal: controller.signal, requestId });
+    const result = send(
+      {
+        ...request,
+        headers: { ...request.headers, "x-test-request-id": requestId },
+      },
+      controller.signal,
+    );
     await Promise.race([
       hold.held.promise,
       result.then(async (response) => {
         throw new Error(
-          `Action finished before ${path}: ${response.status} ${await response.text()}`,
+          `The request finished before ${path}: ${response.status} ${await response.text()}`,
         );
       }),
     ]);
@@ -143,10 +168,34 @@ export async function startAgentActionServer(backend: TestBackend) {
     hold.release.resolve();
   };
 
-  return { user, requests, run, runAndLeaveDuring };
+  const runAndLeaveDuring = (action: AgentAction, path: string) =>
+    sendAndLeaveDuring(toRequest(action), path);
+
+  return {
+    user,
+    requests,
+    holdAnswer,
+    failNext,
+    serverOrigin,
+    run,
+    runAndLeaveDuring,
+    send,
+    sendAndLeaveDuring,
+  };
 }
 
 interface AgentAction {
   actionId: string;
   input: Record<string, unknown>;
 }
+
+interface AgentRequest {
+  path: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+type SendRequest = (
+  request: AgentRequest,
+  signal?: AbortSignal,
+) => Promise<Response>;

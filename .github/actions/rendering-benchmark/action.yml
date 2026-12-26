@@ -1,5 +1,5 @@
 name: Rendering benchmark
-description: Runs the dashboard rendering benchmark when a rendering input changed, and keeps the evidence.
+description: Measures dashboard rendering and saves evidence when hosted runs are enabled and a rendering input changed.
 runs:
   using: composite
   steps:
@@ -14,17 +14,27 @@ runs:
       shell: bash
       run: node testing/performance/check.mjs --plan-hosted
 
-    - name: Set up pnpm
+    - name: Set up pnpm and install dependencies
       if: ${{ steps.plan.outputs.run == 'true' }}
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      uses: ./.github/actions/setup-ci-deps
+      with:
+        save-cache: "false"
 
-    - name: Install dependencies
-      if: ${{ steps.plan.outputs.run == 'true' }}
-      shell: bash
-      run: pnpm install --frozen-lockfile
+    # Reuse main's React Compiler Babel cache so the benchmark bundle skips
+    # recompiling unchanged modules.
+    - name: Restore the React Compiler results of main
+      if: ${{ steps.plan.outputs.run == 'true' && github.run_attempt == 1 }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules/.cache/react-compiler-babel
+        key: react-compiler-${{ runner.os }}-${{ runner.arch }}-benchmark-${{ github.event.pull_request.head.sha || github.sha }}
+        restore-keys: |
+          react-compiler-${{ runner.os }}-${{ runner.arch }}-
 
     # The Chromium of the root `playwright` package, which the baseline names.
-    # `test:browser:install` installs the one of the browser tests.
+    # `test:browser:install` installs the one of the browser tests. This job
+    # runs only on pull requests, so it installs directly (~8s) without writing
+    # per-PR browser caches.
     - name: Install the browser
       if: ${{ steps.plan.outputs.run == 'true' }}
       shell: bash

@@ -5,7 +5,6 @@ import type {
 } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hydrateContentEntityBodiesEffect } from "../../core/utils/hydrate-content-entity-bodies";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import { normalizeWebContentEntitiesForResponse } from "./normalize-web-content-entity";
@@ -19,7 +18,7 @@ export type GetContentEntitiesDeps = {
   sharingAccessWorkflow: Pick<
     FunctionHandlerDeps["sharingAccessWorkflow"],
     | "isContentIdWithinSharedLibraryEntryReadScope"
-    | "resolvePublicSharedAccessContext"
+    | "resolvePublicSharedAccessContextEffect"
   >;
 };
 
@@ -56,9 +55,8 @@ export function getContentEntitiesEffect(
     const publicNoteId = input.publicNoteId?.trim();
     const sharedResourceId = input.sharedResourceId?.trim();
     if (publicNoteId) {
-      const publicNote = yield* read(() =>
-        deps.storage.sharing.getPublicAnnotationById(publicNoteId),
-      );
+      const publicNote =
+        yield* deps.storage.sharing.getPublicAnnotationById(publicNoteId);
       if (!publicNote) {
         return [];
       }
@@ -122,9 +120,8 @@ export function getContentEntitiesEffect(
 
     if (!publicToken) {
       if (sharedResourceId) {
-        const sharedResource = yield* read(() =>
-          deps.storage.sharing.getSharedResourceById(sharedResourceId),
-        );
+        const sharedResource =
+          yield* deps.storage.sharing.getSharedResourceById(sharedResourceId);
         if (
           !sharedResource ||
           sharedResource.resource_type !== "library_entry" ||
@@ -140,12 +137,10 @@ export function getContentEntitiesEffect(
         const activeGrant =
           !userId || isOwner
             ? null
-            : yield* read(() =>
-                deps.storage.sharing.getActiveGrant({
-                  sharedResourceId,
-                  granteeUserId: userId,
-                }),
-              );
+            : yield* deps.storage.sharing.getActiveGrant({
+                sharedResourceId,
+                granteeUserId: userId,
+              });
         if (
           !isOwner &&
           !activeGrant &&
@@ -188,22 +183,19 @@ export function getContentEntitiesEffect(
           );
         }
 
-        const contentEntity = yield* read(() =>
-          deps.storage.sharing.getShareableContentEntityById({
+        const contentEntity =
+          yield* deps.storage.sharing.getShareableContentEntityById({
             ownerUserId: sharedResource.owner_user_id,
             contentEntityId: resourceId,
-          }),
-        );
+          });
         const inScope = contentEntity
-          ? yield* read(() =>
-              deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
-                {
-                  deps,
-                  rootContentEntityId: contentEntity.id,
-                  rootContentType: contentEntity.content_type,
-                  requestedContentId,
-                },
-              ),
+          ? yield* deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
+              {
+                deps,
+                rootContentEntityId: contentEntity.id,
+                rootContentType: contentEntity.content_type,
+                requestedContentId,
+              },
             )
           : false;
         if (!inScope) {
@@ -289,12 +281,11 @@ export function getContentEntitiesEffect(
       );
     }
 
-    const sharedAccess = yield* read(() =>
-      deps.sharingAccessWorkflow.resolvePublicSharedAccessContext({
+    const sharedAccess =
+      yield* deps.sharingAccessWorkflow.resolvePublicSharedAccessContextEffect({
         deps,
         publicToken,
-      }),
-    );
+      });
     if (sharedAccess.resourceType !== "library_entry") {
       return yield* Effect.fail(
         new Error("Public token is not valid for content entity access"),
@@ -340,14 +331,15 @@ export function getContentEntitiesEffect(
       );
     }
 
-    const inScope = yield* read(() =>
-      deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope({
-        deps,
-        rootContentEntityId: sharedAccess.rootContentEntityId,
-        rootContentType: sharedAccess.contentType,
-        requestedContentId,
-      }),
-    );
+    const inScope =
+      yield* deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
+        {
+          deps,
+          rootContentEntityId: sharedAccess.rootContentEntityId,
+          rootContentType: sharedAccess.contentType,
+          requestedContentId,
+        },
+      );
     if (!inScope) {
       return yield* Effect.fail(
         new Error("Requested content is outside the shared scope"),
@@ -375,11 +367,4 @@ export function getContentEntitiesEffect(
       }),
     );
   });
-}
-
-export function getContentEntities(
-  input: GetContentEntitiesInput,
-  deps: GetContentEntitiesContext,
-): Promise<GetContentEntitiesOutput> {
-  return runBoundaryEffect(getContentEntitiesEffect(input, deps));
 }

@@ -6,6 +6,7 @@ type BrowserKeyValueStorage = Pick<
 >;
 
 export type StoredXSyncConnectProviderToken = {
+  userId: string;
   providerToken: string;
   providerRefreshToken?: string | null;
   expiresAt: number;
@@ -13,6 +14,7 @@ export type StoredXSyncConnectProviderToken = {
 
 interface PendingXSyncConnect {
   id: string;
+  userId: string;
   expiresAt: number;
 }
 
@@ -88,15 +90,21 @@ export class AuthStorage {
     if (!rawValue) return null;
     const pending = JSON.parse(rawValue) as {
       id?: unknown;
+      userId?: unknown;
       expiresAt?: unknown;
     } | null;
     if (
       typeof pending?.id !== "string" ||
+      typeof pending.userId !== "string" ||
       typeof pending.expiresAt !== "number"
     ) {
       return null;
     }
-    return { id: pending.id, expiresAt: pending.expiresAt };
+    return {
+      id: pending.id,
+      userId: pending.userId,
+      expiresAt: pending.expiresAt,
+    };
   }
 
   clearPendingXSyncConnect(): void {
@@ -124,9 +132,11 @@ export class AuthStorage {
       const value = JSON.parse(
         rawValue,
       ) as Partial<StoredXSyncConnectProviderToken>;
-      return typeof value.providerToken === "string" &&
+      return typeof value.userId === "string" &&
+        typeof value.providerToken === "string" &&
         typeof value.expiresAt === "number"
         ? {
+            userId: value.userId,
             providerToken: value.providerToken,
             providerRefreshToken:
               typeof value.providerRefreshToken === "string"

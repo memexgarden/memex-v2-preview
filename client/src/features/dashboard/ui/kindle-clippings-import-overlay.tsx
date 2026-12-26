@@ -16,7 +16,10 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { KindleClippingsToolLoaderLogic } from "./kindle-clippings-tool-loader-logic";
-import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
+import type {
+  KindleClippingsToolModule,
+  LastManualImport,
+} from "@/features/kindle-clippings/types";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { XIcon } from "@/features/icons/ui";
 
@@ -28,7 +31,7 @@ export interface DashboardKindleClippingsImportOverlayProps {
   fileName: string;
   sourceText: string;
   manualImportStartedAt: number;
-  previousManualImportStartedAt: number | null;
+  previousManualImport: LastManualImport | null;
   uiContext: ExtUIContextType;
   onClose: () => void;
 }
@@ -61,7 +64,7 @@ const KindleClippingsImportOverlayContent: React.FC<
   fileName,
   sourceText,
   manualImportStartedAt,
-  previousManualImportStartedAt,
+  previousManualImport,
   uiContext,
   onClose,
   tool,
@@ -72,10 +75,9 @@ const KindleClippingsImportOverlayContent: React.FC<
     ...tool.createLandingLogicDependencies({
       browserFile,
       persistence: uiContext.bgModules.kindleClippingsTool,
-      imageSupport: uiContext.bgModules.imageSupport,
       persistImportState: false,
-      uiCapabilities: uiContext.uiCapabilities,
     }),
+    wholeBookKeys: previousManualImport?.skippedBookKeys,
     enrichBooks: tool.createBookEnricher(async (books) => {
       const result =
         await uiContext.bgModules.kindleImport.enrichClippingBookMetadata({
@@ -100,7 +102,7 @@ const KindleClippingsImportOverlayContent: React.FC<
     inputs: {
       sourceText,
       manualImportStartedAt,
-      previousManualImportStartedAt,
+      previousManualImport,
       uiContext,
       onClose,
       tool,
@@ -115,15 +117,15 @@ const KindleClippingsImportOverlayContent: React.FC<
     landingState.status === "parsing" ||
     landingState.status === "enriching";
   return (
-    <div className="relative flex w-full max-w-6xl max-h-dvh flex-col">
+    <div className="relative flex min-h-0 w-full max-w-6xl flex-col">
       <ScrollArea className={"flex flex-col"}>
         <div className={"flex flex-col"}>
           <CardHeader>
             <CardTitle>Import Kindle clippings</CardTitle>
             <CardDescription>
               {fileName}
-              {previousManualImportStartedAt != null
-                ? ` · since ${new Date(previousManualImportStartedAt).toLocaleString()}`
+              {previousManualImport != null
+                ? ` · since ${new Date(previousManualImport.startedAt).toLocaleString()}`
                 : ""}
             </CardDescription>
             <CardAction>
@@ -167,11 +169,8 @@ const KindleClippingsImportOverlayContent: React.FC<
                     query={landingState.query}
                     selectedBook={landingState.selectedBook}
                     selectedBookKey={landingState.selectedBookKey}
-                    resultCardContext={landingState.resultCardContext}
-                    resultEntities={landingState.resultEntities}
-                    visibleClippingEntities={
-                      landingState.visibleClippingEntities
-                    }
+                    bookEntities={landingState.bookEntities}
+                    visibleClippings={landingState.visibleClippings}
                     disabled={overlayState.saveState === "running"}
                     saveButtonLabel={
                       overlayState.saveState === "running"

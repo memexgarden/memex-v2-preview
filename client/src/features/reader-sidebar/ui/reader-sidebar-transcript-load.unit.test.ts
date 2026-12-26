@@ -233,10 +233,10 @@ describe("ReaderSidebarLogic post video transcript", () => {
     ).toBe(TWEET_ENTITY_ID);
     expect(
       sidebar.pageInteractions.subscribeToContentProcessingRealtime,
-    ).toHaveBeenCalledWith({
-      subscriptionId: sidebar.lastSubscriptionId(),
-      jobId: "job-1",
-    });
+    ).toHaveBeenCalledWith(
+      { subscriptionId: sidebar.lastSubscriptionId(), jobId: "job-1" },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(sidebar.logic.state.transcription).toEqual({
       stage: "transcribing",
       completedChunks: 1,
@@ -433,10 +433,10 @@ describe("ReaderSidebarLogic post video transcript", () => {
 
     expect(
       sidebar.pageInteractions.subscribeToContentProcessingRealtime,
-    ).toHaveBeenCalledWith({
-      subscriptionId: sidebar.lastSubscriptionId(),
-      jobId: "job-2",
-    });
+    ).toHaveBeenCalledWith(
+      { subscriptionId: sidebar.lastSubscriptionId(), jobId: "job-2" },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(sidebar.pageInteractions.getContentEntities).toHaveBeenCalledWith({
       contentIds: [reel.id],
       includeTranscript: true,
@@ -467,6 +467,27 @@ describe("ReaderSidebarLogic post video transcript", () => {
     ).toHaveBeenCalledWith({ subscriptionId: sidebar.lastSubscriptionId() });
     expect(sidebar.logic.state.showTranscript).toBe("running");
     expect(sidebar.logic.state.error).toBeNull();
+  });
+
+  it("stops a subscription that still opens when the sidebar disconnects", async () => {
+    const sidebar = createReaderSidebar({
+      readerContent: { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    });
+    sidebar.job.activeJobId = "job-1";
+    const { pageInteractions } = sidebar;
+    const subscribe = pageInteractions.subscribeToContentProcessingRealtime;
+    subscribe.mockReturnValue(new Promise(() => {}));
+
+    const initialized = sidebar.logic.initialize();
+    await waitUntil(() => subscribe.mock.calls.length === 1);
+    sidebar.logic.disconnect();
+    await initialized;
+
+    const options = subscribe.mock.lastCall?.[1];
+    expect(options?.signal?.aborted).toBe(true);
+    expect(
+      pageInteractions.unsubscribeFromContentProcessingRealtime,
+    ).toHaveBeenCalledOnce();
   });
 
   it("reports a failed job lookup, but not after the sidebar disconnects", async () => {

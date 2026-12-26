@@ -1,6 +1,10 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
-import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
+import {
+  isPersistedContentEntityType,
+  type PersistedContentEntityType,
+} from "@app/common/features/content-entity-types/types";
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { SearchFlowContext } from "./prepare-search-flow";
@@ -13,13 +17,13 @@ import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
 import { selectSavedLibraryPage } from "./hydrate-search-page";
 
 /** Selects the ranked candidates that the requested page is made from. */
-export async function selectSearchPageCandidates({
+export const selectSearchPageCandidates = Effect.fnUntraced(function* ({
   context,
   deps,
   compactCards,
   projection,
   executedSearch,
-  rankedResults,
+  rankedSearch,
   listBuiltInRequest,
   extendingSession,
 }: {
@@ -37,7 +41,10 @@ export async function selectSearchPageCandidates({
   compactCards: boolean;
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
-  rankedResults: ContentEntity[];
+  rankedSearch: {
+    results: ContentEntity[];
+    goodMatchResultIds?: ReadonlySet<string>;
+  };
   listBuiltInRequest: boolean;
   extendingSession: SearchSessionRankedList | undefined;
 }) {
@@ -53,31 +60,37 @@ export async function selectSearchPageCandidates({
   const deepCandidateOrder = new Map(
     executedSearch.results.map((result, index) => [result.id, index]),
   );
-  // Preserve candidate-pool admission order until the Deep reranker. Sorting
-  // mixed retrieval scores here would crowd out semantic candidates again
-  // and move already-seen results into later blocks as the pool grows.
+  // Good matches enter the first blocks, so that every one comes before the
+  // rest. Below them, preserve candidate-pool admission order until the Deep
+  // reranker. Sorting mixed retrieval scores here would crowd out semantic
+  // candidates again and move already-seen results into later blocks as the
+  // pool grows.
+  const { results: rankedResults, goodMatchResultIds } = rankedSearch;
+  const isGoodMatch = (id: string) => goodMatchResultIds?.has(id) ?? false;
   const baseResults = (
     broadRerank
       ? [...rankedResults].sort(
           (left, right) =>
+            Number(isGoodMatch(right.id)) - Number(isGoodMatch(left.id)) ||
             (deepCandidateOrder.get(left.id) ?? Infinity) -
-            (deepCandidateOrder.get(right.id) ?? Infinity),
+              (deepCandidateOrder.get(right.id) ?? Infinity),
         )
       : rankedResults
   ) as SearchResultEntity[];
   const resultContentIdsByResultId = rankedContentIdsByResultId(baseResults);
-  const resultTypesByResultId = executedSearch.rankingOnlyApplied
-    ? Object.fromEntries(
-        baseResults.map((result) => {
-          if (!isPersistedContentEntityType(result.type)) {
-            throw new Error(
-              `Ranking-only search returned unsupported result type ${result.type}`,
-            );
-          }
-          return [result.id, result.type];
-        }),
-      )
-    : {};
+  const resultTypesByResultId: Record<string, PersistedContentEntityType> = {};
+  if (executedSearch.rankingOnlyApplied) {
+    for (const { id, type } of baseResults) {
+      if (!isPersistedContentEntityType(type)) {
+        return yield* Effect.fail(
+          new Error(
+            `Ranking-only search returned unsupported result type ${type}`,
+          ),
+        );
+      }
+      resultTypesByResultId[id] = type;
+    }
+  }
   const admittedIds = extendingSession
     ? new Set([
         ...(extendingSession.payload.earlierCandidateIds ?? []),
@@ -89,7 +102,7 @@ export async function selectSearchPageCandidates({
     : undefined;
   const savedLibraryPageStartedAt = Date.now();
   const savedLibraryPage = executedSearch.pageMembershipCheckApplied
-    ? await selectSavedLibraryPage({
+    ? yield* selectSavedLibraryPage({
         deps,
         userId,
         candidateIds: baseResults
@@ -124,4 +137,4 @@ export async function selectSearchPageCandidates({
     savedLibraryPage,
     savedLibraryPageMs,
   };
-}
+});

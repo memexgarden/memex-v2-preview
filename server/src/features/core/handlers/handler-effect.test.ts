@@ -107,9 +107,11 @@ describe("handler-effect boundary", () => {
       getEnvironment: () => "test",
     });
     await expect(
-      sentry.captureExceptionAndFlush(error, {
-        context: "handler-effect-test",
-      }),
+      Effect.runPromise(
+        sentry.captureExceptionAndFlush(error, {
+          context: "handler-effect-test",
+        }),
+      ),
     ).resolves.toBe(false);
   });
 

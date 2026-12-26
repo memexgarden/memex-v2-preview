@@ -22,6 +22,23 @@ function isLabel(value: unknown, pattern: RegExp): value is string {
   );
 }
 
+// Functions share chunks, and a position means nothing without its file. The
+// file names come from the build and hold no local path.
+function functionStack(error: unknown): string | null {
+  const stack = error instanceof Error ? error.stack : undefined;
+  if (!stack || !/\/functions\/[\w-]+\/[\w.-]+\.mjs:/.test(stack)) return null;
+  return stack
+    .split("\n")
+    .slice(0, 24)
+    .flatMap(
+      (line) =>
+        line.match(/\/functions\/([\w-]+\/[\w.-]+\.mjs:\d+:\d+)\)?$/)?.[1] ??
+        line.match(/:\d+:\d+\)?$/)?.[0] ??
+        [],
+    )
+    .join("\n");
+}
+
 export const backendSentryEvent: BeforeSend = (event, hint) => {
   // The Railway fingerprint contains the same webhook input as the title.
   const railway = event.tags?.context === "railway-deployment-webhook";
@@ -32,6 +49,10 @@ export const backendSentryEvent: BeforeSend = (event, hint) => {
   if (report?.level !== "error") return report;
 
   const { tags, extra } = report;
+  const functionName = event.tags?.function;
+  if (isLabel(functionName, /^[a-z0-9-]+$/)) tags.function = functionName;
+  const stack = functionStack(hint.originalException);
+  if (stack) extra.stack = stack;
   if (railway) {
     const service = event.tags?.railway_service;
     const type = event.tags?.railway_event_type;

@@ -34,40 +34,49 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     );
   }
 
-  private async getDB(): Promise<IDBDatabase> {
-    if (this.db) {
-      return this.db;
-    }
+  private getDB(): Effect.Effect<IDBDatabase, unknown> {
+    return Effect.suspend(() => {
+      if (this.db) return Effect.succeed(this.db);
 
-    const indexedDB = this.deps.getIndexedDB();
-    if (!indexedDB) {
-      throw new Error(INDEXED_DB_UNAVAILABLE_ERROR);
-    }
+      const indexedDB = this.deps.getIndexedDB();
+      if (!indexedDB) {
+        return Effect.fail(new Error(INDEXED_DB_UNAVAILABLE_ERROR));
+      }
 
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, this.version);
+      return attempt(
+        () =>
+          new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(this.dbName, this.version);
 
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        if (!db.objectStoreNames.contains(this.storeName)) {
-          const store = db.createObjectStore(this.storeName, {
-            keyPath: "id",
-          });
-          store.createIndex("userId", "userId", { unique: false });
-          store.createIndex("nextRetryAt", "nextRetryAt", {
-            unique: false,
-          });
-        }
-      };
+            request.onupgradeneeded = (event) => {
+              const db = (event.target as IDBOpenDBRequest).result;
+              if (!db.objectStoreNames.contains(this.storeName)) {
+                const store = db.createObjectStore(this.storeName, {
+                  keyPath: "id",
+                });
+                store.createIndex("userId", "userId", { unique: false });
+                store.createIndex("nextRetryAt", "nextRetryAt", {
+                  unique: false,
+                });
+              }
+            };
 
-      request.onsuccess = (event) => {
-        this.db = (event.target as IDBOpenDBRequest).result;
-        resolve(this.db);
-      };
+            request.onsuccess = (event) => {
+              const db = (event.target as IDBOpenDBRequest).result;
+              this.db = db;
+              // The browser can close it, for example when the user clears the
+              // site data. The next request then opens a new connection.
+              db.onclose = () => {
+                if (this.db === db) this.db = null;
+              };
+              resolve(db);
+            };
 
-      request.onerror = () => {
-        reject(request.error);
-      };
+            request.onerror = () => {
+              reject(request.error);
+            };
+          }),
+      );
     });
   }
 
@@ -77,7 +86,7 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     run: (store: IDBObjectStore) => () => A,
   ): Effect.Effect<A, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const db = yield* attempt(() => this.getDB());
+      const db = yield* this.getDB();
       return yield* attempt(
         () =>
           new Promise<A>((resolve, reject) => {
@@ -157,51 +166,60 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
         const read = store.index("userId").getAll(params.userId);
         return () =>
           (read.result as QueuedSaveRequest[])
-            .filter(
-              (row) =>
+            .filter((row) => {
+              const annotationId = annotationIdOf(row);
+              return (
                 (row.publicOrigin == null ||
                   row.publicOrigin === params.publicOrigin) &&
-                annotationIdOf(row) === params.annotationId,
-            )
+                annotationId !== undefined &&
+                (params.annotationId ?? annotationId) === annotationId
+              );
+            })
             .sort((a, b) => b.createdAt - a.createdAt);
       });
     });
   }
 
-  async listDueSaveRequests(
-    params: Parameters<SaveOutboxStorageInterface["listDueSaveRequests"]>[0],
-  ): Promise<QueuedSaveRequest[]> {
-    try {
-      const db = await this.getDB();
-      return await new Promise<QueuedSaveRequest[]>((resolve, reject) => {
-        // Claim the batch atomically across tabs. A closed tab releases
-        // its work automatically at the next retry interval.
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.index("userId").getAll(params.userId);
-        let due: QueuedSaveRequest[] = [];
-        request.onsuccess = () => {
-          const requests: QueuedSaveRequest[] = request.result;
-          due = requests
+  claimSaveRequests(
+    params: Parameters<SaveOutboxStorageInterface["claimSaveRequests"]>[0],
+  ): Effect.Effect<QueuedSaveRequest[], unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.getIndexedDB()) return Effect.succeed([]);
+      // Claim the batch atomically across tabs. A closed tab releases
+      // its work automatically at the next retry interval.
+      return this.transact("readwrite", (store) => {
+        const read = store.index("userId").getAll(params.userId);
+        let claimed: QueuedSaveRequest[] = [];
+        read.onsuccess = () => {
+          claimed = (read.result as QueuedSaveRequest[])
             .filter(
-              (entry) =>
-                (entry.publicOrigin == null ||
-                  entry.publicOrigin === params.publicOrigin) &&
-                entry.nextRetryAt <= params.now,
+              (row) =>
+                (row.publicOrigin == null ||
+                  row.publicOrigin === params.publicOrigin) &&
+                params.isDue(row),
             )
             .sort((a, b) => a.createdAt - b.createdAt)
             .slice(0, params.limit);
-          for (const entry of due) {
-            store.put({ ...entry, nextRetryAt: params.leaseUntil });
+          for (const row of claimed) {
+            store.put({
+              ...row,
+              nextRetryAt: params.leaseUntil,
+              ...(params.resetsCounter && { [params.resetsCounter(row)]: 0 }),
+            });
           }
         };
-        transaction.oncomplete = () => resolve(due);
-        transaction.onabort = () => reject(transaction.error);
+        return () => claimed;
       });
-    } catch (error) {
-      if (this.isIndexedDBUnavailableError(error)) return [];
-      throw error;
-    }
+    });
+  }
+
+  getSaveRequest(
+    id: string,
+  ): Effect.Effect<QueuedSaveRequest | undefined, unknown> {
+    return this.transact("readonly", (store) => {
+      const read = store.get(id);
+      return () => read.result as QueuedSaveRequest | undefined;
+    });
   }
 
   markSaveRequestFailed(
@@ -217,7 +235,9 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
         }
         store.put({
           ...existing,
-          attemptCount: existing.attemptCount + 1,
+          ...(params.counter && {
+            [params.counter]: (existing[params.counter] ?? 0) + 1,
+          }),
           updatedAt: params.now,
           nextRetryAt: params.nextRetryAt,
           lastErrorMessage: params.errorMessage,
@@ -242,5 +262,34 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     }).pipe(
       this.logFailure("Failed to delete queued save request:", throwOnError),
     );
+  }
+
+  rewriteContentSaves(
+    params: Parameters<SaveOutboxStorageInterface["rewriteContentSaves"]>[0],
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.getIndexedDB()) return Effect.void;
+      return this.transact("readwrite", (store) => {
+        const read = store.index("userId").getAll(params.userId);
+        read.onsuccess = () => {
+          for (const entry of read.result as QueuedSaveRequest[]) {
+            if (
+              entry.functionName !== "save-content-entity" ||
+              (entry.publicOrigin != null &&
+                entry.publicOrigin !== params.publicOrigin)
+            ) {
+              continue;
+            }
+            const payload = params.rewrite(entry.payload);
+            if (payload == null) {
+              store.delete(entry.id);
+            } else if (payload !== entry.payload) {
+              store.put({ ...entry, payload });
+            }
+          }
+        };
+        return () => undefined;
+      });
+    });
   }
 }

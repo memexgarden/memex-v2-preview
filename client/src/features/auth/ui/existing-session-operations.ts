@@ -11,6 +11,8 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
+const SESSION_CHECK_TIMEOUT_MS = 5_000;
+
 /** Finishes the sign-in page for a user who has a session, after the extension sync. */
 export function completeExistingSessionEffect({
   isRecoveryMode,
@@ -76,6 +78,18 @@ export function completeExistingSessionEffect({
       return;
     }
 
+    const checkStoredSession = preflight?.checkStoredSession;
+    if (user && !isRecoveryMode && checkStoredSession) {
+      // Without an answer in time, the stored session counts.
+      yield* Effect.tryPromise(checkStoredSession).pipe(
+        Effect.timeout(SESSION_CHECK_TIMEOUT_MS),
+        Effect.ignore,
+      );
+      if (signal.aborted) return;
+      user = yield* readUser();
+      if (signal.aborted) return;
+    }
+
     if (user && !isRecoveryMode) {
       setState({ preflightStage: "completing-existing-session" });
       yield* Effect.try({
@@ -111,6 +125,7 @@ export function subscribePreflightAuthState({
   isRecoveryMode,
   signal,
   initialRead,
+  hasSucceeded,
   reportError,
   getInputs,
   setState,
@@ -119,6 +134,7 @@ export function subscribePreflightAuthState({
   isRecoveryMode: boolean;
   signal: AbortSignal;
   initialRead: AbortController;
+  hasSucceeded: () => boolean;
   reportError: (error: unknown) => void;
   getInputs: () => Pick<AuthPageLogicDependencies, "authService" | "preflight">;
   setState: (updates: Partial<AuthPageLogicState>) => void;
@@ -132,7 +148,16 @@ export function subscribePreflightAuthState({
       }
       initialRead.abort();
       sessionReads.cancel();
-      if (!hasAuthSession || isRecoveryMode) {
+      if (isRecoveryMode) return;
+      if (!hasAuthSession) {
+        if (!hasSucceeded()) return;
+        setState({
+          success: false,
+          password: "",
+          passwordConfirm: "",
+          isConvertingAnonymousUser: false,
+          isLeavingGuest: false,
+        });
         return;
       }
 

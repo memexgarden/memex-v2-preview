@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
 import {
@@ -6,6 +7,7 @@ import {
   createTestPdfIngestionDeps,
   paperBytes,
   paperRecording,
+  recordedChat,
 } from "../utils/test-pdf-ingestion-deps";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
@@ -43,7 +45,9 @@ describe("PDF job initialization", () => {
   it("marks the job as running, stores the file metadata and seeds each page", async () => {
     const { logic, storage, documents } = setupQueuedPaper();
 
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toEqual({
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toEqual({
       success: true,
       status: "running",
       message: "Initialized 12 PDF pages",
@@ -74,7 +78,9 @@ describe("PDF job initialization", () => {
       total_pages: totalPages,
     });
 
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toEqual({
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toEqual({
       success: true,
       status: "noop",
       message,
@@ -82,9 +88,41 @@ describe("PDF job initialization", () => {
     expect(documents.opened).toBe(0);
   });
 
+  it("stores the page jobs that a stopped worker did not store", async () => {
+    const { logic, storage } = setupQueuedPaper();
+    Object.assign(storage.jobs.get("job-1")!, {
+      status: "running",
+      total_pages: 12,
+    });
+    storage.pages.set("saved-paper:1", recordedChat("page", 1).content);
+
+    await runBoundaryEffect(logic.initializePdfIngestionJob(input));
+
+    expect(storage.pageJobs.map(({ status }) => status)).toEqual([
+      "completed",
+      ...Array.from({ length: 11 }, () => "pending"),
+    ]);
+  });
+
+  it("does not open a PDF again that stopped the worker at each attempt", async () => {
+    const { logic, storage, documents } = setupQueuedPaper();
+    Object.assign(storage.jobs.get("job-1")!, {
+      status: "running",
+      options: { initialization_attempts: 5 },
+    });
+
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toMatchObject({ status: "failed" });
+    expect(documents.opened).toBe(0);
+    expect(storage.jobs.get("job-1")?.status).toBe("failed");
+  });
+
   it("reports a job that no longer exists", async () => {
     const { logic } = setupPdfIngestionTest();
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toEqual({
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toEqual({
       success: true,
       status: "noop",
       message: "Job not found",
@@ -96,9 +134,9 @@ describe("PDF job initialization", () => {
     storage.objects.clear();
     storage.objects.set("images/uploads/2406.00693v2.pdf", paperBytes);
 
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toMatchObject(
-      { status: "running" },
-    );
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toMatchObject({ status: "running" });
   });
 
   it("restores a lost source from its URL", async () => {
@@ -108,9 +146,9 @@ describe("PDF job initialization", () => {
     storage.objects.clear();
     sourceResponses.set(SOURCE_URL, { status: 200, bytes: paperBytes });
 
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toMatchObject(
-      { status: "running" },
-    );
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toMatchObject({ status: "running" });
     expect(storage.object("pdf-assets", "uploads/2406.00693v2.pdf")).toEqual(
       paperBytes,
     );
@@ -120,7 +158,9 @@ describe("PDF job initialization", () => {
     const { logic, storage } = setupQueuedPaper({ source_url: "file:///a" });
     storage.objects.clear();
 
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toEqual({
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toEqual({
       success: false,
       status: "failed",
       message: "Object not found",
@@ -144,9 +184,9 @@ describe("PDF job initialization", () => {
       (_id, patch) => "external_id" in (patch as object),
     );
 
-    await expect(logic.initializePdfIngestionJob(input)).resolves.toMatchObject(
-      { status: "running" },
-    );
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toMatchObject({ status: "running" });
     expect(storage.entities.get("saved-paper")).toMatchObject({
       external_id: null,
       metadata: { pdf_source_fingerprint: FINGERPRINT },
@@ -162,7 +202,9 @@ describe("PDF job initialization", () => {
     it("gives the entity its canonical ID and moves the source to it", async () => {
       const { logic, storage } = setupQueuedPaper(provisional);
 
-      const result = await logic.initializePdfIngestionJob(input);
+      const result = await runBoundaryEffect(
+        logic.initializePdfIngestionJob(input),
+      );
 
       const id = result.contentEntityId!;
       expect(result.status).toBe("running");
@@ -194,7 +236,9 @@ describe("PDF job initialization", () => {
         metadata: { source_urls: ["https://arxiv.org/b"] },
       });
 
-      await expect(logic.initializePdfIngestionJob(input)).resolves.toEqual({
+      await expect(
+        runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+      ).resolves.toEqual({
         success: true,
         status: "noop",
         message: "PDF already exists; provisional job superseded",
@@ -232,7 +276,7 @@ describe("PDF job initialization", () => {
       searchFailure.error = new Error("search index is down");
 
       await expect(
-        logic.initializePdfIngestionJob(input),
+        runBoundaryEffect(logic.initializePdfIngestionJob(input)),
       ).resolves.toMatchObject({
         status: "failed",
         message: "search index is down",

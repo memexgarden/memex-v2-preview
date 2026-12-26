@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
@@ -112,19 +113,19 @@ export type TwitterBotUserInput = {
 };
 
 export interface TwitterBotWorkflow {
-  getOrCreateUser(params: TwitterBotUserInput): Promise<UserDoc>;
+  getOrCreateUser(params: TwitterBotUserInput): Effect.Effect<UserDoc, unknown>;
   claimAccount(params: {
     payload: ClaimTwitterBotAccountInput;
     userId: string | null;
-  }): Promise<ClaimTwitterBotAccountResult>;
+  }): Effect.Effect<ClaimTwitterBotAccountResult, unknown>;
   processMention(params: {
     payload: ProcessTwitterMentionInput;
     context: TwitterBotMentionRequestContext;
-  }): Promise<ProcessTwitterMentionResult>;
+  }): Effect.Effect<ProcessTwitterMentionResult, unknown>;
   resolveDashboardViewer(params: {
     tid: string | null | undefined;
     userId: string | null;
-  }): Promise<TwitterBotDashboardViewerResolution>;
+  }): Effect.Effect<TwitterBotDashboardViewerResolution, unknown>;
   getWebhookCrcResponseToken(crcToken: string): string | null;
   verifyWebhookSignature(
     rawBody: string,
@@ -133,5 +134,5 @@ export interface TwitterBotWorkflow {
   processWebhook(params: {
     payload: unknown;
     webhookStartedAt: number;
-  }): Promise<{ ok: true; processedMentions: number }>;
+  }): Effect.Effect<{ ok: true; processedMentions: number }, unknown>;
 }

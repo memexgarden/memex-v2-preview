@@ -1,0 +1,150 @@
+// Stricter lint rules of Memex. `pnpm run check:project-lint` runs them beside
+// `.oxlintrc.json`, so a rule here can only add findings.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": { "correctness": "off" },
+  "jsPlugins": [
+    {
+      "name": "stack",
+      "specifier": "./scripts/checks/oxlint-stack-plugin.mjs"
+    }
+  ],
+  "rules": {
+    // Only these files can run an Effect. Give an exact path, never a folder or
+    // a pattern. Add a file only when its caller needs a Promise or a callback
+    // and cannot take the Effect. The rule still reports a Service, a Storage
+    // class, a React component, and server Logic and handlers that this list
+    // names.
+    "stack/no-effect-runner": [
+      "error",
+      {
+        "strict": true,
+        "boundaryFiles": [
+          // Task, handler and Promise runners that other code calls.
+          "client/src/features/ai-runtime/utils/ai-runtime-http.ts",
+          "client/src/features/cloud-functions/utils/cloud-function-task.ts",
+          "client/src/features/core/logic/cached-load.ts",
+          "client/src/features/core/utils/cache-read.ts",
+          "client/src/features/core/utils/rpc/logic-with-rpc.ts",
+          "client/src/features/core/utils/rpc/run-rpc-read.ts",
+          "client/src/features/core/utils/sleep.ts",
+          "client/src/features/core/utils/tasks.ts",
+          "client/src/features/search/ui/search-container/run-search.ts",
+          "common/src/features/core/logic/logic-task.ts",
+          "common/src/features/core/utils/boundary-effect.ts",
+          "common/src/features/error-handling/utils/failure-report.ts",
+          "server/services/cloudflare/edge-router/src/features/core/handlers/handler-effect.ts",
+          "server/services/railway/auth/server.mjs",
+          "server/services/railway/provider-runtime/src/features/core/utils/runtime-scope.ts",
+          "server/src/features/core/handlers/handler-effect.ts",
+          "server/src/features/core/utils/boundary-effect.ts",
+          // Methods that answer a Promise contract: remote interfaces, public actions and Service callers.
+          "client/src/features/ai-chat/ui/provider-connection-gate/provider-connection-gate-logic.ts",
+          "client/src/features/ai-runtime/utils/connect-provider-subscription.ts",
+          "client/src/features/annotations/ui/highlight-anchoring-global-plugin.ts",
+          "client/src/features/auth/logic/auth-background-logic.ts",
+          "client/src/features/auth/ui/auth-page-logic.ts",
+          "client/src/features/auth/ui/auth-page-route-logic.ts",
+          "client/src/features/entitlements/logic/entitlements-background-logic.ts",
+          "client/src/features/global-ui-state/logic/global-ui-background-logic.ts",
+          "client/src/features/global-ui-state/ui/dashboard-url-import-controller.ts",
+          "client/src/features/global-ui-state/ui/global-ui-annotation-save-queue-controller.ts",
+          "client/src/features/global-ui-state/ui/global-ui-bulk-import-cache-controller.ts",
+          "client/src/features/global-ui-state/ui/global-ui-entitlements-controller.ts",
+          "client/src/features/global-ui-state/ui/global-ui-note-actions-controller.ts",
+          "client/src/features/global-ui-state/ui/global-ui-page-save-controller.ts",
+          "client/src/features/help/utils/open-featurebase-chat.ts",
+          "client/src/features/images/utils/cached-image-fetcher.ts",
+          "client/src/features/in-page-ui/ui/highlighting-tooltip/logic.ts",
+          "client/src/features/landing-page/utils/card-preview.ts",
+          "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
+          "client/src/features/notes-list/ui/notes-list-logic.ts",
+          "client/src/features/onboarding/logic/onboarding-background-logic.ts",
+          "client/src/features/onboarding/ui/get-started/logic.ts",
+          "client/src/features/page-interactions/logic/save-outbox-retry-plugin.ts",
+          "client/src/features/page-interactions/utils/content-mutations.ts",
+          "client/src/features/page-interactions/utils/failed-url-inbox.ts",
+          "client/src/features/page-interactions/utils/page-actions.ts",
+          "client/src/features/page-interactions/utils/save-content-operations.ts",
+          "client/src/features/prompt-templates/logic/prompt-templates-background-logic.ts",
+          "client/src/features/reader-sidebar/ui/reader-sidebar-logic.ts",
+          "client/src/features/search/ui/search-container/prepaint-text-height.ts",
+          "client/src/features/search/ui/search-container/search-failed-url-inbox.ts",
+          "client/src/features/substack-import/logic/substack-import-background-logic.ts",
+          "client/src/features/youtube/logic/youtube-transcript-background-logic.ts",
+          "client/touchpoints/sdk/index.ts",
+          "server/src/features/core/errors/process-error-handler.ts",
+          // Callbacks of a browser, extension, editor, worker or framework API.
+          "client/src/features/annotations/ui/open-selector-page.ts",
+          "client/src/features/auth/ui/existing-session-operations.ts",
+          "client/src/features/auth/utils/auth-session.ts",
+          "client/src/features/core/live/content-script/site-logic-run.ts",
+          "client/src/features/global-ui-state/ui/content-script-page-info-controller.ts",
+          "client/src/features/in-page-ui/ui/youtube-injections/youtube-mount-observer.ts",
+          "client/src/features/in-page-ui/ui/youtube-injections/youtube-video-session.ts",
+          "client/src/features/page-interactions/utils/save-outbox.ts",
+          "client/src/features/reddit/ui/reddit-content-script-logic.ts",
+          "client/src/features/search/ui/search-container/search-dashboard-persistence.ts",
+          "client/src/features/search/ui/search-container/search-event-streams.ts",
+          "client/src/features/search/ui/search-container/search-streamed-search.ts",
+          "client/src/features/settings/ui/keyboard-shortcut-input/keyboard-shortcut-input-logic.ts",
+          "client/src/features/web-extension-rpc/utils/transports/direct-stream.ts",
+          "client/src/features/web-extension-rpc/utils/transports/direct.ts",
+          "client/src/features/web-extension-rpc/utils/transports/post-message-server.ts",
+          "client/src/features/web-extension-rpc/utils/transports/post-message.ts",
+          "client/src/features/web-extension-rpc/utils/transports/web-extension-server.ts",
+          "client/src/features/web-extension-rpc/utils/transports/web-extension.ts",
+          "client/src/features/webmcp/logic/content-page-site-tools-logic.ts",
+          "client/src/features/youtube/ui/youtube-shorts-content-script-logic.ts",
+          "common/src/features/core/utils/runtime-idle-sleep.ts",
+          "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
+          "server/services/railway/auth/provider-requests.mjs",
+          // Process entry points and the servers and workers that they start.
+          "client/touchpoints/extension/content-script-shared.ts",
+          "client/touchpoints/self-hosting/setup/configure.mjs",
+          "client/touchpoints/web/app-shell-cache.ts",
+          "client/touchpoints/web/dashboard-boot.ts",
+          "server/launcher/activator.mjs",
+          "server/launcher/bench-machine.mjs",
+          "server/launcher/cli.mjs",
+          "server/launcher/config.mjs",
+          "server/launcher/core.mjs",
+          "server/launcher/functions-watch.mjs",
+          "server/launcher/idle-shutdown.mjs",
+          "server/launcher/installer.mjs",
+          "server/launcher/migration-process.mjs",
+          "server/launcher/native-controller.mjs",
+          "server/launcher/performance.mjs",
+          "server/launcher/proxied-controller.mjs",
+          "server/launcher/service-overrides.mjs",
+          "server/launcher/services.mjs",
+          "server/launcher/state-dirs.mjs",
+          "server/launcher/supervisor.mjs",
+          "server/launcher/watchdog.mjs",
+          "server/services/railway/storage-gateway/server.mjs",
+          "server/src/features/media-transcription/workers/boundary-effect.mjs",
+          // Command-line scripts and test support.
+          "scripts/build-tools/build-self-hosted-runtime.mjs",
+          "scripts/build-tools/build-self-hosting-bundle.mjs",
+          "scripts/deploy/release/chrome-web-store.mjs",
+          "server/src/features/mcp-server/utils/mcp-tools-test-harness.ts",
+          "testing/e2e/scripts/backend-namespace.mjs"
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    // Mobile still has calls that do not check the signal.
+    // `client/src` has the rule in `.oxlintrc.json`.
+    // Strict mode also rejects `this.signal` when code reads it after a wait.
+    // Move each layout here, then `client/src`, when it has no finding left.
+    {
+      "files": [
+        "common/**/*.{js,jsx,ts,tsx}",
+        "client/touchpoints/{extension,in-page-runtimes,obsidian,web}/**/*.{js,jsx,ts,tsx}"
+      ],
+      "rules": { "stack/logic-signal": ["error", { "strict": true }] }
+    }
+  ]
+}

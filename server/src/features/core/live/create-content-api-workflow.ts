@@ -155,7 +155,6 @@ export function createContentApiWorkflow(
   });
 
   const getContent = new GetContentLogic({
-    storage: { pageInteractions: deps.storage.pageInteractions },
     fetchSocialContent: (params) => fetchSocialContent.execute(params),
     withMemexGardenContent: ({ urls, signal, run }) =>
       memexGardenContent.execute({

@@ -130,6 +130,7 @@ const BACKGROUND_METHODS: Record<string, string[]> = {
     "listFailedUrlInboxEntries",
     "deleteFailedUrlInboxEntry",
     "deleteFailedUrlInboxEntryByNormalizedUrl",
+    "discardQueuedPageSaves",
     "retryFailedUrlInboxEntry",
     "getContentEntities",
     "getTagEntities",

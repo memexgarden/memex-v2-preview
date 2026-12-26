@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { reservedEmail } from "./identity.mjs";
+import { attempt } from "./operation.mjs";
 import {
   authError,
   authJson,
@@ -18,12 +20,12 @@ export function createAccounts({
   challengeResponse,
   publicOrigin,
 }) {
-  async function saveTimeZone(id, data) {
+  const saveTimeZone = Effect.fnUntraced(function* (id, data) {
     const zone = clientTimeZone(data);
-    if (zone) await accountStorage.saveTimeZone({ id, zone });
-  }
+    if (zone) yield* accountStorage.saveTimeZone({ id, zone });
+  });
 
-  async function signIn(mode, request, input) {
+  const signIn = Effect.fnUntraced(function* (mode, request, input) {
     const anonymous =
       mode === "signup" &&
       input.email === undefined &&
@@ -40,12 +42,17 @@ export function createAccounts({
         typeof input.email === "string" ? input.email.split("@")[0] : "";
       body.callbackURL = `${publicOrigin}/auth`;
     }
-    const response = await native(path, { request, body });
-    if (!response.ok) return nativeError(response);
-    const result = await response.json();
+    const zone = mode === "signup" ? clientTimeZone(input.data) : null;
+    const response = yield* native(path, {
+      request,
+      body,
+      userMetadata: zone ? { memex_client_time_zone: zone } : undefined,
+    });
+    if (!response.ok) return yield* nativeError(response);
+    const result = yield* attempt(() => response.json());
     const provider = anonymous ? "anonymous" : "email";
     if (result.twoFactorRedirect)
-      return challengeResponse(response, { provider });
+      return yield* challengeResponse(response, { provider });
     const bearer = response.headers.get("set-auth-token");
     if (!bearer && mode === "signup" && result.user) {
       // Better Auth deliberately returns indistinguishable records for
@@ -64,16 +71,17 @@ export function createAccounts({
       });
     }
     if (!bearer)
-      throw new Error("Better Auth did not issue its signed session token");
-    if (mode === "signup") await saveTimeZone(result.user.id, input.data);
-    return sessionResponse(bearer, provider);
-  }
+      return yield* Effect.fail(
+        new Error("Better Auth did not issue its signed session token"),
+      );
+    return yield* sessionResponse(bearer, provider);
+  });
 
   // Better Auth's default anonymous linking can create a different user.
   // Memex's content is owned by the guest's existing UUID. Change that
   // user's credentials atomically, subject to the unique account/email keys.
-  async function claimGuest(request, active, input) {
-    const ctx = await auth.$context;
+  const claimGuest = Effect.fnUntraced(function* (request, active, input) {
+    const ctx = yield* attempt(() => auth.$context);
     const email =
       typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     const password = input.password;
@@ -98,56 +106,62 @@ export function createAccounts({
         "The password does not meet the configured length requirements.",
       );
     }
-    const hash = await ctx.password.hash(password);
+    const hash = yield* attempt(() => ctx.password.hash(password));
+    // Before the claim: a claimed account refuses the request that repeats
+    // it, so a failure after the claim could never store the time zone.
+    yield* saveTimeZone(active.user.id, input.data);
     const expired = new Error("Guest session expired");
-    let claimed;
-    try {
-      claimed = await accountStorage.claimGuest({
+    const claimed = yield* accountStorage
+      .claimGuest({
         adapter: ctx.adapter,
         userId: active.user.id,
         sessionId: active.session.id,
         email,
         hash,
         expired,
-      });
-    } catch (error) {
-      if (error === expired) return invalidSession();
-      if (error.code === "23505")
-        return authError(
-          422,
-          "user_already_exists",
-          "This email cannot be used for this account.",
-        );
-      throw error;
-    }
+      })
+      .pipe(
+        Effect.catch((error) => {
+          if (error === expired) return Effect.succeed(invalidSession());
+          if (error.code === "23505")
+            return Effect.succeed(
+              authError(
+                422,
+                "user_already_exists",
+                "This email cannot be used for this account.",
+              ),
+            );
+          return Effect.fail(error);
+        }),
+      );
+    if (claimed instanceof Response) return claimed;
     if (!claimed)
       return authError(
         409,
         "conflict",
         "This guest account has already been claimed.",
       );
-    await saveTimeZone(active.user.id, input.data);
     if (ctx.options.emailAndPassword?.requireEmailVerification) {
-      await accountStorage.deleteUserSessions(
+      yield* accountStorage.deleteUserSessions(
         ctx.internalAdapter,
         active.user.id,
       );
-      const sent = await native("/send-verification-email", {
+      const sent = yield* native("/send-verification-email", {
         request,
         body: { email, callbackURL: `${publicOrigin}/auth` },
       });
-      if (!sent.ok) return nativeError(sent);
+      if (!sent.ok) return yield* nativeError(sent);
       return authError(
         403,
         "email_not_confirmed",
         "Confirm your email and sign in to your account.",
       );
     }
-    return authJson(await getWireUser(active.user.id, "email"));
-  }
+    return authJson(yield* getWireUser(active.user.id, "email"));
+  });
 
-  async function update(request, input) {
-    const active = await accessSession(request);
+  const update = Effect.fnUntraced(function* (request, input) {
+    const active = yield* accessSession(request);
     if (!active) return invalidSession();
     if (active.readOnlyDemo) return readOnlyDemoError();
     if (
@@ -155,7 +169,7 @@ export function createAccounts({
       input.password !== undefined &&
       active.user.is_anonymous
     )
-      return claimGuest(request, active, input);
+      return yield* claimGuest(request, active, input);
     if (input.email !== undefined && input.password !== undefined) {
       return authError(
         400,
@@ -163,15 +177,17 @@ export function createAccounts({
         "Update your email and password separately.",
       );
     }
+    // Before the email or password: a repeat of those is refused.
+    yield* saveTimeZone(active.user.id, input.data);
     if (input.email !== undefined) {
-      const response = await native("/change-email", {
+      const response = yield* native("/change-email", {
         request,
         bearer: active.bearer,
         body: { newEmail: input.email, callbackURL: `${publicOrigin}/auth` },
       });
-      if (!response.ok) return nativeError(response);
+      if (!response.ok) return yield* nativeError(response);
     } else if (input.password !== undefined) {
-      const response = await native("/change-password", {
+      const response = yield* native("/change-password", {
         request,
         bearer: active.bearer,
         body: {
@@ -179,12 +195,11 @@ export function createAccounts({
           currentPassword: input.current_password,
         },
       });
-      if (!response.ok) return nativeError(response);
+      if (!response.ok) return yield* nativeError(response);
     }
-    await saveTimeZone(active.user.id, input.data);
     return authJson(
-      await getWireUser(active.user.id, active.session.memexProvider),
+      yield* getWireUser(active.user.id, active.session.memexProvider),
     );
-  }
+  });
   return { signIn, update };
 }

@@ -13,6 +13,7 @@ import type {
 import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { ReaderSidebarContent } from "../types";
 import { resolveReaderContent } from "./reader-content";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
 import { getReaderContentKey } from "../utils/reader-content-key";
 import {
@@ -272,10 +273,10 @@ export class ReaderSidebarLogic extends Logic<
 
       const result = yield* Effect.tryPromise({
         try: () =>
-          this.deps.api.background.youtubeTranscripts.fetchTranscript(
-            content.videoId,
-            "en",
-          ),
+          withRpcSignal(
+            this.deps.api.background.youtubeTranscripts,
+            signal,
+          ).fetchTranscript(content.videoId, "en"),
         catch: (error) => error,
       });
       if (signal.aborted || this.state.contentKey !== contentKey) {
@@ -297,14 +298,7 @@ export class ReaderSidebarLogic extends Logic<
             return;
           }
           if (content.type === "youtube-transcript") {
-            this.deps.api.background.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "reader-sidebar:load-transcript",
-                errorClass: "red",
-              },
-            });
+            this.captureReaderError("reader-sidebar:load-transcript", error);
           }
           this.setState({
             transcript: null,
@@ -318,6 +312,14 @@ export class ReaderSidebarLogic extends Logic<
         }),
       ),
     );
+  }
+
+  private captureReaderError(context: string, error: unknown): void {
+    this.deps.api.background.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
+    });
   }
 
   private applyYoutubeTranscriptResult(
@@ -376,14 +378,10 @@ export class ReaderSidebarLogic extends Logic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            this.deps.api.background.errorHandling.events.emitDetached({
-              type: "captureError",
+            this.captureReaderError(
+              "reader-sidebar:generate-transcript-from-audio",
               error,
-              options: {
-                context: "reader-sidebar:generate-transcript-from-audio",
-                errorClass: "red",
-              },
-            });
+            );
           }),
         ),
       ),
@@ -542,7 +540,10 @@ export class ReaderSidebarLogic extends Logic<
       if (signal.aborted || this.state.content?.type !== "youtube-transcript") {
         return;
       }
-      const currentTime = player?.getCurrentTime();
+      const currentTime = yield* Effect.try({
+        try: () => player?.getCurrentTime(),
+        catch: (error) => error,
+      });
       if (currentTime != null) {
         this.updateVideoTime(currentTime);
       }
@@ -617,7 +618,10 @@ export class ReaderSidebarLogic extends Logic<
       if (signal.aborted) {
         return;
       }
-      player?.setCurrentTime(time);
+      yield* Effect.try({
+        try: () => player?.setCurrentTime(time),
+        catch: (error) => error,
+      });
     });
   }
 }

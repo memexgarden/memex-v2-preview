@@ -1,26 +1,35 @@
+import { runAccessFunction } from "./test-migration-access";
+
 export type TestRow = Record<string, unknown>;
 type ReadRows = (table: string) => TestRow[];
 type DatabaseFunction = (
   rows: ReadRows,
   input: TestRow,
-) => { data: unknown; status?: number };
+) => DatabaseAnswer | Promise<DatabaseAnswer>;
+type DatabaseAnswer = { data: unknown; status?: number };
 
-const LEASE_LOST = {
-  data: {
-    code: "P0001",
-    message: "Migration worker lease is no longer active",
-  },
-  status: 400,
-};
-
-function hasLease(rows: ReadRows, runId: unknown, workerId: unknown): boolean {
-  return rows("user_data_migration_runs").some(
-    (run) =>
-      run.id === runId &&
-      run.lease_owner === workerId &&
-      String(run.lease_expires_at) > new Date().toISOString() &&
-      run.stage !== "paused",
-  );
+/** A new processing request with the column defaults of the database table. */
+export function newProcessingRequest(values: TestRow): TestRow {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    source: "save-content-entity",
+    current_stage: "fetch",
+    overall_status: "running",
+    fetch_status: "running",
+    fetch_attempts: 1,
+    fetch_started_at: now,
+    enrichment_status: "pending",
+    enrichment_attempts: 0,
+    indexing_status: "pending",
+    indexing_attempts: 0,
+    auto_tagging_status: "pending",
+    auto_tagging_attempts: 0,
+    result_payload: {},
+    created_at: now,
+    updated_at: now,
+    ...values,
+  };
 }
 
 function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
@@ -44,32 +53,11 @@ function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
  * key is the camelCase name of the function.
  */
 export const databaseFunctions: Record<string, DatabaseFunction> = {
-  claimUserDataMigrationRuns(rows, input) {
-    const now = new Date().toISOString();
-    const claimed = rows("user_data_migration_runs")
-      .filter(
-        (run) =>
-          ["queued", "running"].includes(String(run.status)) &&
-          String(run.next_attempt_at ?? "") <= now &&
-          String(run.lease_expires_at ?? "") <= now,
-      )
-      .slice(0, Number(input.p_limit));
-    for (const run of claimed)
-      Object.assign(run, {
-        lease_owner: input.p_lease_owner,
-        lease_expires_at: new Date(Date.now() + 600_000).toISOString(),
-      });
-    return { data: claimed };
-  },
+  memexAccessibleContentIds: runAccessFunction,
 
   seedMigrationProcessingRequests(rows, input) {
     const requests = rows("content_processing_requests");
     for (const seed of input.p_requests as TestRow[]) {
-      if (
-        input.p_worker_id &&
-        !hasLease(rows, seed.migration_run_id, input.p_worker_id)
-      )
-        return LEASE_LOST;
       const existing = requests.find(
         (row) =>
           row.parent_request_id == null &&
@@ -77,11 +65,14 @@ export const databaseFunctions: Record<string, DatabaseFunction> = {
           row.migration_item_id === seed.migration_item_id,
       );
       if (!existing)
-        requests.push({
-          created_at: new Date().toISOString(),
-          result_payload: {},
-          ...seed,
-        });
+        requests.push(
+          newProcessingRequest({
+            overall_status: "queued",
+            fetch_status: "pending",
+            fetch_attempts: 0,
+            ...seed,
+          }),
+        );
       else if (existing.overall_status !== "completed")
         existing.original_payload = seed.original_payload;
     }
@@ -89,8 +80,6 @@ export const databaseFunctions: Record<string, DatabaseFunction> = {
   },
 
   checkpointMigrationProcessingRequests(rows, input) {
-    if (input.p_worker_id && !hasLease(rows, input.p_run_id, input.p_worker_id))
-      return LEASE_LOST;
     for (const checkpoint of input.p_checkpoints as TestRow[]) {
       const row = rows("content_processing_requests").find(
         (request) => request.id === checkpoint.id,

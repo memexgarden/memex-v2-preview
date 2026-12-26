@@ -1,16 +1,24 @@
+import { Effect } from "effect";
 import type { ResultCardCopyActionContext } from "./logic-state";
 import { buildResultCardNotesClipboardText } from "./result-card-notes-copy";
 import { getMissingQuotedContentReference } from "./result-card-references";
 import type { CardMouseEvent as MouseEvent } from "./shell-event-types";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import type { MemexResultCardTransferData } from "@/features/obsidian/types";
 import { buildLoadedContentEntityCacheEntries } from "@/features/core/utils/content-entity-cache";
 import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
-import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getResultTemplateSetting } from "@app/common/features/result-templates/types";
+import {
+  getResultTemplateSetting,
+  type ResultTemplateSettings,
+} from "@app/common/features/result-templates/types";
+import type { SearchResultEntity } from "../search-container/logic";
 import type { ResultCardCore } from "./result-card-core";
+
+type ResultCardTransferModule = Awaited<
+  ReturnType<typeof lazyResultCardTransfer.load>
+>;
 
 export type ResultCardCopyContext = Pick<
   ResultCardCore,
@@ -20,10 +28,6 @@ export type ResultCardCopyContext = Pick<
 /** Copies a result card, with its template and notes, to the clipboard. */
 export function createResultCardCopy(ctx: ResultCardCopyContext) {
   let copyFeedbackTimeout: number | null = null;
-  const pendingQuoteTweetLoads: Record<
-    string,
-    Promise<Record<string, ContentEntity>>
-  > = {};
 
   const clearCopyFeedbackTimeout = () => {
     if (copyFeedbackTimeout != null) {
@@ -32,108 +36,115 @@ export function createResultCardCopy(ctx: ResultCardCopyContext) {
     }
   };
 
-  const loadNotesForCopy = async (params: {
-    globalLogic: ExtUIContextType["globalLogic"] | undefined;
-    contentId: string;
-  }): Promise<void> => {
-    await params.globalLogic?.loadNotesForContentId(params.contentId);
-  };
-
-  const loadContentEntitiesForCopy = async (params: {
-    bgModules: ExtUIContextType["bgModules"];
-    contentIds: string[];
-    fields: readonly string[];
-    addContentEntitiesToCache:
-      ((entities: ContentEntity[]) => void) | undefined;
-  }): Promise<ContentEntity[]> => {
-    try {
-      const loadedEntities =
-        await params.bgModules.pageInteractions.getContentEntities({
-          contentIds: params.contentIds,
-          includeTranscript: params.fields.includes("transcript"),
-        });
-      params.addContentEntitiesToCache?.(loadedEntities);
-      return loadedEntities;
-    } catch (error) {
-      params.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "result-card-copy-hydration-failed",
-          errorClass: "yellow",
-        },
-      });
-      toastManager.add({
-        type: "error",
-        title: "Could not load all fields for the copy",
-      });
-      return [];
-    }
-  };
-
-  const mergeLoadedContentEntities = (
-    loadedContentEntitiesById: Record<string, ContentEntity>,
-  ): void => {
-    ctx.setState({
-      loadedContentEntitiesById: {
-        ...ctx.getState().loadedContentEntitiesById,
-        ...loadedContentEntitiesById,
-      },
+  const captureError = (error: unknown, context: string): void => {
+    ctx.getInputs().errorHandling?.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
     });
   };
 
-  const loadMissingQuotedContentForTransfer = async (params: {
-    missingQuotedContent: {
-      id: string;
-      expectedType: "twitter" | "linkedin";
-      label: string;
-    };
-    contentEntitiesById: Record<string, ContentEntity>;
-    addContentEntitiesToCache:
-      ((entities: ContentEntity[]) => void) | undefined;
-    createLoad: () => Promise<Record<string, ContentEntity>>;
-  }): Promise<Record<string, ContentEntity>> => {
-    const {
-      missingQuotedContent,
+  /** Loads the fields that a template needs. Without them, the copy uses the known fields. */
+  const loadFieldsForCopy = (params: {
+    context: ResultCardCopyActionContext;
+    entity: SearchResultEntity;
+    resultTemplateSettings: ResultTemplateSettings;
+    hydrate: ResultCardTransferModule["hydrateResultCardEntitiesForCopy"];
+  }): Effect.Effect<SearchResultEntity> => {
+    const { context, entity } = params;
+    const { bgModules } = context;
+    return cacheRead((signal) =>
+      params.hydrate({
+        entities: [entity],
+        resultTemplateSettings: params.resultTemplateSettings,
+        loadEntities: async ({ contentIds, fields }) => {
+          if (bgModules?.pageInteractions.getContentEntities == null) {
+            return [];
+          }
+          const entities = await bgModules.pageInteractions.getContentEntities(
+            {
+              contentIds,
+              includeTranscript: fields.includes("transcript"),
+            },
+            { signal },
+          );
+          if (!signal.aborted) context.addContentEntitiesToCache?.(entities);
+          return entities;
+        },
+      }),
+    ).pipe(
+      Effect.map(([hydratedEntity]) => hydratedEntity ?? entity),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          bgModules?.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "result-card-copy-hydration-failed",
+              errorClass: "yellow",
+            },
+          });
+          toastManager.add({
+            type: "error",
+            title: "Could not load all fields for the copy",
+          });
+          return entity;
+        }),
+      ),
+    );
+  };
+
+  /** Loads the quoted post that the page does not have. Without it, the copy has no quote. */
+  const loadMissingQuotedContent = (
+    context: ResultCardCopyActionContext,
+    entity: SearchResultEntity,
+  ): Effect.Effect<Record<string, ContentEntity>> => {
+    const { contentEntitiesById, bgModules } = context;
+    const missingQuotedContent = getMissingQuotedContentReference({
+      entity,
       contentEntitiesById,
-      addContentEntitiesToCache,
-    } = params;
-    const existingLoad = pendingQuoteTweetLoads[missingQuotedContent.id];
-    const quoteContentLoad = existingLoad ?? params.createLoad();
-    pendingQuoteTweetLoads[missingQuotedContent.id] = quoteContentLoad;
-    try {
-      const loadedContentEntitiesById = await quoteContentLoad;
-      const loadedQuotedEntity = resolveEntityFromCache(
-        loadedContentEntitiesById,
-        missingQuotedContent.id,
-      );
-      if (loadedQuotedEntity?.type !== missingQuotedContent.expectedType) {
-        return contentEntitiesById;
-      }
-      const loadedContentEntities = Array.from(
-        new Set(Object.values(loadedContentEntitiesById)),
-      );
-      // The cache belongs to the page, so it takes the loaded post also when
-      // this card has closed.
-      addContentEntitiesToCache?.(loadedContentEntities);
-      mergeLoadedContentEntities(loadedContentEntitiesById);
-      return {
-        ...contentEntitiesById,
-        ...loadedContentEntitiesById,
-      };
-    } catch (error) {
-      console.error(
-        `Failed to load ${missingQuotedContent.label} for Obsidian result card payload`,
-        error,
-      );
-      return contentEntitiesById;
-    } finally {
-      if (
-        pendingQuoteTweetLoads[missingQuotedContent.id] === quoteContentLoad
-      ) {
-        delete pendingQuoteTweetLoads[missingQuotedContent.id];
-      }
+    });
+    const search = bgModules?.search;
+    if (
+      missingQuotedContent == null ||
+      search?.getNonPrivateContentEntitiesByIds == null
+    ) {
+      return Effect.succeed(contentEntitiesById);
     }
+    return cacheRead(() =>
+      search.getNonPrivateContentEntitiesByIds({
+        ids: [missingQuotedContent.id],
+      }),
+    ).pipe(
+      Effect.map((entities) => {
+        const loadedContentEntitiesById = Object.fromEntries(
+          buildLoadedContentEntityCacheEntries(entities),
+        );
+        const loadedQuotedEntity = resolveEntityFromCache(
+          loadedContentEntitiesById,
+          missingQuotedContent.id,
+        );
+        if (loadedQuotedEntity?.type !== missingQuotedContent.expectedType) {
+          return contentEntitiesById;
+        }
+        context.addContentEntitiesToCache?.(
+          Array.from(new Set(Object.values(loadedContentEntitiesById))),
+        );
+        ctx.setState({
+          loadedContentEntitiesById: {
+            ...ctx.getState().loadedContentEntitiesById,
+            ...loadedContentEntitiesById,
+          },
+        });
+        return { ...contentEntitiesById, ...loadedContentEntitiesById };
+      }),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          captureError(error, "result-card:load-quoted-content");
+          return contentEntitiesById;
+        }),
+      ),
+    );
   };
 
   const triggerCopyFeedback = () => {
@@ -145,55 +156,8 @@ export function createResultCardCopy(ctx: ResultCardCopyContext) {
     }, 3000);
   };
 
-  const handleCopy = async (
-    event: MouseEvent | undefined,
-    params: {
-      useFormattedResult: boolean;
-      resultCardTransferData?: MemexResultCardTransferData;
-      onCopy?: () => Promise<boolean>;
-    },
-  ) => {
-    event?.stopPropagation();
-    await ctx.executeTask("copy", async () => {
-      ctx.setState({ hasCopyFeedback: false });
-      try {
-        let didCopy: boolean | undefined;
-        if (params.useFormattedResult) {
-          const clipboardText = params.resultCardTransferData?.markdown.trim();
-          if (!clipboardText) return;
-          const { clipboardService } = ctx.getInputs();
-          if (!clipboardService) {
-            throw new Error("Clipboard service is not configured");
-          }
-          await clipboardService.copyText(clipboardText);
-          didCopy = true;
-        } else {
-          didCopy = await params.onCopy?.();
-        }
-
-        if (didCopy && !ctx.getSignal().aborted) {
-          triggerCopyFeedback();
-          toastManager.add({
-            title: "Copied to clipboard",
-            type: "success",
-          });
-        }
-      } catch (error) {
-        reportCopyError(error);
-        throw error;
-      }
-    });
-  };
-
   const reportCopyError = (error: unknown): void => {
-    ctx.getInputs().errorHandling?.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "result-card:copy",
-        errorClass: "yellow",
-      },
-    });
+    captureError(error, "result-card:copy");
     if (!ctx.getSignal().aborted) {
       toastManager.add({
         title: "Could not copy result",
@@ -202,175 +166,142 @@ export function createResultCardCopy(ctx: ResultCardCopyContext) {
     }
   };
 
-  const loadMissingQuoteTweetContent = async (
-    context: ResultCardCopyActionContext,
-  ): Promise<Record<string, ContentEntity>> => {
-    const { contentEntitiesById, bgModules } = context;
-    const missingQuotedContent = getMissingQuotedContentReference({
-      entity: ctx.getInputs().entity,
-      contentEntitiesById,
+  /** Makes the text of a copy with a template or notes. Null means that there is nothing to copy. */
+  const prepareText = (params: {
+    context: ResultCardCopyActionContext;
+    includeNotes: boolean;
+    resultTemplateSettings: ResultTemplateSettings;
+    useResultTemplate: boolean;
+  }): Effect.Effect<string | null, unknown> =>
+    Effect.gen(function* () {
+      const { context, resultTemplateSettings } = params;
+      const { entity } = ctx.getInputs();
+      let text: string | null;
+      if (!params.useResultTemplate && context.getCopyText != null) {
+        text = yield* cacheRead(context.getCopyText);
+      } else {
+        const transferModule = yield* cacheRead(() =>
+          lazyResultCardTransfer.load(),
+        );
+        const [contentEntitiesById, copyEntity] = params.useResultTemplate
+          ? yield* Effect.all(
+              [
+                loadMissingQuotedContent(context, entity),
+                loadFieldsForCopy({
+                  context,
+                  entity,
+                  resultTemplateSettings,
+                  hydrate: transferModule.hydrateResultCardEntitiesForCopy,
+                }),
+              ],
+              { concurrency: "unbounded" },
+            )
+          : [context.contentEntitiesById, entity];
+        text = yield* Effect.try({
+          try: () => {
+            const transferData =
+              transferModule.buildObsidianResultCardTransferData(
+                {
+                  entity: copyEntity,
+                  userId: context.currentUserId,
+                  tagEntitiesById: context.tagEntitiesById,
+                  contentEntitiesById: params.useResultTemplate
+                    ? { ...contentEntitiesById, [copyEntity.id]: copyEntity }
+                    : contentEntitiesById,
+                  referencesByContentEntityId:
+                    context.referencesByContentEntityId,
+                  resultTemplateSettings,
+                },
+                context.services?.runtimeConfig,
+              );
+            return params.useResultTemplate
+              ? transferData.markdown
+              : transferData.plainText;
+          },
+          catch: (error) => error,
+        });
+      }
+      const clipboardText = text?.trim();
+      if (!clipboardText) return null;
+      if (!params.includeNotes) return clipboardText;
+      const notesText = yield* buildResultCardNotesClipboardText({
+        entity,
+        context,
+        resultTemplateSettings,
+      });
+      return notesText
+        ? `${clipboardText}\n\n## Notes\n\n${notesText}`
+        : clipboardText;
     });
-    if (
-      missingQuotedContent == null ||
-      bgModules?.search?.getNonPrivateContentEntitiesByIds == null
-    ) {
-      return contentEntitiesById;
-    }
-    const search = bgModules.search;
-    return loadMissingQuotedContentForTransfer({
-      missingQuotedContent,
-      contentEntitiesById,
-      addContentEntitiesToCache: context.addContentEntitiesToCache,
-      createLoad: () =>
-        search
-          .getNonPrivateContentEntitiesByIds({
-            ids: [missingQuotedContent.id],
-          })
-          .then((entities) =>
-            Object.fromEntries(buildLoadedContentEntityCacheEntries(entities)),
-          ),
+
+  const writeText = (text: string): Effect.Effect<boolean, unknown> =>
+    Effect.tryPromise({
+      try: async () => {
+        const { clipboardService } = ctx.getInputs();
+        if (!clipboardService) {
+          throw new Error("Clipboard service is not configured");
+        }
+        await clipboardService.copyText(text);
+        return true;
+      },
+      catch: (error) => error,
     });
-  };
 
   const handleCopyAction = async (
     event: MouseEvent | undefined,
     context: ResultCardCopyActionContext,
   ): Promise<void> => {
     event?.stopPropagation();
-    const { entity } = ctx.getInputs();
-    const { bgModules, getCopyText, onCopy } = context;
     const includeNotes =
-      event?.shiftKey === true && entity.type !== "annotation";
-    const currentResultTemplateSettings =
+      event?.shiftKey === true && ctx.getInputs().entity.type !== "annotation";
+    const resultTemplateSettings =
       context.globalLogic?.plugins.settings?.state.settings?.resultTemplates
         ?.config.templates ?? context.resultTemplateSettings;
-    const currentResultTemplateSetting =
+    const resultTemplateSetting =
       context.resultTemplateContentType != null
         ? getResultTemplateSetting(
-            currentResultTemplateSettings,
+            resultTemplateSettings,
             context.resultTemplateContentType,
           )
         : null;
-    const shouldUseCurrentResultTemplate =
+    const useResultTemplate =
       context.isObsidianHostedSurface ||
-      (currentResultTemplateSetting?.mode === "custom" &&
-        currentResultTemplateSetting.template.trim().length > 0);
-    let transferData: MemexResultCardTransferData | undefined;
-    try {
-      if (shouldUseCurrentResultTemplate) {
-        const transferModule = await lazyResultCardTransfer.load();
-        if (ctx.getSignal().aborted) {
-          return;
-        }
-        const [payloadContentEntitiesById, hydratedEntities] =
-          await Promise.all([
-            loadMissingQuoteTweetContent(context),
-            transferModule.hydrateResultCardEntitiesForCopy({
-              entities: [entity],
-              resultTemplateSettings: currentResultTemplateSettings,
-              loadEntities: async ({ contentIds, fields }) => {
-                if (bgModules?.pageInteractions.getContentEntities == null) {
-                  return [];
-                }
-                return loadContentEntitiesForCopy({
-                  bgModules,
-                  contentIds,
-                  fields,
-                  addContentEntitiesToCache: context.addContentEntitiesToCache,
-                });
-              },
-            }),
-          ]);
-        if (ctx.getSignal().aborted) {
-          return;
-        }
-        const hydratedEntity = hydratedEntities[0] ?? entity;
-        transferData = transferModule.buildObsidianResultCardTransferData(
-          {
-            entity: hydratedEntity,
-            userId: context.currentUserId,
-            tagEntitiesById: context.tagEntitiesById,
-            contentEntitiesById: {
-              ...payloadContentEntitiesById,
-              [hydratedEntity.id]: hydratedEntity,
-            },
-            referencesByContentEntityId: context.referencesByContentEntityId,
-            resultTemplateSettings: currentResultTemplateSettings,
-          },
-          context.services?.runtimeConfig,
-        );
-      }
-      if (includeNotes) {
-        let baseClipboardText: string | null;
-        if (shouldUseCurrentResultTemplate) {
-          baseClipboardText = transferData?.markdown ?? null;
-        } else if (getCopyText != null) {
-          baseClipboardText = await getCopyText();
-        } else {
-          const transferModule = await lazyResultCardTransfer.load();
-          if (ctx.getSignal().aborted) {
-            return;
+      (resultTemplateSetting?.mode === "custom" &&
+        resultTemplateSetting.template.trim().length > 0);
+    await ctx.executeTask("copy", () =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          ctx.setState({ hasCopyFeedback: false });
+          let didCopy: boolean | undefined;
+          if (useResultTemplate || includeNotes) {
+            // A card that closes during the preparation copies nothing.
+            const text = yield* restore(
+              prepareText({
+                context,
+                includeNotes,
+                resultTemplateSettings,
+                useResultTemplate,
+              }),
+            );
+            if (text != null) didCopy = yield* writeText(text);
+          } else {
+            didCopy = yield* Effect.tryPromise({
+              try: async () => context.onCopy?.(),
+              catch: (error) => error,
+            });
           }
-          transferData = transferModule.buildObsidianResultCardTransferData(
-            {
-              entity,
-              userId: context.currentUserId,
-              tagEntitiesById: context.tagEntitiesById,
-              contentEntitiesById: context.contentEntitiesById,
-              referencesByContentEntityId: context.referencesByContentEntityId,
-              resultTemplateSettings: currentResultTemplateSettings,
-            },
-            context.services?.runtimeConfig,
-          );
-          baseClipboardText = transferData.plainText;
-        }
-        if (!baseClipboardText?.trim()) {
-          return;
-        }
-        const notesClipboardText = await buildResultCardNotesClipboardText({
-          entity,
-          context,
-          currentResultTemplateSettings,
-          signal: ctx.getSignal(),
-          loadNotesForCopy: loadNotesForCopy,
-        });
-        if (ctx.getSignal().aborted) return;
-        const clipboardText = notesClipboardText
-          ? `${baseClipboardText.trim()}\n\n## Notes\n\n${notesClipboardText}`
-          : baseClipboardText.trim();
-        const baseTransferData =
-          transferData ??
-          (
-            await lazyResultCardTransfer.load()
-          ).buildObsidianResultCardTransferData(
-            {
-              entity,
-              userId: context.currentUserId,
-              tagEntitiesById: context.tagEntitiesById,
-              contentEntitiesById: context.contentEntitiesById,
-              referencesByContentEntityId: context.referencesByContentEntityId,
-              resultTemplateSettings: currentResultTemplateSettings,
-            },
-            context.services?.runtimeConfig,
-          );
-        await handleCopy(undefined, {
-          useFormattedResult: true,
-          resultCardTransferData: {
-            ...baseTransferData,
-            markdown: clipboardText,
-          },
-          onCopy,
-        });
-        return;
-      }
-      await handleCopy(undefined, {
-        useFormattedResult: shouldUseCurrentResultTemplate,
-        resultCardTransferData: transferData,
-        onCopy,
-      });
-    } catch (error) {
-      reportCopyError(error);
-    }
+          if (didCopy && !ctx.getSignal().aborted) {
+            triggerCopyFeedback();
+            toastManager.add({
+              title: "Copied to clipboard",
+              type: "success",
+            });
+          }
+        }).pipe(
+          Effect.tapError((error) => Effect.sync(() => reportCopyError(error))),
+        ),
+      ),
+    );
   };
 
   return {

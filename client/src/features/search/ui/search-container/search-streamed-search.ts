@@ -77,6 +77,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.callback<void, unknown>((resume) => {
       const resolveInitialResults = () => resume(Effect.void);
+      const pageSignal = ctx.getSignal();
       const signal = ctx.streams().getSearchSignal();
       if (signal.aborted || options.searchId !== ctx.runtime.latestSearchId) {
         resolveInitialResults();
@@ -129,7 +130,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
       let hasProcessedInitialResults = false;
       let browsePage: SearchResultEntity[] | undefined;
       let browseReferencesPending = false;
-      let browseCompleted = false;
+      let completed = false;
       const settleBrowseTags = () => {
         const pending = {
           ...ctx.getState().browsePendingTagNamesByContentEntityId,
@@ -181,6 +182,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
             catch: (error) => error,
           });
           if (
+            pageSignal.aborted ||
             signal.aborted ||
             options.searchId !== ctx.runtime.latestSearchId
           ) {
@@ -372,7 +374,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
             event.type === "complete" &&
             options.searchId === ctx.runtime.latestSearchId
           ) {
-            browseCompleted = true;
+            completed = true;
             const nextState = buildStreamedSearchCompleteState({
               mode: options.mode,
               isBrowsePage: Boolean(browsePage),
@@ -404,13 +406,9 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
         if (signal.aborted) {
           return;
         }
-        if (
-          browsePage &&
-          !browseCompleted &&
-          options.searchId === ctx.runtime.latestSearchId
-        ) {
+        if (!completed && options.searchId === ctx.runtime.latestSearchId) {
           return yield* Effect.fail(
-            new Error("Library browse stream closed before completion"),
+            new Error("Search stream closed before completion"),
           );
         }
         if (!hasProcessedInitialResults) {
@@ -443,6 +441,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             if (
+              pageSignal.aborted ||
               signal.aborted ||
               reader.signal.aborted ||
               options.searchId !== ctx.runtime.latestSearchId

@@ -78,5 +78,7 @@ export interface ViewsGlobalPluginInterface
     loadError?: string | null,
   ): void;
   setCachedViews(views: ViewListItem[]): void;
+  /** Tells whether the cache got a saved view change since the call. */
+  trackViewChanges(): () => boolean;
   loadViewsIntoCache(options?: { force?: boolean }): Promise<ListViewsOutput>;
 }

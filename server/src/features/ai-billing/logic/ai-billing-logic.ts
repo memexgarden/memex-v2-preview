@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ModelCreditActivity,
@@ -22,6 +23,9 @@ function isRejectedOpenRouterKeyError(error: unknown): boolean {
   return /rejected the (?:supplied|provided) (?:api )?key/i.test(message);
 }
 
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 type AiBillingLogicDeps = {
   storage: Pick<
     BackendStorageModules,
@@ -38,120 +42,124 @@ export class AiBillingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getModelCreditBalance(
+  getModelCreditBalance(
     userId: string,
-  ): Promise<{ balance: ModelCreditBalance }> {
-    return {
-      balance: balanceFromRow(
-        await this.deps.storage.aiBilling.getModelCreditBalance(userId),
+  ): Effect.Effect<{ balance: ModelCreditBalance }, unknown> {
+    return this.deps.storage.aiBilling.getModelCreditBalance(userId).pipe(
+      Effect.flatMap((row) =>
+        Effect.try({
+          try: () => ({ balance: balanceFromRow(row) }),
+          catch: (error) => error,
+        }),
       ),
-    };
+    );
   }
 
-  async getModelCreditActivity(userId: string): Promise<{
-    activity: ModelCreditActivity;
-  }> {
-    return {
-      activity:
-        await this.deps.storage.aiBilling.getModelCreditActivity(userId),
-    };
+  getModelCreditActivity(
+    userId: string,
+  ): Effect.Effect<{ activity: ModelCreditActivity }, unknown> {
+    return this.deps.storage.aiBilling
+      .getModelCreditActivity(userId)
+      .pipe(Effect.map((activity) => ({ activity })));
   }
 
-  async setOpenRouterCredential(input: {
+  setOpenRouterCredential(input: {
     apiKey?: string;
     userId: string;
-  }): Promise<{ credential: OpenRouterCredentialStatus }> {
+  }): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
     const { userId } = input;
     const apiKey = input.apiKey?.trim();
     if (!apiKey) {
-      throw new AiProviderGatewayError(
-        "provider_key_invalid",
-        "An OpenRouter API key is required",
-        400,
+      return Effect.fail(
+        new AiProviderGatewayError(
+          "provider_key_invalid",
+          "An OpenRouter API key is required",
+          400,
+        ),
       );
     }
 
     const credentials = this.deps.storage.openRouterCredentials;
-    // The edge bundle contains only the services that code names directly.
     const providerRuntime = this.deps.services.providerRuntime;
     if (!providerRuntime) {
-      throw new Error("Provider runtime service is not configured");
+      return Effect.fail(
+        new Error("Provider runtime service is not configured"),
+      );
     }
-    const billingCredential = await credentials.prepareCredential(apiKey);
-    try {
-      await providerRuntime.createApiKeyConnectionForUser({
-        userId,
-        provider: "openrouter",
-        apiKey,
-        billingCredential,
-      });
-    } catch (error) {
-      if (isRejectedOpenRouterKeyError(error)) {
-        throw new AiProviderGatewayError(
-          "provider_key_invalid",
-          "OpenRouter rejected the provided key",
-          400,
-        );
-      }
-      throw error;
-    }
-
-    return { credential: await credentials.getCredentialStatus(userId) };
-  }
-
-  async deleteOpenRouterCredential(userId: string): Promise<{
-    credential: OpenRouterCredentialStatus;
-  }> {
-    const credentials = this.deps.storage.openRouterCredentials;
-    await credentials.removeCredential(userId);
-    return { credential: await credentials.getCredentialStatus(userId) };
-  }
-
-  async getOpenRouterCredentialStatus(params: {
-    userId: string;
-    signal: AbortSignal;
-  }): Promise<{ credential: OpenRouterCredentialStatus }> {
-    return {
-      credential:
-        await this.deps.storage.openRouterCredentials.getCredentialStatus(
-          params.userId,
+    return attempt(() => credentials.prepareCredential(apiKey)).pipe(
+      Effect.flatMap((billingCredential) =>
+        attempt(() =>
+          providerRuntime.createApiKeyConnectionForUser({
+            userId,
+            provider: "openrouter",
+            apiKey,
+            billingCredential,
+          }),
+        ).pipe(
+          Effect.mapError((error) =>
+            isRejectedOpenRouterKeyError(error)
+              ? new AiProviderGatewayError(
+                  "provider_key_invalid",
+                  "OpenRouter rejected the provided key",
+                  400,
+                )
+              : error,
+          ),
         ),
-    };
+      ),
+      Effect.andThen(this.getOpenRouterCredentialStatus(userId)),
+    );
   }
 
-  async manageOpenRouterKey(
+  deleteOpenRouterCredential(
+    userId: string,
+  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
+    return attempt(() =>
+      this.deps.storage.openRouterCredentials.removeCredential(userId),
+    ).pipe(Effect.andThen(this.getOpenRouterCredentialStatus(userId)));
+  }
+
+  getOpenRouterCredentialStatus(
+    userId: string,
+  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
+    return attempt(() =>
+      this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
+    ).pipe(Effect.map((credential) => ({ credential })));
+  }
+
+  manageOpenRouterKey(
     input: OpenRouterKeyAction & { userId: string },
-  ): Promise<OpenRouterKeyChangeResult> {
+  ): Effect.Effect<OpenRouterKeyChangeResult, unknown> {
     const { userId } = input;
-    let credential: OpenRouterCredentialStatus;
-    try {
-      credential =
-        input.action === "save"
-          ? (
-              await this.setOpenRouterCredential({
-                userId,
-                apiKey: input.openRouterApiKey,
-              })
-            ).credential
-          : (await this.deleteOpenRouterCredential(userId)).credential;
-    } catch (error) {
-      if (error instanceof AiProviderGatewayError) {
-        return { error };
-      }
-      throw error;
-    }
-
-    const settings =
-      await this.deps.storage.user.getUserSettingsForSettingsRoute(userId);
-    if (!settings) {
-      throw new Error("Settings save failed");
-    }
-
-    return {
-      settings: applyOpenRouterCredentialStatusToSettings(
-        sanitizeUserSettingsForProfileCache(settings),
-        credential,
+    const change =
+      input.action === "save"
+        ? this.setOpenRouterCredential({
+            userId,
+            apiKey: input.openRouterApiKey,
+          })
+        : this.deleteOpenRouterCredential(userId);
+    return change.pipe(
+      Effect.flatMap(({ credential }) =>
+        attempt(() =>
+          this.deps.storage.user.getUserSettingsForSettingsRoute(userId),
+        ).pipe(
+          Effect.flatMap((settings) =>
+            settings
+              ? Effect.succeed({
+                  settings: applyOpenRouterCredentialStatusToSettings(
+                    sanitizeUserSettingsForProfileCache(settings),
+                    credential,
+                  ),
+                })
+              : Effect.fail(new Error("Settings save failed")),
+          ),
+        ),
       ),
-    };
+      Effect.catch((error) =>
+        error instanceof AiProviderGatewayError
+          ? Effect.succeed({ error })
+          : Effect.fail(error),
+      ),
+    );
   }
 }

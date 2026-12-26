@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
 import {
   canUseDirectQdrantUserScope,
@@ -120,24 +122,28 @@ export const startSpeculativeQdrantSearchScope = (params: {
   const authContext = getDirectRpcAuthContext(params.deps);
   const outcomePromise: Promise<
     { ok: true; scope: QdrantContentScope } | { ok: false; error: unknown }
-  > = params.deps.services.search
-    .executeSearchRpc({
-      apiUrl: getSearchRouting(params.deps).restUrl,
-      rpcName: "qdrant_search_content_scope_v1",
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      payload: { p_search_params: scopePayload },
-    })
-    .then(
-      (scopeMetadata) => ({
-        ok: true as const,
-        scope: compileQdrantSearchScope(scopeMetadata),
-      }),
-      (error: unknown) => ({
-        ok: false as const,
-        error,
-      }),
-    );
+  > = runBoundaryEffect(
+    params.deps.services.search
+      .executeSearchRpc({
+        apiUrl: getSearchRouting(params.deps).restUrl,
+        rpcName: "qdrant_search_content_scope_v1",
+        apiKey: authContext.apiKey,
+        authorizationHeader: authContext.authorizationHeader,
+        payload: { p_search_params: scopePayload },
+      })
+      .pipe(
+        Effect.flatMap((scopeMetadata) =>
+          Effect.try({
+            try: () => compileQdrantSearchScope(scopeMetadata),
+            catch: (error) => error,
+          }),
+        ),
+      ),
+    { signal: params.deps.request?.signal },
+  ).then(
+    (scope) => ({ ok: true as const, scope }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
 
   return {
     scopeKey,

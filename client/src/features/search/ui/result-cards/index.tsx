@@ -8,7 +8,6 @@ import {
   type ResultCardAnnotationHydrationState,
   type SearchResultPreviewMode,
   getAnnotationResultContentReadinessKey,
-  shouldShowResultCardUnsortedPill,
 } from "./utils/top-level-helpers";
 import { type CachedImageSourceMode } from "@/features/image-support/ui/cached-image";
 import type { ResultCardActions, ResultCardViewMode } from "./logic-state";
@@ -21,10 +20,7 @@ export type { CachedImageSourceMode } from "@/features/image-support/ui/cached-i
 export { TwitterProfileClaimCard } from "../content-types/twitter-profile-claim-card";
 export { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 export { LoadingRowSkeleton } from "./loading-row-skeleton";
-export {
-  getAnnotationResultContentReadinessKey,
-  shouldShowResultCardUnsortedPill,
-} from "./utils/top-level-helpers";
+export { getAnnotationResultContentReadinessKey } from "./utils/top-level-helpers";
 export type {
   ResultCardAnnotationHydrationState,
   SearchResultPreviewMode,

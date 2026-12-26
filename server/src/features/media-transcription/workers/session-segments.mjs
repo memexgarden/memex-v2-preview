@@ -1,10 +1,12 @@
-import { access, readFile } from "node:fs/promises";
+import { Effect } from "effect";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { formatSeconds } from "./ffmpeg-process.mjs";
 import {
   FMP4_INIT_SEGMENT_FILE_NAME,
   SEGMENT_DURATION_MS,
 } from "./worker-config.mjs";
+import { attempt } from "./worker-effects.mjs";
 
 export function selectAudioProfile({ forceTranscode = false }) {
   if (forceTranscode) {
@@ -146,33 +148,31 @@ export function getReadySegmentCount(session) {
   return session.segmentEntries.length;
 }
 
-export async function refreshSegmentEntries(session) {
-  if (session.segmentListReadPromise) {
-    return session.segmentListReadPromise;
-  }
+function parseSegmentList(session, contents) {
+  return usesFragmentedMp4Segments(session.profile)
+    ? parseHlsSegmentList(contents)
+    : contents
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .map(parseSegmentListEntry)
+        .filter(Boolean);
+}
 
-  session.segmentListReadPromise = (async () => {
-    try {
-      await access(session.segmentListPath);
-      const contents = await readFile(session.segmentListPath, "utf8");
-      const entries = usesFragmentedMp4Segments(session.profile)
-        ? parseHlsSegmentList(contents)
-        : contents
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => line.length > 0)
-            .map(parseSegmentListEntry)
-            .filter(Boolean);
-
-      session.segmentEntries = entries;
-    } catch {
-      // Keep the previous entries if reading the segment list fails.
-    } finally {
-      session.segmentListReadPromise = null;
-    }
-  })();
-
-  await session.segmentListReadPromise;
+/** Reads the segment list. A failed read keeps the entries as they are. */
+export function refreshSegmentEntries(session) {
+  return attempt((signal) =>
+    readFile(session.segmentListPath, { encoding: "utf8", signal }),
+  ).pipe(
+    Effect.map((contents) => {
+      const entries = parseSegmentList(session, contents);
+      // The list only grows, so a shorter one is an older read that ended late.
+      if (entries.length >= session.segmentEntries.length) {
+        session.segmentEntries = entries;
+      }
+    }),
+    Effect.ignore,
+  );
 }
 
 export function findChunkEndEntryIndex(session, chunk) {

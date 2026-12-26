@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 /**
@@ -40,10 +42,22 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function settle<A>(
+  load: () => Promise<A>,
+): Effect.Effect<PromiseSettledResult<A>> {
+  return Effect.tryPromise({ try: load, catch: (error) => error }).pipe(
+    Effect.match({
+      onSuccess: (value) => ({ status: "fulfilled" as const, value }),
+      onFailure: (reason) => ({ status: "rejected" as const, reason }),
+    }),
+  );
+}
+
 interface WebsiteContextLogicDeps<RouteModule> {
   initialInputs: WebsiteContextLogicInputs<RouteModule>;
   startContext: (context: OptionsContextType) => () => void;
-  captureSetupError: (error: unknown) => void;
+  /** For a failure that has no context to report it. */
+  captureError: (error: unknown, context: string) => void;
 }
 
 export class WebsiteContextLogic<RouteModule> extends Logic<
@@ -97,7 +111,9 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
     });
   }
 
-  async loadContext(): Promise<void> {
+  private readonly loadContext = Effect.fnUntraced(function* (
+    this: WebsiteContextLogic<RouteModule>,
+  ) {
     const signal = this.signal;
     if (signal.aborted) {
       return;
@@ -115,17 +131,22 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
     });
     // The route's module loads next to the platform, so the route renders
     // in the same commit as the context.
-    const [setupResult, routeModuleResult] = await Promise.allSettled([
-      setup().then((context) => {
-        // The global load starts as soon as setup finishes, even if a
-        // special route is still waiting for its own chunk.
-        if (!signal.aborted && setupRunId === this.setupRunId) {
-          this.startContext(context);
-        }
-        return context;
-      }),
-      loadRouteModule(),
-    ]);
+    const [setupResult, routeModuleResult] = yield* Effect.all(
+      [
+        settle(() =>
+          setup().then((context) => {
+            // The global load starts as soon as setup finishes, even if a
+            // special route is still waiting for its own chunk.
+            if (!signal.aborted && setupRunId === this.setupRunId) {
+              this.startContext(context);
+            }
+            return context;
+          }),
+        ),
+        settle(loadRouteModule),
+      ],
+      { concurrency: "unbounded" },
+    );
     if (
       signal.aborted ||
       setupRunId !== this.setupRunId ||
@@ -134,35 +155,45 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
       return;
     }
     this.settleContext(loadRouteModule, setupResult, routeModuleResult);
-  }
+  });
 
   private settleContext(
     loadRouteModule: WebAppRouteModuleLoader<RouteModule>,
     setupResult: PromiseSettledResult<OptionsContextType>,
     routeModuleResult: PromiseSettledResult<RouteModule>,
   ): void {
+    const routeModule = this.settleRouteModule(
+      loadRouteModule,
+      routeModuleResult,
+      setupResult.status === "fulfilled" ? setupResult.value : null,
+    );
     if (setupResult.status === "rejected") {
-      this.deps.captureSetupError(setupResult.reason);
+      this.deps.captureError(
+        setupResult.reason,
+        "web-app:website-context-setup",
+      );
       console.error("Failed to set up website context", setupResult.reason);
       this.setState({
+        ...routeModule,
         setupState: "error",
         setupError: getErrorMessage(setupResult.reason),
       });
       return;
     }
-    const context = setupResult.value;
     this.setState({
-      context,
+      ...routeModule,
+      context: setupResult.value,
       setupState: "success",
-      ...this.settleRouteModule(loadRouteModule, routeModuleResult, context),
     });
   }
 
-  private async reloadRouteModule(): Promise<void> {
+  private readonly reloadRouteModule = Effect.fnUntraced(function* (
+    this: WebsiteContextLogic<RouteModule>,
+  ) {
     const { loadRouteModule, setupKey } = this.currentInputs;
     const signal = this.signal;
     this.setState({ routeModuleState: "running", routeModuleError: null });
-    const [routeModuleResult] = await Promise.allSettled([loadRouteModule()]);
+    const routeModuleResult = yield* settle(loadRouteModule);
     if (signal.aborted || setupKey !== this.currentInputs.setupKey) {
       return;
     }
@@ -173,7 +204,7 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
         this.state.context,
       ),
     );
-  }
+  });
 
   /**
    * The state for a finished module load. A load for a loader that the route
@@ -194,14 +225,16 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
       };
     }
     console.error("Failed to load the route module", result.reason);
-    context?.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error: result.reason,
-      options: {
-        context: "web-app:route-module-load",
-        errorClass: "red",
-      },
-    });
+    const reportContext = "web-app:route-module-load";
+    if (context) {
+      context.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error: result.reason,
+        options: { context: reportContext, errorClass: "red" },
+      });
+    } else {
+      this.deps.captureError(result.reason, reportContext);
+    }
     return {
       routeModuleState: "error",
       routeModuleError: getErrorMessage(result.reason),
@@ -237,12 +270,12 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
       !context ||
       this.state.setupState !== "success"
     ) {
-      await this.loadContext();
+      await runBoundaryEffect(this.loadContext());
       return;
     }
     this.startContext(context);
     if (this.state.routeModule?.load !== this.currentInputs.loadRouteModule) {
-      await this.reloadRouteModule();
+      await runBoundaryEffect(this.reloadRouteModule());
     }
   }
 
@@ -253,7 +286,7 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
       this.releaseContext?.();
       this.cancelContextSetup();
       if (this.isReady && this.lastSetupKey !== this.currentInputs.setupKey) {
-        void this.loadContext();
+        void runBoundaryEffect(this.loadContext());
       }
       return;
     }
@@ -261,7 +294,7 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
       this.isReady &&
       previous.loadRouteModule !== this.currentInputs.loadRouteModule
     ) {
-      void this.reloadRouteModule();
+      void runBoundaryEffect(this.reloadRouteModule());
     }
   }
 

@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import {
   getMemexHandleProfileEditIssue,
@@ -13,6 +15,7 @@ import {
   type ProfileEditSnapshot,
   type ProfileEditSource,
 } from "./settings-profile-edit";
+import type { UserDoc } from "@app/common/features/users/types";
 import { mapUserDocToPublicProfile } from "../ui/public-profile";
 import { showSavedMessage } from "./settings-route-operations";
 
@@ -120,38 +123,53 @@ function applyProfileEditSource(
   });
 }
 
-export async function beginUserProfileEdit(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "getState" | "setState"
-  >,
+type ProfileEditLoadContext = Pick<
+  SettingsOperationContext,
+  "deps" | "runtime" | "getSignal" | "getState" | "setState"
+>;
+
+export function beginUserProfileEdit(
+  ctx: ProfileEditLoadContext,
   user: ProfileEditSource | null,
 ): Promise<void> {
-  const requestId = ++ctx.runtime.profileEditLoadRequestId;
-  applyProfileEditSource(ctx, user);
-  ctx.setState({
-    profileEditLoadState: "running",
-    profileEditLoadError: null,
-  });
-  const userProfileModule = ctx.deps.bgModules?.userProfile;
-  const fetchCurrentPublicProfile =
-    userProfileModule?.fetchCurrentPublicProfile;
-  if (typeof fetchCurrentPublicProfile !== "function") {
+  return runCacheRead(beginUserProfileEditEffect(ctx, user));
+}
+
+/**
+ * Shows the known profile, then the public profile that the server has. A
+ * closed page, a later edit start and another account ignore the answer.
+ */
+function beginUserProfileEditEffect(
+  ctx: ProfileEditLoadContext,
+  user: ProfileEditSource | null,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const signal = ctx.getSignal();
+    const requestId = ++ctx.runtime.profileEditLoadRequestId;
+    const userId = ctx.deps.globalLogic.state.user?.id;
+    const isObsolete = () =>
+      requestId !== ctx.runtime.profileEditLoadRequestId ||
+      ctx.deps.globalLogic.state.user?.id !== userId;
+    applyProfileEditSource(ctx, user);
     ctx.setState({
-      profileEditLoadState: "success",
+      profileEditLoadState: "running",
+      profileEditLoadError: null,
     });
-    return;
-  }
-  const fallbackSnapshot = JSON.stringify(getCurrentProfileEditSnapshot(ctx));
-  const publicProfile = await fetchCurrentPublicProfile
-    .call(userProfileModule)
-    .catch((error) => {
-      if (
-        ctx.getSignal().aborted ||
-        requestId !== ctx.runtime.profileEditLoadRequestId
-      ) {
-        return null;
-      }
+    const userProfileModule = ctx.deps.bgModules?.userProfile;
+    if (typeof userProfileModule?.fetchCurrentPublicProfile !== "function") {
+      ctx.setState({
+        profileEditLoadState: "success",
+      });
+      return;
+    }
+    const fallbackSnapshot = JSON.stringify(getCurrentProfileEditSnapshot(ctx));
+    const result = yield* Effect.tryPromise({
+      try: () => userProfileModule.fetchCurrentPublicProfile(),
+      catch: (error) => error,
+    }).pipe(Effect.result);
+    if (signal.aborted || isObsolete()) return;
+    if (Result.isFailure(result)) {
+      const error = result.failure;
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -165,26 +183,21 @@ export async function beginUserProfileEdit(
         profileEditLoadError:
           error instanceof Error ? error.message : String(error),
       });
-      return null;
-    });
-  if (
-    ctx.getSignal().aborted ||
-    requestId !== ctx.runtime.profileEditLoadRequestId
-  )
-    return;
-  if (ctx.getState().profileEditLoadState !== "error") {
+      return;
+    }
     ctx.setState({
       profileEditLoadState: "success",
     });
-  }
-  if (
-    publicProfile == null ||
-    JSON.stringify(getCurrentProfileEditSnapshot(ctx)) !== fallbackSnapshot
-  ) {
-    return;
-  }
-  ctx.deps.globalLogic.cachePublicUserProfile?.(publicProfile);
-  applyProfileEditSource(ctx, mapPublicProfileToEditSource(publicProfile));
+    const publicProfile = result.success;
+    if (
+      publicProfile == null ||
+      JSON.stringify(getCurrentProfileEditSnapshot(ctx)) !== fallbackSnapshot
+    ) {
+      return;
+    }
+    ctx.deps.globalLogic.cachePublicUserProfile?.(publicProfile);
+    applyProfileEditSource(ctx, mapPublicProfileToEditSource(publicProfile));
+  });
 }
 
 export function setEditDisplayName(
@@ -312,28 +325,68 @@ export function getMemexHandleEditError(
   );
 }
 
-async function getMemexHandleAvailabilityError(
+function memexHandleAvailabilityErrorEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getState">,
-): Promise<string | null> {
+): Effect.Effect<string | null> {
   const handle = ctx.getState().editMemexHandle.trim();
-  if (!handle) {
-    return null;
-  }
   const savedHandle =
     ctx.getState().profileEditSnapshot?.memexHandle.trim().toLowerCase() ?? "";
-  if (handle.toLowerCase() === savedHandle) {
-    return null;
+  if (!handle || handle.toLowerCase() === savedHandle) {
+    return Effect.succeed(null);
   }
-  try {
-    const isAvailable =
-      await ctx.deps.bgModules.userProfile.checkMemexHandleAvailability({
+  return Effect.tryPromise({
+    try: () =>
+      ctx.deps.bgModules.userProfile.checkMemexHandleAvailability({
         handle,
         currentUserId: ctx.deps.globalLogic.state.user?.id ?? null,
-      });
-    return isAvailable ? null : "This handle is already taken.";
-  } catch {
-    return "Could not verify handle availability.";
-  }
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onSuccess: (isAvailable) =>
+        isAvailable ? null : "This handle is already taken.",
+      onFailure: () => "Could not verify handle availability.",
+    }),
+  );
+}
+
+/** Fails once another account is signed in, because the server would save the edit of `userId` for that account. */
+export function requireSameAccountEffect(
+  { deps }: Pick<SettingsOperationContext, "deps">,
+  userId: string | undefined,
+): Effect.Effect<void, Error> {
+  return Effect.suspend(() => {
+    const { user } = deps.globalLogic.state;
+    return user && user.id !== userId
+      ? Effect.fail(new Error("The account changed before the save."))
+      : Effect.void;
+  });
+}
+
+/**
+ * Makes the app user match the saved profile. The profile belongs to `userId`,
+ * so the result is false and nothing changes after a sign-out or an account
+ * change.
+ */
+export function showSavedUserEffect(
+  { deps }: Pick<SettingsOperationContext, "deps">,
+  { userId, user }: { userId: string | undefined; user: UserDoc | null },
+): Effect.Effect<boolean, unknown> {
+  return Effect.suspend(() => {
+    const { globalLogic } = deps;
+    if (globalLogic.state.user?.id !== userId) return Effect.succeed(false);
+    if (user) {
+      if (user.id !== userId) return Effect.succeed(false);
+      globalLogic.setCurrentUser(user);
+      globalLogic.cachePublicUserProfile?.(mapUserDocToPublicProfile(user));
+      return Effect.succeed(true);
+    }
+    if (userId) globalLogic.clearPublicUserProfileCache?.(userId);
+    return Effect.tryPromise({
+      try: async () => globalLogic.getCurrentUser?.(),
+      catch: (error) => error,
+    }).pipe(Effect.as(true));
+  });
 }
 
 export async function saveUserProfile(
@@ -348,57 +401,72 @@ export async function saveUserProfile(
 ): Promise<boolean> {
   if (ctx.getState().updateUserProfileState === "running") return false;
   let didSave = false;
-  await ctx.executeTask("updateUserProfile", async () => {
-    try {
+  await ctx.executeTask("updateUserProfile", () =>
+    saveUserProfileEffect(ctx, options).pipe(
+      Effect.map((isShown) => {
+        didSave = isShown;
+      }),
+      Effect.mapError((error) =>
+        error instanceof Error ? error : new Error("Failed to save profile"),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => ctx.setState({ profileEditError: error.message })),
+      ),
+    ),
+  );
+  return didSave;
+}
+
+/**
+ * A submitted profile is saved also after the page closes. The result is false
+ * when another account is signed in after the save, so that no caller goes on
+ * for that account.
+ */
+function saveUserProfileEffect(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "getState" | "setState"
+  >,
+  options?: {
+    requireDisplayName?: boolean;
+    requireDisplayNameError?: string;
+  },
+): Effect.Effect<boolean, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const userId = ctx.deps.globalLogic.state.user?.id;
       if (
         options?.requireDisplayName &&
         !ctx.getState().editDisplayName.trim()
       ) {
-        throw new Error(
-          options.requireDisplayNameError ??
-            "Display name is required to share.",
+        return yield* Effect.fail(
+          new Error(
+            options.requireDisplayNameError ??
+              "Display name is required to share.",
+          ),
         );
       }
-      const memexHandleError = getMemexHandleEditError(ctx);
-      if (memexHandleError) throw new Error(memexHandleError);
-      const availabilityError = await getMemexHandleAvailabilityError(ctx);
-      if (availabilityError) throw new Error(availabilityError);
-      const userId = ctx.deps.globalLogic.state.user?.id;
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the profile save must finish also when the page has closed.
-      const result = await ctx.deps.bgModules.userProfile.updateUserProfile({
-        displayName: ctx.getState().editDisplayName,
-        bio: ctx.getState().editBio,
-        memexHandle: ctx.getState().editMemexHandle,
-        socialLinks: ctx.getState().editSocialLinks,
+      const handleError =
+        getMemexHandleEditError(ctx) ??
+        (yield* memexHandleAvailabilityErrorEffect(ctx));
+      if (handleError) return yield* Effect.fail(new Error(handleError));
+      yield* requireSameAccountEffect(ctx, userId);
+      const { user } = yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.userProfile.updateUserProfile({
+            displayName: ctx.getState().editDisplayName,
+            bio: ctx.getState().editBio,
+            memexHandle: ctx.getState().editMemexHandle,
+            socialLinks: ctx.getState().editSocialLinks,
+          }),
+        catch: (error) => error,
       });
-      if (result.user) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
-        ctx.deps.globalLogic.setCurrentUser(result.user);
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
-        ctx.deps.globalLogic.cachePublicUserProfile?.(
-          mapUserDocToPublicProfile(result.user),
-        );
-      } else {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
-        await ctx.deps.globalLogic.getCurrentUser?.();
-        if (userId) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
-          ctx.deps.globalLogic.clearPublicUserProfileCache?.(userId);
-        }
-      }
+      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return false;
       ctx.setState({
         profileEditSnapshot: getCurrentProfileEditSnapshot(ctx),
       });
       showSavedMessage(ctx);
-      didSave = true;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to save profile";
-      ctx.setState({
-        profileEditError: message,
-      });
-      throw new Error(message);
-    }
-  });
-  return didSave;
+      return true;
+    }),
+  );
 }

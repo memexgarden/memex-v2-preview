@@ -1,29 +1,33 @@
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import {
+  getErrorMessage,
+  reportActionFailure,
+  request,
+  showConnectionError,
+  showToSameAccount,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import {
   SETTINGS_CONFIG,
   type ShortcutActionId,
+  type UserSettings,
 } from "@app/common/features/users/types";
 import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
-import { mutateSettingConfig } from "./settings-config-mutation";
 import {
+  mutateSettingConfig,
+  mutateSettingConfigEffect,
+  type SettingConfigContext,
+} from "./settings-config-mutation";
+import {
+  getAccountSettings,
   getCurrentRouteSettings,
-  runAtomicSettingsMutation,
-  updateSettingsForSettingsRoute,
-  updateHighlightColorsConfig,
   showSavedMessage,
-  updateSettingConfig,
+  updateSettingConfigEffect,
 } from "./settings-route-operations";
 
 export async function setSettingEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   settingId: string,
   enabled: boolean,
 ) {
@@ -32,92 +36,58 @@ export async function setSettingEnabled(
   });
 }
 
-export async function setHighlightColor(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "getState" | "setState" | "getInputs"
-  >,
-  colorId: string,
-  value: string,
-) {
+function showHighlightColors(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+  colors: UserSettings["highlightColors"]["config"]["colors"],
+): void {
   const settings = getCurrentRouteSettings(ctx);
-  const colorsDict = settings.highlightColors.config.colors;
-  const numId = Number(colorId);
-  if (!Number.isFinite(numId) || !colorsDict[numId]) {
-    return;
-  }
   ctx.setState({
     settingsForSettingsRoute: {
       ...settings,
       highlightColors: {
         ...settings.highlightColors,
-        config: {
-          ...settings.highlightColors.config,
-          colors: {
-            ...colorsDict,
-            [numId]: {
-              ...colorsDict[numId],
-              value,
-            },
-          },
-        },
+        config: { ...settings.highlightColors.config, colors },
       },
     },
   });
+}
+
+export async function setHighlightColor(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getState" | "setState" | "getInputs"
+  >,
+  colorId: string,
+  value: string,
+) {
+  // Before the load, a preview would show the defaults as saved settings.
+  const colors = getAccountSettings(ctx)?.highlightColors.config.colors;
+  const id = Number(colorId);
+  if (!Number.isFinite(id) || !colors?.[id]) {
+    return;
+  }
+  ctx.runtime.colorsBeforeChoice ??= colors;
+  showHighlightColors(ctx, { ...colors, [id]: { ...colors[id], value } });
   ctx.getInputs().events.emitDetached({
     type: "highlightColorSettingChange",
   });
 }
 
-export async function persistSettings(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
-) {
-  await runAtomicSettingsMutation(ctx, async () => {
-    await updateSettingsForSettingsRoute(ctx, getCurrentRouteSettings(ctx));
-  });
-}
-
 export async function setDefaultHighlightColor(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   colorId: string,
 ) {
-  const parsed = Number(colorId);
-  if (!Number.isFinite(parsed)) {
+  const defaultColor = Number(colorId);
+  if (!Number.isFinite(defaultColor)) {
     return;
   }
-  await runAtomicSettingsMutation(ctx, async () => {
-    await updateHighlightColorsConfig(ctx, {
-      defaultColor: parsed,
-    });
+  await mutateSettingConfig(ctx, SETTINGS_CONFIG.highlightColors.id, {
+    defaultColor,
   });
 }
 
 export async function setSearchResultDateFormat(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   config: {
     shortDatePattern: string;
     longDatePattern: string;
@@ -130,103 +100,41 @@ export async function setSearchResultDateFormat(
   );
 }
 
-export async function setAIChatOpenRouterApiKey(
+export function setAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsTask"
+    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
   openRouterApiKey: string,
-) {
-  try {
-    let taskFailure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await ctx
-      .runSettingsTask("updateOpenRouterKey", async () => {
-        try {
-          ctx.setState({
-            openRouterKeyError: null,
-          });
-          const normalizedKey = openRouterApiKey.trim();
-          const currentMaskedKey =
-            ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config.openRouterApiKeyStatus?.maskedKey?.trim();
-          if (normalizedKey === currentMaskedKey) {
-            showSavedMessage(ctx);
-            return;
-          }
-          if (normalizedKey) {
-            const settings =
-              await ctx.deps.bgModules.settings.saveOpenRouterApiKey(
-                normalizedKey,
-              );
-            ctx.setState({
-              settingsForSettingsRoute: settings,
-            });
-          } else {
-            const settings =
-              await ctx.deps.bgModules.settings.removeOpenRouterApiKey();
-            ctx.setState({
-              settingsForSettingsRoute: settings,
-            });
-          }
-          showSavedMessage(ctx);
-        } catch (error) {
-          taskFailure = {
-            error,
-          };
-          throw error;
-        }
-      })
-      .then(() => {
-        if (taskFailure) throw taskFailure.error;
-      });
-  } catch (error) {
-    ctx.setState({
-      openRouterKeyError:
-        error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  }
+): Promise<void> {
+  return ctx.runSettingsWrite("updateOpenRouterKey", () =>
+    Effect.suspend(() => {
+      ctx.setState({ openRouterKeyError: null });
+      const { globalLogic, bgModules } = ctx.deps;
+      const account = { expectedUserId: globalLogic.state.user?.id };
+      const normalizedKey = openRouterApiKey.trim();
+      const currentMaskedKey =
+        globalLogic.plugins.settings.state.settings?.aiChat.config.openRouterApiKeyStatus?.maskedKey?.trim();
+      if (normalizedKey === currentMaskedKey) {
+        return Effect.sync(() => showSavedMessage(ctx));
+      }
+      return storeOpenRouterApiKey(ctx, () =>
+        normalizedKey
+          ? bgModules.settings.saveOpenRouterApiKey(normalizedKey, account)
+          : bgModules.settings.removeOpenRouterApiKey(account),
+      );
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          ctx.setState({ openRouterKeyError: getErrorMessage(error) }),
+        ),
+      ),
+    ),
+  );
 }
 
-export async function removeAIChatOpenRouterApiKey(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsTask"
-  >,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("updateOpenRouterKey", async () => {
-      try {
-        ctx.setState({
-          openRouterKeyError: null,
-        });
-        const settings =
-          await ctx.deps.bgModules.settings.removeOpenRouterApiKey();
-        ctx.setState({
-          settingsForSettingsRoute: settings,
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
-}
-
-export async function setAIChatMasterPrompt(
+/** The row of the account shows and the error system gets a failed removal. */
+export function removeAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
     | "deps"
@@ -234,50 +142,76 @@ export async function setAIChatMasterPrompt(
     | "getSignal"
     | "getState"
     | "setState"
-    | "runSettingsTask"
+    | "runSettingsWrite"
   >,
-  masterPrompt: string,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("updateMasterPrompt", async () => {
-      try {
-        const currentConfig =
-          getCurrentRouteSettings(ctx).aiChat.config ??
-          SETTINGS_CONFIG.aiChat.config;
-        const normalizedMasterPrompt =
-          masterPrompt.trim().length > 0 ? masterPrompt : "";
-        await updateSettingConfig(ctx, SETTINGS_CONFIG.aiChat.id, {
-          ...currentConfig,
-          masterPrompt: normalizedMasterPrompt,
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
+  connectionId: string,
+): Promise<void> {
+  const { globalLogic, bgModules } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx
+    .runSettingsWrite("updateOpenRouterKey", () =>
+      Effect.suspend(() => {
+        ctx.setState({ openRouterKeyError: null });
+        showConnectionError(ctx, connectionId, null);
+        return request(() =>
+          bgModules.settings.removeOpenRouterApiKey({ expectedUserId: userId }),
+        );
+      }).pipe(
+        Effect.map((settings) => {
+          if (globalLogic.state.user?.id !== userId) return;
+          ctx.setState({ settingsForSettingsRoute: settings });
+          showSavedMessage(ctx);
+        }),
+        reportActionFailure(ctx, {
+          context: "settings-openrouter-key-removal-failed",
+          userId,
+        }),
+        Effect.tapError(() =>
+          Effect.sync(() =>
+            showConnectionError(
+              ctx,
+              connectionId,
+              "Could not remove the OpenRouter key. Try again.",
+            ),
+          ),
+        ),
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
     });
+}
+
+function storeOpenRouterApiKey(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "setState"
+  >,
+  store: () => Promise<UserSettings>,
+): Effect.Effect<void, unknown> {
+  return showToSameAccount(ctx, request(store), (settings) => {
+    ctx.setState({ settingsForSettingsRoute: settings });
+    showSavedMessage(ctx);
+  });
+}
+
+export function setAIChatMasterPrompt(
+  ctx: SettingConfigContext,
+  masterPrompt: string,
+): Promise<void> {
+  return ctx.runSettingsWrite("updateMasterPrompt", () =>
+    showToSameAccount(
+      ctx,
+      updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+        masterPrompt: masterPrompt.trim().length > 0 ? masterPrompt : "",
+      }),
+      () => showSavedMessage(ctx),
+    ),
+  );
 }
 
 export async function setBlocklist(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   settingId: string,
   blocklist: string[],
 ) {
@@ -287,15 +221,7 @@ export async function setBlocklist(
 }
 
 export async function saveBlocklist(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   settingId: string,
   blocklist: string[],
 ) {
@@ -303,15 +229,7 @@ export async function saveBlocklist(
 }
 
 export async function setFeatureFlagEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   flagId: FeatureFlagId,
   enabled: boolean,
 ) {
@@ -320,87 +238,71 @@ export async function setFeatureFlagEnabled(
   });
 }
 
+/** Saves the chosen color. A failure restores the colors before the choice. */
 export async function saveHighlightColor(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   colorId: string,
   value: string,
 ) {
-  await runAtomicSettingsMutation(ctx, async () => {
-    await updateHighlightColorsConfig(ctx, {
-      colorId,
-      colorValue: value,
-    });
-  });
+  const shownColors = getAccountSettings(ctx)?.highlightColors.config.colors;
+  const id = Number(colorId);
+  const colorsBeforeChoice = ctx.runtime.colorsBeforeChoice;
+  if (colorsBeforeChoice) {
+    ctx.runtime.colorsBeforeChoice = null;
+    showHighlightColors(ctx, colorsBeforeChoice);
+  }
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.highlightColors.id,
+    ({ highlightColors }) => {
+      const colors = shownColors ?? highlightColors.config.colors;
+      if (!Number.isFinite(id)) return { colors };
+      const label = colors[id]?.label ?? colorId;
+      return {
+        colors: {
+          ...colors,
+          [id]: { ...colors[id], label, id: colorId, value },
+        },
+      };
+    },
+  );
 }
 
-export async function setShortcutActionEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+export function setShortcutActionEnabled(
+  ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   enabled: boolean,
-) {
-  const action = getCurrentRouteSettings(ctx).shortcuts.actions.find(
-    (shortcutAction) => shortcutAction.id === actionId,
-  );
-  if (!action) {
-    return;
-  }
-  await mutateSettingConfig(ctx, action.id, {
-    enabled,
-    shortcut: action.config.shortcut,
-  });
+): Promise<void> {
+  return runBoundaryEffect(changeShortcutAction(ctx, actionId, { enabled }));
 }
 
-export async function setShortcutActionShortcut(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+export function setShortcutActionShortcut(
+  ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   shortcut: [string, string],
-) {
-  const action = getCurrentRouteSettings(ctx).shortcuts.actions.find(
-    (shortcutAction) => shortcutAction.id === actionId,
-  );
-  if (!action) {
-    return;
-  }
-  await mutateSettingConfig(ctx, action.id, {
-    shortcut,
-    enabled: action.config.enabled,
+): Promise<void> {
+  return runBoundaryEffect(changeShortcutAction(ctx, actionId, { shortcut }));
+}
+
+function changeShortcutAction(
+  ctx: SettingConfigContext,
+  actionId: ShortcutActionId,
+  change: { enabled: boolean } | { shortcut: [string, string] },
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const findAction = ({ shortcuts }: UserSettings) =>
+      shortcuts.actions.find(({ id }) => id === actionId);
+    const action = findAction(getCurrentRouteSettings(ctx));
+    if (!action) return Effect.void;
+    return mutateSettingConfigEffect(ctx, action.id, (settings) => {
+      const { enabled, shortcut } = (findAction(settings) ?? action).config;
+      return { enabled, shortcut, ...change };
+    }).pipe(Effect.asVoid);
   });
 }
 
 export function setConfiguredSettingEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   item: { id: string; config?: unknown } | undefined,
   enabled: boolean,
 ): void {
@@ -410,15 +312,7 @@ export function setConfiguredSettingEnabled(
 }
 
 export function selectSidebarTriggerPosition(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   value: string | null,
 ): void {
   if (value === "top" || value === "bottom") {
@@ -427,15 +321,7 @@ export function selectSidebarTriggerPosition(
 }
 
 export function selectSidebarTriggerSize(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   value: string | null,
 ): void {
   if (value === "small" || value === "medium" || value === "large") {
@@ -444,15 +330,7 @@ export function selectSidebarTriggerSize(
 }
 
 export function selectSidebarMode(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   value: string | null,
 ): void {
   if (value === "sideBySide" || value === "overlay") {
@@ -461,15 +339,7 @@ export function selectSidebarMode(
 }
 
 export function setSidebarWidthFromInput(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   nextValue: string,
 ): void {
   const value = Number(nextValue);
@@ -479,15 +349,7 @@ export function setSidebarWidthFromInput(
 }
 
 export async function setSidebarTriggerPosition(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   position: "top" | "bottom",
 ) {
   await mutateSettingConfig(ctx, "sidebarTrigger", {
@@ -496,15 +358,7 @@ export async function setSidebarTriggerPosition(
 }
 
 export async function setSidebarTriggerSize(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   size: "small" | "medium" | "large",
 ) {
   await mutateSettingConfig(ctx, "sidebarTrigger", {
@@ -513,15 +367,7 @@ export async function setSidebarTriggerSize(
 }
 
 export async function setSidebarMode(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   mode: "sideBySide" | "overlay",
 ) {
   await mutateSettingConfig(ctx, "sidebarMode", {
@@ -530,15 +376,7 @@ export async function setSidebarMode(
 }
 
 export async function setSidebarWidth(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   width: number,
 ) {
   await mutateSettingConfig(ctx, "sidebarMode", {

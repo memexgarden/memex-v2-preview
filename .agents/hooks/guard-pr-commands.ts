@@ -3,9 +3,10 @@
 //
 //   pnpm exec node .agents/hooks/guard-pr-commands.ts claude|codex
 //
-// The CI agent review skips its models only when `pnpm run pr:ship` or
-// `pnpm run pr:push` posted the sign-off of the local review for the pushed
-// head. A pull request that opens ready, `gh pr ready`, and a push with
+// The CI agent review skips its models only when `pnpm run pr:ship`,
+// `pnpm run pr:push` or, for a pull request from outside,
+// `pnpm run review:sign-off` posted the sign-off of the local review for the
+// pushed head. A pull request that opens ready, `gh pr ready`, and a push with
 // `--no-verify` all go around that. The `pre-push` hook covers a plain push.
 //
 // The hook reads only the plain words of each simple command. It does not see

@@ -9,6 +9,7 @@ import { buildPhoneShellMenuItems } from "./phone-shell-menu-items";
 import type { ViewerResolution } from "./page-model";
 import type { PdfToolbarPlugin } from "./pdf-toolbar-plugin";
 import type { getHighlightColorOptions } from "./viewer-highlight-colors";
+import { openOriginalSourceUrl } from "./viewer-back-navigation";
 
 const PHONE_READER_WEB_ACTION_IDS: PhoneShellActionId[] = [
   "ask",
@@ -82,7 +83,7 @@ export function buildViewerPhoneShellAdapter({
         pdfToolbar: pdfToolbarLogic,
         pdfToolbarControls,
         pdfNavigationLocked,
-        onOpenOriginal: (sourceUrl) => logic.openOriginalSourceUrl(sourceUrl),
+        onOpenOriginal: openOriginalSourceUrl,
         onDownloadOriginalPdf: () => {
           void handleOriginalPdfDownload();
         },

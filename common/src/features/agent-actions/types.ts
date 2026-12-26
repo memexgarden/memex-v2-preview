@@ -26,10 +26,10 @@ export type MemexActionId =
   | "library.search_pdf"
   | "library.list_content_tags"
   | "library.save_entity"
-  | "annotations.list_for_content"
+  | "notes.list_for_content"
   | "agent.request_input"
   | "library.save_url"
-  | "annotations.create"
+  | "notes.create"
   | "sharing.create_link"
   | "sharing.list_links"
   | "sharing.update_visited_link"
@@ -46,10 +46,10 @@ export type MemexActionId =
   | "views.delete"
   | "views.get"
   | "views.list"
-  | "views.join"
+  | "sharing.join_view"
   | "views.enqueue_auto_tag_backfill"
-  | "views.share"
-  | "views.delete_share_link"
+  | "sharing.share_view"
+  | "sharing.unshare_view"
   | "agent.threads.list"
   | "agent.threads.get"
   | "agent.threads.list_references"
@@ -68,7 +68,7 @@ export type MemexActionId =
   | "profile.update"
   | "account.create_api_key"
   | "billing.checkout"
-  | "content.get";
+  | "library.get_content";
 
 type MemexActionBinding = {
   [Surface in MemexActionSurface]: Record<Surface, string> &
@@ -77,8 +77,7 @@ type MemexActionBinding = {
 
 /** Action IDs and input objects are shared by Ask, MCP, and REST. */
 interface MemexActionApi {
-  agentToolName: "execute_action";
-  mcpToolName: MemexMcpExecutionToolName;
+  mcpToolName: MemexMcpToolName;
   rest: {
     method: "POST";
     path: "/execute-action";
@@ -112,11 +111,8 @@ export interface MemexActionDefinition {
   api: MemexActionApi;
   /** Existing transport-specific names retained only for compatibility. */
   bindings: MemexActionBinding;
-  /** Runtime MCP contract for a named compatibility tool. Gateway-only actions omit this. */
-  mcp?: {
-    inputSchema: ZodRawShape;
-    order: number;
-  };
+  /** Checks the whole input before the action runs, and documents each parameter. */
+  inputSchema?: ZodRawShape;
   /** Presence declares a source-bearing action and its completed-result shape. */
   sourceProjection?: MemexActionSourceProjection;
   /** Compatibility-only actions can remain hidden from capability discovery. */
@@ -128,13 +124,11 @@ export interface MemexActionDefinition {
   outputDescription?: string;
 }
 
-export type MemexMcpExecutionToolName = "read_action" | "write_action";
+/** Two tools, because MCP clients ask for permission per tool. */
+export type MemexMcpToolName = "read" | "write";
 
-type MemexMcpGatewayId = "discover_actions" | MemexMcpExecutionToolName;
-
-export interface MemexMcpGatewayDefinition {
-  id: MemexMcpGatewayId;
-  name: MemexMcpGatewayId;
+export interface MemexMcpToolDefinition {
+  name: MemexMcpToolName;
   title: string;
   description: string;
   annotations: {
@@ -144,7 +138,6 @@ export interface MemexMcpGatewayDefinition {
   inputSchema: ZodRawShape;
   /** Transport-neutral JSON Schema projection for WebMCP and MCP tools/list. */
   jsonSchema: Record<string, unknown>;
-  order: number;
 }
 
 export interface DiscoverMemexActionsInput {

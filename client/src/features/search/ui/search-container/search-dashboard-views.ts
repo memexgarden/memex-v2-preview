@@ -1,3 +1,6 @@
+import { Effect, Result } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
@@ -79,21 +82,29 @@ export function createSearchDashboardViews(ctx: SearchDashboardViewsContext) {
       ctx.getState().selectedViewId == null &&
       !ctx.source().hasExplicitEmptyDashboardSourceFilter()
     ) {
-      void ctx
-        .loadContent({ performance: "filter-change" })
-        .catch((error: unknown) => {
-          if (ctx.getSignal().aborted) {
-            return;
-          }
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search-load-available-views-failed",
-              errorClass: "yellow",
-            },
-          });
-        });
+      const signal = ctx.getSignal();
+      void runSearch(
+        Effect.tryPromise({
+          try: () => ctx.loadContent({ performance: "filter-change" }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              ctx.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "search-load-available-views-failed",
+                  errorClass: "yellow",
+                },
+              });
+            }),
+          ),
+        ),
+        signal,
+        undefined,
+      );
     }
   };
 
@@ -161,98 +172,95 @@ export function createSearchDashboardViews(ctx: SearchDashboardViewsContext) {
     return ctx.getInputs().initialSelectedDashboardViewId;
   };
 
-  const resolveInitialDashboardView = async (viewId: string): Promise<void> => {
-    const signal = ctx.getSignal();
-    const viewsPlugin = ctx.deps.globalLogic.plugins?.views;
-    let views = viewsPlugin?.state.views ?? ctx.getState().availableViews ?? [];
-    let matchedView = views.find((item) => item.id === viewId);
+  const resolveInitialDashboardView = (viewId: string): Promise<void> =>
+    runSearch(resolveDashboardViewDeepLink(viewId), ctx.getSignal(), undefined);
 
-    if (
-      matchedView == null &&
-      typeof viewsPlugin?.loadViewsIntoCache === "function"
-    ) {
-      const wasAlreadyLoaded = viewsPlugin.state.loadState === "success";
-      try {
-        const output = await viewsPlugin.loadViewsIntoCache({
-          force: wasAlreadyLoaded,
-        });
-        if (signal.aborted) {
-          return;
-        }
-        views = output.views;
-        matchedView = views.find((item) => item.id === viewId);
-      } catch {
-        if (signal.aborted) {
-          return;
-        }
-        views = viewsPlugin.state.views ?? views;
-        matchedView = views.find((item) => item.id === viewId);
+  const resolveDashboardViewDeepLink = (
+    viewId: string,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const viewsPlugin = ctx.deps.globalLogic.plugins?.views;
+      const isRequestedView = (item: ViewListItem) => item.id === viewId;
+      let views =
+        viewsPlugin?.state.views ?? ctx.getState().availableViews ?? [];
+
+      if (
+        !views.some(isRequestedView) &&
+        typeof viewsPlugin?.loadViewsIntoCache === "function"
+      ) {
+        const loaded = yield* Effect.result(
+          cacheRead(() =>
+            viewsPlugin.loadViewsIntoCache({
+              force: viewsPlugin.state.loadState === "success",
+            }),
+          ),
+        );
+        // The views plugin has shown and reported a failure.
+        views = Result.isSuccess(loaded)
+          ? loaded.success.views
+          : (viewsPlugin.state.views ?? views);
       }
-    }
 
-    if (signal.aborted) {
-      return;
-    }
-
-    ctx.setState({ availableViews: views });
-
-    if (matchedView != null) {
-      unresolvedDashboardViewDeepLinkId = undefined;
-      await selectDashboardView(matchedView.id, {
-        view: matchedView,
-        searchMode: "none",
-      });
-      return;
-    }
-
-    unresolvedDashboardViewDeepLinkId = viewId;
-
-    if (ctx.getState().selectedViewId === viewId) {
-      ctx.setState({
-        selectedViewId: undefined,
-        selectedViewScope: undefined,
-        selectedContentScope: "library",
-        viewTimeRangeErrorMessage: null,
-      });
-    }
-  };
-
-  const loadDashboardViews = async (
-    options: { searchMode?: SearchFilterSearchMode } = {},
-  ): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (ctx.getInputs().displayContext !== "dashboard") {
-      return;
-    }
-    const dashboardSearchState = getInitialDashboardSearchState({
-      ...ctx.deps,
-      ...ctx.getInputs(),
-    });
-    const initialSelectedDashboardViewId = getInitialSelectedDashboardViewId({
-      ...ctx.deps,
-      ...ctx.getInputs(),
-    });
-
-    syncAvailableViews(ctx.deps.globalLogic.plugins.views.state.views);
-
-    if (
-      initialSelectedDashboardViewId &&
-      (ctx.getState().selectedViewId !== initialSelectedDashboardViewId ||
-        ctx.getState().selectedViewScope == null)
-    ) {
-      await selectDashboardView(initialSelectedDashboardViewId, {
-        searchMode: options.searchMode,
-      });
-      if (signal.aborted) {
+      ctx.setState({ availableViews: views });
+      const matchedView = views.find(isRequestedView);
+      if (matchedView != null) {
+        unresolvedDashboardViewDeepLinkId = undefined;
+        yield* cacheRead(() =>
+          selectDashboardView(matchedView.id, {
+            view: matchedView,
+            searchMode: "none",
+          }),
+        );
         return;
       }
-      if (dashboardSearchState?.selectedViewId != null) {
-        await ctx.applyDashboardSearchCacheOverrides(dashboardSearchState, {
-          searchMode: options.searchMode,
+
+      unresolvedDashboardViewDeepLinkId = viewId;
+      if (ctx.getState().selectedViewId === viewId) {
+        ctx.setState({
+          selectedViewId: undefined,
+          selectedViewScope: undefined,
+          selectedContentScope: "library",
+          viewTimeRangeErrorMessage: null,
         });
       }
-    }
-  };
+    });
+
+  const loadDashboardViews = (
+    options: { searchMode?: SearchFilterSearchMode } = {},
+  ): Promise<void> =>
+    runSearch(selectStoredDashboardView(options), ctx.getSignal(), undefined);
+
+  const selectStoredDashboardView = (options: {
+    searchMode?: SearchFilterSearchMode;
+  }): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      if (ctx.getInputs().displayContext !== "dashboard") {
+        return;
+      }
+      const initialState = { ...ctx.deps, ...ctx.getInputs() };
+      const dashboardSearchState = getInitialDashboardSearchState(initialState);
+      const viewId = getInitialSelectedDashboardViewId(initialState);
+
+      syncAvailableViews(ctx.deps.globalLogic.plugins.views.state.views);
+
+      if (
+        !viewId ||
+        (ctx.getState().selectedViewId === viewId &&
+          ctx.getState().selectedViewScope != null)
+      ) {
+        return;
+      }
+      yield* cacheRead(() =>
+        selectDashboardView(viewId, { searchMode: options.searchMode }),
+      );
+      if (dashboardSearchState?.selectedViewId != null) {
+        yield* cacheRead(() =>
+          ctx.applyDashboardSearchCacheOverrides(dashboardSearchState, {
+            searchMode: options.searchMode,
+          }),
+        );
+      }
+    });
 
   const selectDashboardView = async (
     viewId?: string,

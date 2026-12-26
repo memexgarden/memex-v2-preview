@@ -16,6 +16,8 @@ import {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SearchResultEntity } from "../../types";
 import { getSearchResultContentEntityId } from "../../utils/search-result-entities";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Effect } from "effect";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
@@ -47,6 +49,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     return {
       displayContext: ctx.getInputs().displayContext,
       dashboardViewType: ctx.getInputs().dashboardViewType,
+      isSharedPage: ctx.getInputs().sharedSearchScope != null,
       globalLogic: ctx.deps.globalLogic,
       runtimeConfig: ctx.deps.services.runtimeConfig,
     };
@@ -172,6 +175,15 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     });
   };
 
+  const selectResultEntity = (entity: SearchResultEntity): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() =>
+        ctx.getState().selectedReferenceMode === "summary"
+          ? cacheRead(() => selectSummary(entity, "inline"))
+          : Effect.sync(() => handleSelect(entity)),
+      ),
+    );
+
   const handleYoutubeSegmentSelect = (entityId: string, offset: number) => {
     const url = `https://www.youtube.com/watch?v=${entityId}&t=${Math.floor(
       offset,
@@ -236,7 +248,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     if (key === "Enter") {
       const selectedEntity = ctx.nav().getSelectedNavigableResult();
       if (selectedEntity) {
-        handleSelect(selectedEntity);
+        void selectResultEntity(selectedEntity);
         return true;
       }
 
@@ -288,8 +300,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     handleSelect,
     handleSelectSummary: (entity: SearchResultEntity) =>
       selectSummary(entity, "throw"),
-    selectSummaryFromCard: (entity: SearchResultEntity) =>
-      selectSummary(entity, "inline"),
+    selectResultEntity,
     handleYoutubeSegmentSelect,
     handleKeyboardEvent,
     handleComposerInputKeyboardEvent,

@@ -1,5 +1,7 @@
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { EnrichmentStopOptions } from "../../core/utils/deferred-enrichment";
 
 type EnrichAnnotationContentInput = {
   entity_id?: string;
@@ -9,6 +11,7 @@ type EnrichAnnotationContentInput = {
 export async function enrichAnnotationContent(
   payload: EnrichAnnotationContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput> {
   const entityId = payload.entity_id?.trim();
   if (!entityId) {
@@ -23,9 +26,12 @@ export async function enrichAnnotationContent(
     throw new Error("Authentication required");
   }
 
-  return deps.annotationEnrichmentWorkflow.enrich({
-    entityId,
-    userId: deps.userId,
-    waitForEnrichment: payload.waitForEnrichment,
-  });
+  return runBoundaryEffect(
+    deps.annotationEnrichmentWorkflow.enrich({
+      entityId,
+      userId: deps.userId,
+      waitForEnrichment: payload.waitForEnrichment,
+    }),
+    options,
+  );
 }

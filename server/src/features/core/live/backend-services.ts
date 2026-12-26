@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import { getMemexWebAppOrigin } from "../utils/web-app-origin";
 import { EdgeRuntimeService } from "../services/edge-runtime-service";
 import { XCredentialSetupService } from "../../twitter/services/x-credential-setup-service";
@@ -17,8 +19,6 @@ import { InstanceAuthSharingInviteService } from "../../sharing/services/instanc
 import type { AirtableServiceInterface } from "../../airtable/types";
 import { createLazyStripeService } from "./stripe-lazy-proxy";
 import type { RevenueCatServiceInterface } from "../../entitlements/services/types";
-import type { ScraperServiceInterface } from "../../scrapers/types";
-import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
 import type { RumbleServiceInterface } from "../../rumble/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
@@ -31,8 +31,7 @@ import {
   createRedditService,
   createTiktokService,
   createTwitterService,
-  createYoutubeChannelService,
-  createYoutubeTranscriptService,
+  createXOwnKeysRequests,
 } from "./create-social-services";
 import {
   createAssemblyAIService,
@@ -42,23 +41,25 @@ import {
 import {
   createAutoTaggingBackfillRunnerService,
   createMediaTranscriptionRunnerService,
+  createNamedEntityIndexingRunnerService,
   createPdfIngestionRunnerService,
   createSaveContentBulkImportRunnerService,
 } from "./create-worker-runner-services";
+import { getSharedWorkOwnershipService } from "./work-ownership";
 import { EmojiDataService } from "../../emoji-data/services/emoji-data-service";
-import { BlogService } from "../../blog/services/blog-service";
 import { KindleClippingsService } from "../../kindle-clippings/services/kindle-clippings-service";
 import { CloudFunctionService } from "../services/cloud-function-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import {
-  fetchRemoteRasterImage,
+  fetchRemoteRasterImageEffect,
   RemoteImageService,
 } from "../../images/services/remote-image-service";
 import { backendLogger } from "./backend-logger";
 import { SocialService } from "../../social/services/social-service";
-import { ImagesService } from "../../images/services/images-service";
+import { createImagesService } from "./create-images-service";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { parseContentEmbeddingConcurrency } from "../../search/utils/content-embedding-concurrency";
 import { PostgrestSearchService } from "../../search/services/postgrest-search-service";
 import { AuthService } from "../../auth/services/auth-service";
@@ -67,7 +68,7 @@ import { createInstanceAuthRequest } from "../../auth/utils/instance-auth";
 import { resolveApiRouting } from "../utils/api-routing";
 import { ContentEnrichmentService } from "../../content-enrichment/services/content-enrichment-service";
 import { UsersService } from "../../users/services/users-service";
-import { createPageInteractionsService } from "./create-page-interactions-service";
+import { FetchPageInteractionsService } from "../../page-interactions/services/fetch-page-interactions-service";
 import {
   createFirebaseIdToken,
   createServiceAccountAccessToken,
@@ -122,17 +123,17 @@ export function createBackendServices(options?: {
   contentEnrichmentFetch?: typeof globalThis.fetch;
   memexV1Source?: BackendServicesModules["memexV1Source"];
 }): BackendServicesModules {
-  const db = options?.db ?? createAdminDatabaseClient();
   const logger = backendLogger;
+  const db = options?.db ?? createAdminDatabaseClient({ logger });
   const safeOutboundRequests = new SafeOutboundRequestService(
     globalThis.fetch.bind(globalThis),
   );
-  const pageInteractions = createPageInteractionsService({
+  const pageInteractions = new FetchPageInteractionsService({
     fetch: globalThis.fetch.bind(globalThis),
     logger,
     firecrawl: readFirecrawlConfig(),
     fetchOutboundResponse: (url, options) =>
-      safeOutboundRequests.fetchResponse(url, options),
+      runBoundaryEffect(safeOutboundRequests.fetchResponseEffect(url, options)),
   });
   const firebaseServiceAccountJson = getEnv("V1_FIREBASE_SERVICE_ACCOUNT_JSON");
   const firebaseApiKey = getEnv("V1_FIREBASE_API_KEY");
@@ -286,6 +287,7 @@ export function createBackendServices(options?: {
     contentEmbeddingConcurrency: parseContentEmbeddingConcurrency(
       getEnv("CONTENT_EMBEDDING_CONCURRENCY"),
     ),
+    workOwnership: getSharedWorkOwnershipService(backendSentry),
     crypto: new CryptoService(globalThis.crypto),
     backendSentry,
     xCredentialSetup: new XCredentialSetupService({
@@ -293,9 +295,9 @@ export function createBackendServices(options?: {
     }),
     social: new SocialService({
       fetchRasterImage: (sourceUrl, options) =>
-        fetchRemoteRasterImage(safeOutboundRequests, sourceUrl, options),
+        fetchRemoteRasterImageEffect(safeOutboundRequests, sourceUrl, options),
     }),
-    images: new ImagesService({
+    images: createImagesService({
       fetch: globalThis.fetch.bind(globalThis),
       outbound: safeOutboundRequests,
     }),
@@ -304,16 +306,18 @@ export function createBackendServices(options?: {
     }),
     auth: new AuthService({
       fetch: globalThis.fetch.bind(globalThis),
-      googleOAuth: {
-        clientId: getEnv("GOOGLE_CLIENT_ID"),
-        clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
-      },
     }),
     authAdmin: new AuthAdminService({ fetch: options?.authFetch }),
     contentEnrichment: new ContentEnrichmentService({
       fetch: contentEnrichmentFetch,
       fetchRasterImage: (sourceUrl, options) =>
-        fetchRemoteRasterImage(contentEnrichmentOutbound, sourceUrl, options),
+        runBoundaryEffect(
+          fetchRemoteRasterImageEffect(
+            contentEnrichmentOutbound,
+            sourceUrl,
+            options,
+          ),
+        ),
       imageOptimization: {
         publicOrigin: configuredPublicOrigin || HOSTED_MEMEX_PUBLIC_ORIGIN,
         baseUrl:
@@ -340,16 +344,12 @@ export function createBackendServices(options?: {
       acquire: acquireSocialContent,
       config: socialContentProviderConfig,
       currentProviderMode: providerResponseTape.currentProviderMode,
-      legacy: new LinkedInService({ outbound: safeOutboundRequests }),
+      direct: new LinkedInService({ outbound: safeOutboundRequests }),
     }),
     safeOutboundRequests,
     remoteImages: new RemoteImageService({
       outbound: safeOutboundRequests,
       logger,
-    }),
-    blog: new BlogService({
-      fetch: globalThis.fetch.bind(globalThis),
-      deploymentHookUrl: getEnv("CLOUDFLARE_DEPLOY_HOOK"),
     }),
     kindleClippings: new KindleClippingsService({
       fetch: globalThis.fetch.bind(globalThis),
@@ -359,13 +359,15 @@ export function createBackendServices(options?: {
     }),
     faviconDiscovery: new FaviconDiscoveryService({
       fetchFn: (url, init) =>
-        safeOutboundRequests.fetchResponse(url, {
-          allowedProtocols: ["https:"],
-          method: init.method === "HEAD" ? "HEAD" : "GET",
-          headers: init.headers,
-          signal: init.signal ?? undefined,
-          maxResponseBytes: FAVICON_MAX_RESPONSE_BYTES,
-        }),
+        runBoundaryEffect(
+          safeOutboundRequests.fetchResponseEffect(url, {
+            allowedProtocols: ["https:"],
+            method: init.method === "HEAD" ? "HEAD" : "GET",
+            headers: init.headers,
+            signal: init.signal ?? undefined,
+            maxResponseBytes: FAVICON_MAX_RESPONSE_BYTES,
+          }),
+        ),
     }),
     typeSafe: new TypeSafeService({
       apiKey: getEnv("TYPESAFE_API_KEY"),
@@ -384,11 +386,11 @@ export function createBackendServices(options?: {
     openRouterEmbeddings: createLazyOpenRouterEmbeddings(
       getOpenRouterEmbeddings,
     ),
-    youtubeTranscripts: createYoutubeTranscriptService(socialContentProvider),
-    youtubeChannels: createYoutubeChannelService(socialContentProvider),
+    youtubeTranscripts: socialContentProvider,
+    youtubeChannels: socialContentProvider,
     youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
-    xOwnKeys: new XOwnKeysService(),
-    twitter: createTwitterService(socialContentProvider),
+    xOwnKeys: createXOwnKeysRequests(),
+    twitter: createTwitterService(acquireSocialContent),
     facebook: createFacebookService(acquireSocialContent),
     instagram: createInstagramService(acquireSocialContent),
     tiktok: createTiktokService(acquireSocialContent),
@@ -405,20 +407,22 @@ export function createBackendServices(options?: {
       getStripe,
     }),
     revenueCat: {
-      getCustomerState: async (appUserId) =>
-        (await getRevenueCat()).getCustomerState(appUserId),
+      getCustomerState: (appUserId) =>
+        attempt(getRevenueCat).pipe(
+          Effect.flatMap((service) => service.getCustomerState(appUserId)),
+        ),
     } satisfies RevenueCatServiceInterface,
-    scrapers: {
-      fetchJSON: async <T>(urlToScrape: string) =>
-        socialContentProvider.fetchJSON<T>(urlToScrape),
-    } satisfies ScraperServiceInterface,
     airtable: {
-      createOrUpdateUser: async (user) =>
-        (await getAirtable()).createOrUpdateUser(user),
+      createOrUpdateUser: (user) =>
+        attempt(getAirtable).pipe(
+          Effect.flatMap((airtable) => airtable.createOrUpdateUser(user)),
+        ),
     } satisfies AirtableServiceInterface,
     featurebase: {
-      upsertContact: async (contact) =>
-        (await getFeaturebase()).upsertContact(contact),
+      upsertContact: (contact) =>
+        attempt(getFeaturebase).pipe(
+          Effect.flatMap((featurebase) => featurebase.upsertContact(contact)),
+        ),
     } satisfies FeaturebaseServiceInterface,
     assemblyAI: createAssemblyAIService(),
     mediaTranscription: createMediaTranscriptionService(logger),
@@ -438,14 +442,21 @@ export function createBackendServices(options?: {
     autoTaggingBackfillRunner: createAutoTaggingBackfillRunnerService(),
     saveContentBulkImportRunner: createSaveContentBulkImportRunnerService(),
     mediaTranscriptionRunner: createMediaTranscriptionRunnerService(),
+    namedEntityIndexingRunner: createNamedEntityIndexingRunnerService(),
     providerRuntime: createProviderRuntimeService(),
     books: {
-      searchOpenLibrary: async (params) =>
-        (await getBooks()).searchOpenLibrary(params),
-      searchOpenLibraryAuthors: async (params) =>
-        (await getBooks()).searchOpenLibraryAuthors(params),
-      fetchBookCover: async (sourceUrl) =>
-        (await getBooks()).fetchBookCover(sourceUrl),
+      searchOpenLibrary: (params) =>
+        attempt(getBooks).pipe(
+          Effect.flatMap((books) => books.searchOpenLibrary(params)),
+        ),
+      searchOpenLibraryAuthors: (params) =>
+        attempt(getBooks).pipe(
+          Effect.flatMap((books) => books.searchOpenLibraryAuthors(params)),
+        ),
+      fetchBookCover: (sourceUrl) =>
+        attempt(getBooks).pipe(
+          Effect.flatMap((books) => books.fetchBookCover(sourceUrl)),
+        ),
     } satisfies BooksServiceInterface,
   };
 }

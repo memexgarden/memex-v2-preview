@@ -1,5 +1,6 @@
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
@@ -42,21 +43,60 @@ async function setup(options: AuthBackgroundTestOptions = {}) {
   const readsOf = (path: string) =>
     app.paths.filter((entry) => entry === path).length;
   const storedUserId = async () => (await profileCache.get())?.user.id;
-  /** Holds the next removal of the stored profile, which then still runs. */
-  const holdProfileRemoval = () => {
-    const remove = profileCache.remove.bind(profileCache);
+  const createGate = () => {
     const reached = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    vi.spyOn(profileCache, "remove").mockImplementationOnce(async () => {
+    onTestFinished(() => release.resolve());
+    return { reached, release };
+  };
+  /** Holds the answer of the next read of the stored profile. */
+  const holdProfileRestore = () => {
+    const get = profileCache.get.bind(profileCache);
+    const { reached, release } = createGate();
+    vi.spyOn(profileCache, "get").mockImplementationOnce(async () => {
+      const stored = await get();
       reached.resolve();
       await release.promise;
-      await remove();
+      return stored;
     });
     return { reached: reached.promise, release: release.resolve };
   };
+  /** Holds the end of the next write of the stored profile. */
+  const holdProfileStore = () => {
+    const set = profileCache.set.bind(profileCache);
+    const { reached, release } = createGate();
+    vi.spyOn(profileCache, "set").mockImplementationOnce(async (value) => {
+      await set(value);
+      reached.resolve();
+      await release.promise;
+    });
+    return { reached: reached.promise, release: release.resolve };
+  };
+  /** The account whose profile the background has, stores and announced last. */
+  const usedAccount = async () => ({
+    memory: (await logic.getCachedCurrentUser())?.id,
+    stored: await storedUserId(),
+    announced: events.findLast((event) => event.type === "authStateChanged")
+      ?.user?.id,
+  });
+  const changeAccount = async () => {
+    await signIn(second);
+    outside.authListeners.send(second);
+    await vi.waitFor(async () =>
+      expect(await usedAccount()).toEqual({
+        memory: second.uid,
+        stored: second.uid,
+        announced: second.uid,
+      }),
+    );
+  };
   return {
     ...app,
-    holdProfileRemoval,
+    profileCache,
+    holdProfileRestore,
+    holdProfileStore,
+    usedAccount,
+    changeAccount,
     outside,
     logic,
     events,
@@ -74,10 +114,8 @@ async function deleteFirstAccount(t: Awaited<ReturnType<typeof setup>>) {
     t.first.uid,
   ]);
   window.history.replaceState(null, "", "/auth");
-  t.outside.failures.set(
-    "function.initialize-user",
-    new Error("initialize-user: User not found"),
-  );
+  t.outside.failures.set("function.initialize-user", new Error("Unauthorized"));
+  t.outside.server.isSessionGone = true;
 }
 
 describe("AuthBackgroundLogic reads across account changes", () => {
@@ -198,7 +236,138 @@ describe("AuthBackgroundLogic reads across account changes", () => {
   );
 });
 
+describe("AuthBackgroundLogic late steps of the account before", () => {
+  type App = Awaited<ReturnType<typeof setup>>;
+  const expectSecondAccount = async (t: App) => {
+    await settle();
+    expect(await t.usedAccount()).toEqual({
+      memory: t.second.uid,
+      stored: t.second.uid,
+      announced: t.second.uid,
+    });
+  };
+
+  it.each([
+    {
+      reader: "current user",
+      read: (t: App) => t.logic.getCurrentUser(),
+      answer: (t: App) => t.second.uid,
+    },
+    {
+      reader: "boot bundle",
+      read: async (t: App) =>
+        (await t.logic.hydrateCurrentUserBootBundle())?.user ?? null,
+      answer: () => undefined,
+    },
+    {
+      reader: "onboarding path",
+      read: async (t: App) => {
+        const path = createInitialOnboardingPath();
+        await t.logic.updateCachedCurrentUserOnboardingPath(path);
+        return null;
+      },
+      answer: () => undefined,
+    },
+  ])(
+    "does not restore the old profile for the $reader",
+    async ({ read, answer }) => {
+      const t = await setup();
+      await t.signIn(t.first);
+      await t.profileCache.set({ user: t.firstUser });
+      await t.logic.initialize();
+      const restore = t.holdProfileRestore();
+      const result = read(t);
+      await restore.reached;
+      await t.changeAccount();
+      restore.release();
+      expect((await result)?.id).toBe(answer(t));
+      await expectSecondAccount(t);
+    },
+  );
+
+  it("does not store the old profile after an X bot claim", async () => {
+    const t = await setup();
+    await t.signIn(t.first);
+    await t.logic.initialize();
+    t.outside.server.functionResults["claim-twitter-bot-account"] = {
+      claimed: true,
+    };
+    const profile = t.holdNext(PROFILE);
+    const claim = t.logic.claimTwitterBotAccount({});
+    await profile.reached;
+    await t.changeAccount();
+    profile.release();
+    await expect(claim).resolves.toEqual({ claimed: true });
+    await expectSecondAccount(t);
+  });
+
+  it("does not announce an old profile whose storage ends late", async () => {
+    const t = await setup();
+    await t.signIn(t.first);
+    await t.logic.initialize();
+    const store = t.holdProfileStore();
+    const claim = t.logic.claimTwitterBotAccount({});
+    await store.reached;
+    await t.changeAccount();
+    store.release();
+    await claim;
+    await expectSecondAccount(t);
+  });
+
+  it("does not claim an X bot for an account that signs in before the request", async () => {
+    const t = await setup();
+    await t.logic.initialize();
+    await t.signIn(t.first);
+    const { auth } = t.outside.deps.services;
+    const { getCurrentUser } = auth;
+    auth.getCurrentUser = async () => {
+      const user = await getCurrentUser();
+      await t.signIn(t.second);
+      return user;
+    };
+
+    await expect(t.logic.claimTwitterBotAccount({})).rejects.toThrow(
+      "Your account changed.",
+    );
+
+    expect(t.outside.trace.join()).not.toContain("claim-twitter-bot-account");
+  });
+
+  it("does not claim an X bot for an account that the page does not know yet", async () => {
+    const t = await setup();
+    await t.logic.initialize();
+    await t.signIn(t.second);
+
+    await expect(
+      t.logic.claimTwitterBotAccount({ expectedUserId: t.first.uid }),
+    ).rejects.toThrow("Your account changed.");
+
+    expect(t.outside.trace.join()).not.toContain("claim-twitter-bot-account");
+  });
+
+  it("ends an X sign-in when another account signs in during the claim", async () => {
+    const t = await setup();
+    await t.logic.initialize();
+    t.outside.server.signInAs = t.first;
+    t.outside.server.completedProviderId = "twitter";
+    const release = t.outside.hold("function.claim-twitter-bot-account");
+    const signIn = expect(
+      t.logic.completeOAuthFromCallbackUrl("https://callback"),
+    ).rejects.toThrow("Your account changed.");
+    await vi.waitFor(() =>
+      expect(t.outside.trace.join()).toContain("claim-twitter-bot-account"),
+    );
+    await t.changeAccount();
+    const reads = t.readsOf(PROFILE);
+    release();
+    await signIn;
+    await expectSecondAccount(t);
+    expect(t.readsOf(PROFILE)).toBe(reads);
+  });
+});
+
 describe("AuthBackgroundLogic load of a deleted account", () => {
+  const SESSION_CHECK = "auth.authStateReady";
   const signedOut = {
     type: "authStateChanged",
     user: null,
@@ -210,9 +379,9 @@ describe("AuthBackgroundLogic load of a deleted account", () => {
     await t.signIn(t.first);
     await t.logic.initialize();
     await deleteFirstAccount(t);
-    const release = t.outside.hold("auth.signOut");
+    const release = t.outside.hold(SESSION_CHECK);
     const user = t.logic.getCurrentUser();
-    await vi.waitFor(() => expect(t.outside.trace).toContain("auth.signOut"));
+    await vi.waitFor(() => expect(t.outside.trace).toContain(SESSION_CHECK));
     t.outside.authListeners.send(null);
     release();
     await expect(user).resolves.toBeNull();
@@ -224,13 +393,12 @@ describe("AuthBackgroundLogic load of a deleted account", () => {
     await t.signIn(t.first);
     await t.logic.initialize();
     await deleteFirstAccount(t);
-    const removal = t.holdProfileRemoval();
+    const release = t.outside.hold(SESSION_CHECK);
     const user = Promise.allSettled([t.logic.getCurrentUser()]);
-    await removal.reached;
+    await vi.waitFor(() => expect(t.outside.trace).toContain(SESSION_CHECK));
     await t.logic.cleanup();
-    removal.release();
+    release();
     await user;
-    expect(t.outside.trace).toContain("auth.signOut");
     expect(t.outside.server.authUser).toBeNull();
   });
 
@@ -239,14 +407,13 @@ describe("AuthBackgroundLogic load of a deleted account", () => {
     await t.signIn(t.first);
     await t.logic.initialize();
     await deleteFirstAccount(t);
-    const removal = t.holdProfileRemoval();
+    const release = t.outside.hold(SESSION_CHECK);
     const old = Promise.allSettled([t.logic.getCurrentUser()]);
-    await removal.reached;
+    await vi.waitFor(() => expect(t.outside.trace).toContain(SESSION_CHECK));
     await t.logic.cleanup();
     await t.signIn(t.second);
-    removal.release();
+    release();
     await old;
-    expect(t.outside.trace).not.toContain("auth.signOut");
     expect(t.outside.server.authUser?.uid).toBe(t.second.uid);
   });
 
@@ -255,16 +422,49 @@ describe("AuthBackgroundLogic load of a deleted account", () => {
     await t.signIn(t.first);
     await t.logic.initialize();
     await deleteFirstAccount(t);
-    const removal = t.holdProfileRemoval();
+    const release = t.outside.hold(SESSION_CHECK);
     const old = t.logic.getCurrentUser();
-    await removal.reached;
+    await vi.waitFor(() => expect(t.outside.trace).toContain(SESSION_CHECK));
     await t.signIn(t.second);
     t.outside.authListeners.send(t.second);
-    removal.release();
+    release();
     await expect(old).resolves.toBeNull();
     await vi.waitFor(async () =>
       expect(await t.storedUserId()).toBe(t.second.uid),
     );
-    expect(t.outside.trace).not.toContain("auth.signOut");
+    expect(t.outside.server.authUser?.uid).toBe(t.second.uid);
+  });
+
+  it.each(["hydrateCurrentUserProfile", "refreshCurrentUser"] as const)(
+    "%s stops the profile request of the account that signs out",
+    async (method) => {
+      const t = await setup();
+      await t.signIn(t.first);
+      await t.logic.initialize();
+      const gate = t.holdNext(PROFILE);
+      const read = t.logic[method]();
+      const request = await gate.reached;
+      await t.signIn(t.second);
+      t.outside.authListeners.send(t.second);
+      await vi.waitFor(() => expect(request.signal.aborted).toBe(true));
+      await read;
+      await vi.waitFor(async () =>
+        expect(await t.storedUserId()).toBe(t.second.uid),
+      );
+      expect(t.outside.trace.join()).not.toContain("log.warn");
+    },
+  );
+
+  it("stops the handle request when the module closes", async () => {
+    const t = await setup();
+    await t.signIn(t.first);
+    const gate = t.holdNext("memex_get_current_user_memex_handle");
+    const handle = expect(
+      t.logic.getCurrentUserMemexHandle(),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const request = await gate.reached;
+    await t.logic.cleanup();
+    await handle;
+    expect(request.signal.aborted).toBe(true);
   });
 });

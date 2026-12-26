@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Json } from "@app/common/features/core/database/database.types";
 import type { BackendLogicProps } from "~/features/core/handlers/types";
@@ -138,20 +139,22 @@ export class McpClientSourcesLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async listActiveClientSourcesForUser(
+  listActiveClientSourcesForUser(
     userId: string,
-  ): Promise<McpOAuthClientSource[]> {
-    const clients =
-      await this.deps.storage.mcpServer.listActiveClientsForUser(userId);
-    return clients.map((client) =>
-      inferMcpOAuthClientSource({
-        kind: inferMcpOAuthAgentKind({
-          clientName: client.client_name,
-          redirectUris: client.redirect_uris,
-        }),
-        clientName: client.client_name,
-        clientMetadata: client.metadata,
-      }),
+  ): Effect.Effect<McpOAuthClientSource[], unknown> {
+    return this.deps.storage.mcpServer.listActiveClientsForUser(userId).pipe(
+      Effect.map((clients) =>
+        clients.map((client) =>
+          inferMcpOAuthClientSource({
+            kind: inferMcpOAuthAgentKind({
+              clientName: client.client_name,
+              redirectUris: client.redirect_uris,
+            }),
+            clientName: client.client_name,
+            clientMetadata: client.metadata,
+          }),
+        ),
+      ),
     );
   }
 }

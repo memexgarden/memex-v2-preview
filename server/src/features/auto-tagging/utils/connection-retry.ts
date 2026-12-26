@@ -1,11 +1,12 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   AutoTaggingFailedStageRow,
   AutoTaggingOutcomeRow,
 } from "../storage/auto-tagging-storage";
+import { BACKFILL_QUEUE_SOURCE } from "./auto-tagging-storage-helpers";
 import { enqueueAutoTaggingBackfillForContentEntities } from "./backfill";
-
-const BACKFILL_QUEUE_SOURCE = "auto-tagging-backfill";
+import { retryUnstartedBackfillItems } from "./unstarted-retry";
 
 /**
  * Provider runtime messages for a task that found no usable connected
@@ -101,112 +102,75 @@ function selectRetryContentEntityIds(params: {
 
 /**
  * Re-runs auto-tagging, through the backfill queue, for the user's items
- * whose auto-tagging failed because no connected account could run it.
+ * whose auto-tagging failed because no connected account could run it, and
+ * for backfill items whose workers did not start.
  * Does nothing while the user has no connected account.
  */
-export async function retryConnectionFailedAutoTagging(
-  input: {
-    userId: string;
-    /** Only failures that finished at or after this time. */
-    failedSince?: string;
-    dryRun?: boolean;
-  },
+export function retryConnectionFailedAutoTagging(
+  { userId }: { userId: string },
   deps: FunctionHandlerDeps,
-): Promise<ConnectionRetryUserResult> {
+): Effect.Effect<ConnectionRetryUserResult, unknown> {
   const storage = deps.storage.autoTagging;
-  const result: ConnectionRetryUserResult = {
-    userId: input.userId,
-    connectedAt: null,
-    retryContentEntityIds: [],
-    ruleCount: 0,
-    eligibleCount: 0,
-    queuedCount: 0,
-    updatedCount: 0,
-    skippedAlreadyTaggedCount: 0,
-  };
+  return Effect.gen(function* () {
+    const result: ConnectionRetryUserResult = {
+      userId,
+      connectedAt: null,
+      retryContentEntityIds: [],
+      ruleCount: 0,
+      eligibleCount: 0,
+      queuedCount: 0,
+      updatedCount: 0,
+      skippedAlreadyTaggedCount: 0,
+    };
 
-  const connections = await storage.listConnectedAiRuntimeConnections({
-    userId: input.userId,
-  });
-  const connectedAt = connections
-    .map((connection) => connection.connectedAt)
-    .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
-  if (!connectedAt) {
-    return result;
-  }
-  result.connectedAt = connectedAt;
+    const connections = yield* storage.listConnectedAiRuntimeConnections({
+      userId,
+    });
+    const connectedAt = connections
+      .map((connection) => connection.connectedAt)
+      .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+    if (!connectedAt) {
+      return result;
+    }
+    result.connectedAt = connectedAt;
 
-  const failedContentEntityIds = [
-    ...new Set(
-      (
-        await storage.listFailedAutoTaggingRows({
-          userId: input.userId,
-          failedSince: input.failedSince,
-        })
-      )
-        .filter(isConnectionUnavailableFailure)
-        .map((row) => row.contentEntityId),
-    ),
-  ];
-  if (failedContentEntityIds.length === 0) {
-    return result;
-  }
-
-  result.retryContentEntityIds = selectRetryContentEntityIds({
-    outcomes: await storage.listAutoTaggingOutcomeRows({
-      userId: input.userId,
-      contentEntityIds: failedContentEntityIds,
-    }),
-    connectedAt,
-  });
-  return {
-    ...result,
-    ...(await enqueueAutoTaggingBackfillForContentEntities({
-      deps,
-      userId: input.userId,
-      contentEntityIds: result.retryContentEntityIds,
-      dryRun: input.dryRun,
-    })),
-  };
-}
-
-/**
- * Runs `retryConnectionFailedAutoTagging` for every user with a connected
- * account (validated at or after `connectedSince`, when given).
- */
-export async function retryConnectionFailedAutoTaggingAfterReconnect(
-  input: {
-    connectedSince?: string;
-    userId?: string;
-    failedSince?: string;
-    dryRun?: boolean;
-  },
-  deps: FunctionHandlerDeps,
-): Promise<{ users: ConnectionRetryUserResult[] }> {
-  const storage = deps.storage.autoTagging;
-  const userIds = [
-    ...new Set(
-      (
-        await storage.listConnectedAiRuntimeConnections({
-          userId: input.userId,
-          connectedSince: input.connectedSince,
-        })
-      ).map((connection) => connection.userId),
-    ),
-  ];
-
-  const users: ConnectionRetryUserResult[] = [];
-  for (const userId of userIds) {
-    users.push(
-      await retryConnectionFailedAutoTagging(
-        {
-          userId,
-          failedSince: input.failedSince,
-          dryRun: input.dryRun,
-        },
-        deps,
+    const failedRows = yield* storage.listFailedAutoTaggingRows({ userId });
+    const failedContentEntityIds = [
+      ...new Set(
+        failedRows
+          .filter(isConnectionUnavailableFailure)
+          .map((row) => row.contentEntityId),
       ),
-    );
-  }
-  return { users };
+    ];
+    result.retryContentEntityIds = selectRetryContentEntityIds({
+      outcomes: yield* storage.listAutoTaggingOutcomeRows({
+        userId,
+        contentEntityIds: failedContentEntityIds,
+      }),
+      connectedAt,
+    });
+    const queued = yield* enqueueAutoTaggingBackfillForContentEntities({
+      deps,
+      userId,
+      contentEntityIds: result.retryContentEntityIds,
+    });
+    // The call above queued its pages for every rule. A start that failed
+    // there waits for the next retry.
+    const queuedPageIds = new Set(result.retryContentEntityIds);
+    const unstartedItems = yield* storage.listUnstartedBackfillItems({
+      userId,
+    });
+    const retried = yield* retryUnstartedBackfillItems({
+      deps,
+      userId,
+      items: unstartedItems.filter(
+        (item) => !queuedPageIds.has(item.contentEntityId),
+      ),
+    });
+    return {
+      ...result,
+      ...queued,
+      queuedCount: queued.queuedCount + retried.queuedCount,
+    };
+  });
 }

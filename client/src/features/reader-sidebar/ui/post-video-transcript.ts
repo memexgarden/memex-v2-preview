@@ -134,12 +134,14 @@ function selectPageVideoEffect(
   deps: PostVideoContentTranscriptDeps,
   findVideo: () => HTMLVideoElement | null,
 ): Effect.Effect<void, unknown> {
+  const { signal } = deps;
   return Effect.try({
     try: () => deps.setActivePageVideoElement(findVideo()),
     catch: (error) => error,
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
+        if (signal.aborted) return;
         deps.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -314,7 +316,7 @@ function loadPostVideoTranscriptEffect(
   });
 }
 
-/** Saves the post and reports a failure while the reader is open. */
+/** Saves the post and reports a failure, also after the reader closes. */
 function savePostEffect(
   {
     pageInteractions,
@@ -341,9 +343,7 @@ function savePostEffect(
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
-        if (signal.aborted) {
-          return;
-        }
+        // The save finishes after the reader closes, so report it also then.
         errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -352,7 +352,7 @@ function savePostEffect(
             errorClass: "red",
           },
         });
-        if (!isFailureShownInPanel()) {
+        if (!signal.aborted && !isFailureShownInPanel()) {
           getEvents().emitDetached({
             type: "showError",
             errorCategory: "red",

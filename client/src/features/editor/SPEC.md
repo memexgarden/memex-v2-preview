@@ -103,8 +103,7 @@ Serialization
 Imperative API (MemexEditorRef)
 
 - Exposes focus, add mention, append content, clear, confirm, cancel, blur,
-  get JSON/HTML, insert image from base64, cursor-aware structured insertion,
-  and animation control.
+  get JSON/HTML, cursor-aware structured insertion and animation control.
 
 Extensions (Runtime)
 

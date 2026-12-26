@@ -94,29 +94,32 @@ export class BackupSetupLogic extends Logic<Dependencies, State> {
           : { mode };
     const { publicOrigin } = this.currentInputs;
     return this.executeTask("save", () =>
-      Effect.gen({ self: this }, function* () {
-        const signal = this.signal;
-        const saved = yield* this.deps.features.saveBackupsEffect(
-          publicOrigin,
-          payload,
-        );
-        if (signal.aborted) return;
-        this.currentInputs.onSaved(saved);
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            this.deps.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "self-hosting:backups-save",
-                errorClass: "yellow",
-              },
-            });
-          }),
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const signal = this.signal;
+          const saved = yield* this.deps.features.saveBackupsEffect(
+            publicOrigin,
+            payload,
+          );
+          if (signal.aborted) return;
+          this.currentInputs.onSaved(saved);
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => this.reportFailedSave(error)),
+          ),
         ),
-        Effect.uninterruptible,
       ),
     );
   };
+
+  private reportFailedSave(error: unknown): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "self-hosting:backups-save",
+        errorClass: "yellow",
+      },
+    });
+  }
 }

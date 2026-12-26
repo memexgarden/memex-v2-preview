@@ -93,7 +93,7 @@ export function createWorkerFunctionDeps(input: {
   const storage = createBackendStorage({
     initDb: () => null,
     db: input.db,
-    ...createObjectStorageAccess(),
+    ...createObjectStorageAccess({ logger: services.logger }),
     getServerTimestamp,
   });
   const deps: FunctionHandlerDeps = {

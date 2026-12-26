@@ -1,10 +1,14 @@
+import type { Effect } from "effect";
 import type { WrapperDeps, WrapperOptions } from "@shared/wrapper.ts";
-import type { ClaimTwitterBotAccountInput } from "../types";
+import type {
+  ClaimTwitterBotAccountInput,
+  ClaimTwitterBotAccountResult,
+} from "../types";
 
-export async function claimTwitterBotAccount(
+export function claimTwitterBotAccount(
   payload: ClaimTwitterBotAccountInput,
   { twitterBotWorkflow, userId }: WrapperDeps,
-) {
+): Effect.Effect<ClaimTwitterBotAccountResult, unknown> {
   return twitterBotWorkflow.claimAccount({ payload, userId });
 }
 

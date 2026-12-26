@@ -1,16 +1,16 @@
-import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
+import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { ShortcutBindingOptions, ShortcutTriggerEvent } from "../types";
 import { SorensenKeyboardShortcutsService } from "./sorensen-keyboard-shortcuts-service";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 
-function buildKeyboardShortcutsTestServiceDeps(): ContentScriptServicesDeps {
+function buildKeyboardShortcutsTestServiceDeps(): UIServicesDeps {
   return {
     window,
     document,
     runtimeConfig: createAppRuntimeConfig(),
     webExtAPIs: {} as typeof chrome,
-    bgModules: {} as ContentScriptServicesDeps["bgModules"],
+    bgModules: {} as UIServicesDeps["bgModules"],
     getServices: () => {
       throw new Error(
         "KeyboardShortcutsTestService default deps do not provide services",
@@ -20,9 +20,7 @@ function buildKeyboardShortcutsTestServiceDeps(): ContentScriptServicesDeps {
 }
 
 export class KeyboardShortcutsTestService extends SorensenKeyboardShortcutsService {
-  constructor(
-    deps: ContentScriptServicesDeps = buildKeyboardShortcutsTestServiceDeps(),
-  ) {
+  constructor(deps: UIServicesDeps = buildKeyboardShortcutsTestServiceDeps()) {
     super(deps);
   }
 

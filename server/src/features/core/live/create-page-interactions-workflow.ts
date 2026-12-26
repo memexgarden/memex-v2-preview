@@ -1,7 +1,6 @@
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import type { createJevBoundary } from "./create-jev-evaluator";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { getEnv } from "~/features/core/utils/env";
 import { listAvailableTags } from "~/features/agent-actions/utils/tags";
 import {
@@ -22,11 +21,13 @@ import {
   loadContentProcessingRequest,
   markContentProcessingPipelineCompleted,
   markContentProcessingStageCompleted,
+  markContentProcessingStageFailed,
   markContentProcessingStageFailedAndContinue,
   markContentProcessingStageRunning,
   markContentProcessingStageSkipped,
   patchContentProcessingResult,
 } from "~/features/content-processing/utils/processing-requests";
+import { endOldContentProcessingRequests } from "~/features/content-processing/utils/end-old-requests";
 import { waitForContentProcessingStage } from "~/features/content-processing/utils/wait-for-content-processing-stage";
 import {
   createContentProcessingRequest,
@@ -125,11 +126,13 @@ export function createPageInteractionsWorkflow({
     contentProcessing: {
       createContentProcessingRequest,
       createQueuedContentProcessingChild,
+      endOldContentProcessingRequests,
       failCurrentContentProcessingStage,
       findActiveContentProcessingRequestForContentEntity,
       loadContentProcessingRequest,
       markContentProcessingPipelineCompleted,
       markContentProcessingStageCompleted,
+      markContentProcessingStageFailed,
       markContentProcessingStageFailedAndContinue,
       markContentProcessingStageRunning,
       markContentProcessingStageSkipped,
@@ -181,8 +184,6 @@ export function createPageInteractionsWorkflow({
           ...input,
           deps: { storage, userId: input.userId },
         }),
-      completeStage: (input) =>
-        markContentProcessingStageCompleted({ ...input, deps }),
     }),
     enrichment: new SaveContentEnrichmentLogic({
       logger: services.logger,
@@ -211,6 +212,9 @@ export function createPageInteractionsWorkflow({
       },
       failCurrentStage: (input) =>
         failCurrentContentProcessingStage({ ...input, deps }),
+      hasFailedIndexing: async (requestId) =>
+        (await loadContentProcessingRequest({ deps, requestId }))
+          ?.indexing_status === "failed",
       isPendingError: (error) => error instanceof ContentProcessingPendingError,
     }),
     urlSave: new BuildSavePayloadFromUrlInputLogic(deps),
@@ -237,8 +241,7 @@ export function createPageInteractionsWorkflow({
     buildRequiredSocialIdentitySearchChunks,
     hasRequiredSocialIdentitySearchChunks,
     indexContent,
-    listAvailableTags: (input, deps) =>
-      runBoundaryEffect(listAvailableTags(input, deps)),
+    listAvailableTags,
     saveContentBatch,
     materializeCanonicalChunks,
     signedStorageUrlConfig: {

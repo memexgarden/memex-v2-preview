@@ -1,3 +1,4 @@
+import { Cause, Effect } from "effect";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SubscriptionAuthCeremony } from "../utils/subscription-auth-coordinator";
@@ -7,15 +8,17 @@ import type {
 } from "../types";
 import type { EncryptedValue } from "../../core/utils/encryption";
 import { getBearerToken, writeJson } from "../../core/utils/http";
-import {
-  assertLoginCanStart,
-  makeRoomForUnstartedLogin,
-} from "../utils/login-capacity";
+import { makeRoomForUnstartedLogin } from "../utils/login-capacity";
 import {
   PendingLoginBridge,
   type ClaimDependencies,
 } from "./pending-login-bridge";
 import { resolveLoginUiUrl } from "../utils/login-ui-url";
+import { readLoginForm } from "../utils/read-login-form";
+import {
+  startLogin,
+  type LoginCeremonyDependencies,
+} from "../utils/start-login";
 
 export const CHATGPT_IDENTITY_PROVIDER = "custom:memex-chatgpt";
 const TTL = 15 * 60_000;
@@ -40,7 +43,10 @@ interface Login {
   accessHash?: string;
 }
 
-interface Dependencies extends ClaimDependencies<ChatgptIdentity> {
+interface Dependencies
+  extends
+    ClaimDependencies<ChatgptIdentity>,
+    LoginCeremonyDependencies<"codex"> {
   origin: string;
   uiUrl: string;
   allowedUiUrls: string[];
@@ -48,16 +54,8 @@ interface Dependencies extends ClaimDependencies<ChatgptIdentity> {
   additionalCallbackUrls?: readonly string[];
   clientId: string;
   clientSecret: string;
-  start: (params: {
-    userId: string;
-    provider: "codex";
-    displayName: string;
-    onCredentials: (credential: string) => Promise<void>;
-  }) => Promise<SubscriptionAuthCeremony>;
   get: (userId: string, ceremonyId: string) => SubscriptionAuthCeremony;
-  cancel: (userId: string, ceremonyId: string) => void;
-  verify: ChatgptIdentityServiceInterface["verifyFreshLogin"];
-  encrypt: (credential: string) => EncryptedValue;
+  verify: ChatgptIdentityServiceInterface["verifyLogin"];
 }
 
 /** A confidential OAuth client for Memex Auth, backed by server-owned Codex logins.
@@ -84,42 +82,64 @@ export class ChatgptLoginBridge {
       throw new Error("Invalid ChatGPT login bridge configuration");
   }
 
-  async claimForUser(userId: string): Promise<void> {
-    this.prune();
-    await this.pending.claimForUser(userId, this.deps);
+  claimForUser(userId: string): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      this.prune();
+      return this.pending.claimForUser(userId, this.deps);
+    });
   }
 
-  async handle(
+  handle(
     request: IncomingMessage,
     response: ServerResponse,
-  ): Promise<boolean> {
-    const url = new URL(request.url ?? "/", this.deps.origin);
-    if (!url.pathname.startsWith("/identity/chatgpt/")) return false;
-    this.prune();
-    response.setHeader("Cache-Control", "no-store");
-    response.setHeader("Referrer-Policy", "no-referrer");
-    response.setHeader("X-Content-Type-Options", "nosniff");
-    response.setHeader(
-      "Content-Security-Policy",
-      "default-src 'none'; frame-ancestors 'none'",
-    );
-    const activeLogin = this.logins.get(url.searchParams.get("id") ?? "");
-    const uiOrigin = new URL(activeLogin?.uiUrl ?? this.deps.uiUrl).origin;
-    if (request.headers.origin === uiOrigin) {
-      response.setHeader("Access-Control-Allow-Origin", uiOrigin);
-      response.setHeader("Vary", "Origin");
+  ): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const url = new URL(request.url ?? "/", this.deps.origin);
+      if (!url.pathname.startsWith("/identity/chatgpt/")) return false;
+      this.prune();
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Referrer-Policy", "no-referrer");
+      response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader(
-        "Access-Control-Allow-Headers",
-        "Authorization, Content-Type",
+        "Content-Security-Policy",
+        "default-src 'none'; frame-ancestors 'none'",
       );
-      response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    }
-    if (request.method === "OPTIONS") {
-      response.writeHead(request.headers.origin === uiOrigin ? 204 : 403);
-      response.end();
+      const activeLogin = this.logins.get(url.searchParams.get("id") ?? "");
+      const uiOrigin = new URL(activeLogin?.uiUrl ?? this.deps.uiUrl).origin;
+      if (request.headers.origin === uiOrigin) {
+        response.setHeader("Access-Control-Allow-Origin", uiOrigin);
+        response.setHeader("Vary", "Origin");
+        response.setHeader(
+          "Access-Control-Allow-Headers",
+          "Authorization, Content-Type",
+        );
+        response.setHeader(
+          "Access-Control-Allow-Methods",
+          "GET, POST, OPTIONS",
+        );
+      }
+      if (request.method === "OPTIONS") {
+        response.writeHead(request.headers.origin === uiOrigin ? 204 : 403);
+        response.end();
+        return true;
+      }
+      yield* this.answer({ request, response, url, uiOrigin });
       return true;
-    }
-    try {
+    });
+  }
+
+  private answer({
+    request,
+    response,
+    url,
+    uiOrigin,
+  }: {
+    request: IncomingMessage;
+    response: ServerResponse;
+    url: URL;
+    uiOrigin: string;
+  }): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
       if (request.method === "GET" && url.pathname.endsWith("/authorize")) {
         const p = url.searchParams;
         const callbackUrl = p.get("redirect_uri");
@@ -134,7 +154,7 @@ export class ChatgptLoginBridge {
           p.get("code_challenge_method") !== "S256" ||
           !/^[A-Za-z0-9_-]{43}$/.test(p.get("code_challenge") ?? "")
         ) {
-          throw new Error("Invalid authorization request");
+          return yield* Effect.fail(new Error("Invalid authorization request"));
         }
         makeRoomForUnstartedLogin(this.logins);
         const login: Login = {
@@ -172,48 +192,31 @@ export class ChatgptLoginBridge {
           (request.headers.origin !== undefined &&
             request.headers.origin !== uiOrigin)
         ) {
-          throw new Error(
-            "Login expired or belongs to another browser. Start again from Memex.",
+          return yield* Effect.fail(
+            new Error(
+              "Login expired or belongs to another browser. Start again from Memex.",
+            ),
           );
         }
         if (request.method === "POST") {
-          const form = await this.readForm(request);
+          const form = yield* readLoginForm(request);
           if (form.get("action") === "cancel") {
             if (login.ceremony?.id)
               this.deps.cancel(login.id, login.ceremony.id);
             this.pending.remove(login);
             this.logins.delete(login.id);
             writeJson(response, 200, { cancelled: true });
-            return true;
+            return;
           }
           if (form.get("action") === "start" && !login.ceremony) {
-            assertLoginCanStart(this.logins);
-            // Mark as starting before awaiting, to prevent duplicate CLI processes.
             const startedAt = Date.now();
-            login.ceremony = {
-              id: "",
-              userId: login.id,
-              provider: "codex",
-              status: "pending",
-              createdAt: "",
-              updatedAt: "",
-              expiresAt: "",
-            };
-            const start = this.deps.start({
-              userId: login.id,
+            yield* startLogin({
+              deps: this.deps,
+              logins: this.logins,
+              login,
               provider: "codex",
               displayName: "ChatGPT",
-              onCredentials: async (credential) => {
-                const identity = await this.deps.verify(credential, startedAt);
-                if (login.expiresAt <= Date.now() || !this.logins.has(login.id))
-                  throw new Error("Login expired");
-                login.identity = identity;
-                login.credential = this.deps.encrypt(credential);
-              },
-            });
-            login.ceremony = await start.catch((error: unknown) => {
-              login.ceremony = undefined;
-              throw error;
+              verify: (credential) => this.deps.verify(credential, startedAt),
             });
           } else if (form.get("action") === "start" && login.ceremony) {
             // Resuming the UI must not launch a second CLI process.
@@ -231,8 +234,8 @@ export class ChatgptLoginBridge {
             writeJson(response, 200, {
               redirect: callback.toString(),
             });
-            return true;
-          } else throw new Error("Invalid login action");
+            return;
+          } else return yield* Effect.fail(new Error("Invalid login action"));
         }
         const ceremony = login.ceremony?.id
           ? this.deps.get(login.id, login.ceremony.id)
@@ -242,7 +245,9 @@ export class ChatgptLoginBridge {
           verificationUrl &&
           new URL(verificationUrl).origin !== "https://auth.openai.com"
         )
-          throw new Error("Unexpected ChatGPT login destination");
+          return yield* Effect.fail(
+            new Error("Unexpected ChatGPT login destination"),
+          );
         writeJson(response, 200, {
           status: ceremony?.status ?? "pending",
           verificationUrl,
@@ -250,7 +255,7 @@ export class ChatgptLoginBridge {
           error: ceremony?.error,
         });
       } else if (request.method === "POST" && url.pathname.endsWith("/token")) {
-        const form = await this.readForm(request);
+        const form = yield* readLoginForm(request);
         const basic = request.headers.authorization?.startsWith("Basic ")
           ? Buffer.from(request.headers.authorization.slice(6), "base64")
               .toString()
@@ -275,7 +280,7 @@ export class ChatgptLoginBridge {
           !/^[A-Za-z0-9._~-]{43,128}$/.test(form.get("code_verifier") ?? "") ||
           !equal(hash(form.get("code_verifier")!), login.challenge)
         )
-          throw new Error("Invalid token exchange");
+          return yield* Effect.fail(new Error("Invalid token exchange"));
         login.codeHash = undefined;
         const token = randomSecret();
         login.accessHash = hash(token);
@@ -292,7 +297,8 @@ export class ChatgptLoginBridge {
         const login = [...this.logins.values()].find(
           (entry) => entry.accessHash === hash(getBearerToken(request)),
         );
-        if (!login?.identity) throw new Error("Invalid identity access token");
+        if (!login?.identity)
+          return yield* Effect.fail(new Error("Invalid identity access token"));
         const verifiedEmail = login.identity.emailVerified
           ? login.identity.email
           : null;
@@ -309,14 +315,19 @@ export class ChatgptLoginBridge {
         response.writeHead(404);
         response.end();
       }
-    } catch (error) {
-      writeJson(response, 400, {
-        error: "invalid_request",
-        error_description:
-          error instanceof Error ? error.message : "Login failed",
-      });
-    }
-    return true;
+    }).pipe(
+      // Includes the errors that a called function throws.
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          writeJson(response, 400, {
+            error: "invalid_request",
+            error_description:
+              error instanceof Error ? error.message : "Login failed",
+          });
+        }),
+      ),
+    );
   }
 
   private prune(): void {
@@ -326,20 +337,5 @@ export class ChatgptLoginBridge {
       this.pending.remove(login);
       this.logins.delete(id);
     }
-  }
-
-  private async readForm(request: IncomingMessage): Promise<URLSearchParams> {
-    if (
-      !request.headers["content-type"]?.startsWith(
-        "application/x-www-form-urlencoded",
-      )
-    )
-      throw new Error("Expected form data");
-    let body = "";
-    for await (const chunk of request) {
-      body += chunk.toString();
-      if (body.length > 8192) throw new Error("Request too large");
-    }
-    return new URLSearchParams(body);
   }
 }

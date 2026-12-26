@@ -4,6 +4,7 @@ import type {
   RpcTransport,
   RpcRequest,
   RpcEvent,
+  RpcRuntimeEvents,
   RegisteredModule,
 } from "../../types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -23,8 +24,9 @@ import {
 import { createWebExtensionRpcServerListener } from "./web-extension-server";
 
 const DEFAULT_TIMEOUT_MS = 30000;
+const INVALIDATED_CONTEXT_MESSAGE = "extension context invalidated";
 const FATAL_RUNTIME_CHANNEL_ERROR_PATTERNS = [
-  "extension context invalidated",
+  INVALIDATED_CONTEXT_MESSAGE,
   "receiving end does not exist",
   MISSING_RECEIVER_MESSAGE,
   "message port closed",
@@ -46,6 +48,8 @@ export function isFatalRpcRuntimeChannelError(error: unknown): boolean {
 export interface WebExtensionRpcTransportOptions {
   defaultTimeoutMs?: number;
   enableFatalRuntimeChannelCircuitBreaker?: boolean;
+  /** The service worker holds these events from its first turn on. */
+  runtimeEvents?: RpcRuntimeEvents;
   onError?: (
     error: unknown,
     context: {
@@ -72,6 +76,10 @@ export class WebExtensionRpcTransport implements RpcTransport {
   >();
 
   constructor(private readonly options: WebExtensionRpcTransportOptions) {}
+
+  private get runtimeEvents() {
+    return this.options.runtimeEvents ?? chrome.runtime;
+  }
 
   private trace(
     _phase: string,
@@ -104,11 +112,11 @@ export class WebExtensionRpcTransport implements RpcTransport {
     for (const abort of this.activeCalls) abort();
     for (const close of this.activeServers) close();
     if (this.onConnectListener) {
-      chrome.runtime.onConnect.removeListener(this.onConnectListener);
+      this.runtimeEvents.onConnect.removeListener(this.onConnectListener);
       this.onConnectListener = undefined;
     }
     for (const listener of this.onMessageListeners) {
-      chrome.runtime.onMessage.removeListener(listener);
+      this.runtimeEvents.onMessage.removeListener(listener);
     }
     this.onMessageListeners.clear();
     this.isListening = false;
@@ -162,7 +170,9 @@ export class WebExtensionRpcTransport implements RpcTransport {
       id,
       moduleName,
       methodName,
-      args,
+      // Chrome sends JSON, which turns undefined into null. Without the last
+      // undefined arguments, the method uses its own defaults.
+      args: args.slice(0, args.findLastIndex((arg) => arg !== undefined) + 1),
     };
     const maxRetries = options?.extraRetries ?? 3;
     const retryDelayMs = 1000;
@@ -227,7 +237,14 @@ export class WebExtensionRpcTransport implements RpcTransport {
         // Only a connection failure proves non-delivery after postMessage returns.
         const undelivered =
           !current?.sent || err instanceof RpcReceiverUnavailableError;
-        if (!undelivered || !transient || attempt >= maxRetries) {
+        const repeatable =
+          options?.repeatable === true &&
+          !isRpcResponseError(err) &&
+          !message.toLowerCase().includes(INVALIDATED_CONTEXT_MESSAGE);
+        if (
+          (!repeatable && (!undelivered || !transient)) ||
+          attempt >= maxRetries
+        ) {
           report(err);
           return yield* Effect.fail(err);
         }
@@ -305,19 +322,17 @@ export class WebExtensionRpcTransport implements RpcTransport {
       return undefined;
     };
 
-    chrome.runtime.onMessage.addListener(listener);
+    this.runtimeEvents.onMessage.addListener(listener);
     this.onMessageListeners.add(listener);
 
     return () => {
-      chrome.runtime.onMessage.removeListener(listener);
+      this.runtimeEvents.onMessage.removeListener(listener);
       this.onMessageListeners.delete(listener);
     };
   };
 
-  emit: RpcTransport["emit"] = async (moduleName, event, args) => {
-    if (this.shouldShortCircuitRuntimeChannel()) {
-      return;
-    }
+  emit: RpcTransport["emit"] = (moduleName, event, args) => {
+    if (this.shouldShortCircuitRuntimeChannel()) return Promise.resolve();
 
     const message: RpcEvent = {
       type: "RPC_EVENT",
@@ -325,33 +340,30 @@ export class WebExtensionRpcTransport implements RpcTransport {
       event,
       args,
     };
+    // A context that is not ready, or has no listener, misses the event.
+    const send = (work: () => Promise<unknown>) =>
+      Effect.ignore(Effect.tryPromise({ try: work, catch: (error) => error }));
 
-    const promises: Promise<unknown>[] = [];
-
-    // Essentially: if being run from BG, broadcast message to all content-scripts + other ext scripts
-    if (chrome.tabs) {
-      const tabs = await new Promise<chrome.tabs.Tab[]>((resolve) => {
-        chrome.tabs.query({}, resolve);
-      });
-      for (const tab of tabs) {
-        if (tab.id) {
-          promises.push(
-            chrome.tabs.sendMessage(tab.id, message).catch(() => {
-              // Ignore errors if content script is not ready
-              // TODO: Maybe there's a better way to handle this
-            }),
-          );
-        }
-      }
-    }
-
-    promises.push(
-      chrome.runtime.sendMessage(message).catch(() => {
-        // Ignore errors if no listeners
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        // The background also reaches the content scripts.
+        const tabs = chrome.tabs
+          ? yield* Effect.callback<chrome.tabs.Tab[] | undefined>((resume) => {
+              chrome.tabs.query({}, (found) => resume(Effect.succeed(found)));
+            })
+          : [];
+        const tabIds = (tabs ?? []).flatMap((tab) => tab.id || []);
+        yield* Effect.all(
+          [
+            ...tabIds.map((tabId) =>
+              send(() => chrome.tabs.sendMessage(tabId, message)),
+            ),
+            send(() => chrome.runtime.sendMessage(message)),
+          ],
+          { concurrency: "unbounded", discard: true },
+        );
       }),
     );
-
-    await Promise.allSettled(promises);
   };
 
   private setupListener() {
@@ -362,6 +374,6 @@ export class WebExtensionRpcTransport implements RpcTransport {
       trace: (phase, data) => this.trace(phase, data),
       onError: this.options.onError,
     });
-    chrome.runtime.onConnect.addListener(this.onConnectListener);
+    this.runtimeEvents.onConnect.addListener(this.onConnectListener);
   }
 }

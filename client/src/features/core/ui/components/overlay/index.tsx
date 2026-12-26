@@ -136,11 +136,12 @@ export function useOverlay(options: OverlayBindingOptions) {
     "hasAttribute" in state.portalContainer &&
     state.portalContainer.hasAttribute(MEMEX_POPOUT_PORTAL_ROOT_ATTRIBUTE);
   const isOpen = options.isOpen !== false && state.open;
-  // The coss drawer backdrop is `absolute inset-0` on iOS, so it takes the
-  // size of its portal. The origin portal below has no height, so a drawer
-  // gets a portal that covers the viewport, in every portal root. That
-  // portal takes taps only while the drawer is open.
-  const isViewportDrawerPortal = options.kind === "drawer";
+  // The coss backdrop of a drawer and of an alert dialog is `absolute
+  // inset-0` on iOS, so it takes the size of its portal. The origin portal
+  // below has no height, so both get a portal that covers the viewport, in
+  // every portal root. That portal takes taps only while they are open.
+  const isViewportPortal =
+    options.kind === "drawer" || options.kind === "alert-dialog";
   const modal =
     state.surface === "owned" &&
     ["dialog", "alert-dialog", "sheet", "drawer", "select"].includes(
@@ -163,7 +164,7 @@ export function useOverlay(options: OverlayBindingOptions) {
         : state.portalContainer,
       style: options.inline
         ? { display: "contents" as const }
-        : isViewportDrawerPortal
+        : isViewportPortal
           ? {
               position: "fixed" as const,
               inset: 0,

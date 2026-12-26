@@ -39,7 +39,8 @@ A tracked file has the name of a patient.
 
 // A `gh` that answers each GET, and each other call with an answer, from a
 // file, and writes down each call with its input. An answer with `fail` makes
-// the call fail, as an error of GitHub does.
+// the call fail, as an error of GitHub does. An answer with `sequence` gives
+// each call its next item, and the last item stays.
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -56,7 +57,12 @@ if (args[0] === "secret") {
   call = "GET " + args[args.length - 1];
 }
 fs.appendFileSync(process.env.FAKE_CALLS, JSON.stringify({ call, input }) + "\\n");
-const answer = JSON.parse(fs.readFileSync(process.env.FAKE_GH_ANSWERS, "utf8"))[call];
+let answer = JSON.parse(fs.readFileSync(process.env.FAKE_GH_ANSWERS, "utf8"))[call];
+if (answer?.sequence) {
+  const calls = fs.readFileSync(process.env.FAKE_CALLS, "utf8").split("\\n").filter(Boolean);
+  const earlier = calls.filter((line) => JSON.parse(line).call === call).length - 1;
+  answer = answer.sequence[Math.min(earlier, answer.sequence.length - 1)];
+}
 if (answer?.fail) {
   console.error(answer.fail);
   process.exit(1);
@@ -73,10 +79,28 @@ if (call.startsWith("GET ")) {
 }
 `;
 
+// A model gets only a few variables, so its fake reads the others from a file.
+const FAKE_SETTINGS = `const variables = Object.keys(process.env);
+Object.assign(process.env, JSON.parse(fs.readFileSync(__dirname + "/fake.json", "utf8")));`;
+/** Gives the FAKE_ variables of a test to the fake models. */
+export const writeFakeSettings = (
+  directory: string,
+  env: Record<string, string | undefined>,
+): Promise<void> =>
+  writeFile(
+    path.join(directory, "bin/fake.json"),
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(env).filter(([name]) => name.startsWith("FAKE_")),
+      ),
+    ),
+  );
+
 // A `claude` that prints FAKE_CLAUDE_OUTPUT, and writes down its arguments.
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const fs = require("node:fs");
-fs.appendFileSync(process.env.FAKE_CALLS, JSON.stringify({ call: "claude", args: process.argv.slice(2) }) + "\\n");
+${FAKE_SETTINGS}
+fs.appendFileSync(process.env.FAKE_CALLS, JSON.stringify({ call: "claude", args: process.argv.slice(2), cwd: process.cwd(), variables }) + "\\n");
 process.stdout.write(process.env.FAKE_CLAUDE_OUTPUT ?? "");
 process.exitCode = Number(process.env.FAKE_CLAUDE_STATUS ?? 0);
 `;
@@ -87,6 +111,7 @@ process.exitCode = Number(process.env.FAKE_CLAUDE_STATUS ?? 0);
 const FAKE_CODEX = `#!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
+${FAKE_SETTINGS}
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   process.stdout.write(process.env.FAKE_CODEX_HELP ?? "      --no-subagents\\n");
@@ -95,7 +120,8 @@ if (args.includes("--help")) {
 fs.appendFileSync(process.env.FAKE_CALLS, JSON.stringify({
   call: "codex",
   args,
-  hasLoginVariable: "CODEX_AUTH_JSON" in process.env,
+  cwd: process.cwd(),
+  variables,
   login: fs.readFileSync(path.join(process.env.CODEX_HOME, "auth.json"), "utf8"),
 }) + "\\n");
 if (process.env.FAKE_CODEX_LOGIN) {
@@ -227,6 +253,7 @@ export interface RunOptions {
   title?: string;
   body?: string;
   head?: string;
+  headRepository?: string;
   answers?: Record<string, unknown>;
   env?: Record<string, string | undefined>;
 }
@@ -236,7 +263,9 @@ export interface Call {
   call: string;
   input: string;
   args: string[];
-  hasLoginVariable: boolean;
+  cwd: string;
+  /** The names of the variables that a fake model got. */
+  variables: string[];
   login: string;
 }
 
@@ -259,6 +288,7 @@ export async function run({
   title = "Add the plan",
   body = "The plan of the work.",
   head = repo.head,
+  headRepository = REPOSITORY,
   answers = {},
   env = {},
 }: RunOptions): Promise<RunResult> {
@@ -284,33 +314,35 @@ export async function run({
         user: { login: author },
         labels: labels.map((name) => ({ name })),
         base: { sha: repo.base },
-        head: { sha: head },
+        head: { sha: head, repo: { full_name: headRepository } },
       },
     }),
   );
 
+  const environment = {
+    PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}`,
+    HOME: process.env.HOME,
+    GITHUB_EVENT_PATH: path.join(directory, "event.json"),
+    GITHUB_OUTPUT: path.join(directory, "outputs.txt"),
+    GITHUB_REPOSITORY: REPOSITORY,
+    RUNNER_TEMP: directory,
+    TEMPLATE_MAINTAINERS: "Owner, second-owner",
+    CLAUDE_MODEL: "opus",
+    CLAUDE_EFFORT: "high",
+    CODEX_MODEL: "gpt-test",
+    CODEX_EFFORT: "high",
+    FAKE_GH_ANSWERS: path.join(directory, "answers.json"),
+    FAKE_CALLS: path.join(directory, "calls.txt"),
+    ...env,
+  };
+  await writeFakeSettings(directory, environment);
   const result = spawnSync(
     process.execPath,
     ["scripts/agent-review.ts", command],
     {
       cwd: directory,
       encoding: "utf8",
-      env: {
-        PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}`,
-        HOME: process.env.HOME,
-        GITHUB_EVENT_PATH: path.join(directory, "event.json"),
-        GITHUB_OUTPUT: path.join(directory, "outputs.txt"),
-        GITHUB_REPOSITORY: REPOSITORY,
-        RUNNER_TEMP: directory,
-        TEMPLATE_MAINTAINERS: "Owner, second-owner",
-        CLAUDE_MODEL: "opus",
-        CLAUDE_EFFORT: "high",
-        CODEX_MODEL: "gpt-test",
-        CODEX_EFFORT: "high",
-        FAKE_GH_ANSWERS: path.join(directory, "answers.json"),
-        FAKE_CALLS: path.join(directory, "calls.txt"),
-        ...env,
-      },
+      env: environment,
     },
   );
   const outputs = Object.fromEntries(

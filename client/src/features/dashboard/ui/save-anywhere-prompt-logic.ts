@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
@@ -105,7 +106,7 @@ export class SaveAnywherePromptLogic extends Logic<
   /** The dashboard can mount before the signed-in user is known. */
   protected onInputsChange(previous: SaveAnywherePromptProps): void {
     if (previous.userId !== this.currentInputs.userId) {
-      this.markMobileAppSeenIfNeeded();
+      void this.markMobileAppSeenIfNeeded();
     }
   }
 
@@ -117,45 +118,67 @@ export class SaveAnywherePromptLogic extends Logic<
     this.signal.addEventListener("abort", () => clearTimeout(timeout), {
       once: true,
     });
-    this.markMobileAppSeenIfNeeded();
-    const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- This change only stops the failure log of a closed dashboard. Follow-up: memex-ey6t.
-    await this.executeTask("load", async () => {
-      try {
-        const dismissed = await this.deps.bgModules.settings.getLocalSetting(
+    void this.markMobileAppSeenIfNeeded();
+    await this.executeTask("load", () => this.loadDismissalEffect());
+  }
+
+  private loadDismissalEffect(): Effect.Effect<void, unknown> {
+    const { signal } = this;
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.bgModules.settings.getLocalSetting(
           DISMISSED_LOCAL_SETTING_KEY,
-        );
-        this.setState({ isDismissed: dismissed === true });
-      } catch (error) {
-        if (signal.aborted) throw error;
-        this.deps.services.logger.error(
-          "Failed to read the save-anywhere prompt state",
-          { error },
-        );
-        this.setState({ isDismissed: false });
-        throw error;
-      }
-    });
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((dismissed) =>
+        this.setState({ isDismissed: dismissed === true }),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.deps.services.logger.error(
+            "Failed to read the save-anywhere prompt state",
+            { error },
+          );
+          this.setState({ isDismissed: false });
+        }),
+      ),
+    );
   }
 
   dismiss = (): void => {
     this.setState({ isDismissed: true });
-    void this.executeTask("dismiss", async () => {
-      try {
-        await this.deps.bgModules.settings.setLocalSetting(
-          DISMISSED_LOCAL_SETTING_KEY,
-          true,
-        );
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure to save the user's dismissal is logged also after the dashboard closes.
-        this.deps.services.logger.error(
-          "Failed to hide the save-anywhere prompt",
-          { error },
-        );
-        throw error;
-      }
-    });
+    void this.executeTask("dismiss", () =>
+      this.saveEffect({
+        save: () =>
+          this.deps.bgModules.settings.setLocalSetting(
+            DISMISSED_LOCAL_SETTING_KEY,
+            true,
+          ),
+        logFailure: (error) =>
+          this.deps.services.logger.error(
+            "Failed to hide the save-anywhere prompt",
+            { error },
+          ),
+      }),
+    );
   };
+
+  /** Rule W: a save and its failure log finish also after the dashboard closes. */
+  private saveEffect({
+    save,
+    logFailure,
+  }: {
+    save: () => Promise<void>;
+    logFailure: (error: unknown) => void;
+  }): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      Effect.tryPromise({ try: save, catch: (error) => error }).pipe(
+        Effect.tapError((error) => Effect.sync(() => logFailure(error))),
+      ),
+    );
+  }
 
   get isNativeMobileApp(): boolean {
     return getNativeHostEnvironment(this.deps.browserWindow) != null;
@@ -210,26 +233,30 @@ export class SaveAnywherePromptLogic extends Logic<
     this.deps.browserWindow.open(url, "_blank", "noopener,noreferrer");
   };
 
-  private markMobileAppSeenIfNeeded(): void {
+  private async markMobileAppSeenIfNeeded(): Promise<void> {
     const userId = this.currentInputs.userId;
     if (
       userId == null ||
       !this.isNativeMobileApp ||
+      this.state.mobileUsageState === "running" ||
       this.markedMobileAppSeenForUserId === userId
     ) {
       return;
     }
     this.markedMobileAppSeenForUserId = userId;
-    void this.executeTask("mobileUsage", async () => {
-      try {
-        await this.deps.bgModules.settings.markMobileAppSeen();
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure to save the mobile app usage is logged also after the dashboard closes.
-        this.deps.services.logger.error("Failed to record mobile app usage", {
-          error,
-        });
-        throw error;
-      }
-    });
+    await this.executeTask("mobileUsage", () =>
+      this.saveEffect({
+        save: () =>
+          this.deps.bgModules.settings.markMobileAppSeen({
+            expectedUserId: userId,
+          }),
+        logFailure: (error) =>
+          this.deps.services.logger.error("Failed to record mobile app usage", {
+            error,
+          }),
+      }),
+    );
+    // Another account can sign in during the save, and its mark waits for this one.
+    await this.markMobileAppSeenIfNeeded();
   }
 }

@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { FetchedPublicUrlContent, WebFetchFailedError } from "../types";
+import type { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 
 export interface PageInteractionsServiceInterface {
   fetchPdfSource(params: {
@@ -7,55 +8,45 @@ export interface PageInteractionsServiceInterface {
     rangeHeader: string | null;
     timeoutMs: number;
     maxResponseBytes: number;
-  }): Promise<Response>;
+  }): Effect.Effect<Response, PdfSourceFetchError>;
   fetchPublicUrlResponse(params: {
     url: string;
     headers: Record<string, string>;
     timeoutMs: number;
     ignoreConfiguredPrivateHosts?: boolean;
-  }): Promise<{ response: Response; bytes: Uint8Array }>;
-  fetchFeedCandidateResponse(
+  }): Effect.Effect<
+    { response: Response; bytes: Uint8Array },
+    WebFetchFailedError
+  >;
+  /** The text of a feed. A response that is not ok has no text. */
+  fetchFeedCandidate(
     feedUrl: string,
     method: "HEAD" | "GET",
-  ): Promise<Response>;
-  fetchFirecrawlWebContent(
-    url: string,
-    options?: { waitForMs?: number; maxAgeMs?: number },
-  ): Promise<FetchedPublicUrlContent>;
-  fetchRedirectResponse(url: string): Promise<Response>;
-}
-
-export interface FetchPageInteractionsServiceInterface extends Omit<
-  PageInteractionsServiceInterface,
-  "fetchFirecrawlWebContent"
-> {
+  ): Effect.Effect<{ ok: boolean; status: number; text: string }, unknown>;
   fetchFirecrawlWebContentEffect(
     url: string,
     options?: { waitForMs?: number; maxAgeMs?: number },
   ): Effect.Effect<FetchedPublicUrlContent, WebFetchFailedError>;
+  fetchRedirectResponse(url: string): Effect.Effect<Response, unknown>;
 }
 
 export type SaveContentBulkImportRunnerTriggerInput = {
-  parentRequestId?: string;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
+  parentRequestId: string;
 };
 
 export type MediaTranscriptionRunnerTriggerInput = {
-  requestIds?: string[];
-  contentEntityId?: string;
-  mediaIndex?: number;
-  claimBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
+  contentEntityId: string;
+  requestIds: string[];
 };
 
 export interface SaveContentBulkImportRunnerServiceInterface {
-  trigger(input?: SaveContentBulkImportRunnerTriggerInput): Promise<void>;
+  trigger(
+    input: SaveContentBulkImportRunnerTriggerInput,
+  ): Effect.Effect<void, unknown>;
 }
 
 export interface MediaTranscriptionRunnerServiceInterface {
-  trigger(input?: MediaTranscriptionRunnerTriggerInput): Promise<void>;
+  trigger(
+    input: MediaTranscriptionRunnerTriggerInput,
+  ): Effect.Effect<void, unknown>;
 }

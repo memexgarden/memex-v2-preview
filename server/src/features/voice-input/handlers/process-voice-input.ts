@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,
@@ -11,9 +12,9 @@ export const processVoiceInputOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function processVoiceInputFunction(
+export function processVoiceInputFunction(
   input: ProcessVoiceInputRequest,
   deps: FunctionHandlerDeps,
-): Promise<ProcessVoiceInputResult> {
+): Effect.Effect<ProcessVoiceInputResult, unknown> {
   return deps.voiceInputWorkflow.processVoiceInput(input, deps.userId);
 }

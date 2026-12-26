@@ -108,6 +108,38 @@ export class ExtensionHostPageObject {
     return this.selectedText();
   }
 
+  /**
+   * Selects from the last line above the first picture of the article to the
+   * first line below it by dragging the mouse, so the selection holds the
+   * picture. Waits for the picture first, because it moves the text below it.
+   */
+  async dragSelectAroundFirstPicture(): Promise<string> {
+    const picture = this.browser.locator("main p img").first();
+    await picture.scrollIntoView();
+    await this.browser.evaluate(async () => {
+      await document.querySelector<HTMLImageElement>("main p img")?.decode();
+      return true;
+    });
+    await picture.scrollIntoView();
+    const lines = await this.browser.evaluate(() => {
+      const block = document.querySelector("main p img")?.closest("p");
+      const above = block?.previousElementSibling?.getBoundingClientRect();
+      const below = block?.nextElementSibling?.getBoundingClientRect();
+      return above && below
+        ? { left: above.left, above: above.bottom - 8, below: below.top + 8 }
+        : null;
+    });
+    if (!lines) {
+      throw new Error("The picture has no text above and below it");
+    }
+    await this.browser.mouse.move(lines.left + 2, lines.above);
+    await this.browser.mouse.down();
+    await this.browser.mouse.move(lines.left + 100, lines.above + 2);
+    await this.browser.mouse.move(lines.left + 200, lines.below);
+    await this.browser.mouse.up();
+    return this.selectedText();
+  }
+
   /** The current text selection of the page. */
   async selectedText(): Promise<string> {
     return this.browser.evaluate(() => window.getSelection()?.toString() ?? "");
@@ -173,6 +205,28 @@ export class ExtensionHostPageObject {
       },
       { x, y },
     );
+  }
+
+  /**
+   * Presses Tab nine times from the last link in the footer of the website,
+   * which the extension's in-page UI follows, and names the controls in it
+   * that took the focus.
+   */
+  async tabStopsInMemex(): Promise<string[]> {
+    const footer = this.browser.locator("body").getByRole("contentinfo");
+    await footer.getByRole("link").last().focus();
+    const stops: string[] = [];
+    for (let press = 0; press < 9; press++) {
+      await this.browser.keyboard.press("Tab");
+      const name = await this.browser.evaluate(() => {
+        const host = document.activeElement;
+        if (host?.id !== "memex-in-page-ui-host") return null;
+        const control = host.shadowRoot?.activeElement;
+        return control?.ariaLabel ?? control?.textContent ?? "";
+      });
+      if (name !== null) stops.push(name);
+    }
+    return stops;
   }
 
   /** Clicks the first highlight mark whose text contains `text`. */

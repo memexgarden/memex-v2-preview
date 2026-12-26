@@ -3,6 +3,7 @@ import { isFetchTransportError } from "@/features/core/utils/is-fetch-transport-
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
+import { withoutPageSaves } from "./without-page-saves";
 
 export async function listFailedUrlInboxEntries(
   ctx: OperationContext,
@@ -41,17 +42,14 @@ const DELETE_RETRY_BASE_DELAY_MS = 500;
 
 function deleteFailedUrlInboxEntryEffect(
   ctx: OperationContext,
-  params: { id: string },
+  params: { id: string; expectedUserId?: string },
 ): Effect.Effect<void, unknown> {
   const entryId = params.id;
   return Effect.gen(function* () {
-    const userId = (yield* Effect.tryPromise({
-      try: () => ctx.deps.services.auth.getCurrentUser(),
+    const userId = yield* Effect.tryPromise({
+      try: () => requireCurrentUserId(ctx.deps, params.expectedUserId),
       catch: (error) => error,
-    }))?.uid;
-    if (!userId) {
-      return yield* Effect.fail(new Error("User ID is required"));
-    }
+    });
 
     yield* Effect.tryPromise({
       try: () =>
@@ -72,7 +70,7 @@ function deleteFailedUrlInboxEntryEffect(
 
 export async function deleteFailedUrlInboxEntry(
   ctx: OperationContext,
-  params: { id: string },
+  params: { id: string; expectedUserId?: string },
   options?: { signal?: AbortSignal },
 ): Promise<void> {
   const signal = options?.signal;
@@ -103,4 +101,32 @@ export async function deleteFailedUrlInboxEntryByNormalizedUrl(
       userId,
     },
   );
+}
+
+/** Stops this device from sending the failed save of a page again. */
+export function discardQueuedPageSaves(
+  ctx: OperationContext,
+  params: { normalizedUrl: string; expectedUserId?: string },
+): Promise<void> {
+  return Effect.runPromise(discardQueuedPageSavesEffect(ctx, params));
+}
+
+function discardQueuedPageSavesEffect(
+  { deps }: OperationContext,
+  {
+    normalizedUrl,
+    expectedUserId,
+  }: { normalizedUrl: string; expectedUserId?: string },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const userId = yield* Effect.tryPromise({
+      try: () => requireCurrentUserId(deps, expectedUserId),
+      catch: (error) => error,
+    });
+    yield* deps.storage.saveOutbox.rewriteContentSaves({
+      publicOrigin: deps.services.runtimeConfig.publicOrigin,
+      rewrite: (payload) => withoutPageSaves(payload, normalizedUrl),
+      userId,
+    });
+  });
 }

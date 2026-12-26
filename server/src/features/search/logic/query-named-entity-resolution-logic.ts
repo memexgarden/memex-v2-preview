@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { normalizeNamedEntityQueryMentions } from "@app/common/features/core/utils/search/named-entity-query-mentions";
 import {
   NAMED_ENTITY_QUERY_POLICY_VERSION,
@@ -18,10 +19,10 @@ import type {
 export type QueryNamedEntityResolutionDependencies = {
   findCandidates(
     mentions: NamedEntityQueryMention[],
-  ): Promise<QueryNamedEntityCandidate[]>;
+  ): Effect.Effect<QueryNamedEntityCandidate[], unknown>;
   resolveAmbiguities?(
     input: QueryNamedEntityAmbiguityInput,
-  ): Promise<QueryNamedEntityAmbiguityDecision[]>;
+  ): Effect.Effect<QueryNamedEntityAmbiguityDecision[], unknown>;
 };
 
 export type QueryNamedEntityResolutionResult = {
@@ -210,7 +211,7 @@ function addResolved(
 }
 
 /** Read-only query identity decisions; all candidate access is scope-aware storage. */
-export async function resolveQueryNamedEntities(
+export const resolveQueryNamedEntities = Effect.fnUntraced(function* (
   deps: QueryNamedEntityResolutionDependencies,
   input: {
     query: string;
@@ -218,7 +219,7 @@ export async function resolveQueryNamedEntities(
     allowModelResolution: boolean;
     anchorGroups?: SearchAnchorGroup[];
   },
-): Promise<QueryNamedEntityResolutionResult> {
+): Effect.fn.Return<QueryNamedEntityResolutionResult, unknown> {
   const startedAt = Date.now();
   const extracted = input.mentions !== undefined;
   const mentions = extracted
@@ -241,7 +242,7 @@ export async function resolveQueryNamedEntities(
     (mention) => mention.role !== "excluded",
   );
   const candidates =
-    activeMentions.length > 0 ? await deps.findCandidates(activeMentions) : [];
+    activeMentions.length > 0 ? yield* deps.findCandidates(activeMentions) : [];
   const ambiguityCases: QueryNamedEntityAmbiguityCase[] = [];
   for (const mention of mentions) {
     if (mention.role === "excluded") {
@@ -309,7 +310,7 @@ export async function resolveQueryNamedEntities(
     input.allowModelResolution &&
     deps.resolveAmbiguities &&
     ambiguityCases.length > 0
-      ? await deps.resolveAmbiguities({
+      ? yield* deps.resolveAmbiguities({
           query: input.query,
           cases: ambiguityCases,
         })
@@ -374,4 +375,4 @@ export async function resolveQueryNamedEntities(
   }
   result.durationMs = Date.now() - startedAt;
   return result;
-}
+});

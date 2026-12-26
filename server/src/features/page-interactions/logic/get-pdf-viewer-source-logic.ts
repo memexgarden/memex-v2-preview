@@ -24,9 +24,8 @@ function resolvePdfViewerSourceReadContext(
     const sharedResourceId = params.input.sharedResourceId?.trim();
     const publicToken = params.input.publicToken?.trim();
     if (publicToken) {
-      const sharedAccess = yield* read(() =>
-        params.resolvePublicSharedAccessContext(publicToken),
-      );
+      const sharedAccess =
+        yield* params.resolvePublicSharedAccessContext(publicToken);
       if (sharedAccess.resourceType !== "library_entry") {
         return yield* Effect.fail(
           new Error("Public token is not valid for PDF source access"),
@@ -41,13 +40,11 @@ function resolvePdfViewerSourceReadContext(
         );
       }
       if (
-        !(yield* read(() =>
-          params.isContentIdWithinSharedLibraryEntryReadScope({
-            rootContentEntityId: sharedAccess.rootContentEntityId,
-            rootContentType: sharedAccess.contentType,
-            requestedContentId: contentId,
-          }),
-        ))
+        !(yield* params.isContentIdWithinSharedLibraryEntryReadScope({
+          rootContentEntityId: sharedAccess.rootContentEntityId,
+          rootContentType: sharedAccess.contentType,
+          requestedContentId: contentId,
+        }))
       ) {
         return yield* Effect.fail(
           new Error("Requested content is outside the shared scope"),
@@ -61,9 +58,8 @@ function resolvePdfViewerSourceReadContext(
     }
 
     if (sharedResourceId) {
-      const sharedResource = yield* read(() =>
-        sharing.getSharedResourceById(sharedResourceId),
-      );
+      const sharedResource =
+        yield* sharing.getSharedResourceById(sharedResourceId);
       if (
         !sharedResource ||
         sharedResource.resource_type !== "library_entry" ||
@@ -78,12 +74,10 @@ function resolvePdfViewerSourceReadContext(
       const activeGrant =
         !userId || isOwner
           ? null
-          : yield* read(() =>
-              sharing.getActiveGrant({
-                sharedResourceId,
-                granteeUserId: userId,
-              }),
-            );
+          : yield* sharing.getActiveGrant({
+              sharedResourceId,
+              granteeUserId: userId,
+            });
       if (
         !isOwner &&
         !activeGrant &&
@@ -91,21 +85,17 @@ function resolvePdfViewerSourceReadContext(
       ) {
         return yield* Effect.fail(new Error("Shared library entry not found"));
       }
-      const contentEntity = yield* read(() =>
-        sharing.getShareableContentEntityById({
-          ownerUserId: sharedResource.owner_user_id,
-          contentEntityId: resourceId,
-        }),
-      );
+      const contentEntity = yield* sharing.getShareableContentEntityById({
+        ownerUserId: sharedResource.owner_user_id,
+        contentEntityId: resourceId,
+      });
       if (
         !contentEntity ||
-        !(yield* read(() =>
-          params.isContentIdWithinSharedLibraryEntryReadScope({
-            rootContentEntityId: contentEntity.id,
-            rootContentType: contentEntity.content_type,
-            requestedContentId: contentId,
-          }),
-        ))
+        !(yield* params.isContentIdWithinSharedLibraryEntryReadScope({
+          rootContentEntityId: contentEntity.id,
+          rootContentType: contentEntity.content_type,
+          requestedContentId: contentId,
+        }))
       ) {
         return yield* Effect.fail(
           new Error("Requested content is outside the shared scope"),

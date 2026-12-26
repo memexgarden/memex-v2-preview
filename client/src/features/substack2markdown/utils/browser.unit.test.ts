@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   parseSubstackFeed,
   scrapeSubstackArtifacts,
@@ -169,5 +169,38 @@ describe("post selection", () => {
       "/p/the-january-lift-how-to-grow-your",
     ]);
     expect(result.totalUrls).toBe(1);
+  });
+
+  test("reads a rate-limited post again, up to five times", async () => {
+    vi.useFakeTimers();
+    try {
+      const post = `${PUBLICATION}p/the-january-lift-how-to-grow-your`;
+      const readPost = async (rateLimited: number) => {
+        let reads = 0;
+        const outcome = scrapeSubstackArtifacts({
+          url: post,
+          fetchImpl: (async (url: string) => {
+            if (url !== post) return new Response(rssFeed(growthItem));
+            reads += 1;
+            return reads <= rateLimited
+              ? new Response("", { status: 429 })
+              : new Response(`<h2 class="paywall-title">Paid</h2>`);
+          }) as typeof fetch,
+        }).then(
+          (result) => result.skipped.length,
+          (error: Error) => error.message,
+        );
+        await vi.advanceTimersByTimeAsync(40_000);
+        return { outcome: await outcome, reads };
+      };
+
+      await expect(readPost(4)).resolves.toEqual({ outcome: 1, reads: 5 });
+      await expect(readPost(5)).resolves.toEqual({
+        outcome: `HTTP 429 fetching ${post}`,
+        reads: 5,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

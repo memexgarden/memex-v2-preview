@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
@@ -24,7 +25,7 @@ type EditorCommandRunnerEditor = {
     contentId: string;
     tagId?: string;
     searchChunkContext?: string;
-  }) => void | Promise<void>;
+  }) => void;
   clearContent: () => void;
   confirmEdit: (options?: EditorConfirmEditOptions) => void;
   isEmpty: () => boolean;
@@ -57,19 +58,18 @@ function cacheOperationContentEntity(
   }
 }
 
-async function executePostAction(params: {
+function executePostAction(params: {
   postAction: EditorCommandPostAction;
   editorId: string;
   actions: EditorCommandActions;
   events: {
     emit: (event: ExtUIEvent) => Promise<void>;
   };
-}) {
+}): Effect.Effect<void, unknown> {
   if (params.postAction.type !== "sendAgentChatMessage") {
-    return;
+    return Effect.void;
   }
 
-  params.actions.setActiveEditorId(params.editorId);
   const event = {
     type: "sendAgentChatMessage",
     bypassAuthGate: params.postAction.bypassAuthGate,
@@ -77,10 +77,16 @@ async function executePostAction(params: {
     providerRuntimeConnectionId: params.postAction.providerRuntimeConnectionId,
   } as const;
 
-  await params.events.emit(event);
+  return Effect.tryPromise({
+    try: () => {
+      params.actions.setActiveEditorId(params.editorId);
+      return params.events.emit(event);
+    },
+    catch: (error) => error,
+  });
 }
 
-export async function executeEditorCommandRequest(params: {
+interface EditorCommandRun {
   logger: LoggerServiceInterface;
   request: EditorCommandRequest;
   editorId: string;
@@ -89,7 +95,10 @@ export async function executeEditorCommandRequest(params: {
   events: {
     emit: (event: ExtUIEvent) => Promise<void>;
   };
-}): Promise<boolean> {
+}
+
+/** Returns false when the editor must be empty and is not. */
+function runEditorOperations(params: EditorCommandRun): boolean {
   if (params.request.requireEmpty === true && !params.editor.isEmpty()) {
     if (
       (
@@ -153,7 +162,7 @@ export async function executeEditorCommandRequest(params: {
     }
 
     if (operation.type === "insertReference") {
-      await params.editor.addMention({
+      params.editor.addMention({
         contentId: operation.contentEntityId,
         tagId: operation.tagId,
         searchChunkContext: operation.searchChunkContext,
@@ -169,14 +178,23 @@ export async function executeEditorCommandRequest(params: {
     params.editor.confirmEdit(operation.options);
   }
 
-  if (params.request.postAction) {
-    await executePostAction({
-      postAction: params.request.postAction,
-      editorId: params.editorId,
-      actions: params.actions,
-      events: params.events,
-    });
-  }
-
   return true;
+}
+
+export function executeEditorCommandRequest(
+  params: EditorCommandRun,
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const didRun = yield* Effect.try({
+      try: () => runEditorOperations(params),
+      catch: (error) => error,
+    });
+    if (didRun && params.request.postAction) {
+      yield* executePostAction({
+        ...params,
+        postAction: params.request.postAction,
+      });
+    }
+    return didRun;
+  });
 }

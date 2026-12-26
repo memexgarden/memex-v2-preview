@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+
 interface StripeErrorResponse {
   error?: {
     message?: string;
@@ -68,7 +71,7 @@ export interface StripePaymentMethodListResponse {
   }>;
 }
 
-export interface StripeCardErrorResponse {
+interface StripeCardErrorResponse {
   error?: {
     type?: string;
     code?: string;
@@ -107,7 +110,9 @@ export const STRIPE_API_VERSION = "2026-06-24.dahlia";
 // Shared payment tokens are only in Stripe's preview versions, not in STRIPE_API_VERSION.
 export const STRIPE_SHARED_PAYMENT_TOKEN_API_VERSION = "2026-09-30.preview";
 
-export const STRIPE_REQUEST_TIMEOUT_MS = 15_000;
+export const STRIPE_API_URL = "https://api.stripe.com/v1";
+
+const STRIPE_REQUEST_TIMEOUT_MS = 15_000;
 
 export function escapeStripeSearchString(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -159,21 +164,63 @@ export function normalizeStripePriceId(
   return null;
 }
 
-export async function fetchStripeJson<T>(
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
-  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
-    ...init,
-    signal: init?.signal ?? AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(
-      `Stripe API error: ${response.status} ${response.statusText} ${errorText}`,
-    );
+/** The message of a card error, or null for another answer. */
+export function readStripeCardErrorMessage(
+  responseText: string,
+): string | null {
+  let cardError: StripeCardErrorResponse["error"] | undefined;
+  try {
+    cardError = (JSON.parse(responseText) as StripeCardErrorResponse).error;
+  } catch {
+    cardError = undefined;
   }
+  return cardError?.type === "card_error"
+    ? cardError.message?.trim() || "Your bank did not accept the payment"
+    : null;
+}
 
-  return (await response.json()) as T;
+export function readUniquePriceIds(
+  items: Array<{ price?: string | { id?: string } | null }> | undefined,
+): string[] {
+  return Array.from(
+    new Set(
+      (items ?? [])
+        .map((item) => normalizeStripePriceId(item.price))
+        .filter((value): value is string => value != null),
+    ),
+  );
+}
+
+/** One request to Stripe. It ends with its caller or after the time limit. */
+export function fetchStripe(
+  path: string,
+  init: Omit<RequestInit, "signal"> & { apiUrl: string; signal: AbortSignal },
+): Promise<Response> {
+  const { apiUrl, signal, ...request } = init;
+  return fetch(`${apiUrl}/${path}`, {
+    ...request,
+    signal: combineSignals(
+      signal,
+      AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
+    ),
+  });
+}
+
+export function fetchStripeJson<T>(
+  path: string,
+  init: Omit<RequestInit, "signal"> & { apiUrl: string },
+): Effect.Effect<T, unknown> {
+  return Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetchStripe(path, { ...init, signal });
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          `Stripe API error: ${response.status} ${response.statusText} ${errorText}`,
+        );
+      }
+      return (await response.json()) as T;
+    },
+    catch: (error) => error,
+  });
 }

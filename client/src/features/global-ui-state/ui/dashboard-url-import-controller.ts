@@ -31,7 +31,11 @@ export class DashboardUrlImportController {
 
   hasRunningPendingImports(): boolean {
     for (const item of this.pendingById.values()) {
-      if (item.loadState === "running" && item.swappedEntityId == null) {
+      if (
+        item.loadState === "running" &&
+        item.swappedEntityId == null &&
+        !item.hiddenFor
+      ) {
         return true;
       }
     }
@@ -50,6 +54,39 @@ export class DashboardUrlImportController {
     this.pendingById.clear();
     this.activeEntityIds.clear();
     this.broadcastFetchedEntityIds.clear();
+  }
+
+  /** Removes the entries of an account from view. Its running imports wait for its return. */
+  hideItemsOf(userId: string): void {
+    const shown = [...this.pendingById.values()].filter(
+      (item) => !item.hiddenFor,
+    );
+    this.cancelPendingItems(shown);
+    for (const item of shown) {
+      if (item.loadState !== "running" || item.swappedEntityId) continue;
+      item.hiddenFor = userId;
+      this.pendingById.set(item.pendingId, item);
+    }
+    this.activeEntityIds.clear();
+    this.broadcastFetchedEntityIds.clear();
+  }
+
+  /** Shows the running imports of an account again. An import without an open request has ended. */
+  showItemsOf(userId: string, openRequestIds: ReadonlySet<string>): void {
+    const hidden = [...this.pendingById.values()].filter(
+      (item) => item.hiddenFor === userId,
+    );
+    const open: PendingUrlImportItem[] = [];
+    for (const item of hidden) {
+      const { processingRequestId } = item;
+      if (processingRequestId && !openRequestIds.has(processingRequestId)) {
+        this.pendingById.delete(item.pendingId);
+        continue;
+      }
+      item.hiddenFor = undefined;
+      open.push(item);
+    }
+    if (open.length > 0) this.registerPendingItems(open);
   }
 
   markEntityFetchedFromBroadcast(entityId: string): void {
@@ -180,7 +217,11 @@ export class DashboardUrlImportController {
     entity: ContentEntity,
   ): PendingUrlImportItem | null {
     for (const item of this.pendingById.values()) {
-      if (item.loadState !== "running" || item.swappedEntityId != null) {
+      if (
+        item.loadState !== "running" ||
+        item.swappedEntityId != null ||
+        item.hiddenFor
+      ) {
         continue;
       }
       if (doesEntityMatchPendingUrl(entity, item)) {
@@ -196,7 +237,10 @@ export class DashboardUrlImportController {
   }): PendingUrlImportItem | null {
     if (params.processingRequestId) {
       for (const item of this.pendingById.values()) {
-        if (item.processingRequestId === params.processingRequestId) {
+        if (
+          !item.hiddenFor &&
+          item.processingRequestId === params.processingRequestId
+        ) {
           return item;
         }
       }
@@ -204,7 +248,11 @@ export class DashboardUrlImportController {
     if (params.url) {
       const normalized = safeNormalizeUrl(params.url);
       for (const item of this.pendingById.values()) {
-        if (item.loadState === "running" && item.normalizedUrl === normalized) {
+        if (
+          !item.hiddenFor &&
+          item.loadState === "running" &&
+          item.normalizedUrl === normalized
+        ) {
           return item;
         }
       }
@@ -222,6 +270,7 @@ export class DashboardUrlImportController {
       matchedPending != null || this.activeEntityIds.has(entity.id);
     if (!isActiveImport) {
       this.host.addContentEntitiesToCache([entity]);
+      this.replaceFailedImports(entity);
       return entity;
     }
 
@@ -239,6 +288,23 @@ export class DashboardUrlImportController {
       });
     }
     return merged;
+  }
+
+  /** The save outbox can save a link after its import failed. */
+  private replaceFailedImports(entity: ContentEntity): void {
+    for (const item of this.pendingById.values()) {
+      if (
+        item.loadState !== "error" ||
+        item.hiddenFor ||
+        !doesEntityMatchPendingUrl(entity, item)
+      )
+        continue;
+      this.markSwappedFromBroadcast(item.pendingId, entity, {
+        keepSaving: false,
+      });
+      this.clearSavingForItem(item);
+      this.pendingById.delete(item.pendingId);
+    }
   }
 
   markSwappedFromBroadcast(
@@ -296,14 +362,7 @@ export class DashboardUrlImportController {
     });
   }
 
-  // The bulk import's completion pass is Promise code, so it keeps this facade.
-  finalizeQueuedBulkImportSuccess(params: QueuedImportSuccess): Promise<void> {
-    return Effect.runPromise(
-      this.finalizeQueuedBulkImportSuccessEffect(params),
-    );
-  }
-
-  private finalizeQueuedBulkImportSuccessEffect(
+  finalizeQueuedBulkImportSuccess(
     params: QueuedImportSuccess,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -416,6 +475,8 @@ export class DashboardUrlImportController {
     pendingId: string;
     url: string;
     entity: ContentEntity;
+    /** The account that started the import. */
+    ownerId: string | undefined;
     expectedUserId?: string;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -458,10 +519,16 @@ export class DashboardUrlImportController {
       this.pendingById.delete(params.pendingId);
 
       yield* this.ensureTagsLoadedSafelyEffect(merged.tag_ids ?? []);
-      if (this.host.getSignal().aborted) return;
 
+      // The link is saved, so its failed entry goes also after the page closes.
       if (params.expectedUserId === undefined) {
-        yield* this.deleteFailedInboxEntryEffect(params.url, undefined);
+        yield* this.deleteFailedInboxEntryEffect(
+          params.url,
+          params.ownerId,
+        ).pipe(
+          // Another account signed in. Its own entry for this link stays.
+          Effect.catchIf(isAccountChangedError, () => Effect.void),
+        );
       }
     });
   }
@@ -482,11 +549,7 @@ export class DashboardUrlImportController {
     }).pipe(
       Effect.asVoid,
       Effect.catch((error) => {
-        if (isAccountChangedError(error)) {
-          return expectedUserId !== undefined
-            ? Effect.fail(error)
-            : Effect.void;
-        }
+        if (isAccountChangedError(error)) return Effect.fail(error);
         this.host.reportProcessingError(error, "delete-failed-url-inbox-entry");
         return Effect.void;
       }),

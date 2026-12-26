@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   LinkedInCompanyContentEntity,
   LinkedInContentEntity,
@@ -71,9 +72,16 @@ export type LinkedInCompanyAcquisition =
   };
 
 export interface LinkedInServiceInterface {
-  fetchPublicPost(url: string): Promise<LinkedInPostAcquisition>;
-  fetchPublicCompany(url: string): Promise<LinkedInCompanyAcquisition>;
-  fetchPublicPostHtml(url: string): Promise<string>;
+  fetchPublicPost(url: string): Effect.Effect<LinkedInPostAcquisition, unknown>;
+  fetchPublicCompany(
+    url: string,
+  ): Effect.Effect<LinkedInCompanyAcquisition, unknown>;
+  fetchPublicPostHtmlEffect(url: string): Effect.Effect<string, unknown>;
+}
+
+/** Requests that go to LinkedIn without the social content provider. */
+export interface DirectLinkedInServiceInterface {
+  fetchPublicPostHtmlEffect(url: string): Effect.Effect<string, unknown>;
 }
 
 export type EnrichLinkedInContentInput = {
@@ -92,15 +100,15 @@ export type LinkedInSaveDataOperations = {
   getLinkedInCompanySaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,
-  ) => Promise<LinkedInCompanySaveData>;
+  ) => Effect.Effect<LinkedInCompanySaveData, unknown>;
   getLinkedInPostSaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,
-  ) => Promise<LinkedInPostSaveData>;
+  ) => Effect.Effect<LinkedInPostSaveData, unknown>;
   getLinkedInProfileSaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,
-  ) => Promise<LinkedInProfileSaveData>;
+  ) => Effect.Effect<LinkedInProfileSaveData, unknown>;
 };
 
 export type LinkedInCompanySaveData = Partial<LinkedInCompanyContentEntity> & {

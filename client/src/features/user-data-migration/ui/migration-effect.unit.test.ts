@@ -1,18 +1,17 @@
-// @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
-  authUser,
-  createAuthBackground,
-  userDoc,
-} from "@/features/auth/utils/test-auth-background";
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { MigrationStatusBannerLogic } from "./migration-status-banner-logic";
 import { MigrationWizardLogic } from "./migration-wizard-logic";
 
+runOnTestServer();
+
 const MIGRATION = "self-serve-user-data-migration";
-const MIGRATION_CALL = `function.${MIGRATION}`;
-const START_CALL = `${MIGRATION_CALL} {"action":"start","firebaseIdToken":"firebase-token"}`;
-const STATUS_CALL = `${MIGRATION_CALL} {"action":"status"}`;
+const START = { action: "start", firebaseIdToken: "firebase-token" };
 const MARKER = "memex:v1-migration-started";
 
 const RUNNING: SelfServeMigrationStatus = {
@@ -31,10 +30,29 @@ const RUNNING: SelfServeMigrationStatus = {
   supportReference: "ref-running",
 };
 
-/** The wizard on the real account logic, with a V1 account signed out. */
-function createWizard() {
-  const background = createAuthBackground({ users: [userDoc("a")] });
-  background.server.functionResults[MIGRATION] = { status: RUNNING };
+/** The real account Logic and database. The migration server is a double. */
+async function openAccount(options?: { signedOut?: boolean }) {
+  const app = await setupSharedReadApp();
+  const { auth } = app.services;
+  const { getCurrentUser } = auth;
+  let isSignedIn = !options?.signedOut;
+  auth.getCurrentUser = async () => (isSignedIn ? getCurrentUser() : null);
+  const { calls, holdRequest } = watchCloudCalls(app);
+  app.cloud.setMockResponse(MIGRATION, { status: RUNNING });
+  return {
+    ...app,
+    signIn: () => {
+      isSignedIn = true;
+    },
+    answerWithNothing: () => app.cloud.setMockResponse(MIGRATION, null),
+    holdMigration: (index?: number) => holdRequest(MIGRATION, index),
+    migrationCalls: () => calls.filter((name) => name === MIGRATION).length,
+  };
+}
+
+/** The wizard with a V1 account and without a session of a V2 account. */
+async function createWizard() {
+  const account = await openAccount({ signedOut: true });
   const navigate = vi.fn();
   const captureError = vi.fn();
   const logic = new MigrationWizardLogic({
@@ -47,37 +65,32 @@ function createWizard() {
       },
     },
     bgModules: {
-      auth: background.logic.remoteInterface,
+      auth: account.modules.auth.remoteInterface,
       errorHandling: { events: { emitDetached: captureError } },
     },
     globalLogic: { clearWebsiteAuthentication: () => undefined },
     storage: {},
     initialInputs: { navigate },
   } as never);
+  onTestFinished(() => logic.cleanup());
   /** The V2 sign-in, which submits the migration. */
   const signIn = () => {
-    background.server.authUser = authUser("a");
+    account.signIn();
     return logic.handleV2AuthSuccess();
   };
-  return { background, logic, navigate, captureError, signIn };
+  return { ...account, logic, navigate, captureError, signIn };
 }
 
-function createBanner() {
-  const background = createAuthBackground({ signedInAs: authUser("a") });
-  background.server.functionResults[MIGRATION] = { status: RUNNING };
+async function createBanner() {
+  const account = await openAccount();
   const onVisibilityChange = vi.fn();
   const logic = new MigrationStatusBannerLogic({
-    auth: background.logic.remoteInterface,
+    auth: account.modules.auth.remoteInterface,
     initialInputs: { onVisibilityChange },
   } as never);
-  const reads = () =>
-    background.trace.filter((entry) => entry === STATUS_CALL).length;
-  return { background, logic, onVisibilityChange, reads };
+  onTestFinished(() => logic.cleanup());
+  return { ...account, logic, onVisibilityChange };
 }
-
-beforeEach(() => {
-  window.localStorage.clear();
-});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -85,42 +98,43 @@ afterEach(() => {
 
 describe("MigrationStatusBannerLogic", () => {
   it("stops polling on cleanup and ignores a late status", async () => {
-    vi.useFakeTimers();
-    const { background, logic, onVisibilityChange, reads } = createBanner();
+    const { logic, onVisibilityChange, ...account } = await createBanner();
+    const second = account.holdMigration(2);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    // The page of the shared app has its own timers.
+    Object.assign(window, { setInterval, clearInterval });
     await logic.initialize();
     expect(logic.state.status).toEqual(RUNNING);
 
-    const release = background.hold(MIGRATION_CALL);
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(reads()).toBe(2);
+    expect(await second.reached).toEqual({ action: "status" });
     await logic.cleanup();
-    release();
+    second.release();
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(reads()).toBe(2);
+    expect(account.migrationCalls()).toBe(2);
     expect(onVisibilityChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it("shows a refresh error when the answer has no status object", async () => {
-    const { background, logic } = createBanner();
-    background.server.functionResults[MIGRATION] = null;
+    const { answerWithNothing, logic } = await createBanner();
+    answerWithNothing();
     await logic.initialize();
     expect(logic.state.refreshState).toBe("error");
     await expect(logic.refresh()).rejects.toThrow(TypeError);
-    await logic.cleanup();
   });
 });
 
 describe("MigrationWizardLogic", () => {
   it("completes a submitted start when the wizard closes during the request", async () => {
-    const { background, logic, navigate, signIn } = createWizard();
+    const { holdMigration, logic, navigate, signIn } = await createWizard();
     await logic.initialize();
-    const release = background.hold(MIGRATION_CALL);
+    const start = holdMigration();
     const starting = signIn();
-    await vi.waitFor(() => expect(background.trace).toContain(START_CALL));
+    expect(await start.reached).toEqual(START);
 
     await logic.cleanup();
-    release();
+    start.release();
     await starting;
 
     expect(JSON.parse(window.localStorage.getItem(MARKER)!)).toEqual({
@@ -131,33 +145,32 @@ describe("MigrationWizardLogic", () => {
   });
 
   it("starts the migration when the wizard closes during the profile read", async () => {
-    const { background, logic, captureError, signIn } = createWizard();
+    const { logic, captureError, signIn, ...account } = await createWizard();
     await logic.initialize();
-    const release = background.hold("user.profile");
+    const start = account.holdMigration();
+    const profile = account.holdNext("memex_get_page_user_profile");
     const starting = signIn();
-    await vi.waitFor(() =>
-      expect(background.trace).toContain("user.profile a"),
-    );
-    expect(background.trace).not.toContain(START_CALL);
+    await profile.reached;
+    expect(account.migrationCalls()).toBe(0);
 
     await logic.cleanup();
-    release();
+    profile.release();
+    expect(await start.reached).toEqual(START);
+    start.release();
     await starting;
 
-    expect(background.trace).toContain(START_CALL);
     expect(window.localStorage.getItem(MARKER)).not.toBeNull();
     expect(captureError).not.toHaveBeenCalled();
   });
 
   it("reports a submitted start that fails after the wizard closes", async () => {
-    const { background, logic, captureError, signIn } = createWizard();
+    const { holdMigration, logic, captureError, signIn } = await createWizard();
     await logic.initialize();
-    background.failures.set(MIGRATION_CALL, new Error("Start failed"));
-    const release = background.hold(MIGRATION_CALL);
+    const start = holdMigration();
     const starting = signIn();
-    await vi.waitFor(() => expect(background.trace).toContain(START_CALL));
+    await start.reached;
     await logic.cleanup();
-    release();
+    start.fail(new Error("Start failed"));
     await starting;
 
     expect(captureError).toHaveBeenCalledExactlyOnceWith(
@@ -167,17 +180,17 @@ describe("MigrationWizardLogic", () => {
   });
 
   it("shows and reports an error when the start gives no object", async () => {
-    const { background, logic, captureError, signIn } = createWizard();
-    background.server.functionResults[MIGRATION] = null;
+    const { answerWithNothing, logic, captureError, signIn } =
+      await createWizard();
+    answerWithNothing();
     await logic.initialize();
     await signIn();
     expect(logic.state.step).toBe("error");
     expect(captureError).toHaveBeenCalledTimes(1);
-    await logic.cleanup();
   });
 
   it("reports a navigation that throws and rejects the action", async () => {
-    const { logic, navigate, captureError } = createWizard();
+    const { logic, navigate, captureError } = await createWizard();
     navigate.mockImplementation(() => {
       throw new Error("Navigation failed");
     });
@@ -186,6 +199,5 @@ describe("MigrationWizardLogic", () => {
       "Navigation failed",
     );
     expect(captureError).toHaveBeenCalledTimes(1);
-    await logic.cleanup();
   });
 });

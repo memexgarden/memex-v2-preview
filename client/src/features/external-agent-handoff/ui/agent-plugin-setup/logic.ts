@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -24,6 +24,8 @@ import type {
 } from "@/features/ai-runtime/logic/types";
 
 const PLUGIN_CONNECTION_POLL_INTERVAL_MS = 1_500;
+// The same limit as the status reads of a page save.
+const SETTINGS_READ_MAX_RETRIES = 5;
 
 type AgentPluginSetupStep =
   | "select-provider"
@@ -455,7 +457,12 @@ export class AgentPluginSetupLogic extends Logic<
                   { signal },
                 ),
               catch: (error) => error,
-            });
+            }).pipe(
+              Effect.retry({
+                times: SETTINGS_READ_MAX_RETRIES,
+                schedule: Schedule.exponential("1 second"),
+              }),
+            );
             if (signal.aborted) return;
             if (settings.mcpConnected?.[target.provider]) {
               this.finishSetup(selectedAgentPlugin, {

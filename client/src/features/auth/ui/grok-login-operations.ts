@@ -1,58 +1,32 @@
+import { Effect } from "effect";
 import type {
   GrokLoginServiceInterface,
   GrokLoginStatus,
 } from "@/features/auth/services/types";
-import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
-import type { AuthPageLogicState, SubscriptionLoginRun } from "./logic-types";
+import type { AuthPageLogicState } from "./logic-types";
+import { followSubscriptionLogin } from "./subscription-login-operations";
 
-export async function runGrokLogin({
+export function runGrokLogin({
   service,
-  run,
-  getSignal,
   setState,
 }: {
   service: GrokLoginServiceInterface;
-  run: SubscriptionLoginRun;
-  getSignal: () => AbortSignal;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Promise<void> {
-  const operation = ++run.operation;
-  setState({
-    grokPairing: { status: "pending" },
-    isLoading: true,
-    pendingOAuthProvider: "grok",
-    error: null,
-  });
-  const update = async (status: GrokLoginStatus): Promise<void> => {
-    if (operation !== run.operation) return;
-    setState({ grokPairing: status });
-    if (status.status === "completed") {
-      await service.complete();
-    } else if (["failed", "expired", "cancelled"].includes(status.status)) {
-      setState({
-        isLoading: false,
-        error: status.error || "Grok sign-in ended. Go back and try again.",
-      });
-    } else {
-      run.pollTimer = setTimeout(() => {
-        if (getSignal().aborted) return;
-        void service.getStatus().then(update).catch(failed);
-      }, 2000);
-    }
-  };
-  const failed = (error: unknown) => {
-    if (getSignal().aborted || operation !== run.operation) return;
+}): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
     setState({
-      grokPairing: { status: "failed" },
-      isLoading: false,
-      error: formatAuthError(error),
+      grokPairing: { status: "pending" },
+      isLoading: true,
+      pendingOAuthProvider: "grok",
+      error: null,
     });
-  };
-  try {
-    await update(await service.start());
-  } catch (error) {
-    failed(error);
-  }
+    return followSubscriptionLogin<GrokLoginStatus>({
+      service,
+      providerName: "Grok",
+      getPairingUpdate: (status) => ({ grokPairing: status }),
+      setState,
+    });
+  });
 }
 
 export async function copyGrokCode({

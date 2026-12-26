@@ -12,7 +12,6 @@ import type { BackendDatabaseClient } from "../database/database";
 import type { BackendStorageModules } from "../types";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage/favicon-storage";
-import { BlogStorage } from "@app/common/features/blog/storage/blog-storage";
 import { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage/media-transcription-storage";
 import { PageInteractionsObjectStorage } from "../../page-interactions/storage/page-interactions-object-storage";
 import { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
@@ -75,6 +74,8 @@ interface BackendStorageDeps extends ObjectStorageAccess {
   initDb: () => unknown; // For backward compatibility during migration
   db: BackendDatabaseClient;
   getServerTimestamp: () => number;
+  /** False for storage that outlives a request: profiles change meanwhile. */
+  keepUserProfiles?: boolean;
 }
 
 export function createBackendStorage(
@@ -101,11 +102,13 @@ export function createBackendStorage(
     xSync: deps.xSync,
     annotations: new AnnotationsStorage({ db: deps.db }),
     queryTracking: new QueryTrackingStorage({ db: deps.db }),
-    user: new UsersStorage(commonDeps),
+    user: new UsersStorage({
+      ...commonDeps,
+      keepProfiles: deps.keepUserProfiles,
+    }),
     faviconFetcher: new FaviconFetcherStorage({
       uploadObject: (params) => deps.objectStorage.upload(params),
     }),
-    blog: new BlogStorage(commonDeps),
     mediaTranscriptions: new MediaTranscriptionStorage(commonDeps),
     pageInteractions: createPageInteractionsStorage({
       db: deps.db,

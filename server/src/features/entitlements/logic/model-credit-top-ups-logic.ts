@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { calculateCreditReversalMicros } from "../utils/calculate-credit-reversal-micros";
 import type { ModelCreditTopUpUsd } from "@app/common/features/entitlements/types";
 import {
@@ -82,6 +83,14 @@ function processedModelCreditEvent(params: {
   };
 }
 
+const IGNORED_MODEL_CREDIT_EVENT: ModelCreditStripeEventResult = {
+  handled: false,
+  shouldClaimEvent: false,
+  userId: null,
+  productId: null,
+  responseMessage: "Ignored",
+};
+
 const getStripeFundingKey = (params: {
   userId: string;
   purchaseId: string;
@@ -97,27 +106,146 @@ export class ModelCreditTopUpsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private async getModelCreditPaymentContext(
+  private getModelCreditPaymentContext(
     chargeId: string,
-  ): Promise<StripeModelCreditPaymentContext | null> {
-    const getPaymentContext =
-      this.deps.services.stripe.getModelCreditPaymentContextForCharge;
-    if (!getPaymentContext) {
-      throw new Error("Stripe model-credit payment lookup is not configured");
+  ): Effect.Effect<StripeModelCreditPaymentContext | null, unknown> {
+    const { stripe } = this.deps.services;
+    if (!stripe.getModelCreditPaymentContextForCharge) {
+      return Effect.fail(
+        new Error("Stripe model-credit payment lookup is not configured"),
+      );
     }
 
-    return getPaymentContext(chargeId);
+    return stripe.getModelCreditPaymentContextForCharge(chargeId);
   }
 
-  async handleModelCreditStripeEvent(params: {
+  handleModelCreditStripeEvent(params: {
     eventId: string;
     eventType: string;
     resource: StripeModelCreditWebhookResource;
     metadata: ModelCreditTopUpMetadata | null;
-  }): Promise<ModelCreditStripeEventResult> {
-    const { metadata } = params;
-    if (metadata) {
-      assertValidModelCreditTopUp(metadata);
+  }): Effect.Effect<ModelCreditStripeEventResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { metadata } = params;
+      if (metadata) {
+        return yield* this.grantPaidTopUp({ ...params, metadata });
+      }
+
+      if (params.eventType === "charge.refunded") {
+        const chargeId = params.resource.id?.trim();
+        if (!chargeId) {
+          return yield* Effect.fail(
+            new Error("Stripe refund event is missing its charge ID"),
+          );
+        }
+
+        const payment = yield* this.getModelCreditPaymentContext(chargeId);
+        if (!payment) {
+          return IGNORED_MODEL_CREDIT_EVENT;
+        }
+        if (payment.currency !== "usd") {
+          return yield* Effect.fail(
+            new Error("Stripe model-credit payment must use USD"),
+          );
+        }
+
+        const reversal =
+          yield* this.deps.storage.entitlements.setFundingReversal({
+            provider: "stripe",
+            fundingKey: getStripeFundingKey(payment),
+            reversalKey: `refunds:${payment.chargeId}`,
+            cumulativeReversedMicros: calculateCreditReversalMicros({
+              payment,
+              reversedPaymentAmountCents: payment.refundedAmountCents,
+            }),
+            reason: "refund",
+          });
+        if (!reversal.success) {
+          return yield* Effect.fail(
+            new Error(
+              `Could not reverse refunded model credits: ${reversal.reason}`,
+            ),
+          );
+        }
+
+        return processedModelCreditEvent(payment);
+      }
+
+      if (!STRIPE_MODEL_CREDIT_DISPUTE_EVENT_TYPES.has(params.eventType)) {
+        return IGNORED_MODEL_CREDIT_EVENT;
+      }
+
+      const disputeId = params.resource.id?.trim();
+      if (!disputeId) {
+        return yield* Effect.fail(
+          new Error("Stripe dispute event is missing its dispute ID"),
+        );
+      }
+      const { stripe } = this.deps.services;
+      if (!stripe.getDisputeContext) {
+        return yield* Effect.fail(
+          new Error("Stripe dispute lookup is not configured"),
+        );
+      }
+      const dispute = yield* stripe.getDisputeContext(disputeId);
+
+      const payment = yield* this.getModelCreditPaymentContext(
+        dispute.chargeId,
+      );
+      if (!payment) {
+        return IGNORED_MODEL_CREDIT_EVENT;
+      }
+      if (
+        dispute.currency !== "usd" ||
+        !Number.isSafeInteger(dispute.amountCents) ||
+        dispute.amountCents <= 0
+      ) {
+        return yield* Effect.fail(
+          new Error("Stripe dispute has an invalid amount or currency"),
+        );
+      }
+
+      const disputeWasRestored = ["won", "warning_closed"].includes(
+        dispute.status,
+      );
+      const reversal = yield* this.deps.storage.entitlements.setFundingReversal(
+        {
+          provider: "stripe",
+          fundingKey: getStripeFundingKey(payment),
+          reversalKey: `dispute:${disputeId}`,
+          cumulativeReversedMicros: disputeWasRestored
+            ? 0
+            : calculateCreditReversalMicros({
+                payment,
+                reversedPaymentAmountCents: dispute.amountCents,
+              }),
+          reason: "dispute",
+        },
+      );
+      if (!reversal.success) {
+        return yield* Effect.fail(
+          new Error(
+            `Could not update disputed model credits: ${reversal.reason}`,
+          ),
+        );
+      }
+
+      return processedModelCreditEvent(payment);
+    });
+  }
+
+  private grantPaidTopUp(params: {
+    eventId: string;
+    eventType: string;
+    resource: StripeModelCreditWebhookResource;
+    metadata: ModelCreditTopUpMetadata;
+  }): Effect.Effect<ModelCreditStripeEventResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { metadata } = params;
+      yield* Effect.try({
+        try: () => assertValidModelCreditTopUp(metadata),
+        catch: (error) => error,
+      });
 
       if (params.eventType === "checkout.session.async_payment_failed") {
         return processedModelCreditEvent(metadata);
@@ -132,21 +260,27 @@ export class ModelCreditTopUpsLogic extends Logic<
         };
       }
 
-      assertPaidModelCreditCheckout({
-        resource: params.resource,
-        metadata,
+      yield* Effect.try({
+        try: () =>
+          assertPaidModelCreditCheckout({
+            resource: params.resource,
+            metadata,
+          }),
+        catch: (error) => error,
       });
       const checkoutSessionId = params.resource.id?.trim();
       const paymentIntentId = resolveStripeExpandableId(
         params.resource.payment_intent,
       );
       if (!checkoutSessionId || !paymentIntentId) {
-        throw new Error(
-          "Stripe model-credit checkout is missing its session or payment ID",
+        return yield* Effect.fail(
+          new Error(
+            "Stripe model-credit checkout is missing its session or payment ID",
+          ),
         );
       }
 
-      const funding = await this.deps.storage.entitlements.grantModelCredits({
+      const funding = yield* this.deps.storage.entitlements.grantModelCredits({
         userId: metadata.userId,
         provider: "stripe",
         fundingKey: getStripeFundingKey(metadata),
@@ -159,144 +293,48 @@ export class ModelCreditTopUpsLogic extends Logic<
         },
       });
       if (!funding.success) {
-        throw new Error(`Could not grant model credits: ${funding.reason}`);
-      }
-
-      return processedModelCreditEvent(metadata);
-    }
-
-    if (params.eventType === "charge.refunded") {
-      const chargeId = params.resource.id?.trim();
-      if (!chargeId) {
-        throw new Error("Stripe refund event is missing its charge ID");
-      }
-
-      const payment = await this.getModelCreditPaymentContext(chargeId);
-      if (!payment) {
-        return {
-          handled: false,
-          shouldClaimEvent: false,
-          userId: null,
-          productId: null,
-          responseMessage: "Ignored",
-        };
-      }
-      if (payment.currency !== "usd") {
-        throw new Error("Stripe model-credit payment must use USD");
-      }
-
-      const cumulativeReversedMicros = calculateCreditReversalMicros({
-        payment,
-        reversedPaymentAmountCents: payment.refundedAmountCents,
-      });
-      const reversal = await this.deps.storage.entitlements.setFundingReversal({
-        provider: "stripe",
-        fundingKey: getStripeFundingKey(payment),
-        reversalKey: `refunds:${payment.chargeId}`,
-        cumulativeReversedMicros,
-        reason: "refund",
-      });
-      if (!reversal.success) {
-        throw new Error(
-          `Could not reverse refunded model credits: ${reversal.reason}`,
+        return yield* Effect.fail(
+          new Error(`Could not grant model credits: ${funding.reason}`),
         );
       }
 
-      return processedModelCreditEvent(payment);
-    }
-
-    if (!STRIPE_MODEL_CREDIT_DISPUTE_EVENT_TYPES.has(params.eventType)) {
-      return {
-        handled: false,
-        shouldClaimEvent: false,
-        userId: null,
-        productId: null,
-        responseMessage: "Ignored",
-      };
-    }
-
-    const disputeId = params.resource.id?.trim();
-    if (!disputeId) {
-      throw new Error("Stripe dispute event is missing its dispute ID");
-    }
-    const getDisputeContext = this.deps.services.stripe.getDisputeContext;
-    if (!getDisputeContext) {
-      throw new Error("Stripe dispute lookup is not configured");
-    }
-    const dispute = await getDisputeContext(disputeId);
-
-    const payment = await this.getModelCreditPaymentContext(dispute.chargeId);
-    if (!payment) {
-      return {
-        handled: false,
-        shouldClaimEvent: false,
-        userId: null,
-        productId: null,
-        responseMessage: "Ignored",
-      };
-    }
-    if (
-      dispute.currency !== "usd" ||
-      !Number.isSafeInteger(dispute.amountCents) ||
-      dispute.amountCents <= 0
-    ) {
-      throw new Error("Stripe dispute has an invalid amount or currency");
-    }
-
-    const disputeWasRestored = ["won", "warning_closed"].includes(
-      dispute.status,
-    );
-
-    const cumulativeReversedMicros = disputeWasRestored
-      ? 0
-      : calculateCreditReversalMicros({
-          payment,
-          reversedPaymentAmountCents: dispute.amountCents,
-        });
-    const reversal = await this.deps.storage.entitlements.setFundingReversal({
-      provider: "stripe",
-      fundingKey: getStripeFundingKey(payment),
-      reversalKey: `dispute:${disputeId}`,
-      cumulativeReversedMicros,
-      reason: "dispute",
+      return processedModelCreditEvent(metadata);
     });
-    if (!reversal.success) {
-      throw new Error(
-        `Could not update disputed model credits: ${reversal.reason}`,
-      );
-    }
-
-    return processedModelCreditEvent(payment);
   }
 
-  async createModelCreditTopUpCheckout(params: {
+  createModelCreditTopUpCheckout(params: {
     userId: string;
     email?: string;
     amountUsd: unknown;
     purchaseId: unknown;
-  }): Promise<{ checkoutUrl: string }> {
-    if (!isModelCreditTopUpUsd(params.amountUsd)) {
-      throw new Error("Model-credit top-up must be $10, $25, $50, or $100");
+  }): Effect.Effect<{ checkoutUrl: string }, unknown> {
+    const { amountUsd } = params;
+    if (!isModelCreditTopUpUsd(amountUsd)) {
+      return Effect.fail(
+        new Error("Model-credit top-up must be $10, $25, $50, or $100"),
+      );
     }
 
     const purchaseId =
       typeof params.purchaseId === "string" ? params.purchaseId.trim() : "";
     if (!PURCHASE_ID_PATTERN.test(purchaseId)) {
-      throw new Error(
-        "purchaseId must be an 8-128 character identifier containing only letters, numbers, underscores, or hyphens",
+      return Effect.fail(
+        new Error(
+          "purchaseId must be an 8-128 character identifier containing only letters, numbers, underscores, or hyphens",
+        ),
       );
     }
 
-    const createCheckout = this.deps.services.stripe.createModelCreditCheckout;
-    if (!createCheckout) {
-      throw new Error("Model-credit checkout is not configured");
+    const { stripe } = this.deps.services;
+    if (!stripe.createModelCreditCheckout) {
+      return Effect.fail(new Error("Model-credit checkout is not configured"));
     }
 
-    return createCheckout({
+    return stripe.createModelCreditCheckout({
       userId: params.userId,
       ...(params.email ? { email: params.email } : {}),
       purchaseId,
-      creditAmountMicros: params.amountUsd * USD_MICROS_PER_USD,
+      creditAmountMicros: amountUsd * USD_MICROS_PER_USD,
     });
   }
 }

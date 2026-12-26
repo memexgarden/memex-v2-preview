@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { UserDoc } from "@app/common/features/users/types";
-import {
-  FeatureFlagsLogic,
-  isFeatureEnabledForUser,
-  requireFeatureForUser,
-} from "./feature-flags-logic";
+import { FeatureFlagsLogic } from "./feature-flags-logic";
 import type { FeatureFlagsLogicDeps } from "../types";
 
 const BETA_FLAG = "beta-flag";
@@ -28,11 +24,11 @@ const user = (params: {
     settings: { featureFlags: { config: params.flags ?? {} } },
   }) as unknown as UserDoc;
 
-function createDeps(
+function createLogic(
   users: UserDoc[],
   overrides: Partial<FeatureFlagsLogicDeps> = {},
-): FeatureFlagsLogicDeps {
-  return {
+): FeatureFlagsLogic {
+  return new FeatureFlagsLogic({
     storage: {
       user: {
         getUser: async (userId) =>
@@ -51,13 +47,13 @@ function createDeps(
       },
     ],
     ...overrides,
-  };
+  });
 }
 
 describe("feature flags of a user", () => {
   test("a saved flag is on only for a user with access to its channel", async () => {
     const flags = { [BETA_FLAG]: true, [ADMIN_FLAG]: true };
-    const deps = createDeps([
+    const logic = createLogic([
       user({ id: "plain", flags }),
       user({ id: "beta", flags, betaChannel: true }),
       user({ id: "admin", flags, isAdmin: true }),
@@ -67,7 +63,7 @@ describe("feature flags of a user", () => {
     const read = (flagId: string) =>
       Promise.all(
         ["plain", "beta", "admin", "not-saved", "missing"].map((id) =>
-          isFeatureEnabledForUser(deps, id, flagId),
+          logic.isFeatureEnabledForUser(id, flagId),
         ),
       );
     expect(await read(BETA_FLAG)).toEqual([false, true, true, false, false]);
@@ -76,52 +72,38 @@ describe("feature flags of a user", () => {
 
   test("a flag with plans is on only for those plans", async () => {
     const flags = { [PLAN_FLAG]: true };
-    const deps = createDeps([
+    const logic = createLogic([
       user({ id: "pro", flags, currentPlanId: "lifetime" }),
       user({ id: "free", flags, currentPlanId: "free" }),
     ]);
 
-    expect(await isFeatureEnabledForUser(deps, "pro", PLAN_FLAG)).toBe(true);
-    expect(await isFeatureEnabledForUser(deps, "free", PLAN_FLAG)).toBe(false);
+    expect(await logic.isFeatureEnabledForUser("pro", PLAN_FLAG)).toBe(true);
+    expect(await logic.isFeatureEnabledForUser("free", PLAN_FLAG)).toBe(false);
   });
 
   test("development mode opens the admin channel", async () => {
-    const deps = createDeps(
+    const logic = createLogic(
       [user({ id: "plain", flags: { [ADMIN_FLAG]: true } })],
       { isDevMode: true },
     );
 
-    expect(await isFeatureEnabledForUser(deps, "plain", ADMIN_FLAG)).toBe(true);
+    expect(await logic.isFeatureEnabledForUser("plain", ADMIN_FLAG)).toBe(true);
   });
 
   test("a required flag that is off gives an access error with its id", async () => {
-    const deps = createDeps([
+    const logic = createLogic([
       user({ id: "beta", flags: { [BETA_FLAG]: true }, betaChannel: true }),
     ]);
 
     await expect(
-      requireFeatureForUser(deps, "beta", BETA_FLAG),
+      logic.requireFeatureForUser("beta", BETA_FLAG),
     ).resolves.toBeUndefined();
     await expect(
-      requireFeatureForUser(deps, "beta", ADMIN_FLAG),
+      logic.requireFeatureForUser("beta", ADMIN_FLAG),
     ).rejects.toMatchObject({
       name: "FeatureFlagAccessError",
       code: "FEATURE_FLAG_DISABLED",
       flagId: ADMIN_FLAG,
     });
-  });
-
-  test("the class gives the same answers as the functions", async () => {
-    const logic = new FeatureFlagsLogic(
-      createDeps([
-        user({ id: "beta", flags: { [BETA_FLAG]: true }, betaChannel: true }),
-      ]),
-    );
-
-    expect(await logic.isFeatureEnabledForUser("beta", BETA_FLAG)).toBe(true);
-    expect(await logic.isFeatureEnabledForUser("beta", ADMIN_FLAG)).toBe(false);
-    await expect(
-      logic.requireFeatureForUser("beta", ADMIN_FLAG),
-    ).rejects.toMatchObject({ flagId: ADMIN_FLAG });
   });
 });
