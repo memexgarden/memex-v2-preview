@@ -18,6 +18,7 @@ import {
   toWebRequest,
   writeWebResponse,
 } from "../../../server/src/features/core/utils/node-http.ts";
+import { approvePage } from "./approve-page.ts";
 import { createAuthTokens } from "./auth-tokens.ts";
 import {
   createDatabaseTemplate,
@@ -146,36 +147,6 @@ const config = loadSelfHostedServerConfig({
   MEMEX_TRANSCRIPTION_RUNTIME_URL: origin,
   MEMEX_MODEL_ORIGIN: origin,
 });
-/** The model that checks a saved page accepts each page. */
-const approvePage: typeof fetch = async (_input, init) => {
-  const { model, questions } = JSON.parse(String(init?.body)) as {
-    model: string;
-    questions: Record<string, { criteria: Record<string, string> }>;
-  };
-  const approved = ["usable", "same_page_complete"];
-  const answers = Object.entries(questions).map(([name, { criteria }]) => {
-    const choice = approved.find((answer) => answer in criteria);
-    if (!choice) throw new Error(`No test answer for the question ${name}`);
-    const probabilities = Object.keys(criteria).map((answer) => [
-      answer,
-      answer === choice ? 1 : 0,
-    ]);
-    return [
-      name,
-      {
-        type: "choice",
-        choice,
-        confidence: 1,
-        probabilities: Object.fromEntries(probabilities),
-      },
-    ];
-  });
-  return Response.json({
-    model,
-    answers: Object.fromEntries(answers),
-    usage: { input_tokens: 1, output_tokens: 1 },
-  });
-};
 /** The recorded TikTok video, under the ID that the save asks for. */
 const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
   const { mockedPayload, videoId: recordedId } = loadTiktokFixture();
