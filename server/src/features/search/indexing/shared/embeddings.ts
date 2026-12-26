@@ -1,3 +1,4 @@
+import type { embeddingCheckpoints } from "./embedding-checkpoints";
 import { Effect, Result } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
@@ -183,6 +184,7 @@ type InsertPendingEmbeddingsParams = EmbeddingWriteOptions & {
   batchSize?: number;
   concurrency?: number;
   errorLabel: string;
+  checkpoints?: Effect.Success<ReturnType<typeof embeddingCheckpoints>>;
   skipPrepare?: boolean;
   onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
 };
@@ -197,23 +199,31 @@ function generateBatch(
     const results = yield* Effect.forEach(
       batch,
       ({ text, metadata: _metadata, ...item }) =>
-        attempt(async () => {
+        Effect.gen(function* () {
+          const saved =
+            item.searchChunkId &&
+            params.checkpoints?.recovered.get(item.searchChunkId);
+          if (saved) return { ...item, embedding: saved };
           const processingJobId =
             item.entityId ??
             item.sourceContentEntityId ??
             item.searchChunkId ??
             item.id;
           if (!processingJobId) {
-            throw new Error(
-              "Content embedding requires a stable processing job id",
+            return yield* Effect.fail(
+              new Error(
+                "Content embedding requires a stable processing job id",
+              ),
             );
           }
-          const embedding = await deps.services.openRouter.generateEmbedding(
-            text,
-            deps.aiBillingWorkflow.getContentProcessingBillingContext({
-              processingJobId,
-              userId: params.userId ?? deps.userId,
-            }),
+          const embedding = yield* attempt(() =>
+            deps.services.openRouter.generateEmbedding(
+              text,
+              deps.aiBillingWorkflow.getContentProcessingBillingContext({
+                processingJobId,
+                userId: params.userId ?? deps.userId,
+              }),
+            ),
           );
           return { ...item, embedding };
         }).pipe(Effect.result),
@@ -354,7 +364,7 @@ export function prepareSearchChunks(params: {
   };
   entityId: string;
   searchChunkIds: string[];
-}): Effect.Effect<void, unknown> {
+}): Effect.Effect<number | null, unknown> {
   const { deps, entityId } = params;
   return Effect.gen(function* () {
     const batches = yield* Effect.forEach(
@@ -371,7 +381,10 @@ export function prepareSearchChunks(params: {
         ),
     );
     const chunks = batches.flat();
-    yield* deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks });
+    return yield* deps.searchWorkflow.prepareSearchContentChunks({
+      entityId,
+      chunks,
+    });
   });
 }
 
@@ -397,7 +410,13 @@ export function insertPendingEmbeddings(
       item.searchChunkId ? [item.searchChunkId] : [],
     );
     if (!params.skipPrepare && searchChunkIds.length > 0) {
-      yield* prepareSearchChunks({ deps, entityId, searchChunkIds });
+      const revision = yield* prepareSearchChunks({
+        deps,
+        entityId,
+        searchChunkIds,
+      });
+      if (params.checkpoints && params.checkpoints.revision !== revision)
+        params.checkpoints.recovered.clear();
     }
 
     const items = yield* selectMissingItems(params);
@@ -412,7 +431,17 @@ export function insertPendingEmbeddings(
       (batch) =>
         limiter.withPermit(
           generateBatch(params, batch).pipe(
-            Effect.flatMap((rows) => storeEmbeddings({ ...params, rows })),
+            Effect.flatMap((rows) =>
+              Effect.gen(function* () {
+                const release =
+                  params.checkpoints && rows.length
+                    ? yield* params.checkpoints.save(rows)
+                    : undefined;
+                const updated = yield* storeEmbeddings({ ...params, rows });
+                release?.();
+                return updated;
+              }),
+            ),
             Effect.uninterruptible,
           ),
         ),

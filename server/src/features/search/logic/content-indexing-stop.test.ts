@@ -4,6 +4,7 @@
  * Storage, the database and the search index are real. The only double is the
  * model that makes the embeddings, because each embedding costs credits.
  */
+import { changePendingVectors } from "./test-pending-vectors";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
@@ -434,88 +435,101 @@ it.each([
   60_000,
 );
 
-it("resumes a killed embedding batch without repeating a checkpointed input", async () => {
-  const messages = MESSAGES.slice(0, 3);
-  const chat = await createChat(TITLE, messages);
-  const { rows } = await backend.db.query<{ id: string }>(
-    `insert into public.content_processing_requests
+it.each(["intact", "missing", "replaced", "stale", "ambiguous"])(
+  "resumes a killed embedding batch with %s vectors",
+  async (state) => {
+    const messages = MESSAGES.slice(0, 3);
+    const chat = await createChat(TITLE, messages);
+    const { rows } = await backend.db.query<{ id: string }>(
+      `insert into public.content_processing_requests
        (user_id, content_entity_id, content_type, original_payload, current_stage,
         overall_status, fetch_status, enrichment_status, auto_tagging_status, indexing_status)
      values ($1, $2, 'chatThread', '{}', 'indexing', 'running', 'completed',
        'completed', 'skipped', 'pending') returning id`,
-    [chat.userId, chat.contentId],
-  );
-  const processingRequestId = rows[0]!.id;
-  const next = chat.startProcess();
-  onTestFinished(async () => {
-    await runBoundaryEffect(
-      next.deps.storage.searchQdrant!.deleteContentPoints(chat.contentId),
+      [chat.userId, chat.contentId],
     );
-    await backend.db.query(
-      "delete from public.content_processing_requests where id = $1",
-      [processingRequestId],
-    );
-  });
-  const readState = async () => {
-    const state = await backend.db.query(
-      `select r.indexing_status, r.overall_status, e.lifecycle_status,
+    const processingRequestId = rows[0]!.id;
+    const next = chat.startProcess();
+    onTestFinished(async () => {
+      await runBoundaryEffect(
+        next.deps.storage.searchQdrant!.deleteContentPoints(chat.contentId),
+      );
+      await backend.db.query(
+        "delete from public.content_processing_requests where id = $1",
+        [processingRequestId],
+      );
+    });
+    const readState = async () => {
+      const state = await backend.db.query(
+        `select r.indexing_status, r.overall_status, e.lifecycle_status,
               r.result_payload->'indexingCheckpoint' is not null as checkpoint
        from public.content_processing_requests r
        join public.content_entities e on e.id = r.content_entity_id
        where r.id = $1`,
-      [processingRequestId],
+        [processingRequestId],
+      );
+      return state.rows[0];
+    };
+    const countVectors = () =>
+      runBoundaryEffect(
+        next.deps.storage.searchQdrant!.countPoints({
+          must: [
+            { key: "content_id", match: { value: chat.contentId } },
+            { has_vector: QDRANT_DENSE_VECTOR },
+          ],
+        } as QdrantFilter),
+      );
+    const writer = fork(
+      new URL("./test-embedding-writer.ts", import.meta.url),
+      [processingRequestId, chat.userId],
+      { execArgv: ["--import", "tsx"], timeout: 30_000 },
     );
-    return state.rows[0];
-  };
-  const countVectors = () =>
-    runBoundaryEffect(
-      next.deps.storage.searchQdrant!.countPoints({
-        must: [
-          { key: "content_id", match: { value: chat.contentId } },
-          { has_vector: QDRANT_DENSE_VECTOR },
-        ],
-      } as QdrantFilter),
+    const exit = once(writer, "exit");
+    const inputs = [TITLE, ...messages].toSorted();
+    try {
+      const [asked] = await Promise.race([once(writer, "message"), exit]);
+      expect(asked).toEqual(expect.arrayContaining(inputs));
+      expect(asked).toHaveLength(inputs.length);
+    } finally {
+      writer.kill("SIGKILL");
+      expect(await exit).toEqual([null, "SIGKILL"]);
+    }
+
+    const interrupted = await readState();
+    expect(interrupted).toMatchObject({
+      indexing_status: "running",
+      overall_status: "running",
+      checkpoint: false,
+    });
+    expect(interrupted.lifecycle_status).not.toBe("indexing-done");
+    expect(await countVectors()).toBe(inputs.length);
+    const chunks = await chat.readChunks();
+    expect(chunks.filter(({ done }) => done)).toHaveLength(1);
+    const pending = chunks.filter(({ done }) => !done).map(({ text }) => text);
+    expect(pending).toHaveLength(inputs.length - 1);
+
+    const retry = await changePendingVectors({
+      backend,
+      state,
+      pending,
+      processingRequestId,
+      contentId: chat.contentId,
+      qdrant: next.deps.storage.searchQdrant!,
+    });
+
+    expect(
+      await resumeContentIndexing({ deps: next.deps, processingRequestId }),
+    ).toBe(true);
+    expect(next.embedded.toSorted()).toEqual(retry.toSorted());
+    expect(await chat.readChunks()).toEqual(
+      chunks.map(({ text }) => ({ text, done: true })),
     );
-  const writer = fork(
-    new URL("./test-embedding-writer.ts", import.meta.url),
-    [processingRequestId, chat.userId],
-    { execArgv: ["--import", "tsx"], timeout: 30_000 },
-  );
-  const exit = once(writer, "exit");
-  const inputs = [TITLE, ...messages].toSorted();
-  try {
-    const [asked] = await Promise.race([once(writer, "message"), exit]);
-    expect(asked).toEqual(expect.arrayContaining(inputs));
-    expect(asked).toHaveLength(inputs.length);
-  } finally {
-    writer.kill("SIGKILL");
-    expect(await exit).toEqual([null, "SIGKILL"]);
-  }
-
-  const interrupted = await readState();
-  expect(interrupted).toMatchObject({
-    indexing_status: "running",
-    overall_status: "running",
-    checkpoint: false,
-  });
-  expect(interrupted.lifecycle_status).not.toBe("indexing-done");
-  expect(await countVectors()).toBe(inputs.length);
-  const chunks = await chat.readChunks();
-  expect(chunks.filter(({ done }) => done)).toHaveLength(1);
-  const pending = chunks.filter(({ done }) => !done).map(({ text }) => text);
-  expect(pending).toHaveLength(inputs.length - 1);
-
-  expect(
-    await resumeContentIndexing({ deps: next.deps, processingRequestId }),
-  ).toBe(true);
-  expect(next.embedded.toSorted()).toEqual(pending.toSorted());
-  expect(await chat.readChunks()).toEqual(
-    chunks.map(({ text }) => ({ text, done: true })),
-  );
-  expect(await countVectors()).toBe(inputs.length);
-  expect(await readState()).toMatchObject({
-    indexing_status: "completed",
-    overall_status: "completed",
-    lifecycle_status: "indexing-done",
-  });
-}, 60_000);
+    expect(await countVectors()).toBe(inputs.length);
+    expect(await readState()).toMatchObject({
+      indexing_status: "completed",
+      overall_status: "completed",
+      lifecycle_status: "indexing-done",
+    });
+  },
+  60_000,
+);

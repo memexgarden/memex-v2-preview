@@ -377,6 +377,11 @@ export interface QdrantSearchStorageInterface {
     updateMode?: "upsert" | "insert_only",
   ): Effect.Effect<void, unknown>;
   syncPoints(points: QdrantPoint[]): Effect.Effect<void, unknown>;
+  readEmbeddingVectors(params: {
+    ids: string[];
+    contentId: string;
+    revision: number;
+  }): Effect.Effect<Map<string, number[]>, unknown>;
   updateDenseVectors(
     updates: QdrantDenseVectorUpdate[],
   ): Effect.Effect<string[], unknown>;
