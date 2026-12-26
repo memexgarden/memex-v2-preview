@@ -162,7 +162,15 @@ async function runServerUnitTests(shard) {
 async function runMobileAndProviderTests() {
   await run("pnpm", ["run", "test:common"]);
   await run("pnpm", ["run", "test:mobile"]);
-  await run("pnpm", ["--filter", "memex-provider-runtime", "run", "test"]);
+  // The sequencer orders the files only in a run with shards. Without it, the
+  // slowest file starts almost last, and the job waits for it alone.
+  await run("pnpm", [
+    "--filter",
+    "memex-provider-runtime",
+    "run",
+    "test",
+    "--shard=1/1",
+  ]);
 }
 
 async function runBackendTests(backendShard) {
