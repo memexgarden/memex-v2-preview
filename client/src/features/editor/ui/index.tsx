@@ -81,6 +81,7 @@ export const MemexEditorWithRuntime = forwardRef<
     onKeyDown: props.onKeyDown,
     focusWhenReady: props.focusWhenReady,
     keepOtherFocus: props.keepOtherFocus,
+    keepTextInUse: props.keepTextInUse,
     placeholder: props.placeholder,
     showPlaceholderWhenReadOnly: props.showPlaceholderWhenReadOnly,
     className: props.className,

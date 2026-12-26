@@ -1,5 +1,11 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getMemexInstanceDisplayName } from "@app/common/features/core/utils/public-endpoints";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import type {
+  ErrorHandlingServiceInterface,
+  ErrorClass,
+} from "@app/common/features/error-handling/services/types";
 import type { MobileInstanceBootFailure } from "~/features/core/types";
 
 export interface MobileInstanceRecoveryState {
@@ -25,6 +31,15 @@ export const resolveMobileInstanceRecoveryColorTheme = (
   return systemColorScheme === "dark" ? "dark" : "light";
 };
 
+// Recovery can close before native work settles. Reporting only needs the service.
+function reportRecoveryFailure(
+  errorHandling: ErrorHandlingServiceInterface,
+  options: { context: string; errorClass: ErrorClass },
+) {
+  return (error: unknown) =>
+    Effect.sync(() => errorHandling.captureError(error, options));
+}
+
 /** Startup setup failed: retry the chosen instance or return to the default deployment. Both reload the app on success. */
 export class InstanceRecoveryLogic extends Logic<
   MobileInstanceRecoveryDeps,
@@ -44,14 +59,20 @@ export class InstanceRecoveryLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     // Nothing else hides the splash screen while the app shell is not mounted.
-    void this.deps.failure.services.mobileSystemUI
-      .hideSplash()
-      .catch((error: unknown) => {
-        this.deps.failure.services.errorHandling.captureError(error, {
-          context: "Failed to hide the splash screen for instance recovery",
-          errorClass: "yellow",
-        });
-      });
+    const { mobileSystemUI, errorHandling } = this.deps.failure.services;
+    void runBoundaryEffect(
+      Effect.tryPromise({
+        try: () => mobileSystemUI.hideSplash(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch(
+          reportRecoveryFailure(errorHandling, {
+            context: "Failed to hide the splash screen for instance recovery",
+            errorClass: "yellow",
+          }),
+        ),
+      ),
+    );
   }
 
   retry = () => {
@@ -74,18 +95,22 @@ export class InstanceRecoveryLogic extends Logic<
     });
   };
 
-  private async selectInstance(
+  private selectInstance(
     origin: string | null,
     context: string,
-  ): Promise<void> {
-    try {
-      await this.deps.failure.mobileInstance.selectInstance(origin);
-    } catch (error) {
-      this.deps.failure.services.errorHandling.captureError(error, {
-        context,
-        errorClass: "red",
-      });
-      throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    const { mobileInstance, services } = this.deps.failure;
+    return Effect.tryPromise({
+      try: () => mobileInstance.selectInstance(origin),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError(
+        reportRecoveryFailure(services.errorHandling, {
+          context,
+          errorClass: "red",
+        }),
+      ),
+      Effect.uninterruptible,
+    );
   }
 }

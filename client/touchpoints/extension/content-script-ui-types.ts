@@ -1,4 +1,8 @@
 import type { CSContextType } from "@/features/core/live/content-script/types";
+import type {
+  InPageStandbyHandoff,
+  StandbyTriggerHandoff,
+} from "@/features/in-page-ui/types";
 import type { Mount } from "@/features/in-page-ui/ui/shadow-dom-mount";
 
 export interface MountedInPageUi {
@@ -12,6 +16,8 @@ export interface ContentScriptUiMountContext extends Omit<
 > {
   mount: Mount;
   shadowRoot: ShadowRoot;
+  onSidebarReady?: () => void;
+  standbyTrigger?: StandbyTriggerHandoff;
 }
 
 export interface ContentScriptHotReloadControls {
@@ -32,4 +38,6 @@ export interface ContentScriptMainOptions {
     controls: ContentScriptHotReloadControls,
   ): (() => void) | void;
   tolerateInitialUiMountFailure?: boolean;
+  /** The standby that loaded this UI, on a page that started without it. */
+  standby?: InPageStandbyHandoff;
 }

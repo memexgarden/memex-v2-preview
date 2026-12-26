@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { NativeAppLinkServiceInterface } from "../services/types";
 import type { WelcomeScreenSearchParams } from "./welcome-screen-state";
@@ -63,22 +64,25 @@ export class MobileAppLinkLogic extends Logic<
       });
       return;
     }
-    await this.executeTask("resolveInitialLink", async () => {
-      try {
-        const searchParams = await this.deps.appLinks.getInitialSearchParams();
-        if (signal.aborted || hasReceivedLink) {
-          return;
-        }
-        this.setState({ searchParams });
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.errorHandling.captureError(error, {
-            context: "Failed to read the mobile app launch link",
-            errorClass: "yellow",
-          });
-        }
-        throw error;
-      }
-    });
+    await this.executeTask("resolveInitialLink", () =>
+      Effect.tryPromise({
+        try: () => this.deps.appLinks.getInitialSearchParams(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.errorHandling.captureError(error, {
+              context: "Failed to read the mobile app launch link",
+              errorClass: "yellow",
+            });
+          }),
+        ),
+        Effect.map((searchParams) => {
+          if (!signal.aborted && !hasReceivedLink)
+            this.setState({ searchParams });
+        }),
+      ),
+    );
   }
 }

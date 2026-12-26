@@ -350,7 +350,7 @@ export default {
   // when the journey changes. Either change needs `pnpm run benchmark:update`.
   dataset: "hero-preview-" + demoHash(),
   journeyVersion: "result-card-toggle-v2",
-  automatic: { local: false, hosted: false },
+  automatic: { local: true, hosted: true },
   threshold: 0.2,
   metrics: [
     "commits",

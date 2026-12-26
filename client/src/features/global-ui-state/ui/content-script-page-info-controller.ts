@@ -30,6 +30,7 @@ type ContentScriptPageInfoControllerDeps = Pick<
   | "applySavedCurrentPageEntity"
   | "bgModules"
   | "events"
+  | "getInputs"
   | "getPageKey"
   | "getSignal"
   | "getState"
@@ -217,13 +218,16 @@ export class ContentScriptPageInfoController {
 
         const externalId = getContentIdForUrl(url);
         const normalizedUrl = normalizeUrl(url);
-        if (!this.state.user?.id) {
+        if (!userId) {
           return yield* Effect.fail(new Error("User is not authenticated"));
         }
         const contentInfoFiber = yield* Effect.forkScoped(
           Effect.result(
             Effect.tryPromise({
-              try: (readSignal) =>
+              try: async (readSignal) =>
+                (await this.deps
+                  .getInputs()
+                  .takePageStatus?.({ userId, externalId })) ??
                 this.deps.bgModules.pageInteractions.getPersonalPageStatus(
                   { externalId, normalizedUrl },
                   { signal: readSignal },

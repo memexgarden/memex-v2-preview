@@ -1,6 +1,5 @@
 import type { AppDependencies, MobileInstanceBoot } from "../types";
 import { reloadAppAsync } from "expo";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { setupBackgrounds } from "~/features/core/live/setup-backgrounds";
 import {
   createNativeRuntimeService,
@@ -10,29 +9,31 @@ import { createNativeAuthSessionStorageScope } from "~/features/auth/storage/nat
 import {
   preloadMobileStorage,
   preloadMobileStorageSync,
-  setupMobileInstanceStorage,
   setupStorage,
 } from "~/features/core/live/setup-storage";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getBootKeyStorage } from "./boot-storage";
+import { InstanceSetupBackgroundLogic } from "~/features/self-hosting/logic/instance-setup-background-logic";
+import { ExpoMobileInstanceService } from "~/features/self-hosting/services/expo-mobile-instance-service";
+import { MobileInstanceStorage } from "~/features/self-hosting/storage/mobile-instance-storage";
 import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
-import { InstanceDiscoveryService } from "~/features/self-hosting/services/instance-discovery-service";
-import { MobileInstanceSelectionBackgroundLogic } from "~/features/self-hosting/logic/mobile-instance-selection-background-logic";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
-const instanceSelection = new MobileInstanceSelectionBackgroundLogic({
-  storage: setupMobileInstanceStorage(),
-  instanceDiscovery: new InstanceDiscoveryService(),
-  createRuntime: createNativeRuntimeService,
-  reloadApp: reloadAppAsync,
+const instanceSetup = new InstanceSetupBackgroundLogic({
+  createNativeRuntimeService,
+  storage: new MobileInstanceStorage({
+    asyncStorage: AsyncStorage,
+    getBootKeyStorage,
+  }),
+  service: new ExpoMobileInstanceService({ reloadAppAsync }),
 });
-const selectInstance = (publicOrigin: string | null) =>
-  runBoundaryEffect(instanceSelection.selectMobileInstance(publicOrigin));
 
 /** Sets up without awaiting when boot keys are in MMKV and the bundled instance config applies; otherwise null. */
 export function setupDependenciesForInstanceSync(): AppDependencies | null {
   const startup = preloadMobileStorageSync();
   if (!startup || startup.selectedOrigin !== null) return null;
   const { runtime, defaultOrigin, usesBundledConfig } =
-    instanceSelection.resolveBundledMobileInstance(null);
+    instanceSetup.resolveBundledMobileInstance(null);
   return usesBundledConfig
     ? setupDependencies(runtime, startup, {
         defaultOrigin,
@@ -46,8 +47,8 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
   let startup: Awaited<ReturnType<typeof preloadMobileStorage>> | undefined;
   try {
     startup = await preloadMobileStorage();
-    const { runtime, instance } = await runBoundaryEffect(
-      instanceSelection.resolveMobileInstance(startup.selectedOrigin, true),
+    const { runtime, instance } = await instanceSetup.resolveStartupInstance(
+      startup.selectedOrigin,
     );
     return {
       status: "ready",
@@ -73,7 +74,7 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
       services,
       mobileInstance: new MobileInstanceBackgroundLogic({
         ...instance,
-        selectInstance,
+        selectInstance: instanceSetup.remoteInterface.selectInstance,
       }).remoteInterface,
     };
   }
@@ -106,7 +107,10 @@ function setupDependencies(
     background: setupBackgrounds(
       services,
       storage,
-      instance && { ...instance, selectInstance },
+      instance && {
+        ...instance,
+        selectInstance: instanceSetup.remoteInterface.selectInstance,
+      },
     ),
     services,
     preloadedTheme: startup?.preloadedTheme,

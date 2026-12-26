@@ -90,8 +90,10 @@ const REGISTRATION = `export default {
   journey() {},
 };
 `;
+const benchmarkRunner = () =>
+  Object.fromEntries(RUNNER.map((file) => [file, read(`../${file}`)]));
 const benchmark = () => ({
-  ...Object.fromEntries(RUNNER.map((file) => [file, read(`../${file}`)])),
+  ...benchmarkRunner(),
   "testing/performance.project.mjs": REGISTRATION,
   "client/src/app.ts": "export {};\n",
 });
@@ -116,6 +118,20 @@ function toolchainChange(context: TestContext) {
   assert.equal(result.status, 0, result.output);
   return { setup, result };
 }
+
+test("a runner without a registered benchmark explains why it skips", (context) => {
+  const setup = fixture(context, { files: benchmarkRunner() });
+  commit(setup.work, { "client/src/app.ts": "export {};\n" }, "change");
+  const result = check(setup);
+  assert.equal(result.status, 0, result.output);
+  assert.match(
+    result.output,
+    /Rendering benchmark: not needed, no benchmark registered/,
+  );
+  assert.ok(
+    !result.log.some((line) => line.includes("publication-performance.mjs")),
+  );
+});
 
 test("a disabled local benchmark reports why it skips a changed input", (context) => {
   const setup = fixture(context, { files: benchmark() });

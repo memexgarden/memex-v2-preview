@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -279,14 +280,22 @@ export class MobileAppUpdateLogic extends Logic<
     }
 
     const storeUrl = this.state.nativeAppUpdate.storeUrl;
-    void this.executeTask("openNativeStore", async () => {
-      try {
-        await this.deps.services.nativeLinking.openUrl(storeUrl);
-      } catch (error) {
-        this.captureError(error, "Failed to open native app update store URL");
-        throw error;
-      }
-    });
+    void this.executeTask("openNativeStore", () =>
+      Effect.tryPromise({
+        try: () => this.deps.services.nativeLinking.openUrl(storeUrl),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureError(
+              error,
+              "Failed to open native app update store URL",
+            ),
+          ),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   private startStartupUpdateChecks(): void {
@@ -369,30 +378,37 @@ export class MobileAppUpdateLogic extends Logic<
     }
 
     const { signal } = this;
-    void this.executeTask("fetchUpdate", async () => {
-      try {
-        const result = await this.deps.services.expoUpdates.fetchUpdate();
-        if (signal.aborted) return;
-        if (!result.isNew) {
-          this.setState({ shouldReloadWhenUpdatePending: false });
-          return;
-        }
-
-        this.setState({
-          hasManualUpdateAvailable: true,
-          hasManualDownloadedUpdate: true,
-        });
-        if (params.reloadWhenReady) {
-          this.reloadDownloadedUpdate({ context: params.context });
-        }
-      } catch (error) {
-        this.captureError(error, params.context);
-        if (!signal.aborted) {
-          this.setState({ shouldReloadWhenUpdatePending: false });
-        }
-        throw error;
-      }
-    });
+    // Expo owns the download. Closing the screen only cancels its reload.
+    void this.executeTask("fetchUpdate", () =>
+      Effect.tryPromise({
+        try: () => this.deps.services.expoUpdates.fetchUpdate(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.captureError(error, params.context);
+            if (!signal.aborted) {
+              this.setState({ shouldReloadWhenUpdatePending: false });
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+        Effect.map((result) => {
+          if (signal.aborted) return;
+          if (!result.isNew) {
+            this.setState({ shouldReloadWhenUpdatePending: false });
+            return;
+          }
+          this.setState({
+            hasManualUpdateAvailable: true,
+            hasManualDownloadedUpdate: true,
+          });
+          if (params.reloadWhenReady) {
+            this.reloadDownloadedUpdate({ context: params.context });
+          }
+        }),
+      ),
+    );
   }
 
   private reloadDownloadedUpdate(params: { context: string }): void {

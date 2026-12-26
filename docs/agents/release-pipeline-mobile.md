@@ -109,8 +109,10 @@ reruns. The review needs an isolated E2E namespace
 iPhone simulator. When something is missing it fails and prints the
 command that fixes it.
 
-Reviews of several worktrees can run at the same time. Each one leases its own
-device (`mobile-device-lease.mjs`), boots it and shuts it down at the end. It
+Active reviews wait for the shared `ci-local-project` machine lock across
+worktrees so native builds, simulators and rendering benchmarks do not compete
+for CPU. Each active review still leases its own device
+(`mobile-device-lease.mjs`), boots it and shuts it down at the end. It
 never takes a device that is already booted, because another review, T3 Code or
 a person may use it. `MEMEX_MOBILE_REVIEW_IOS_DEVICE_ID` names one to use
 anyway.

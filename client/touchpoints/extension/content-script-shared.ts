@@ -7,6 +7,7 @@ import {
   WebExtensionRpcTransport,
 } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import { setupContentScriptServices } from "@/features/core/live/services/content-script";
+import type { InPageRpcErrorHandler } from "@/features/in-page-ui/types";
 import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
 import type { SettingsBackgroundEvent } from "@/features/settings/logic/types";
 import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
@@ -31,10 +32,13 @@ import {
   setupKindleImportInContentScript,
 } from "./content-script-kindle-import";
 import {
+  followPageErrors,
   formatRpcErrorContext,
-  serializeErrorEvent,
 } from "./content-script-error-reports";
-import { mountMemexPageBridges } from "./content-script-page-bridges";
+import {
+  addInstalledMarker,
+  mountMemexPageBridges,
+} from "./content-script-page-bridges";
 import { checkAndShowPermissionRequest } from "./content-script-permission-request";
 import { addSideBySideStyles } from "./content-script-side-by-side-styles";
 import { createSiteTools } from "./content-script-site-tools";
@@ -42,6 +46,7 @@ import {
   setupInstagramInteractions,
   setupTwitterInteractions,
 } from "./content-script-social-interactions";
+import { followUiReadiness } from "./content-script-ui-readiness";
 import { loadStoredThemePreference } from "./content-script-stored-theme";
 import { startTutorialSession } from "./content-script-tutorial-session";
 import type {
@@ -49,7 +54,10 @@ import type {
   ContentScriptUiMountContext,
   MountedInPageUi,
 } from "./content-script-ui-types";
-import { isDefaultBlockedContentScriptUrl } from "./content-script-url-policy";
+import {
+  isDefaultBlockedContentScriptUrl,
+  isTopWindow,
+} from "./content-script-url-policy";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSelfHostedPairingContentBridge } from "@/features/self-hosting/utils/extension/pairing-content-bridge";
 import { setupExtensionCommandContentBridge } from "@/features/web-extension-api/utils/content-script-command-bridge";
@@ -117,6 +125,7 @@ function* runContentScriptMain(
   controller: AbortController,
 ) {
   const { signal } = controller;
+  const { standby } = options;
   yield* tryAsync(() => initializeExtensionBackendProfile());
   const runtimeConfig = createAppRuntimeConfig();
   // oxlint-disable-next-line typescript/no-explicit-any
@@ -141,7 +150,7 @@ function* runContentScriptMain(
           .then(() => {
             if (global["__memex_cleanup"] === stopRecovery) {
               stopRecovery();
-              return main(options);
+              return main({ ...options, standby: undefined });
             }
           })
           .catch((error) => {
@@ -163,22 +172,9 @@ function* runContentScriptMain(
     isConfiguredExternalOriginSync(window.location.href) &&
     !isViewerProxyUrl(window.location.href);
 
-  if (isMemexUrl(window.location.href)) {
-    if (!document.getElementById("memex-installed")) {
-      const element = document.createElement("div");
-      element.id = "memex-installed";
-      element.style.display = "none";
-      document.body?.appendChild(element);
-    }
-  }
+  if (isMemexUrl(window.location.href)) addInstalledMarker();
 
-  const isTopFrame = (() => {
-    try {
-      return window.top === window.self;
-    } catch {
-      return false;
-    }
-  })();
+  const isTopFrame = isTopWindow();
 
   if (!shouldRunOnUrl(window.location.href)) {
     if (isMemexUrl(window.location.href) && isTopFrame) {
@@ -260,25 +256,12 @@ function* runContentScriptMain(
     }
   };
 
-  const handleRpcTransportError = (
-    error: unknown,
-    {
-      moduleName,
-      methodName,
-      event,
-    }: {
-      moduleName: string;
-      methodName?: string;
-      event?: string;
-    },
-  ) => {
+  const handleRpcTransportError: InPageRpcErrorHandler = (error, context) => {
     if (!isFatalRpcRuntimeChannelError(error)) {
       reportErrorToBackground({
         context: formatRpcErrorContext({
           prefix: "cs-rpc-failure:",
-          moduleName,
-          methodName,
-          event,
+          ...context,
         }),
         errorClass: "red",
         error,
@@ -294,10 +277,13 @@ function* runContentScriptMain(
     }
   };
 
-  const rpcTransport = new WebExtensionRpcTransport({
-    enableFatalRuntimeChannelCircuitBreaker: true,
-    onError: handleRpcTransportError,
-  });
+  standby?.setRpcErrorHandler(handleRpcTransportError);
+  const rpcTransport =
+    standby?.rpcTransport ??
+    new WebExtensionRpcTransport({
+      enableFatalRuntimeChannelCircuitBreaker: true,
+      onError: handleRpcTransportError,
+    });
   cleanups.push(() => rpcTransport.destroy());
   const bgModules =
     createRpcClient<BackgroundModuleRemoteInterfaces>(rpcTransport);
@@ -349,28 +335,7 @@ function* runContentScriptMain(
     }
   };
 
-  const handleError = (event: ErrorEvent) => {
-    reportErrorToBackground({
-      context: "cs-global-error",
-      errorClass: "green",
-      error: serializeErrorEvent(event),
-    });
-  };
-
-  const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-    reportErrorToBackground({
-      context: "cs-global-unhandled-rejection",
-      errorClass: "green",
-      error: event.reason,
-    });
-  };
-
-  window.addEventListener("error", handleError);
-  window.addEventListener("unhandledrejection", handleUnhandledRejection);
-  cleanups.push(() => {
-    window.removeEventListener("error", handleError);
-    window.removeEventListener("unhandledrejection", handleUnhandledRejection);
-  });
+  cleanups.push(followPageErrors(reportErrorToBackground));
 
   const cleanupCommandBridge = setupExtensionCommandContentBridge({
     runtime: chrome.runtime,
@@ -391,6 +356,7 @@ function* runContentScriptMain(
     bgModules,
     runtimeConfig,
   });
+  if (standby) services.keyboardShortcuts = standby.keyboardShortcuts;
   cleanups.push(() => services.siteLogics.cleanup());
   yield* tryAsync(() => services.siteLogics.initialize());
   yield* tryAsync(() => services.icons.initialize());
@@ -418,6 +384,7 @@ function* runContentScriptMain(
       initialThemePreference,
       isTutorialDomain: isTutorialPage,
       unmountContentScript,
+      takePageStatus: standby?.takePageStatus,
     },
   });
   cleanups.push(() => globalLogic.cleanup());
@@ -477,6 +444,7 @@ function* runContentScriptMain(
   };
   cleanups.push(() => takeCurrentUi()?.dispose());
 
+  const readiness = standby && followUiReadiness(globalLogic, standby);
   const mountContext: ContentScriptUiMountContext = {
     events: globalLogic.events,
     globalLogic,
@@ -485,6 +453,8 @@ function* runContentScriptMain(
     uiCapabilities: createAppUICapabilities(),
     mount: inPageUiMount,
     shadowRoot: inPageUiMount.shadow,
+    standbyTrigger: standby?.trigger,
+    onSidebarReady: readiness?.handleSidebarReady,
   };
 
   const mountUi = async () => {
@@ -629,4 +599,5 @@ function* runContentScriptMain(
   global["bgModules"] = bgModules;
   global["globalLogic"] = globalLogic;
   handleLocationChange();
+  if (readiness) yield* readiness.waitUntilReady;
 }
