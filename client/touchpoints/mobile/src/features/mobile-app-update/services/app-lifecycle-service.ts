@@ -1,10 +1,16 @@
-import { AppState, Appearance, type ColorSchemeName } from "react-native";
+import type {
+  AppState,
+  Appearance,
+  ColorSchemeName,
+  useColorScheme,
+} from "react-native";
 import type { AppLifecycleServiceInterface } from "./types";
 
 export interface AppLifecycleServiceDependencies {
   platform: "ios" | "android";
   appState: typeof AppState;
   appearance: typeof Appearance;
+  useColorScheme: typeof useColorScheme;
   scheduleAfterPaint(listener: () => void): unknown;
 }
 
@@ -37,6 +43,10 @@ export class AppLifecycleService implements AppLifecycleServiceInterface {
 
   getSystemColorScheme(): ColorSchemeName | null | undefined {
     return this.deps.appearance.getColorScheme();
+  }
+
+  useSystemColorScheme(): ColorSchemeName | null | undefined {
+    return this.deps.useColorScheme();
   }
 
   subscribeWhenActive(listener: () => void): () => void {

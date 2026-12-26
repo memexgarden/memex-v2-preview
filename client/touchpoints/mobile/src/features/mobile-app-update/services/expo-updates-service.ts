@@ -1,5 +1,5 @@
 import * as ExpoUpdates from "expo-updates";
-import type { ExpoUpdatesServiceInterface } from "./types";
+import type { ExpoUpdatesServiceInterface, ExpoUpdatesSnapshot } from "./types";
 
 export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
   constructor(
@@ -15,6 +15,10 @@ export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
       this.deps.updates.isEnabled &&
       !this.deps.updates.isEmergencyLaunch
     );
+  }
+
+  useSnapshot(): ExpoUpdatesSnapshot {
+    return this.deps.updates.useUpdates();
   }
 
   async checkForUpdate(): Promise<{ isAvailable: boolean }> {

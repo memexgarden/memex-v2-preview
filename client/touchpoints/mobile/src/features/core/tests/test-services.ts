@@ -68,6 +68,7 @@ export function setupTestServices(): Services {
       isActive: () => true,
       subscribe: unsubscribe,
       getSystemColorScheme: () => "light",
+      useSystemColorScheme: () => "light",
       subscribeWhenActive: unsubscribe,
       runAfterInteractions: (listener) => listener(),
       runAfterPaint: (listener) => listener(),
@@ -75,6 +76,13 @@ export function setupTestServices(): Services {
     errorHandling: new TestErrorHandlingService(),
     expoUpdates: {
       isAvailable: () => false,
+      useSnapshot: () => ({
+        isStartupProcedureRunning: false,
+        isUpdateAvailable: false,
+        isUpdatePending: false,
+        isChecking: false,
+        isDownloading: false,
+      }),
       checkForUpdate: unmocked,
       fetchUpdate: unmocked,
       reload: unmocked,

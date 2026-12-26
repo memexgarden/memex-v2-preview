@@ -15,10 +15,8 @@ import {
   Image,
   StyleSheet,
   Text,
-  useColorScheme,
   View,
 } from "react-native";
-import { useUpdates } from "expo-updates";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAppContext } from "~/features/core/ui/native-app-context";
 import { useNativeLogic } from "~/features/core/logic/use-native-logic";
@@ -44,8 +42,8 @@ export function MobileAppUpdateShell({
   const tokens = useNativeTokens();
 
   const { background, services, globalLogic, globalState } = useAppContext();
-  const systemColorScheme = useColorScheme();
-  const updates = useUpdates();
+  const systemColorScheme = services.appLifecycle.useSystemColorScheme();
+  const updates = services.expoUpdates.useSnapshot();
   const { logic: updateIntroLogic } = useNativeLogic({
     LogicClass: MobileUpdateIntroLogic,
     deps: {},
