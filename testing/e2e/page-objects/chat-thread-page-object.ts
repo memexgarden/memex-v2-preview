@@ -8,7 +8,6 @@ export class ChatThreadPageObject {
     this.#screen = screen;
   }
 
-  /** The notice that the check for a linked AI account failed. */
   get failedAiCheckNotice(): Locator {
     return this.#screen.getByText(/^Could not check your AI connection/);
   }
