@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type {
   AiRuntimeConnection,
@@ -248,6 +249,67 @@ describe("AIChatLogic provider models", () => {
         "agent-chat-load-openrouter-catalog",
       ]
     `);
+  });
+
+  it("stores the discovered models and source when chat closes during initialization", async () => {
+    const discovery = Promise.withResolvers<AiRuntimeModel[]>();
+    const started = Promise.withResolvers<void>();
+    const { logic, globalLogic, settingsSaves } = await setup({
+      listConnectionModels: async () => {
+        started.resolve();
+        return discovery.promise;
+      },
+    });
+    await logic.cleanup();
+    await globalLogic.plugins.settings.updateSettingConfig("aiChat", {
+      selectedModelSource: null,
+      providerRuntime: { connectionId: null, connections: {} },
+    });
+    const opening = expect(logic.initialize()).rejects.toBeInstanceOf(
+      InitializationCancelledError,
+    );
+    await started.promise;
+    const closing = logic.cleanup();
+    discovery.resolve([PROVIDER_MODEL]);
+    await Promise.all([opening, closing]);
+    const saved = settingsSaves.at(-1)?.aiChat.config;
+    expect(
+      saved?.providerRuntime.connections[PROVIDER_CONNECTION_ID]
+        .availableModels,
+    ).toEqual([PROVIDER_MODEL]);
+    expect(saved?.selectedModelSource).toEqual({
+      type: "provider_runtime",
+      connectionId: PROVIDER_CONNECTION_ID,
+    });
+  });
+
+  it("keeps the reopened chat's source when an older refresh finishes", async () => {
+    const refresh = Promise.withResolvers<AiRuntimeModel[]>();
+    const started = Promise.withResolvers<void>();
+    let connections = [PROVIDER_CONNECTION];
+    const { logic, globalLogic, settingsSaves } = await setup({
+      listConnections: async () => connections,
+      listConnectionModels: async () => {
+        started.resolve();
+        return refresh.promise;
+      },
+    });
+    connections = [SECOND_CONNECTION];
+    const loading = logic.modelSelection.refreshProviderRuntimeConnection();
+    await started.promise;
+    await logic.cleanup();
+    connections = [PROVIDER_CONNECTION];
+    await logic.initialize();
+    await globalLogic.plugins.settings.updateSettingConfig("aiChat", {
+      selectedModelSource: null,
+    });
+    refresh.resolve([PROVIDER_MODEL, FASTER_MODEL]);
+    await loading;
+    const saved = settingsSaves.at(-1)?.aiChat.config;
+    expect(
+      saved?.providerRuntime.connections[SECOND_CONNECTION.id].availableModels,
+    ).toHaveLength(2);
+    expect(saved?.selectedModelSource).toBeNull();
   });
 
   it("saves the source and both new accounts when the chat closes during the discovery", async () => {

@@ -506,7 +506,7 @@ function loadProviderNativeModels(
         { ...options, signal },
       ).pipe(
         Effect.andThen(() =>
-          signal.aborted && !logicSignal.aborted
+          signal.aborted && !ctx.getSignal().aborted
             ? Effect.void
             : saveResolvedModelSource(ctx, options),
         ),
