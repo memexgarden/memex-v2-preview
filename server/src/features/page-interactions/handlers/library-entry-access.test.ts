@@ -127,3 +127,144 @@ it("lets a viewer save a PDF that matches a shared view", async () => {
   expect((await save(id)).status).toBe(200);
   expect(await entries(id)).toContainEqual({ user_id: reader.id });
 });
+
+async function sharedChat(accessMode: "granted" | "public_link") {
+  const { backend, add, owner, reader, save, entries } = await setup();
+  const pdfId = await add("pdf", { page_count: 1 });
+  const chatId = await add("chatThread", {});
+  for (const id of [pdfId, chatId]) {
+    expect((await save(id, owner)).status).toBe(200);
+  }
+  await backend.db.query(
+    `insert into public.content_entities_relationships (source_id, target_id, relationship_type)
+     values ($1, $2, 'reference')`,
+    [chatId, pdfId],
+  );
+  const link = await backend.callFunction<{
+    sharedResourceId: string;
+    publicToken: string;
+  }>("ensure-shared-library-entry-link", {
+    as: owner,
+    body: { contentId: chatId, accessMode: "public_link" },
+  });
+  expect(link.status).toBe(200);
+  const { sharedResourceId, publicToken } = link.body;
+  if (accessMode === "granted") {
+    await backend.db.query(
+      "update public.shared_resources set access_mode = 'granted', public_token_hash = null, public_token = null where id = $1",
+      [sharedResourceId],
+    );
+    await backend.db.query(
+      `insert into public.shared_resource_grants (shared_resource_id, grantee_user_id, role)
+       values ($1, $2, 'viewer')`,
+      [sharedResourceId, reader.id],
+    );
+  }
+  const saveReference = (as: typeof reader, context: object) =>
+    backend.callFunction("save-user-library-entry", {
+      as,
+      body: { contentEntityId: pdfId, ...context },
+    });
+  return {
+    backend,
+    owner,
+    reader,
+    add,
+    saveReference,
+    entries,
+    pdfId,
+    sharedResourceId,
+    publicToken,
+  };
+}
+
+const denied = { status: 403, body: { errorCode: "SAVE_CONTENT_NOT_ALLOWED" } };
+
+it("lets a chat reader save a referenced PDF by ID and refuses a stranger", async () => {
+  const {
+    backend,
+    owner,
+    reader,
+    saveReference,
+    entries,
+    pdfId,
+    sharedResourceId,
+  } = await sharedChat("granted");
+  const stranger = await backend.createUser();
+  for (const context of [{}, { sharedResourceId }]) {
+    expect(await saveReference(stranger, context)).toMatchObject(denied);
+  }
+  expect(await entries(pdfId)).toEqual([{ user_id: owner.id }]);
+  const opened = await backend.callFunction("get-content-entities", {
+    as: reader,
+    body: { contentIds: [pdfId], sharedResourceId },
+  });
+  expect(opened.body).toMatchObject([{ id: pdfId }]);
+  expect((await saveReference(reader, {})).status).toBe(200);
+  expect(await entries(pdfId)).toContainEqual({ user_id: reader.id });
+});
+
+it("checks the public chat link and the reference before saving a PDF", async () => {
+  const {
+    backend,
+    reader,
+    saveReference,
+    entries,
+    pdfId,
+    publicToken,
+    sharedResourceId,
+  } = await sharedChat("public_link");
+  expect(publicToken).toBeTruthy();
+  expect(await saveReference(reader, {})).toMatchObject(denied);
+  expect(
+    await saveReference(reader, { publicToken: randomUUID() }),
+  ).toMatchObject(denied);
+  expect(
+    await saveReference(reader, {
+      publicToken,
+      sharedResourceId: randomUUID(),
+    }),
+  ).toMatchObject(denied);
+  expect((await saveReference(reader, { publicToken })).status).toBe(200);
+  expect(await entries(pdfId)).toContainEqual({ user_id: reader.id });
+  const viewer = await backend.createUser();
+  expect((await saveReference(viewer, { sharedResourceId })).status).toBe(200);
+});
+
+it("refuses a PDF outside the chat and a PDF after the grant ends", async () => {
+  const {
+    backend,
+    owner,
+    add,
+    reader,
+    entries,
+    pdfId,
+    saveReference,
+    sharedResourceId,
+  } = await sharedChat("granted");
+  const otherId = await add("pdf", { page_count: 1 });
+  expect(
+    await saveReference(reader, { contentEntityId: otherId, sharedResourceId }),
+  ).toMatchObject(denied);
+  expect(await entries(otherId)).toEqual([]);
+  await backend.db.query(
+    "update public.shared_resource_grants set revoked_at = now() where shared_resource_id = $1",
+    [sharedResourceId],
+  );
+  for (const context of [{}, { sharedResourceId }]) {
+    expect(await saveReference(reader, context)).toMatchObject(denied);
+  }
+  expect(await entries(pdfId)).toEqual([{ user_id: owner.id }]);
+});
+
+it("uses the grant stored when a signed-in reader opens the chat link", async () => {
+  const { backend, reader, pdfId, publicToken, saveReference, entries } =
+    await sharedChat("public_link");
+  const opened = await backend.callFunction("get-content-entities", {
+    as: reader,
+    body: { contentIds: [pdfId], publicToken },
+  });
+  expect(opened.body).toMatchObject([{ id: pdfId }]);
+  expect((await saveReference(reader, {})).status).toBe(200);
+  expect(await entries(pdfId)).toContainEqual({ user_id: reader.id });
+});
