@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { readEffect } from "../../core/utils/read-effect";
 import { QDRANT_BM25_ENGLISH_STOPWORDS } from "../../core/utils/qdrant-keyword-match";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import type { QdrantChunkScore } from "../types";
@@ -61,7 +60,7 @@ export const collectMatchEvidence = Effect.fnUntraced(function* (params: {
   qdrant: Pick<QdrantSearchStorageInterface, "queryChunkScores">;
   getSearchChunkTexts: (
     ids: string[],
-  ) => Promise<Array<{ id: string; text: string }>>;
+  ) => Effect.Effect<Array<{ id: string; text: string }>, unknown>;
 }): Effect.fn.Return<SearchMatchChunks[], unknown> {
   const { plan, qdrant } = params;
   const targets: SearchMatchConcept[] = [...plan.concepts, ...plan.phrases];
@@ -117,7 +116,7 @@ export const collectMatchEvidence = Effect.fnUntraced(function* (params: {
     reads.push(textIds.slice(start, start + TEXTS_PER_READ));
   }
   const checkedTexts = (yield* Effect.all(
-    reads.map((ids) => readEffect(() => params.getSearchChunkTexts(ids))),
+    reads.map((ids) => params.getSearchChunkTexts(ids)),
     { concurrency: "unbounded" },
   ))
     .flat()

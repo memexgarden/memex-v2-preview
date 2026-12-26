@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
+import { useAccessDatabase } from "./test-migration-access";
 import {
   createTestMigration,
   PDF_CONTENT_ID,
@@ -12,6 +13,7 @@ import {
   WEB_CONTENT_ID,
 } from "./test-migration-worker";
 
+useAccessDatabase();
 afterEach(stopTestMigrationWorker);
 
 const VIDEO_FAILURE =
@@ -168,9 +170,9 @@ it("retries the failed pages of the requested content type", async () => {
       migration_error: null,
     }),
   );
-  const [tag] = backend.rows("user_tags");
+  const tag = backend.rows("user_tags").find(({ name }) => name === "Research");
   expect(backend.rows("user_content_entity_tags")).toMatchObject([
-    { content_entity_id: WEB_CONTENT_ID, tag_id: tag.id },
+    { content_entity_id: WEB_CONTENT_ID, tag_id: tag?.id },
   ]);
 });
 

@@ -49,12 +49,14 @@ const recordedItems = [
 
 /**
  * A user who saved the recorded items in the test backend. The test can hold or
- * replace the answers to one kind of request.
+ * replace the answers to one kind of request. With `isIndexed: false`, the items
+ * wait for the search index until the test calls `indexItem`.
  */
 export async function createRecordedSearch(
   backend: Awaited<ReturnType<typeof createTestBackend>>,
   rerankModel?: OpenRouterServiceInterface["chat"],
   jev?: TypeSafeServiceInterface,
+  { isIndexed = true } = {},
 ) {
   let openRequests = 0;
   onTestFinished(async () => {
@@ -115,6 +117,15 @@ export async function createRecordedSearch(
   });
 
   const deps = depsOf();
+  const indexItem = async (entityId: string) =>
+    runBoundaryEffect(
+      deps.searchWorkflow.syncSearchContentChunks({
+        entityId,
+        chunks: await deps.storage.search.getSearchChunks({
+          contentEntityId: entityId,
+        }),
+      }),
+    );
   const saveItem = async ({
     type,
     text,
@@ -143,24 +154,19 @@ export async function createRecordedSearch(
         parentLibraryId: rows[0].id,
         parentContentType: type,
         skipStaleCleanup: true,
-        selectorChunks: await buildCanonicalChunkSpecsForIndexing({
-          deps,
-          contentEntityId: id,
-          contentType: type,
-          externalId: null,
-          row: { id, type, ...text },
-          userId: user.id,
-        }),
+        selectorChunks: await runBoundaryEffect(
+          buildCanonicalChunkSpecsForIndexing({
+            deps,
+            contentEntityId: id,
+            contentType: type,
+            externalId: null,
+            row: { id, type, ...text },
+            userId: user.id,
+          }),
+        ),
       }),
     );
-    await runBoundaryEffect(
-      deps.searchWorkflow.syncSearchContentChunks({
-        entityId: id,
-        chunks: await deps.storage.search.getSearchChunks({
-          contentEntityId: id,
-        }),
-      }),
-    );
+    if (isIndexed) await indexItem(id);
     return id;
   };
   const library = await Promise.all(recordedItems.map(saveItem));
@@ -170,6 +176,7 @@ export async function createRecordedSearch(
     control,
     edgeRuntime: services.edgeRuntime,
     held,
+    indexItem,
     library,
     saveCopy: () => saveItem(recordedItems[0]),
     release: released.resolve,
@@ -177,9 +184,11 @@ export async function createRecordedSearch(
     requests,
     stream: (input = {}) => {
       const request = depsOf();
-      return new StreamSearchLogic(request).execute(
-        { query, limit: 1, enableRerank: false, ...input },
-        request,
+      return runBoundaryEffect(
+        new StreamSearchLogic(request).execute(
+          { query, limit: 1, enableRerank: false, ...input },
+          request,
+        ),
       );
     },
     /** A search of the dashboard that does not run the build of the full list. */

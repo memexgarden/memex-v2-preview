@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { loadFreshSettings } from "../utils/load-fresh-settings";
+import type { SettingsSave } from "@/features/core/utils/latest-settings-save";
 import {
   cacheRead,
   runCacheRead,
@@ -49,6 +50,7 @@ import {
 } from "@/features/core/utils/require-current-account";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import { changeOpenRouterKeyEffect } from "../utils/openrouter-key-change";
+import { manageXSyncEffect } from "../utils/manage-x-sync";
 import { OpenRouterModelCatalogPlugin } from "./open-router-model-catalog-plugin";
 export interface Deps extends BackgroundModuleDeps {
   localSettingsStorage: SettingsLocalStorage;
@@ -57,6 +59,7 @@ export interface Deps extends BackgroundModuleDeps {
   updateCachedCurrentUserSettings?: (params: {
     userId: string;
     settings: UserSettings;
+    isSave: boolean;
   }) => Promise<void>;
 }
 export class SettingsBackgroundLogic extends LogicWithRPC<
@@ -72,6 +75,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     detached: boolean;
     cancel(): void;
   } | null = null;
+  private latestSave: SettingsSave | undefined;
   private readonly openRouterKeyWrites = new AccountWriteQueue(
     this.deps.services.auth,
   );
@@ -195,7 +199,8 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         userId,
         deps: this.deps,
         checkAccount: this.checkRefreshAccount(userId),
-        publish: (settings) => this.publishSettings(userId, settings),
+        getLatestSave: () => this.latestSave,
+        publish: (settings) => this.publishSettings({ userId, settings }),
       }),
       owner,
     );
@@ -302,18 +307,22 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           }),
         catch: (error) => error,
       });
-      yield* this.publishSettings(userId, saved);
+      yield* this.publishSave({ userId, settings: saved });
       return saved;
     });
   }
+  private publishSave(save: SettingsSave, hasOldConnections = false) {
+    this.latestSave = save;
+    return this.publishSettings(save, true, hasOldConnections);
+  }
   private publishSettings(
-    userId: string,
-    settings: UserSettings,
+    { userId, settings }: SettingsSave,
+    isSave = false,
     hasOldConnections = false,
   ) {
     return Effect.gen({ self: this }, function* () {
       const update = this.deps.updateCachedCurrentUserSettings;
-      if (update) yield* cacheRead(() => update({ userId, settings }));
+      if (update) yield* cacheRead(() => update({ userId, settings, isSave }));
       const currentUser = yield* cacheRead(() =>
         this.deps.services.auth.getCurrentUser(),
       );
@@ -385,7 +394,10 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           account,
           input,
           publish: (settings, hasOldConnections) =>
-            this.publishSettings(account.userId, settings, hasOldConnections),
+            this.publishSave(
+              { userId: account.userId, settings },
+              hasOldConnections,
+            ),
         }),
       options?.expectedUserId,
     );
@@ -395,16 +407,14 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     input: ManageXSyncInput,
     options?: ExpectedAccount,
   ): Promise<ManageXSyncOutput> {
-    const { auth, cloudFunctions } = this.deps.services;
-    return runCacheRead(
-      Effect.gen(function* () {
-        const userId = yield* requireAccount(auth, options?.expectedUserId);
-        const accessToken = yield* readAccountAccessToken(auth, userId);
-        return yield* cacheRead(() =>
-          cloudFunctions.callFunction("manage-x-sync", input, { accessToken }),
-        );
-      }),
-    );
+    const work = manageXSyncEffect({
+      ...this.deps.services,
+      input,
+      expectedUserId: options?.expectedUserId,
+    });
+    return input.action === "status"
+      ? this.withRpcReadSignal((signal) => runCacheRead(work, signal))
+      : runCacheRead(work);
   }
   async getXDeveloperCredentialStatus(): Promise<XDeveloperCredentialStatus> {
     const response = await this.deps.services.cloudFunctions.callFunction(

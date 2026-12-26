@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { cacheRead } from "@/features/core/utils/cache-read";
+import { keepNewerSave } from "@/features/core/utils/latest-settings-save";
 import { timeDashboardLoadEffect } from "@/features/core/utils/dashboard-load-benchmark";
 import {
   areUserEntitlementsEquivalent,
@@ -14,7 +15,10 @@ const USER_DOC_RETRY_INTERVAL_MS = 250;
 
 type ReadUserDocContext = Pick<AuthOperationContext, "userStorage"> & {
   /** Read after the profile, because the user can change in the meantime. */
-  currentUser: Pick<AuthOperationContext["currentUser"], "user">;
+  currentUser: Pick<
+    AuthOperationContext["currentUser"],
+    "user" | "latestSettingsSave"
+  >;
 };
 
 export function readUserDocEffect(
@@ -22,6 +26,7 @@ export function readUserDocEffect(
   authUser: AuthUser,
 ): Effect.Effect<UserDoc | null, unknown> {
   return Effect.gen(function* () {
+    const saveAtStart = currentUser.latestSettingsSave;
     const pageProfile =
       typeof userStorage.getPageUserProfile === "function"
         ? yield* cacheRead((signal) =>
@@ -36,11 +41,20 @@ export function readUserDocEffect(
     if (pageProfile.userId !== authUser.uid) {
       return null;
     }
-    return mapPageProfileToUserDoc({
+    const user = mapPageProfileToUserDoc({
       authUser,
       pageProfile,
       currentUser: currentUser.user,
     });
+    return {
+      ...user,
+      settings: keepNewerSave({
+        userId: user.id,
+        settings: user.settings,
+        saveAtStart,
+        latestSave: currentUser.latestSettingsSave,
+      }),
+    };
   }).pipe(timeDashboardLoadEffect("auth.user-doc:get-page-user-profile"));
 }
 

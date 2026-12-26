@@ -2,7 +2,7 @@ import { resolve } from "path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  root: "./common",
+  root: __dirname,
   resolve: {
     alias: [
       {

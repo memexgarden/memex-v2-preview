@@ -285,9 +285,11 @@ function buildPageInput({
 
 export function saveCurrentPage(
   ctx: OperationContext,
-  options?: SaveOptions,
+  options?: SaveOptions & { expectedUserId?: string },
 ): Promise<ContentEntity> {
-  return runBoundaryEffect(saveCurrentPageEffect(ctx, options));
+  return runBoundaryEffect(
+    saveCurrentPageEffect(ctx, options, options?.expectedUserId),
+  );
 }
 
 /** Saves the page of the calling tab for the account that starts the save. */

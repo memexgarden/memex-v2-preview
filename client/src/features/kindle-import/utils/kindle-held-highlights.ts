@@ -4,7 +4,7 @@ import type {
   KindleImportSettings,
 } from "@app/common/features/books/types";
 import type { KindleHeldHighlights } from "../storage/types";
-import { readExistingNoteIds } from "./existing-content";
+import { readExistingSelectorIds } from "./existing-content";
 import type { KindleHighlightSave } from "./kindle-payload-save";
 
 type KindleFingerprints = Map<KindleImportAnnotation, string>;
@@ -51,19 +51,19 @@ export function selectChangedHighlights(params: {
   highlights: KindleHighlightSave[];
   fingerprints: KindleFingerprints;
   held: KindleHeldHighlights | null;
-  readContent: Parameters<typeof readExistingNoteIds>[1];
+  readContent: Parameters<typeof readExistingSelectorIds>[1];
 }): Effect.Effect<KindleHighlightSave[], unknown> {
   const { highlights, fingerprints, held, readContent } = params;
   const saved = held?.savedHighlights ?? {};
-  return readExistingNoteIds(
+  return readExistingSelectorIds(
     highlights.filter(({ noteId }) => !saved[noteId]),
     readContent,
   ).pipe(
     Effect.map((existing) =>
-      highlights.filter(({ noteId, annotation }) =>
+      highlights.filter(({ noteId, selectorId, annotation }) =>
         saved[noteId]
           ? saved[noteId] !== fingerprints.get(annotation)
-          : !existing.has(noteId),
+          : !existing.has(selectorId),
       ),
     ),
   );

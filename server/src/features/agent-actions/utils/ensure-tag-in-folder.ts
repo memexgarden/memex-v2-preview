@@ -44,9 +44,10 @@ export function ensureTagInFolder(params: {
       );
     }
 
-    const existingTags = yield* attempt(() =>
-      deps.storage.pageInteractions.findOrdinaryTagsByNames(userId, [tagName]),
-    );
+    const existingTags =
+      yield* deps.storage.pageInteractions.findOrdinaryTagsByNames(userId, [
+        tagName,
+      ]);
     const tag = existingTags.get(normalizeName(tagName));
     if (!tag) {
       return yield* Effect.fail(

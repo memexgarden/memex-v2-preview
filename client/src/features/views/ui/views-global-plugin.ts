@@ -34,6 +34,7 @@ export class ViewsGlobalPlugin extends LogicPlugin<
   ViewsGlobalLogicPluginState
 > {
   private loadViewsPromise: Promise<ListViewsOutput> | null = null;
+  private savedChangeCount = 0;
 
   applyViewerBridgeSnapshot(
     update: Partial<ViewsGlobalLogicPluginState>,
@@ -62,11 +63,17 @@ export class ViewsGlobalPlugin extends LogicPlugin<
   }
 
   setCachedViews = (views: ViewListItem[]): void => {
+    this.savedChangeCount++;
     this.setState({
       loadState: "success",
       loadError: null,
       views,
     });
+  };
+
+  trackViewChanges = (): (() => boolean) => {
+    const count = this.savedChangeCount;
+    return () => count !== this.savedChangeCount;
   };
 
   private getReferencedTagEntities(views: ViewListItem[]): TagEntity[] {

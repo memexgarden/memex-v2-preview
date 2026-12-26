@@ -71,6 +71,7 @@ async function setup() {
     signInOtherAccount: async () => {
       await app.signInOtherAccount();
       // The next account reads the same PDF with the same highlight.
+      await app.storeSelector(textSelector({ id }), secondUser.id);
       globalLogic.addContentEntitiesToCache([textSelector({ id })]);
     },
     storedNotes: async () => {

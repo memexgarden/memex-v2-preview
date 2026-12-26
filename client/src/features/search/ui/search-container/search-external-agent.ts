@@ -327,12 +327,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             .map((result) => result.id),
         ),
       ];
-      const hasHost = yield* Effect.tryPromise({
-        try: () => chatgptComposer.hasHostConnection(),
-        catch: (error) => error,
-      });
-      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
-      yield* Effect.tryPromise({
+      const addReference = Effect.tryPromise({
         try: () =>
           chatgptComposer.addReference({
             kind: "search",
@@ -347,6 +342,12 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
           }),
         catch: (error) => error,
       });
+      const hasHost = yield* Effect.tryPromise({
+        try: () => chatgptComposer.hasHostConnection(),
+        catch: (error) => error,
+      });
+      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
+      yield* addReference;
       return true;
     });
 

@@ -3,8 +3,10 @@ import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effe
 import type { AuthPageProps as CommonAuthPageProps } from "@/features/auth/ui";
 import type {
   AuthMethod,
+  AuthUser,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
+import { readTokenUserId } from "./email-form-operations";
 import {
   type AuthPageRuntimeConfig,
   getAuthPageRuntimeConfig,
@@ -261,8 +263,8 @@ export class AuthPageLogic extends Logic<
         ),
       sendPasswordResetEmail: (email) =>
         this.deps.bgModules.auth.sendPasswordResetEmail(email),
-      updatePassword: (password) =>
-        this.deps.bgModules.auth.updatePassword(password),
+      updatePassword: (password, params) =>
+        this.deps.bgModules.auth.updatePassword(password, params),
       fetchSignInMethodsForEmail: (email) =>
         this.deps.bgModules.auth.fetchSignInMethodsForEmail(email),
       signInWithOAuth: (providerId) =>
@@ -270,6 +272,7 @@ export class AuthPageLogic extends Logic<
       getSubscriptionLoginUrl: (providerId) =>
         this.getSubscriptionLoginUrl(providerId, runtimeConfig),
       getCurrentUser: () => this.deps.bgModules.auth.getCurrentAuthUser(),
+      readSessionUserId: () => readTokenUserId(this.deps.bgModules.auth),
     };
   }
   /** Rule W: a submitted sign-in and its failure report finish also when the page closes. */
@@ -319,11 +322,11 @@ export class AuthPageLogic extends Logic<
   }
   private startOAuth({
     providerId,
-    isAnonymous,
+    user,
     skipBrowserRedirect,
   }: {
     providerId: OAuthProviderId;
-    isAnonymous: boolean | undefined;
+    user: AuthUser | null;
     skipBrowserRedirect?: true;
   }) {
     const { auth } = this.deps.bgModules;
@@ -339,8 +342,12 @@ export class AuthPageLogic extends Logic<
       };
       // The person can need minutes. The offscreen page limits the wait.
       const noLimit = { timeoutMs: 0 };
-      return isAnonymous
-        ? auth.linkOAuthIdentity(providerId, options, noLimit)
+      return user?.isAnonymous
+        ? auth.linkOAuthIdentity(
+            providerId,
+            { ...options, userId: user.uid },
+            noLimit,
+          )
         : auth.requestOAuth(providerId, options, noLimit);
     });
   }
@@ -365,7 +372,7 @@ export class AuthPageLogic extends Logic<
         const user = yield* this.readUserForSignIn();
         const result = yield* this.startOAuth({
           providerId,
-          isAnonymous: user?.isAnonymous,
+          user,
           skipBrowserRedirect: true,
         });
         return (
@@ -393,7 +400,7 @@ export class AuthPageLogic extends Logic<
               isExtensionPage: runtimeConfig.isExtensionPage,
               pendingPopup: this.pendingHostedOAuthPopup,
             })
-          : this.startOAuth({ providerId, isAnonymous: user?.isAnonymous });
+          : this.startOAuth({ providerId, user });
         return result && "isNewUser" in result
           ? { isNewUser: result.isNewUser }
           : undefined;
@@ -482,37 +489,30 @@ export class AuthPageLogic extends Logic<
     }).pipe(Effect.uninterruptible);
   }
   private openSupportChat = async (anchor: Element): Promise<void> => {
-    let failure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await this.executeTask("supportChat", async () => {
-      try {
-        await this.currentInputs.uiCapabilities.supportChat.openSupportChat({
+    const { signal } = this;
+    let failure: { error: unknown } | undefined;
+    await this.executeTask("supportChat", () =>
+      request(() =>
+        this.currentInputs.uiCapabilities.supportChat.openSupportChat({
           getCurrentUser: () => this.deps.bgModules.auth.getCurrentUser(),
           anchor,
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic report: a failed support chat is reported also when the page has closed.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Failed to open help chat",
-            errorClass: "yellow",
-          },
-        });
-        if (!this.signal.aborted) {
-          toastManager.add({
-            type: "error",
-            title: "Could not open support chat",
-          });
-        }
-        failure = { error };
-        throw error;
-      }
-    });
+        }),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+            this.reportError(error, "Failed to open help chat");
+            if (!signal.aborted) {
+              toastManager.add({
+                type: "error",
+                title: "Could not open support chat",
+              });
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
     if (failure) throw failure.error;
   };
   private handleSuccess = (params?: AuthSuccessPayload): void => {

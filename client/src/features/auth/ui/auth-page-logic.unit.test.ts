@@ -130,14 +130,14 @@ describe("auth page provider sign-in", () => {
       { timeoutMs: 0 },
     );
 
-    auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
+    auth.getCurrentAuthUser.mockResolvedValue({ uid: "1", isAnonymous: true });
     auth.linkOAuthIdentity.mockResolvedValue({ isNewUser: true, uid: "1" });
     expect(await authService.signInWithOAuth("github")).toEqual({
       isNewUser: true,
     });
     expect(auth.linkOAuthIdentity).toHaveBeenCalledExactlyOnceWith(
       "github",
-      options,
+      { ...options, userId: "1" },
       { timeoutMs: 0 },
     );
   });
@@ -336,26 +336,39 @@ describe("auth page theme and support chat", () => {
     );
   });
 
-  it("reports a failed support chat, and shows it while the page is open", async () => {
-    const page = createAuthPageLogic();
-    const failure = new Error("Blocked");
-    page.openSupportChat.mockRejectedValue(failure);
-    await page.logic.initialize();
-    const anchor = document.createElement("button");
-    const { onHelpClick } = page.logic.getAuthPageProps();
-
-    await expect(onHelpClick!(anchor)).rejects.toBe(failure);
-    expect(page.logic.state.supportChatState).toBe("error");
-    expect(toastAdd).toHaveBeenCalledExactlyOnceWith({
-      type: "error",
-      title: "Could not open support chat",
-    });
-    expect(page.captureError).toHaveBeenCalledExactlyOnceWith({
-      type: "captureError",
-      error: failure,
-      options: { context: "Failed to open help chat", errorClass: "yellow" },
-    });
-  });
+  it.each([false, true])(
+    "reports chat failure (restart: %s)",
+    async (restart) => {
+      const { logic, openSupportChat, captureError } = createAuthPageLogic();
+      const failure = new Error("Blocked");
+      const chat = deferred();
+      openSupportChat.mockReturnValue(chat.promise);
+      await logic.initialize();
+      const result = logic.getAuthPageProps().onHelpClick!(
+        document.createElement("button"),
+      );
+      if (restart) {
+        await logic.cleanup();
+        await logic.initialize();
+      }
+      chat.reject(failure);
+      await expect(result).rejects.toBe(failure);
+      expect(captureError).toHaveBeenCalledExactlyOnceWith({
+        type: "captureError",
+        error: failure,
+        options: { context: "Failed to open help chat", errorClass: "yellow" },
+      });
+      if (restart) {
+        expect(toastAdd).not.toHaveBeenCalled();
+      } else {
+        expect(logic.state.supportChatState).toBe("error");
+        expect(toastAdd).toHaveBeenCalledExactlyOnceWith({
+          type: "error",
+          title: "Could not open support chat",
+        });
+      }
+    },
+  );
 });
 
 describe("hosted popup", () => {

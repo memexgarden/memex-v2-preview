@@ -74,6 +74,9 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
     steps,
     onClose,
     cacheWrites,
+    signOut: () => {
+      delete globalState.user;
+    },
     switchAccount: () => {
       globalState.user = { id: "user-b" };
     },
@@ -174,4 +177,14 @@ it("finishes an import after an account change and shows nothing to the next acc
   });
   expect(overlay.cacheWrites).not.toHaveBeenCalled();
   expect(overlay.emitDetached).not.toHaveBeenCalled();
+});
+
+it("stops before saving if the account signed out before import", async () => {
+  const overlay = setup();
+  await overlay.logic.initialize();
+  overlay.signOut();
+  await overlay.logic.handleImport();
+  expect(overlay.steps).not.toContain("save");
+  expect(overlay.logic.state.saveError).toContain("Your account changed");
+  expect(overlay.saveLastManualImport).not.toHaveBeenCalled();
 });

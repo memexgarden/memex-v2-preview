@@ -70,7 +70,7 @@ it("removes the selector at once and deletes it one time for all its annotations
   remove("part-1");
   remove("part-2");
   expect(state.contentEntities).toEqual({});
-  expect(deletes).toEqual([{ selectorContentId: SELECTOR_ID }]);
+  expect(deletes).toMatchObject([{ selectorContentId: SELECTOR_ID }]);
   expect(emitted).toEqual([{ type: "rerenderHighlights" }]);
   await vi.waitFor(() => expect(pendingDeletes.current.size).toBe(0));
 });

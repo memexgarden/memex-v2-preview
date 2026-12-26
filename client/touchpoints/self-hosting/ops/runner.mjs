@@ -1,9 +1,8 @@
-/* global process, fetch, AbortSignal, URL, setTimeout, setInterval */
+/* global process, fetch, AbortSignal, URL, setInterval */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   access,
-  chmod,
   cp,
   mkdir,
   readdir,
@@ -11,20 +10,28 @@ import {
   rename,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
   applyRailwayPerformance,
   applyRailwayRelease,
-} from "./railway-adapter.mjs";
+} from "./railway-operations.mjs";
 import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
+import {
+  changeEnvFile,
+  replaceFile,
+} from "../../../../server/launcher/env-file.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
-import { acquireOperationsLock } from "./operations-lock.mjs";
+import {
+  acquireOperationsLock,
+  messageOf,
+  runInTurn,
+} from "../../../../server/launcher/operations-lock.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const installRoot = path.resolve(
@@ -104,19 +111,15 @@ function replaceEnvironmentValue(source, key, value) {
     : `${source.replace(/\n*$/, "\n")}${line}\n`;
 }
 
+const replaceEnvironmentValues = (source, values) =>
+  Object.entries(values).reduce(
+    (text, [name, value]) => replaceEnvironmentValue(text, name, value),
+    source,
+  );
+
 async function atomicJson(filePath, value) {
   await mkdir(path.dirname(filePath), { recursive: true });
-  // A fresh exclusive name cannot follow a link planted in the state tree.
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await rename(temporary, filePath);
-}
-
-function sleep(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+  await replaceFile(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function positiveInteger(value, fallback, minimum = 1, maximum = Infinity) {
@@ -157,14 +160,11 @@ function postgresConnectionArguments(database, username) {
   ];
 }
 
-async function pathExists(filePath) {
-  try {
-    await access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const pathExists = (filePath) =>
+  access(filePath).then(
+    () => true,
+    () => false,
+  );
 
 async function hasSystemdTarget() {
   if (process.platform !== "linux") return false;
@@ -296,20 +296,24 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
       if (response.ok) return;
       readinessError = `readiness returned ${response.status}`;
     } catch (error) {
-      readinessError = error instanceof Error ? error.message : String(error);
+      readinessError = messageOf(error);
     }
     await sleep(3_000);
   }
   throw new Error(`Instance ${readinessError}`);
 }
 
-async function createBackup(reason, { waitForTurn = false } = {}) {
+async function createBackup(reason) {
   // Loaded here, so that a restore also starts while the packages are missing.
-  const [{ Effect }, backup] = await Promise.all([
+  const [{ Effect }, backup, migration] = await Promise.all([
     import("effect"),
     import("./backup.mjs"),
+    import("./backup-before-migration.mjs"),
   ]);
-  const create = waitForTurn ? backup.createBackupInTurn : backup.createBackup;
+  const create =
+    reason === "before-migration"
+      ? migration.createBackupBeforeMigration
+      : backup.createBackup;
   return await Effect.runPromise(
     create({
       reason,
@@ -333,50 +337,6 @@ async function createBackup(reason, { waitForTurn = false } = {}) {
       postgresEnvironment,
       backupPassphrase,
     }),
-  );
-}
-
-async function createBackupBeforeMigration() {
-  try {
-    const updateStatus = JSON.parse(
-      await readFile(path.join(stateRoot, "last-update.json"), "utf8"),
-    );
-    if (
-      updateStatus.state === "running" &&
-      updateStatus.backupId &&
-      updateStatus.backupCompletedAt
-    ) {
-      log(
-        `Reusing pre-update backup ${updateStatus.backupId} for migration rollback`,
-      );
-      return JSON.parse(
-        await readFile(
-          path.join(backupsDirectory, updateStatus.backupId, "metadata.json"),
-          "utf8",
-        ),
-      );
-    }
-  } catch {
-    /* ignore */
-  }
-
-  let lastError = null;
-  for (let attempt = 1; attempt <= 60; attempt += 1) {
-    try {
-      return await createBackup("before-migration");
-    } catch (error) {
-      lastError = error;
-      if (attempt === 60) break;
-      log(
-        `Pre-migration backup is waiting for the database (attempt ${attempt}/60)`,
-      );
-      await sleep(5_000);
-    }
-  }
-  throw new Error(
-    `Pre-migration backup could not complete: ${
-      lastError instanceof Error ? lastError.message : String(lastError)
-    }`,
   );
 }
 
@@ -429,7 +389,6 @@ async function applyUpdate(request) {
         ? await applyRailwayRelease({
             release,
             log,
-            sleep,
             recordPreviousVersion,
           })
         : await applyNativeRelease({
@@ -445,7 +404,7 @@ async function applyUpdate(request) {
             pathExists,
             hasSystemdTarget,
             launcherCliPath,
-            replaceEnvironmentValue,
+            replaceEnvironmentValues,
           });
     previousVersion ??= updateResult.previousVersion ?? null;
     await waitForPublicReadiness();
@@ -464,7 +423,7 @@ async function applyUpdate(request) {
       failedAt: new Date().toISOString(),
       fromVersion: previousVersion ?? runningStatus.fromVersion,
       toVersion: release.version,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
       recovery:
         "Use memex restore or switch the release symlink back only when release notes mark migrations reversible.",
     });
@@ -790,8 +749,6 @@ export async function applyPerformanceRequest(request, options = {}) {
         envVars: validated.envVars,
         restartServices: orderedRestartServices,
         log,
-        sleep,
-        client: options.railwayClient,
       });
     }
     if (options.skipReadinessCheck !== true) {
@@ -808,16 +765,10 @@ export async function applyPerformanceRequest(request, options = {}) {
     };
   }
 
-  const previousEnvironment = (await pathExists(targetEnvPath))
-    ? await readFile(targetEnvPath, "utf8")
-    : "";
-  let nextEnvironment = previousEnvironment;
-  for (const [name, value] of Object.entries(validated.envVars)) {
-    nextEnvironment = replaceEnvironmentValue(nextEnvironment, name, value);
-  }
-  await mkdir(path.dirname(targetEnvPath), { recursive: true });
-  await writeFile(targetEnvPath, nextEnvironment, { mode: 0o600 });
-  await chmod(targetEnvPath, 0o600);
+  const nextEnvironment = await changeEnvFile(
+    { envPath: targetEnvPath, log },
+    (source) => replaceEnvironmentValues(source, validated.envVars),
+  );
 
   const readEnvKeyFromText = (source, key) => {
     const match = source.match(new RegExp(`^${key}=(.*)$`, "m"));
@@ -977,14 +928,10 @@ async function processRequests({ backupsOnly = false } = {}) {
         }
         await rename(source, `${source}.complete`);
       } catch (error) {
-        log(
-          `Operation ${filename} failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
+        log(`Operation ${filename} failed: ${messageOf(error)}`);
         await atomicJson(`${source}.error`, {
           failedAt: new Date().toISOString(),
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         });
         await rename(source, `${source}.failed`).catch(() => undefined);
       }
@@ -1054,9 +1001,10 @@ async function main() {
     };
   }
   const opsEnabled = isSelfHostedOpsEnabled(operationsEnv);
+  const inTurn = (operation) => runInTurn({ stateRoot, log }, operation);
 
   if (command === "backup") {
-    await createBackup("cli", { waitForTurn: true });
+    await inTurn(() => createBackup("cli"));
   } else if (command === "process-backup-requests") {
     await processRequests({ backupsOnly: true });
   } else if (command === "test-backup-location") {
@@ -1067,9 +1015,7 @@ async function main() {
       await createBackupLocation(JSON.parse(input), installRoot).test();
     } catch (error) {
       // The server shows this one line to the admin.
-      process.stderr.write(
-        `Error: ${error instanceof Error ? error.message : String(error)}\n`,
-      );
+      process.stderr.write(`Error: ${messageOf(error)}\n`);
       process.exitCode = 1;
     }
   } else if (command === "backup-before-migrate") {
@@ -1077,10 +1023,10 @@ async function main() {
       log("Skipping pre-migration backup (self-hosted operations disabled)");
       return;
     }
-    await createBackupBeforeMigration();
+    await createBackup("before-migration");
   } else if (command === "restore") {
     if (!argument) throw new Error("Usage: runner.mjs restore <backup-id>");
-    await restoreBackup(argument);
+    await inTurn(() => restoreBackup(argument));
   } else if (command === "restore-latest") {
     if (!opsEnabled) {
       log(
@@ -1088,19 +1034,21 @@ async function main() {
       );
       return;
     }
-    const backup = JSON.parse(
-      await readFile(path.join(stateRoot, "last-backup.json"), "utf8"),
-    );
-    if (typeof backup.backupId !== "string") {
-      throw new Error("Latest backup metadata is invalid");
-    }
-    await restoreBackup(backup.backupId);
+    await inTurn(async () => {
+      const backup = JSON.parse(
+        await readFile(path.join(stateRoot, "last-backup.json"), "utf8"),
+      );
+      if (typeof backup.backupId !== "string") {
+        throw new Error("Latest backup metadata is invalid");
+      }
+      await restoreBackup(backup.backupId);
+    });
   } else if (command === "update") {
     if (!argument) {
       throw new Error("Usage: runner.mjs update <release-manifest-json>");
     }
     const release = JSON.parse(await readFile(argument, "utf8"));
-    await applyUpdate({ release });
+    await inTurn(() => applyUpdate({ release }));
   } else {
     if (!opsEnabled) {
       log("Self-hosted operations loop disabled; exiting cleanly");
@@ -1109,11 +1057,7 @@ async function main() {
     log("Operations runner started");
     const tick = () =>
       processRequests().catch((error) => {
-        log(
-          `Operations cycle failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
+        log(`Operations cycle failed: ${messageOf(error)}`);
       });
     await tick();
     setInterval(() => void tick(), pollIntervalMs);

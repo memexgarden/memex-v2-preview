@@ -14,18 +14,23 @@ import {
   offloadContentBodies,
   type PageBodyStorage,
 } from "../utils/offload-content-bodies";
+import * as annotationSave from "./annotation-save-storage";
+import * as contentAccess from "./content-access-storage";
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
+import * as tags from "./ordinary-tag-storage";
 import * as storedEntities from "./stored-content-entity-storage";
+import * as threadSummaries from "./thread-summary-storage";
 import type { ContentEntityRow } from "../types";
 import type {
   CommonPageLookups,
   CommonPageOperations,
   PageInteractionsStorageInterface,
-  ContentEntityLookupRow,
   ContentEntityInsert,
   FailedUrlInboxInsert,
+  SaveAnnotation,
+  SaveAnnotationParams,
 } from "./types";
 
 /**
@@ -40,6 +45,7 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
       db: BackendDatabaseClient;
       common: CommonPageOperations & CommonPageLookups;
       contentBodies: PageBodyStorage;
+      saveAnnotation: SaveAnnotation;
     },
   ) {}
 
@@ -73,9 +79,8 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   patchContentEntityMetadata: CommonPageOperations["patchContentEntityMetadata"] =
     (...args) => this.deps.common.patchContentEntityMetadata(...args);
 
-  findOrdinaryTagsByNames: CommonPageOperations["findOrdinaryTagsByNames"] = (
-    ...args
-  ) => this.deps.common.findOrdinaryTagsByNames(...args);
+  findOrdinaryTagsByNames = (userId: string, names: string[]) =>
+    tags.findOrdinaryTagsByNames(this.deps.db, userId, names);
 
   getUserLibraryEntryIdForContentId: CommonPageOperations["getUserLibraryEntryIdForContentId"] =
     (...args) => this.deps.common.getUserLibraryEntryIdForContentId(...args);
@@ -123,8 +128,9 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   findContentInUserLibraryByExternalId: CommonPageOperations["findContentInUserLibraryByExternalId"] =
     (...args) => this.deps.common.findContentInUserLibraryByExternalId(...args);
 
-  createTagEntity: CommonPageOperations["createTagEntity"] = (...args) =>
-    this.deps.common.createTagEntity(...args);
+  createTagEntity: PageInteractionsStorageInterface["createTagEntity"] = (
+    ...args
+  ) => tags.createTagEntity(this.deps, ...args);
 
   upsertExternalTagEntity: CommonPageOperations["upsertExternalTagEntity"] = (
     ...args
@@ -156,8 +162,13 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   removeTagFromContentEntity: CommonPageOperations["removeTagFromContentEntity"] =
     (...args) => this.deps.common.removeTagFromContentEntity(...args);
 
-  saveAnnotationWithRelationships: CommonPageOperations["saveAnnotationWithRelationships"] =
-    (...args) => this.deps.common.saveAnnotationWithRelationships(...args);
+  saveAnnotationWithRelationships(params: SaveAnnotationParams) {
+    return annotationSave.saveAnnotationWithRelationships(this.deps, params);
+  }
+
+  listSegmentPages(params: { userId: string; referenceIds: string[] }) {
+    return annotationSave.listSegmentPages(this.deps.db, params);
+  }
 
   setAnnotationPrivate: CommonPageOperations["setAnnotationPrivate"] = (
     ...args
@@ -285,15 +296,10 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return Boolean(data?.id);
   }
 
-  listContentEntityLookupRows(
-    contentEntityIds: string[],
-  ): Effect.Effect<ContentEntityLookupRow[], unknown> {
-    return readByIdsEffect(contentEntityIds, (batch, signal) =>
-      this.deps.db
-        .from("content_entities")
-        .select("id, type, user_id, external_id")
-        .in("id", batch)
-        .abortSignal(signal),
+  listContentEntityLookupRows(contentEntityIds: string[]) {
+    return storedEntities.listContentEntityLookupRows(
+      this.deps.db,
+      contentEntityIds,
     );
   }
 
@@ -472,39 +478,20 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return failureInbox.deleteFailureInboxEntry(this.deps.db, params);
   }
 
-  getThreadSummarySelectorIds(params: {
-    userId: string;
-    threadId: string;
-  }): Effect.Effect<string[], unknown> {
-    const { db } = this.deps;
-    return Effect.gen(function* () {
-      const relationshipRows = yield* readPostgrestEffect((signal) =>
-        db
-          .from("content_entities_relationships")
-          .select("target_id")
-          .eq("source_id", params.threadId)
-          .abortSignal(signal),
-      );
-      const targetIds = relationshipRows
-        .map((row) => row.target_id)
-        .filter((id): id is string => typeof id === "string" && id.length > 0);
+  getThreadSummarySelectorIds(params: { userId: string; threadId: string }) {
+    return threadSummaries.getThreadSummarySelectorIds(this.deps.db, params);
+  }
 
-      const selectorRows = yield* readByIdsEffect(targetIds, (batch, signal) =>
-        db
-          .from("content_entities")
-          .select("id, metadata")
-          .in("id", batch)
-          .eq("type", "selector")
-          .eq("user_id", params.userId)
-          .abortSignal(signal),
-      );
-      return selectorRows
-        .filter(
-          (row) =>
-            isRecord(row.metadata) && row.metadata.selector_type === "summary",
-        )
-        .map((row) => row.id);
-    });
+  listAccessibleContentIds(params: { userId: string; contentIds: string[] }) {
+    return contentAccess.listAccessibleContentIds(this.deps.db, params);
+  }
+
+  listLinkedContentIds(sourceId: string) {
+    return contentAccess.listLinkedContentIds(this.deps.db, sourceId);
+  }
+
+  listNotesThatLinkTo(contentEntityId: string) {
+    return contentAccess.listNotesThatLinkTo(this.deps.db, contentEntityId);
   }
 
   /** Adds the link, or gives an existing one the time of this save. */

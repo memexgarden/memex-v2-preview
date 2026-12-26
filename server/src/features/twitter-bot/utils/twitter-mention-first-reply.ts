@@ -323,6 +323,7 @@ export function replyToFirstMention(params: {
     const { replyTweetIds, firstReplyText } =
       yield* buildAndPostTranscriptSourceThreads({
         deps: deps,
+        mentionId: mentionRow.id,
         mentionTweetId: mentionRow.tweet_id,
         intent,
         targetContentEntityId: fastPathTargetTweet.contentEntityId,

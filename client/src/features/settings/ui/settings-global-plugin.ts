@@ -454,14 +454,22 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     savedSettings: UserSettings,
     colorsChanged: boolean,
   ): void {
-    const nextState = backfillSettings(savedSettings);
+    // The connections can change during the save.
+    const shown = this.getSettingsOf(this.deps.getUser()?.id);
+    const settings = shown
+      ? applyAiProviderConnectionSummaries(
+          savedSettings,
+          getAiRuntimeConnectionSummaries(shown),
+        )
+      : savedSettings;
+    const nextState = backfillSettings(settings);
     this.rebindShortcutsForNextState(nextState);
     this.settingsUserId = this.deps.getUser()?.id;
     if (this.signal.aborted) this.savedAfterClose = nextState;
     this.setState({
       settings: nextState,
     });
-    this.syncParentUserSettings(savedSettings);
+    this.syncParentUserSettings(settings);
     // The page highlights must match the saved colors also when the plugin
     // has closed during the save.
     if (colorsChanged) this.announceHighlightColors();
@@ -533,26 +541,17 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   updateSidebarModeLocalConfig(
     config: Partial<SidebarModeLocalConfig>,
   ): Promise<void> {
-    return this.saveStoredSettingConfig("sidebarMode", config);
+    return this.updateSettingConfig("sidebarMode", config);
   }
   updateSidebarTriggerPosition(position: "top" | "bottom"): Promise<void> {
-    return this.saveStoredSettingConfig("sidebarTrigger", { position });
+    return this.updateSettingConfig("sidebarTrigger", { position });
   }
   updateSidebarTriggerSize(size: "small" | "medium" | "large"): Promise<void> {
-    return this.saveStoredSettingConfig("sidebarTrigger", { size });
+    return this.updateSettingConfig("sidebarTrigger", { size });
   }
   updateHighlightDefaultColorLocal(defaultColor: number): Promise<void> {
-    return this.saveStoredSettingConfig(SETTINGS_CONFIG.highlightColors.id, {
+    return this.updateSettingConfig(SETTINGS_CONFIG.highlightColors.id, {
       defaultColor,
     });
-  }
-  private async saveStoredSettingConfig(
-    settingId: string,
-    config: Partial<Record<string, unknown>>,
-  ): Promise<void> {
-    await this.enqueueMutation(
-      (settings) =>
-        settings && mergeStoredSettingConfig(settings, settingId, config),
-    );
   }
 }

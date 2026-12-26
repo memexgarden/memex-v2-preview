@@ -1,6 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { BrowserClient } from "@sentry/browser";
 import { Effect } from "effect";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import {
   OPENROUTER_RERANK_MODEL,
@@ -11,6 +12,7 @@ import {
   resolveQueryRewriteModel,
 } from "../../open-router/types";
 import { RailwayDeploymentWebhookLogic } from "../../railway-monitoring/logic/railway-deployment-webhook-logic";
+import { CURRENT_FUNCTION_SYMBOL } from "../../core/utils/current-function";
 import type { BackendSentryCaptureOptions } from "../types";
 import { BackendSentryService } from "./backend-sentry-service";
 
@@ -188,4 +190,38 @@ it("keeps a valid crash alert when optional deployment metadata contains private
   expect(event).not.toHaveProperty("extra.branch");
   expect(event).not.toHaveProperty("extra.commitHash");
   expect(event).not.toHaveProperty("extra.deploymentId");
+});
+
+it("names the function and the shared chunk without a local path", async () => {
+  const names = new AsyncLocalStorage<string>();
+  Reflect.set(globalThis, CURRENT_FUNCTION_SYMBOL, names);
+  onTestFinished(() => {
+    Reflect.deleteProperty(globalThis, CURRENT_FUNCTION_SYMBOL);
+  });
+  const error = new Error(import.meta.url);
+  const folder = `${import.meta.url}/functions`;
+  error.stack = [
+    `Error: ${import.meta.url}`,
+    `    at read (${folder}/_chunks/chunk-4VX2KQ7A.mjs:12:3456)`,
+    `    at async ${folder}/search-content/index.mjs:1:78`,
+    "    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)",
+  ].join("\n");
+
+  await names.run("search-content", () =>
+    Effect.runPromise(
+      createService().captureExceptionAndFlush(error, { context: "search" }),
+    ),
+  );
+
+  expect(sentEvent()).toMatchObject({
+    tags: { context: "search", function: "search-content" },
+    extra: {
+      stack: [
+        "_chunks/chunk-4VX2KQ7A.mjs:12:3456",
+        "search-content/index.mjs:1:78",
+        ":105:5)",
+      ].join("\n"),
+    },
+    fingerprint: ["search", "expected"],
+  });
 });

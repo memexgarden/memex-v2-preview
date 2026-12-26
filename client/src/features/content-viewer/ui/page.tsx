@@ -35,9 +35,9 @@ import {
   PDF_EDIT_SHAPE_TOOLS,
   PDF_EDIT_TEXT_TOOLS,
 } from "../utils/pdf-backend";
-import { getDashboardViewState } from "@/features/core/utils/dashboard-view-state";
 import { type SharedLinkUrlMode } from "@app/common/features/core/utils/content/shared-link-url";
 import { getViewerRouteState } from "./viewer-route-state";
+import { getViewerViewState } from "./viewer-view-state";
 import { ViewerSidebarHost } from "./viewer-sidebar-host";
 import { PdfDesktopToolbar } from "./desktop-toolbar";
 import { ChevronLeftIcon } from "@/features/icons/ui";
@@ -63,6 +63,7 @@ export type ViewerPageProps = {
   routeMode?: SharedLinkUrlMode;
   isRouteUrlImportManaged?: boolean;
   onSavedContentEntityId?: (contentId: string) => void;
+  takeOpenedEntity?: (contentId: string) => ContentEntity | null;
   sharedContentId?: string;
   publicNoteId?: string;
   sharedPublicToken?: string;
@@ -86,6 +87,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
   routeMode,
   isRouteUrlImportManaged,
   onSavedContentEntityId,
+  takeOpenedEntity,
   sharedContentId,
   publicNoteId,
   sharedPublicToken,
@@ -102,22 +104,8 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
   const contentEntities = globalState.contentEntities;
   const currentViewerContentEntityKey = globalState.currentContentEntity;
   const referencesByContentEntityId = globalState.referencesByContentEntityId;
-  const viewportWidth =
-    deviceInfo?.viewportWidth ??
-    (typeof window === "undefined" ? 1024 : window.innerWidth);
-  const viewerViewState = getDashboardViewState({
-    deviceInfo,
-    forceMobile:
-      deviceInfo?.presentation === "touch" ||
-      deviceInfo?.isMobilePreview === true,
-    viewportHeight:
-      deviceInfo?.viewportHeight ??
-      (typeof window === "undefined" ? 768 : window.innerHeight),
-    viewportWidth,
-  });
-  const isMobilePhone =
-    viewerViewState.viewType === "mobilePhone" ||
-    viewportWidth <= MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH;
+  const viewerViewState = getViewerViewState(deviceInfo);
+  const { isMobilePhone, viewportWidth } = viewerViewState;
   const isTouchDevice = deviceInfo?.isTouchDevice === true;
   const navigate = useNavigate();
   const queryInviteToken = searchParams.get("invite")?.trim() || undefined;
@@ -161,6 +149,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
       searchParams,
       setSearchParams,
       onSavedContentEntityId,
+      takeOpenedEntity,
       viewerPublicToken,
       viewerPublicNoteId,
       viewerSharedResourceId,

@@ -108,30 +108,34 @@ export class VerifySignInLogic extends Logic<
           ),
         );
       }
-      this.check ??= yield* Effect.forkDetach(this.checkOnce(accessToken));
+      this.check ??= yield* Effect.forkDetach(
+        checkOnce(this.deps, accessToken),
+      );
       yield* Fiber.join(this.check);
     });
   }
+}
 
-  private checkOnce(accessToken: string): Effect.Effect<void, Error> {
-    const { provider, service, errorHandling } = this.deps;
-    return service.verify(provider, accessToken).pipe(
-      Effect.mapError((error) =>
-        error instanceof Error
-          ? error
-          : new Error("The sign-in check failed.", { cause: error }),
-      ),
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          errorHandling.captureError(error, {
-            context: "self-hosted-setup-verify-sign-in",
-            errorClass: "yellow",
-          });
-        }),
-      ),
-      Effect.uninterruptible,
-    );
-  }
+function checkOnce(
+  { provider, service, errorHandling }: CheckDependencies,
+  accessToken: string,
+): Effect.Effect<void, Error> {
+  return service.verify(provider, accessToken).pipe(
+    Effect.mapError((error) =>
+      error instanceof Error
+        ? error
+        : new Error("The sign-in check failed.", { cause: error }),
+    ),
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        errorHandling.captureError(error, {
+          context: "self-hosted-setup-verify-sign-in",
+          errorClass: "yellow",
+        });
+      }),
+    ),
+    Effect.uninterruptible,
+  );
 }
 
 function VerifySignInPage({

@@ -12,8 +12,9 @@ export function createMigrationWorkerAdmin(
     typeof MemexV1MigrationWorkerAdminLogic
   >[0]["runner"],
 ) {
+  const logger = createConsoleLogger();
   return {
-    httpService: new MigrationWorkerHttpService(),
+    httpService: new MigrationWorkerHttpService({ logger }),
     adminLogic: new MemexV1MigrationWorkerAdminLogic({
       runner,
       credentialsStorage: new MigrationAdminCredentialsStorage({
@@ -21,7 +22,7 @@ export function createMigrationWorkerAdmin(
         fetchFn: fetch,
       }),
       environment: process.env,
-      logger: createConsoleLogger(),
+      logger,
     }),
   };
 }

@@ -61,6 +61,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
   manageXSync(
     input: ManageXSyncInput,
     options?: ExpectedAccount,
+    rpcOptions?: RpcCallOptions,
   ): Promise<ManageXSyncOutput>;
   getXDeveloperCredentialStatus(): Promise<XDeveloperCredentialStatus>;
   saveXDeveloperCredentials(

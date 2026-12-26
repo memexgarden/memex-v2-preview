@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { MemexActionId } from "@app/common/features/agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { attempt, attemptSync } from "../../core/utils/attempt";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { ActionInputError } from "./action-input-error";
 import {
   getOptionalString,
@@ -102,6 +103,28 @@ function enqueueAutoTagBackfill({
   });
 }
 
+/** The answer is the same for a missing tag and for a tag of another person. */
+function assertOwnTag({
+  tagId,
+  deps,
+}: {
+  tagId: string;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const ownerUserId = yield* attemptSync(() => requireUserId(deps));
+    const ownTags = isUuidString(tagId)
+      ? yield* deps.storage.sharing.getOwnerTagEntitiesByIds({
+          ownerUserId,
+          tagIds: [tagId],
+        })
+      : [];
+    if (ownTags.length === 0) {
+      return yield* Effect.fail(new ActionInputError("Tag not found"));
+    }
+  });
+}
+
 /** The tag and view actions of executeActionWorkflow; it returns their output. */
 export function executeTagAndViewAction({
   actionId,
@@ -114,37 +137,51 @@ export function executeTagAndViewAction({
 }): Effect.Effect<unknown, unknown> {
   switch (actionId) {
     case "tags.create":
-      return attempt(() =>
-        deps.storage.pageInteractions.createTagEntity(
-          {
-            id: typeof input.id === "string" ? input.id : crypto.randomUUID(),
-            name: typeof input.name === "string" ? input.name : "",
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          },
-          requireUserId(deps),
+      return attemptSync(() => requireUserId(deps)).pipe(
+        Effect.flatMap((userId) =>
+          deps.storage.pageInteractions.createTagEntity(
+            {
+              // A stored tag with this ID would go to the caller, so the caller
+              // does not choose it.
+              id: crypto.randomUUID(),
+              name: typeof input.name === "string" ? input.name : "",
+              created_at: Date.now(),
+              updated_at: Date.now(),
+            },
+            userId,
+          ),
         ),
       );
     case "tags.update": {
       const tagId = typeof input.tagId === "string" ? input.tagId : "";
-      return attempt(() =>
-        deps.storage.pageInteractions.updateTagEntity(
-          tagId,
-          input.updates && typeof input.updates === "object"
-            ? (input.updates as never)
-            : input,
-          requireUserId(deps),
+      return assertOwnTag({ tagId, deps }).pipe(
+        Effect.andThen(
+          attempt(() =>
+            deps.storage.pageInteractions.updateTagEntity(
+              tagId,
+              input.updates && typeof input.updates === "object"
+                ? (input.updates as never)
+                : input,
+              requireUserId(deps),
+            ),
+          ),
         ),
-      ).pipe(Effect.as({ id: tagId }));
+        Effect.as({ id: tagId }),
+      );
     }
     case "tags.delete": {
       const tagId = typeof input.tagId === "string" ? input.tagId : "";
-      return attempt(() =>
-        deps.storage.pageInteractions.deleteTagEntity(
-          tagId,
-          requireUserId(deps),
+      return assertOwnTag({ tagId, deps }).pipe(
+        Effect.andThen(
+          attempt(() =>
+            deps.storage.pageInteractions.deleteTagEntity(
+              tagId,
+              requireUserId(deps),
+            ),
+          ),
         ),
-      ).pipe(Effect.as({ id: tagId, deleted: true }));
+        Effect.as({ id: tagId, deleted: true }),
+      );
     }
     case "tags.ensure_on_contents":
       return ensureTagOnContents({

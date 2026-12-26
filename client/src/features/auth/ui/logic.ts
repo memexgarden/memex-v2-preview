@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -24,6 +24,8 @@ import {
 } from "./claude-login-operations";
 import {
   requestPasswordReset,
+  readFormUserId,
+  type FormUserId,
   saveNewPassword,
   signInWithEmail,
 } from "./email-form-operations";
@@ -69,6 +71,7 @@ export class AuthPageLogic extends Logic<
   /** Ends with the next sign-in, a finished sign-in and on cleanup. */
   private readonly closedWindowWait = new LatestRequest(() => this.signal);
   private claudeLoginSignal: AbortSignal | undefined;
+  private recoveryUserId: FormUserId = Exit.succeed(undefined);
   private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
     { current: null };
@@ -127,22 +130,20 @@ export class AuthPageLogic extends Logic<
   }
 
   handleHelpClick = (event: { currentTarget: Element }) => {
-    if (!this.currentInputs.onHelpClick) {
-      return;
-    }
+    const { onHelpClick } = this.currentInputs;
+    if (!onHelpClick) return;
     const anchor = event.currentTarget;
-
-    void this.executeTask("help", async () => {
-      try {
-        await this.currentInputs.onHelpClick?.(anchor);
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed support chat is logged also when the page has closed.
-        this.deps.services.logger.error("Failed to open support chat", {
-          error,
-        });
-        throw error;
-      }
-    });
+    void this.executeTask("help", () =>
+      Effect.tryPromise({
+        try: () => Promise.resolve(onHelpClick(anchor)),
+        catch: (error) => {
+          this.deps.services.logger.error("Failed to open support chat", {
+            error,
+          });
+          return error;
+        },
+      }).pipe(Effect.uninterruptible),
+    );
   };
 
   protected async onInitialize() {
@@ -176,16 +177,11 @@ export class AuthPageLogic extends Logic<
 
       if (isRecoveryMode) {
         this.setState({ mode: "recovery" });
+        const userId = yield* readFormUserId(this.currentInputs.authService);
+        if (runSignal.aborted) return;
+        this.recoveryUserId = userId;
       }
-      if (redirectError && !/auth session missing/i.test(redirectError)) {
-        try {
-          this.setState({ error: decodeURIComponent(redirectError) });
-        } catch (decodingError) {
-          this.setState({
-            error: formatAuthError(decodingError),
-          });
-        }
-      }
+      if (redirectError) this.setState({ error: redirectError });
 
       const instanceAdminSetup = this.currentInputs.instanceAdminSetup;
       if (instanceAdminSetup && !isRecoveryMode) {
@@ -232,6 +228,7 @@ export class AuthPageLogic extends Logic<
         ...options,
         initialRead,
         signal: runSignal,
+        hasSucceeded: () => this.state.success,
         reportError: (error) =>
           this.deps.services.logger.error("Auth session change failed", {
             error,
@@ -542,6 +539,7 @@ export class AuthPageLogic extends Logic<
     await this.executeTask("signIn", () =>
       saveNewPassword({
         authService: this.currentInputs.authService,
+        userId: this.recoveryUserId,
         password: this.state.password,
         logger: this.deps.services.logger,
         setState: this.applyPatch,
@@ -592,32 +590,19 @@ export class AuthPageLogic extends Logic<
     );
   }
 
-  private setSuccessAndClose(params?: AuthSuccessPayload) {
+  private setSuccessAndClose(successParams: AuthSuccessPayload = {}) {
     this.closedWindowWait.cancel();
     const isPageClosed = this.signal.aborted;
-    if (this.state.success) {
-      return;
-    }
+    if (this.state.success) return;
+    const { disableSuccessState, onSuccess, oauthMode } = this.currentInputs;
 
-    const successParams = params ?? {};
+    this.setState({ isLoading: false });
+    // The host can refuse the sign-in with an error. The form stays then.
+    onSuccess?.(successParams);
+    if (disableSuccessState) return;
 
-    if (this.currentInputs.disableSuccessState) {
-      this.setState({ isLoading: false });
-      this.currentInputs.onSuccess?.(successParams);
-      return;
-    }
-
-    this.setState({ success: true, isLoading: false, error: null });
-
-    if (this.currentInputs.onSuccess) {
-      this.currentInputs.onSuccess(successParams);
-    }
-    if (successParams.isNewUser) {
-      return;
-    }
-    if (this.currentInputs.oauthMode === "mobile-bridge") {
-      return;
-    }
+    this.setState({ success: true, error: null });
+    if (successParams.isNewUser || oauthMode === "mobile-bridge") return;
     if (!isPageClosed && typeof window !== "undefined" && window.close) {
       window.close();
     }

@@ -15,12 +15,21 @@ export const buildParts = {
   runtime: {
     title: "runtime and function bundles",
     paths: [
-      "server",
       // The launcher runs from the repository (a change needs down +
       // up, not a build); migrations run on prepare.
-      ":(exclude)server/launcher",
-      ":(exclude)server/database",
-      ":(exclude)server/docs",
+      "server/src",
+      "server/functions",
+      "server/services",
+      "server/scripts",
+      "server/package.json",
+      "server/tsconfig.json",
+      // The build puts these launcher modules in the server bundle.
+      "server/launcher/env-file.mjs",
+      "server/launcher/feature-environment.mjs",
+      "server/launcher/network-defaults.mjs",
+      "server/launcher/operations-lock.mjs",
+      "server/launcher/performance-profiles.json",
+      "server/launcher/storage-environment.mjs",
       "common",
       "scripts/build-tools",
       "scripts/deploy",

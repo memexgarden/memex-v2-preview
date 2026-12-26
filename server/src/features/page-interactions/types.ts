@@ -222,7 +222,7 @@ export type PageRetrievalEvaluation = <const Q extends TypeSafeQuestions>(
 
 export type PageContentRetrieval = Pick<
   import("./logic/page-content-retrieval-logic").PageContentRetrievalLogic,
-  "retrieve"
+  "needsDownload" | "retrieve"
 >;
 
 export type ContentEntityPersistence = Pick<

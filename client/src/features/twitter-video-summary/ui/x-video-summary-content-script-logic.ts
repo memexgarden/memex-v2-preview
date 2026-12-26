@@ -541,7 +541,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       });
 
       if (!asReference) {
-        yield* this.trackSummaryStartEffect(tweetUrl);
+        yield* trackSummaryStartEffect({ tweetUrl, deps: this.deps });
       }
     }).pipe(
       Effect.catch((error) =>
@@ -564,31 +564,6 @@ export class XVideoSummaryContentScriptLogic extends Logic<
             ),
           });
         }),
-      ),
-    );
-  }
-
-  /** The onboarding progress of an opened summary is written also after a stop. */
-  private trackSummaryStartEffect(tweetUrl: string): Effect.Effect<void> {
-    const { bgModules } = this.deps;
-    return Effect.uninterruptible(
-      Effect.tryPromise({
-        try: () => bgModules.onboarding.trackSummarizeStart({ url: tweetUrl }),
-        catch: (error) => error,
-      }).pipe(
-        Effect.asVoid,
-        Effect.catch((error) =>
-          Effect.sync(() =>
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "onboarding X summary progress",
-                errorClass: "red",
-              },
-            }),
-          ),
-        ),
       ),
     );
   }
@@ -640,4 +615,35 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       ),
     );
   }
+}
+
+/** The onboarding progress of an opened summary is written also after a stop. */
+function trackSummaryStartEffect({
+  tweetUrl,
+  deps,
+}: {
+  tweetUrl: string;
+  deps: Pick<XVideoSummaryContentScriptLogicDeps, "bgModules">;
+}): Effect.Effect<void> {
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: () =>
+        deps.bgModules.onboarding.trackSummarizeStart({ url: tweetUrl }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "onboarding X summary progress",
+              errorClass: "red",
+            },
+          }),
+        ),
+      ),
+    ),
+  );
 }

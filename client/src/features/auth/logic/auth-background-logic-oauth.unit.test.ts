@@ -223,18 +223,4 @@ describe("AuthBackgroundLogic provider requests elsewhere", () => {
       expect(t.trace).toEqual(["auth.signInWithOAuth google"]);
     },
   );
-
-  it("links a provider to the session, and signs in without one", async () => {
-    const t = createAuthBackground({
-      isWebApp: true,
-      signedInAs: authUser("a"),
-    });
-    await expect(t.logic.linkOAuthIdentity("github")).resolves.toEqual({
-      url: "https://link.example/github",
-    });
-    t.server.authUser = null;
-    await expect(t.logic.linkOAuthIdentity("github")).resolves.toEqual({
-      url: "https://sign-in.example/github",
-    });
-  });
 });

@@ -314,6 +314,37 @@ describe("AuthBackgroundLogic late steps of the account before", () => {
     await expectSecondAccount(t);
   });
 
+  it("does not claim an X bot for an account that signs in before the request", async () => {
+    const t = await setup();
+    await t.logic.initialize();
+    await t.signIn(t.first);
+    const { auth } = t.outside.deps.services;
+    const { getCurrentUser } = auth;
+    auth.getCurrentUser = async () => {
+      const user = await getCurrentUser();
+      await t.signIn(t.second);
+      return user;
+    };
+
+    await expect(t.logic.claimTwitterBotAccount({})).rejects.toThrow(
+      "Your account changed.",
+    );
+
+    expect(t.outside.trace.join()).not.toContain("claim-twitter-bot-account");
+  });
+
+  it("does not claim an X bot for an account that the page does not know yet", async () => {
+    const t = await setup();
+    await t.logic.initialize();
+    await t.signIn(t.second);
+
+    await expect(
+      t.logic.claimTwitterBotAccount({ expectedUserId: t.first.uid }),
+    ).rejects.toThrow("Your account changed.");
+
+    expect(t.outside.trace.join()).not.toContain("claim-twitter-bot-account");
+  });
+
   it("ends an X sign-in when another account signs in during the claim", async () => {
     const t = await setup();
     await t.logic.initialize();
@@ -324,9 +355,7 @@ describe("AuthBackgroundLogic late steps of the account before", () => {
       t.logic.completeOAuthFromCallbackUrl("https://callback"),
     ).rejects.toThrow("Your account changed.");
     await vi.waitFor(() =>
-      expect(t.outside.trace).toContain(
-        "function.claim-twitter-bot-account {}",
-      ),
+      expect(t.outside.trace.join()).toContain("claim-twitter-bot-account"),
     );
     await t.changeAccount();
     const reads = t.readsOf(PROFILE);

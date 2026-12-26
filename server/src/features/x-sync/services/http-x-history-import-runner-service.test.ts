@@ -9,8 +9,11 @@ afterEach(() => {
   for (const close of closers.splice(0)) close();
 });
 
-/** A worker that answers with the given statuses, in order. */
-async function startWorker(...statuses: number[]) {
+/**
+ * A worker that answers with the given statuses, in order. The text of the
+ * answers with the status in `lostText` does not arrive.
+ */
+async function startWorker(statuses: number[], lostText?: number) {
   const requests: unknown[] = [];
   const server = createServer(async (request, response) => {
     let body = "";
@@ -21,7 +24,13 @@ async function startWorker(...statuses: number[]) {
       request.headers.authorization,
       JSON.parse(body),
     ]);
-    response.writeHead(statuses[requests.length - 1] ?? 500).end("no");
+    const status = statuses[requests.length - 1] ?? 500;
+    if (status === lostText) {
+      response.writeHead(status, { "content-length": "100" });
+      response.write("no", () => response.destroy());
+      return;
+    }
+    response.writeHead(status).end("no");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   closers.push(() => server.close());
@@ -38,7 +47,7 @@ async function startWorker(...statuses: number[]) {
 }
 
 it("names the user and tries again when the worker is not ready", async () => {
-  const { requests, trigger } = await startWorker(503, 202);
+  const { requests, trigger } = await startWorker([503, 202]);
 
   await trigger();
 
@@ -51,8 +60,16 @@ it("names the user and tries again when the worker is not ready", async () => {
   expect(requests).toEqual([request, request]);
 });
 
+it("tries again when the text of the refusal is lost", async () => {
+  const { requests, trigger } = await startWorker([503, 202], 503);
+
+  await trigger();
+
+  expect(requests).toHaveLength(2);
+});
+
 it("gives a refusal to the caller without another try", async () => {
-  const { requests, trigger } = await startWorker(401);
+  const { requests, trigger } = await startWorker([401]);
 
   await expect(trigger()).rejects.toThrow(
     "X history import worker failed (401)",

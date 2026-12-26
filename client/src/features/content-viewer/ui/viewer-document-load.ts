@@ -40,6 +40,8 @@ export function loadViewerDocumentEffect(
     viewer: ViewerDocumentLoadViewer;
     inputs: ContentViewerPageInputs;
     selectedLocalFile: File | null;
+    /** The route can change without a new load while this one runs. */
+    getLatestInputs: () => ContentViewerPageInputs;
     startSharedReaderInviteClaim: (token: string) => Promise<boolean> | null;
   },
   loadSignal: AbortSignal,
@@ -52,9 +54,7 @@ export function loadViewerDocumentEffect(
     viewerPublicNoteId,
     viewerSharedResourceId,
     context,
-    searchParams,
-    setSearchParams,
-    onSavedContentEntityId,
+    takeOpenedEntity,
   } = params.inputs;
   const { selectedLocalFile } = params;
   const startSharedReaderInviteClaim = (token: string) =>
@@ -191,6 +191,7 @@ export function loadViewerDocumentEffect(
       publicNoteId: viewerPublicNoteId,
       publicToken: viewerPublicToken,
       sharedResourceId: viewerSharedResourceId,
+      openedEntity: contentId ? takeOpenedEntity?.(contentId) : null,
       runtimeConfig: context.services.runtimeConfig,
       bgModules: bgModulesRef.current,
     });
@@ -341,6 +342,8 @@ export function loadViewerDocumentEffect(
       const nextContentId = getCanonicalViewerContentEntityId(
         resolvedDocument.entity,
       );
+      const { searchParams, setSearchParams, onSavedContentEntityId } =
+        params.getLatestInputs();
       if (onSavedContentEntityId) {
         onSavedContentEntityId(nextContentId);
         return;

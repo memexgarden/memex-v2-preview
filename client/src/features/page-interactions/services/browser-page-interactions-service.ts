@@ -89,6 +89,15 @@ export class BrowserPageInteractionsService implements PageInteractionsBrowserSe
     this.deps.browser.alarms.create(name, { periodInMinutes });
   }
 
+  onPageVisible(listener: () => void): () => void {
+    const { document } = this.deps.getWindow();
+    const handleChange = () => {
+      if (document.visibilityState === "visible") listener();
+    };
+    document.addEventListener("visibilitychange", handleChange);
+    return () => document.removeEventListener("visibilitychange", handleChange);
+  }
+
   setBadgeText(
     params: Parameters<
       PageInteractionsBrowserServiceInterface["setBadgeText"]

@@ -4,22 +4,25 @@ import { readPostgrestEffect } from "~/features/core/storage/backend-read-query"
 import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
+import type { SharedContentIdentity } from "./types";
 
-export function getContentEntityExternalId(
+export function getContentEntityIdentity(
   db: BackendDatabaseClient,
   contentId: string,
-): Effect.Effect<string | null, unknown> {
+): Effect.Effect<SharedContentIdentity | null, unknown> {
   return Effect.gen(function* () {
     const data = yield* readPostgrestEffect((signal) =>
       db
         .from("content_entities")
-        .select("external_id")
+        .select("type, external_id")
         .eq("id", contentId)
         .abortSignal(signal)
         .maybeSingle(),
     );
 
-    return data?.external_id?.trim() || null;
+    return data
+      ? { type: data.type, externalId: data.external_id?.trim() || null }
+      : null;
   });
 }
 

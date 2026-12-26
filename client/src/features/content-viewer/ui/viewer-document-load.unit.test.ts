@@ -171,6 +171,7 @@ async function setup({
     connections,
     files,
     logic,
+    requests,
     signals,
     whenLoaded,
     whenRequested,
@@ -202,6 +203,77 @@ describe("loading the document of the viewer", () => {
 
     expect(page.logic.state.loadState).toBe("success");
     expect(await page.files.rows()).toEqual([]);
+  });
+
+  it("shows the item that the route read without reading it again", async () => {
+    let opened: ContentEntity | null = REMOTE_PDF;
+    const page = await setup({
+      contentId: "pdf",
+      takeOpenedEntity: () => {
+        const entity = opened;
+        opened = null;
+        return entity;
+      },
+    });
+    await page.logic.initialize();
+    await page.whenLoaded();
+
+    expect(page.logic.state.resolution?.resolvedDocument.entity).toEqual(
+      REMOTE_PDF,
+    );
+    expect(page.requests).not.toContain("get-content-entities");
+  });
+
+  it("keeps a running load when only the address changes", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const source = Promise.withResolvers<{ sourceUrl: string | null }>();
+    page.answers.sourceUrl = () => source.promise;
+    await page.logic.initialize();
+    await page.whenRequested("get-pdf-viewer-source");
+    page.logic.receiveInputs({
+      ...page.initialInputs,
+      searchParams: new URLSearchParams("mode=notes"),
+      setSearchParams: () => undefined,
+    });
+    source.resolve({ sourceUrl: null });
+    await page.whenLoaded();
+
+    expect(page.logic.state.loadState).toBe("success");
+    expect(page.requests).toEqual([
+      "get-content-entities",
+      "get-pdf-viewer-source",
+    ]);
+  });
+
+  it("loads again after a failure when the address changes", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const { content } = page.answers;
+    page.answers.content = () => Promise.reject(new Error("offline"));
+    await page.logic.initialize();
+    await vi.waitFor(() => expect(page.logic.state.loadState).toBe("error"));
+    page.answers.content = content;
+    page.logic.receiveInputs({
+      ...page.initialInputs,
+      searchParams: new URLSearchParams("mode=notes"),
+    });
+
+    await vi.waitFor(() => expect(page.logic.state.loadState).toBe("success"));
+  });
+
+  it("puts the content of a finished load in the latest address", async () => {
+    const page = await setup({ contentId: "old", entity: REMOTE_PDF });
+    const source = Promise.withResolvers<{ sourceUrl: string | null }>();
+    page.answers.sourceUrl = () => source.promise;
+    await page.logic.initialize();
+    await page.whenRequested("get-pdf-viewer-source");
+    page.logic.receiveInputs({
+      ...page.initialInputs,
+      searchParams: new URLSearchParams("tab=2"),
+    });
+    source.resolve({ sourceUrl: null });
+    await page.whenLoaded();
+
+    expect(page.calls.routes).toEqual(["tab=2&contentId=pdf true"]);
   });
 
   it("ends the content read when the viewer closes", async () => {

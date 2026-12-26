@@ -83,12 +83,17 @@ afterAll(async () => {
   await connection?.close();
 });
 
+/** The server that `runOnTestServer` gave to this file. */
+export function takenTestServer(): TestServerAccess {
+  if (!server) throw new Error("The test file does not call runOnTestServer");
+  return server;
+}
+
 /** Sets what the real server gets from an address outside Memex. */
 export function answerOutside(
   answer: Parameters<TestServerAccess["answerOutside"]>[0],
 ): Promise<void> {
-  if (!server) throw new Error("The test file does not call runOnTestServer");
-  return server.answerOutside(answer);
+  return takenTestServer().answerOutside(answer);
 }
 
 /**
@@ -117,6 +122,8 @@ async function setupSharedBackground(options?: {
   composerService?: ComposerServiceInterface;
   /** Storage of a real browser, for a test of data that must persist. */
   localArea?: BrowserStorageArea;
+  /** Nobody is signed in, until Memex starts an anonymous account. */
+  visitor?: boolean;
 }) {
   const apiOrigin = server?.origin ?? origin;
   const sql: TestServerAccess["sql"] = server?.sql ?? connection.driver;
@@ -204,14 +211,17 @@ async function setupSharedBackground(options?: {
   // The real server saves only for an account with credits.
   const storedEntitlements =
     options?.entitlements ?? (server && buildTestEntitlements());
-  const signUp = async () => {
-    const email = crypto.randomUUID() + "@example.com";
+  const registerAccount = async () => {
     const { data, error } = await db.auth.signUp({
-      email,
+      email: crypto.randomUUID() + "@example.com",
       password: crypto.randomUUID(),
     });
     if (error || !data.session) throw error ?? new Error("Missing session");
-    const id = data.session.user.id;
+    return data.session;
+  };
+  const signUp = async () => {
+    const account = await registerAccount();
+    const { id, email } = account.user;
     await sql.query(
       'insert into memex_auth."user" (id, name, email, "emailVerified") values ($1,$2,$2,true) on conflict (id) do nothing',
       [id, email],
@@ -228,11 +238,12 @@ async function setupSharedBackground(options?: {
       "insert into public.user_public_profiles (user_id, display_name) values ($1, $2) on conflict (user_id) do nothing",
       [id, email],
     );
-    return data.session;
+    return account;
   };
   const second = await signUp();
   const first = await signUp();
   let session = first;
+  let isVisitor = options?.visitor ?? false;
   const authListeners = new Set<
     Parameters<AuthService["onAuthStateChanged"]>[0]
   >();
@@ -267,18 +278,31 @@ async function setupSharedBackground(options?: {
     unsubscribe: () => undefined,
   };
   services.auth = new (class extends AuthService {
-    override getCurrentUser = async () => ({
+    private readUser = () => ({
       uid: session.user.id,
       email: session.user.email ?? null,
       displayName: null,
       photoURL: null,
       created_at: session.user.created_at,
-      isAnonymous: false,
+      isAnonymous: session.user.is_anonymous ?? false,
     });
-    override getCurrentUserWithAccessToken = async () => ({
-      ...(await this.getCurrentUser()),
-      accessToken: session.access_token,
-    });
+    override getCurrentUser = async () => (isVisitor ? null : this.readUser());
+    override getCurrentUserWithAccessToken = async () =>
+      isVisitor
+        ? null
+        : { ...this.readUser(), accessToken: session.access_token };
+    // The auth of the test server takes no anonymous sign-in.
+    override signInAnonymously = async () => {
+      const next = await registerAccount();
+      await sql.query(
+        "update auth.users set is_anonymous = true where id = $1",
+        [next.user.id],
+      );
+      next.user.is_anonymous = true;
+      isVisitor = false;
+      await switchTo(next);
+      return this.readUser();
+    };
     override onAuthStateChanged: AuthService["onAuthStateChanged"] = (
       listener,
     ) => {
@@ -288,7 +312,8 @@ async function setupSharedBackground(options?: {
     override getCurrentSession: AuthService["getCurrentSession"] = async (
       account,
     ) => {
-      if (account && account.userId !== session.user.id) return null;
+      if (isVisitor || (account && account.userId !== session.user.id))
+        return null;
       return {
         accessToken: session.access_token,
         refreshToken: session.refresh_token,
@@ -306,35 +331,52 @@ async function setupSharedBackground(options?: {
   cloud.setMockResponse("get-current-user-settings", async () => ({
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
-  if (server) {
+  const createServerFunctions = () => {
+    if (!server) throw new Error("The test file does not call runOnTestServer");
     const { origin } = server;
-    const serverFunctions = new CloudFunctionsService({
+    return new CloudFunctionsService({
       ...deps,
       getServices: () => services,
       getFunctionsUrl: () => origin,
       getAuthClient: () => ({
-        getSession: async () => session as never,
+        getSession: async () => (isVisitor ? null : session) as never,
         refreshSession: async () => session as never,
       }),
     } as never);
+  };
+  const answerOnServer = (name: string) => {
+    const serverFunctions = createServerFunctions();
+    cloud.setMockResponse(name, ((
+      input: never,
+      callOptions?: { accessToken?: string; signal?: AbortSignal },
+    ) =>
+      serverFunctions.callFunction(
+        name as never,
+        input,
+        callOptions,
+      )) as never);
+  };
+  if (server) {
     for (const name of [
       "save-content-entity",
       "upload-image",
+      "enqueue-auto-tagging-backfill",
       "prepare-pdf-source-upload",
       "delete-content-entity",
+      "save-user-library-entry",
+      "set-annotation-private",
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",
-    ] as const)
-      cloud.setMockResponse(name, ((
-        input: never,
-        callOptions?: { accessToken?: string; signal?: AbortSignal },
-      ) =>
-        serverFunctions.callFunction(
-          name as never,
-          input,
-          callOptions,
-        )) as never);
+      "get-agent-reference-context",
+      "claim-shared-resource-invite",
+      "resolve-shared-invite",
+      ...(isVisitor ? ["initialize-user"] : []),
+    ])
+      answerOnServer(name);
+    cloud.setMockResponse("stream-search", (input: Record<string, unknown>) =>
+      createServerFunctions().streamJsonCall("stream-search", input),
+    );
   }
   const modules = setupCoreBackgroundModules({
     ...rpc,
@@ -372,6 +414,7 @@ async function setupSharedBackground(options?: {
   });
   return {
     cloud,
+    answerOnServer,
     first,
     second,
     firstUser,
@@ -491,7 +534,8 @@ export async function setupSharedReadApp(
 ) {
   const bg = await setupSharedBackground(options);
   const ui = await setupGlobalUILogicTest({
-    initialUser: options?.signedOut ? undefined : bg.firstUser,
+    initialUser:
+      options?.signedOut || options?.visitor ? undefined : bg.firstUser,
     initialInputs: options?.initialInputs,
     rpcTransport: options?.rpcTransport,
     modules: bg.modules,

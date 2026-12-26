@@ -286,7 +286,6 @@ export type ContentProcessingTriggerWorkflow = {
   }) => Effect.Effect<void, unknown>;
 };
 
-// The function bundler finds each workflow by its property in this type.
 export type FunctionHandlerDeps = {
   aiChatWorkflow: AiChatWorkflow;
   contentProcessingTriggerWorkflow: ContentProcessingTriggerWorkflow;
@@ -401,6 +400,7 @@ export type FunctionHandlerDeps = {
   namedEntityFilterOptionsWorkflow: RequestLogicWorkflows["namedEntityFilterOptionsWorkflow"];
   offscreenOAuthWorkflow: RequestLogicWorkflows["offscreenOAuthWorkflow"];
   publicImageWorkflow: RequestLogicWorkflows["publicImageWorkflow"];
+  savedContentByUrlWorkflow: RequestLogicWorkflows["savedContentByUrlWorkflow"];
   sharedInviteClaimWorkflow: RequestLogicWorkflows["sharedInviteClaimWorkflow"];
   sharingWorkflow: RequestLogicWorkflows["sharingWorkflow"];
   fixtureBundleId?: string | null;
@@ -413,6 +413,7 @@ export type FunctionHandlerDeps = {
     input: Record<string, unknown>,
     options?: {
       userId?: string | null;
+      backgroundTaskTracker?: BackgroundFunctionTaskTracker;
       /** Releases a nested read. Accepted writes and workers ignore it. */
       signal?: AbortSignal;
     },

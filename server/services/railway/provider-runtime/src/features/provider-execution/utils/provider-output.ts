@@ -6,6 +6,7 @@ import {
   buildCitationRepairPrompt,
   canonicalizeAnswer,
 } from "./execution-citations";
+import { ProviderToolExecutionError } from "./execution-failure";
 import type { ExecutionLatencyRecorder } from "./execution-latency";
 import {
   publishProviderEvents,
@@ -194,6 +195,11 @@ export function assertProviderCompleted(params: {
             ...turn.unresolvedToolCalls,
           ].join(", ")}`,
         ),
+      );
+    }
+    if (turn.toolsUnreachable && terminalStatus !== "cancelled") {
+      return yield* Effect.fail(
+        new ProviderToolExecutionError("mcp_failed", turn.providerErrorMessage),
       );
     }
     if (terminalStatus !== "completed" || turn.providerErrorMessage) {

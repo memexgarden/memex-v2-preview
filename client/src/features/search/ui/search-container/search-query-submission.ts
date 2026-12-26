@@ -59,7 +59,7 @@ export interface SearchQuerySubmissionContext extends Pick<
     SearchResultNavigation,
     "getSelectedNavigableResult"
   >;
-  readonly keyboard: () => Pick<SearchResultKeyboard, "handleSelect">;
+  readonly keyboard: () => Pick<SearchResultKeyboard, "selectResultEntity">;
   readonly filterUpdates: () => Pick<
     SearchFilterUpdates,
     "applySearchFilterStateUpdates" | "runLatestFilterSidebarSearchAfterUiPaint"
@@ -119,15 +119,10 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
       const importableQueryUrls = getImportableWebUrls(ctx.getState().query);
       if (importableQueryUrls.length > 0) {
         ctx.selection().setSelectionViewActive(false);
-        void ctx
-          .mobileShare()
-          .importSharedUrls(importableQueryUrls)
-          .catch((error) => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes also when the page has closed, so its failure is still logged.
-            ctx.deps.services.logger.error("Failed to import shared URLs", {
-              error,
-            });
-          });
+        observeUrlImport(
+          ctx.mobileShare().importSharedUrls(importableQueryUrls),
+          ctx.deps.services.logger,
+        );
         ctx.setState({
           query: "",
           draftQuery: "",
@@ -158,7 +153,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
 
     const selectedEntity = ctx.nav().getSelectedNavigableResult();
     if (selectedEntity) {
-      ctx.keyboard().handleSelect(selectedEntity);
+      void ctx.keyboard().selectResultEntity(selectedEntity);
       return;
     }
 
@@ -171,7 +166,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     if (nextQuery.trim().length === 0) {
       const selectedEntity = ctx.nav().getSelectedNavigableResult();
       if (selectedEntity) {
-        ctx.keyboard().handleSelect(selectedEntity);
+        void ctx.keyboard().selectResultEntity(selectedEntity);
         return;
       }
     }
@@ -364,3 +359,12 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
 export type SearchQuerySubmission = ReturnType<
   typeof createSearchQuerySubmission
 >;
+
+function observeUrlImport(
+  pending: Promise<void>,
+  logger: SearchLogicCore["deps"]["services"]["logger"],
+): void {
+  void pending.catch((error) => {
+    logger.error("Failed to import shared URLs", { error });
+  });
+}

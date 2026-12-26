@@ -15,10 +15,12 @@ import {
  * Like `setupContentScriptServices`, but loads the site logic that only acts
  * on its own site (X video summary, TikTok, arXiv, LinkedIn) on that site
  * only, when the caller starts `siteLogics`. For runtimes that load their code
- * in chunks, so other pages do not load that logic.
+ * in chunks, so other pages do not load that logic. The page tools can mount
+ * before or after that load, so `onSiteLogicLoaded` tells when it is there.
  */
 export function setupContentScriptServicesWithLazySiteLogic(
   deps: Omit<ContentScriptServicesDeps, "getServices">,
+  onSiteLogicLoaded?: () => void,
 ): ContentScriptServices & { siteLogics: SiteLogicLifecycle } {
   const services = setupBaseContentScriptServices(deps);
   const siteDeps: ContentScriptServicesDeps = {
@@ -69,7 +71,11 @@ export function setupContentScriptServicesWithLazySiteLogic(
     siteLogics: createSiteLogicLifecycle({
       getLogics: () => getSiteLogics(services),
       lateLogic: {
-        load: loadSiteLogic,
+        load: async () => {
+          const logic = await loadSiteLogic();
+          onSiteLogicLoaded?.();
+          return logic;
+        },
         onError: (error) => {
           deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",

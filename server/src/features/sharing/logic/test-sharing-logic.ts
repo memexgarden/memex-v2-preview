@@ -25,7 +25,7 @@ const EFFECT_METHODS = new Set<string>([
   "listOwnedLibraryEntryResourcesForExternalId",
   "listOwnedViewResources",
   "listGrantedViewResources",
-  "getContentEntityExternalId",
+  "getContentEntityIdentity",
   "listOwnedPublicSharedResources",
   "getShareableContentEntityById",
   "getUserLibraryEntryIdForContentId",

@@ -70,6 +70,7 @@ export function saveMovedDrawingSelectorEffect({
       ? shown
       : null;
   };
+  const userId = deps.writeApp.state.user?.id;
   const isSameAccount = trackAccount(() => deps.writeApp.state);
   // The drag has the drawing from its render, which can have an old color.
   const selector = readShown() ?? updatedSelector;
@@ -77,14 +78,17 @@ export function saveMovedDrawingSelectorEffect({
     submitSelectorWrite<void, DrawingSelectorEntity>({
       globalLogic: deps.writeApp,
       selectorId: id,
-      userId: deps.writeApp.state.user?.id,
+      userId,
       stored: selector,
       write: ({ writes }) => {
         const base = writes.rebuilt && writes.stored ? writes.stored : selector;
         const movedSelector = { ...base, drawing, position };
         return Effect.tryPromise({
           try: () =>
-            deps.pageInteractions.updateSelector({ selector: movedSelector }),
+            deps.pageInteractions.updateSelector({
+              selector: movedSelector,
+              expectedUserId: userId,
+            }),
           catch: (error) => error,
         }).pipe(
           Effect.tap(() =>

@@ -48,103 +48,116 @@ export class InstagramInteractionLogic extends Logic<
     this.notificationEvents = events;
   }
 
-  private getDefaultEnabledSaveTypes(): InstagramSaveType[] {
-    return [...SETTINGS_CONFIG.instagramIntegration.config.enabledSaveTypes];
-  }
-
-  private resolveEnabledSaveTypes(
-    settings: Pick<UserSettings, "instagramIntegration"> | null | undefined,
-  ): InstagramSaveType[] {
-    const enabledSaveTypes =
-      settings?.instagramIntegration?.config?.enabledSaveTypes;
-    if (!Array.isArray(enabledSaveTypes)) {
-      return this.getDefaultEnabledSaveTypes();
-    }
-
-    return Array.from(new Set(enabledSaveTypes.filter(isInstagramSaveType)));
-  }
-
   saveInstagramViaInteraction(params: {
     url: string;
     saveType: InstagramSaveType;
   }): Promise<void> {
-    return runBoundaryEffect(this.saveInteractionEffect(params));
-  }
-
-  /** The user saved this post on Instagram, so the save finishes after a stop. */
-  private saveInteractionEffect({
-    url,
-    saveType,
-  }: {
-    url: string;
-    saveType: InstagramSaveType;
-  }): Effect.Effect<void, unknown> {
-    const { bgModules, readUser } = this.deps;
-    const userId = readUser()?.id;
-    const isSameAccount = trackAccount(() => ({ user: readUser() }));
-    let saveRequest: { id: string; url: string } | undefined;
-    return Effect.uninterruptible(
-      Effect.gen({ self: this }, function* () {
-        const owner = userId ?? (yield* readSessionUserId(bgModules.auth));
-        const settings = yield* Effect.tryPromise({
-          try: () => bgModules.settings.getSettingsForSettingsRoute(),
-          catch: (error) => error,
-        });
-        if (!this.resolveEnabledSaveTypes(settings).includes(saveType)) {
-          return;
-        }
-        yield* requireSessionUserId(bgModules.auth, owner);
-
-        const pendingRequest = { id: generateUUID(), url };
-        saveRequest = pendingRequest;
-        this.notificationEvents?.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "instagram",
-          status: "saving",
-          saveRequest: pendingRequest,
-        });
-        const entity = yield* Effect.tryPromise({
-          try: () =>
-            bgModules.pageInteractions.saveContentEntity({ data: { url } }),
-          catch: (error) => error,
-        });
-        this.notificationEvents?.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "instagram",
-          status: "success",
-          saveRequest: { ...pendingRequest, entity },
-        });
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "save-instagram-via-interaction",
-                errorClass: "red",
-              },
-            });
-            if (saveRequest) {
-              this.notificationEvents?.emitDetached({
-                type: "showSaveNotification",
-                notificationType: "instagram",
-                status: "error",
-                saveRequest,
-              });
-            }
-            // The next account does not see a failure of this one.
-            if (isAccountChangedError(error) || !isSameAccount()) return;
-            // A database failure is a plain object without a text for the user.
-            const reason = error instanceof Error ? `: ${error.message}` : "";
-            this.notificationEvents?.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: `Error saving Instagram post (${saveType})${reason}`,
-            });
-          }),
-        ),
-      ),
+    return runBoundaryEffect(
+      saveInstagramInteractionEffect({
+        ...params,
+        deps: this.deps,
+        getNotificationEvents: () => this.notificationEvents,
+      }),
     );
   }
+}
+
+function getDefaultEnabledSaveTypes(): InstagramSaveType[] {
+  return [...SETTINGS_CONFIG.instagramIntegration.config.enabledSaveTypes];
+}
+
+function resolveEnabledSaveTypes(
+  settings: Pick<UserSettings, "instagramIntegration"> | null | undefined,
+): InstagramSaveType[] {
+  const enabledSaveTypes =
+    settings?.instagramIntegration?.config?.enabledSaveTypes;
+  if (!Array.isArray(enabledSaveTypes)) {
+    return getDefaultEnabledSaveTypes();
+  }
+
+  return Array.from(new Set(enabledSaveTypes.filter(isInstagramSaveType)));
+}
+
+/** The user saved this post on Instagram, so the save finishes after a stop. */
+function saveInstagramInteractionEffect({
+  url,
+  saveType,
+  deps,
+  getNotificationEvents,
+}: {
+  url: string;
+  saveType: InstagramSaveType;
+  deps: InstagramInteractionLogicDependencies;
+  getNotificationEvents: () => EventEmitter<ExtUIEvent> | undefined;
+}): Effect.Effect<void, unknown> {
+  const { bgModules, readUser } = deps;
+  const userId = readUser()?.id;
+  const isSameAccount = trackAccount(() => ({ user: readUser() }));
+  let saveRequest: { id: string; url: string } | undefined;
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const owner = userId ?? (yield* readSessionUserId(bgModules.auth));
+      const settings = yield* Effect.tryPromise({
+        try: () => bgModules.settings.getSettingsForSettingsRoute(),
+        catch: (error) => error,
+      });
+      if (!resolveEnabledSaveTypes(settings).includes(saveType)) {
+        return;
+      }
+      yield* requireSessionUserId(bgModules.auth, owner);
+
+      const pendingRequest = { id: generateUUID(), url };
+      saveRequest = pendingRequest;
+      getNotificationEvents()?.emitDetached({
+        type: "showSaveNotification",
+        notificationType: "instagram",
+        status: "saving",
+        saveRequest: pendingRequest,
+      });
+      const entity = yield* Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.saveContentEntity({
+            data: { url },
+            expectedUserId: owner,
+          }),
+        catch: (error) => error,
+      });
+      getNotificationEvents()?.emitDetached({
+        type: "showSaveNotification",
+        notificationType: "instagram",
+        status: "success",
+        saveRequest: { ...pendingRequest, entity },
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "save-instagram-via-interaction",
+              errorClass: "red",
+            },
+          });
+          if (saveRequest) {
+            getNotificationEvents()?.emitDetached({
+              type: "showSaveNotification",
+              notificationType: "instagram",
+              status: "error",
+              saveRequest,
+            });
+          }
+          // The next account does not see a failure of this one.
+          if (isAccountChangedError(error) || !isSameAccount()) return;
+          // A database failure is a plain object without a text for the user.
+          const reason = error instanceof Error ? `: ${error.message}` : "";
+          getNotificationEvents()?.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: `Error saving Instagram post (${saveType})${reason}`,
+          });
+        }),
+      ),
+    ),
+  );
 }

@@ -10,6 +10,7 @@ import {
   markContentProcessingStageFailedAndContinue,
 } from "~/features/content-processing/utils/processing-requests";
 import { saveContentEntityWithProcessingRequest } from "~/features/page-interactions/logic/save-content-entity-logic";
+import { isStoredContentEntityIndexingDone } from "~/features/page-interactions/utils/is-stored-content-entity-indexing-done";
 import {
   recordSaveFailure,
   resumeSaveAutoTagging,
@@ -42,7 +43,9 @@ function createTaskCollector(
 ) {
   const tasks = new Set<Promise<unknown>>();
   const tracker: NonNullable<FunctionHandlerDeps["backgroundTaskTracker"]> = {
-    track: ({ promise, functionName, contextLabel }) => {
+    track: (entry) => {
+      deps.backgroundTaskTracker?.track(entry);
+      const { promise, functionName, contextLabel } = entry;
       const task = promise
         .catch((error: unknown) => {
           deps.services.backendSentry.captureException(error, {
@@ -81,10 +84,18 @@ export function createContentProcessingRecoveryLogic(
     stage: ContentProcessingStage,
   ): Effect.Effect<void, unknown> => {
     const { tracker, finish } = createTaskCollector(deps, request.id);
-    const params = {
-      request,
-      deps: { ...asOwner(request), backgroundTaskTracker: tracker },
+    // Nested handlers create fresh dependencies. Keep their work in this stage
+    // so recovery cannot start indexing while enrichment is already doing it.
+    const invoke = deps.invokeRegisteredFunction;
+    const stageDeps: FunctionHandlerDeps = {
+      ...asOwner(request),
+      backgroundTaskTracker: tracker,
+      invokeRegisteredFunction: invoke
+        ? (name, input, options) =>
+            invoke(name, input, { ...options, backgroundTaskTracker: tracker })
+        : undefined,
     };
+    const params = { request, deps: stageDeps };
     const resume = () => {
       switch (stage) {
         case "fetch":
@@ -153,6 +164,20 @@ export function createContentProcessingRecoveryLogic(
             contentEntityId,
           )
         : Effect.succeed(false),
+    isSavedWithoutTags: (request) => {
+      const isSaved = [
+        request.fetch_status,
+        request.enrichment_status,
+        request.indexing_status,
+      ].every((status) => ["completed", "skipped"].includes(status));
+      const contentEntityId = request.content_entity_id;
+      // The save of a PDF skips the stages that its own jobs do.
+      return isSaved && contentEntityId && request.content_type === "pdf"
+        ? attempt(() =>
+            isStoredContentEntityIndexingDone({ deps, contentEntityId }),
+          )
+        : Effect.succeed(isSaved);
+    },
     isReplaced: (request) => {
       const identity = getContentProcessingPayloadIdentity(
         request.original_payload,
