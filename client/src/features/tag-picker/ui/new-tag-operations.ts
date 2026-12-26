@@ -11,16 +11,7 @@ import type { TagsGlobalLogicPluginDependencies } from "./tags-global-plugin-typ
  * is created, the tag still goes to its folder, so there is no signal.
  */
 export function saveNewTagOrFolder(
-  deps: {
-    createTag(tag: {
-      id: string;
-      tagName: string;
-    }): Effect.Effect<{ tagId: string }, unknown>;
-    folders: Pick<
-      TagsGlobalLogicPluginDependencies["folders"],
-      "createFolder" | "reorderFolderChild"
-    >;
-  },
+  deps: TagsGlobalLogicPluginDependencies,
   params: {
     id: string;
     name: string;
@@ -31,17 +22,27 @@ export function saveNewTagOrFolder(
   },
 ): Effect.Effect<string, unknown> {
   const { id, name, type, folderId, position } = params;
+  const expectedUserId = deps.getGlobalState().user?.id;
   return Effect.gen(function* () {
     if (type === "folder") {
       yield* cacheRead(() =>
-        deps.folders.createFolder(name, folderId, id, position),
+        deps.folders.createFolder(name, folderId, id, position, expectedUserId),
       );
       return id;
     }
-    const { tagId } = yield* deps.createTag({ id, tagName: name });
+    const { tagId } = yield* saveTagOfAccount(deps, {
+      context: "tags-plugin:create-tag",
+      save: () =>
+        deps.pageInteractions.createNewTag({
+          id,
+          tagName: name,
+          expectedUserId,
+        }),
+    });
     if (folderId) {
       yield* cacheRead(() =>
         deps.folders.reorderFolderChild({
+          expectedUserId,
           sourceLocationId: undefined,
           targetLocationId: folderId,
           reorderedEntity: { id: tagId, type: "tag", newOrder: position },
