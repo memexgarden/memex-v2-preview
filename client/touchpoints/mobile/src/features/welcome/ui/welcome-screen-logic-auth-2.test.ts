@@ -98,6 +98,7 @@ const captureLinking = (t: Test) => {
   );
   return {
     unsubscribe,
+    listeners,
     fire: (url: string) => listeners.forEach((listener) => listener(url)),
   };
 };
@@ -342,6 +343,27 @@ describe("OAuth overlay", () => {
     targetSurface: "main",
     error: null,
   };
+
+  it("ignores a queued link from the previous screen after restart", async () => {
+    const t = await setup({ initialize: false });
+    const linking = captureLinking(t);
+    await t.logic.initialize();
+    const [old] = linking.listeners;
+    await t.logic.cleanup();
+    await t.logic.initialize();
+    const s = await openOverlay(t);
+    s.complete.mockResolvedValue(session);
+    const callback = NATIVE_CALLBACK.replace("google", "apple");
+    old(callback);
+    expect(s.complete).not.toHaveBeenCalled();
+    expect(t.logic.state.oauthOverlayState).toEqual(overlay);
+    linking.listeners[1](callback);
+    await drain(t);
+    expect(s.complete.mock.calls).toEqual([[callback]]);
+    expect(results(t)).toEqual([
+      { requestId: "req-1", provider: "apple", session },
+    ]);
+  });
 
   it("opens for an embedded provider instead of the browser", async () => {
     const t = await setup();

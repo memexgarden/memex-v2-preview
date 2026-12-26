@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AppDependencies } from "~/features/core/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -211,16 +212,23 @@ export class GlobalUILogic extends Logic<
     colorTheme: GlobalUIState["colorTheme"],
     colorThemePreference: ShellColorThemePreference,
   ) {
-    void Promise.all([
-      this.deps.background.globalUI.setColorTheme(colorTheme),
-      this.deps.background.globalUI.setColorThemePreference(
-        colorThemePreference,
-      ),
-    ]).catch((error) => {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "Failed to persist mobile shell color theme",
-        errorClass: "yellow",
-      });
-    });
+    const { globalUI } = this.deps.background;
+    const { errorHandling } = this.deps.services;
+    Effect.runFork(
+      Effect.tryPromise({
+        try: () =>
+          Promise.all([
+            globalUI.setColorTheme(colorTheme),
+            globalUI.setColorThemePreference(colorThemePreference),
+          ]),
+        catch: (error) => {
+          errorHandling.captureError(error, {
+            context: "Failed to persist mobile shell color theme",
+            errorClass: "yellow",
+          });
+          return error;
+        },
+      }).pipe(Effect.result),
+    );
   }
 }
