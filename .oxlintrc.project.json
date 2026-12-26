@@ -102,6 +102,7 @@
           "server/services/railway/auth/provider-requests.mjs",
           // Process entry points and the servers and workers that they start.
           "client/touchpoints/extension/content-script-shared.ts",
+          "client/touchpoints/self-hosting/setup/configure.mjs",
           "client/touchpoints/web/app-shell-cache.ts",
           "client/touchpoints/web/dashboard-boot.ts",
           "server/launcher/activator.mjs",

@@ -23,6 +23,7 @@ import { execute, selfHosting } from "./test-backup-installation";
 
 const REPOSITORY = path.resolve(selfHosting, "../../..");
 const RUNNER = path.join(selfHosting, "ops/runner.mjs");
+const CONFIGURE = path.join(selfHosting, "setup/configure.mjs");
 const LAUNCHER_ENVIRONMENT = pathToFileURL(
   path.join(REPOSITORY, "server/launcher/storage-environment.mjs"),
 ).href;
@@ -129,6 +130,31 @@ export async function createEnvFile() {
          import { Effect } from ${JSON.stringify(import.meta.resolve("effect"))};
          await Effect.runPromise(updateEnvFile(${JSON.stringify(envPath)}, () => (${JSON.stringify({ [key]: value })})));`,
         options,
+      ),
+    /** An administrator re-runs configure.mjs with a new public origin. */
+    configure: (
+      publicOrigin = "https://updated.example.com",
+      { env, ...options }: Options = {},
+    ) =>
+      startNode(
+        [
+          CONFIGURE,
+          "--env-path",
+          envPath,
+          "--home",
+          root,
+          "--install-root",
+          path.join(root, "install"),
+          "--url",
+          publicOrigin,
+        ],
+        {
+          ...options,
+          env: {
+            MEMEX_SERVER_VERSION: "1.0.0",
+            ...env,
+          },
+        },
       ),
     /** The runner applies a performance request. It restarts no service. */
     changeInRunner: (setting: string, value: number, options?: Options) =>
