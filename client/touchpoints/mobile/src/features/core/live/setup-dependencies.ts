@@ -13,11 +13,13 @@ import {
   setupStorage,
 } from "~/features/core/live/setup-storage";
 import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
+import { InstanceDiscoveryService } from "~/features/self-hosting/services/instance-discovery-service";
 import { MobileInstanceSelectionBackgroundLogic } from "~/features/self-hosting/logic/mobile-instance-selection-background-logic";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
 const instanceSelection = new MobileInstanceSelectionBackgroundLogic({
   storage: setupMobileInstanceStorage(),
+  instanceDiscovery: new InstanceDiscoveryService(),
   createRuntime: createNativeRuntimeService,
   reloadApp: reloadAppAsync,
 });

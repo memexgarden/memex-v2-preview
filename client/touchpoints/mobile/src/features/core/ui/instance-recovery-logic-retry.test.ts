@@ -13,6 +13,7 @@ import {
   MobileInstanceStorage,
   SELECTED_MOBILE_ORIGIN_KEY,
 } from "~/features/self-hosting/storage/mobile-instance-storage";
+import { InstanceDiscoveryService } from "~/features/self-hosting/services/instance-discovery-service";
 import { MobileInstanceSelectionBackgroundLogic } from "~/features/self-hosting/logic/mobile-instance-selection-background-logic";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 import { setupTestServices } from "../tests/test-services";
@@ -69,6 +70,7 @@ function setupTest() {
       asyncStorage: AsyncStorage,
       getBootKeyStorage: () => AsyncStorage,
     }),
+    instanceDiscovery: new InstanceDiscoveryService(),
     createRuntime: () => services.nativeRuntime,
     reloadApp,
   });

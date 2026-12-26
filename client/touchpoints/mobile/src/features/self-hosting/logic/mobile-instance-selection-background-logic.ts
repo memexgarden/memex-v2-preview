@@ -6,6 +6,7 @@ import {
 } from "@app/common/features/self-hosting/types";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/utils/runtime-config";
 import type { NativeRuntimeServiceInterface } from "~/features/welcome/services/types";
+import type { InstanceDiscoveryServiceInterface } from "../services/types";
 import type { MobileInstanceStorage } from "../storage/mobile-instance-storage";
 
 type SelectionRuntime = Pick<
@@ -17,6 +18,7 @@ interface MobileInstanceSelectionDependencies<
   Runtime extends SelectionRuntime,
 > {
   storage: MobileInstanceStorage;
+  instanceDiscovery: InstanceDiscoveryServiceInterface;
   createRuntime: (
     instance?: MemexInstanceDiscovery,
     webRuntimeConfig?: MemexWebRuntimeConfig,
@@ -58,9 +60,7 @@ export class MobileInstanceSelectionBackgroundLogic<
       ? await this.deps.storage.readInstance(origin)
       : null;
     if (!instance) {
-      const { discoverMemexInstance } =
-        await import("@app/common/features/self-hosting/utils/discover-instance");
-      instance = await discoverMemexInstance(origin);
+      instance = await this.deps.instanceDiscovery.discover(origin);
       await this.deps.storage.rememberInstance(instance);
     }
     const { createMemexWebRuntimeConfig } =
