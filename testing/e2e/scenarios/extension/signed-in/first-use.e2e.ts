@@ -42,10 +42,10 @@ test("a page that nobody saved loads the in-page UI only when the person uses Me
     extension.inPage(browser),
     browser,
   );
-  await ribbon.trigger.focus();
-  await evidence.capture("button-focused", ribbon.trigger, { scale: 1 });
   await ribbon.approachCorner();
   await evidence.capture("button-resting", ribbon.trigger, { scale: 1 });
+  await ribbon.trigger.focus();
+  await evidence.capture("button-focused", ribbon.trigger, { scale: 1 });
   expect(await host.hasOnlyStandby()).toBe(true);
 
   await ribbon.open();
