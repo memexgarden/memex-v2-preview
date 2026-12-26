@@ -122,6 +122,7 @@
     "lint:files": "bash scripts/checks/lint.sh files",
     "check:ui": "node scripts/checks/check-ui.mjs",
     "validate:touched": "node scripts/checks/validate-touched.mjs",
+    "validate:pre-review": "node scripts/checks/pre-review-check.mjs",
     "lint:ext": "node scripts/checks/run-shared-check.mjs lint-ext pnpm --filter client run lint",
     "check:ext": "node scripts/checks/run-shared-check.mjs --watcher-tsconfig client/tsconfig.checker.json check-ext pnpm --filter client run check",
     "check:ext:tests": "pnpm --filter client run check:tests",
