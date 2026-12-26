@@ -464,10 +464,10 @@ describe("the workflow and the action of the test build", () => {
 
   test("three jobs call the action with the key of the plan job, and one saves", () => {
     const calls = workflow.match(
-      /uses: \.\/\.github\/actions\/test-build\n +with:\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n(?: +save: "true"\n)?/g,
+      /uses: \.\/\.github\/actions\/test-build\n +with:\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n(?: +save: "false"\n)?/g,
     )!;
     assert.equal(calls.length, 3);
-    assert.equal(calls.filter((call) => call.includes("save:")).length, 1);
+    assert.equal(calls.filter((call) => !call.includes("save:")).length, 1);
     assert.doesNotMatch(
       workflow,
       /cache\/save@.*\n +with:\n +path: \.cache\/e2e\/_build\n/,

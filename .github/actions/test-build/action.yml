@@ -1,5 +1,5 @@
 name: Make the test build
-description: Restores or builds the test backend and the web app, and can save them under the key of the plan job.
+description: Restores or builds the test backend and the web app, and saves them under the key of the plan job unless told not to.
 inputs:
   key:
     description: Cache key of the build (the build-key output of the plan job).
@@ -7,7 +7,7 @@ inputs:
   save:
     description: Whether to save the build for later runs.
     required: false
-    default: "false"
+    default: "true"
 runs:
   using: composite
   steps:

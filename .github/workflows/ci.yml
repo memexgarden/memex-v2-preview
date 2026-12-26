@@ -181,7 +181,6 @@ jobs:
         uses: ./.github/actions/test-build
         with:
           key: ${{ needs.plan.outputs.build-key }}
-          save: "true"
 
   # Non-backend app shards run immediately after `plan`.
   tests:
@@ -305,6 +304,7 @@ jobs:
         uses: ./.github/actions/test-build
         with:
           key: ${{ needs.plan.outputs.build-key }}
+          save: "false"
 
       - name: Get backend programs
         uses: ./.github/actions/backend-programs
@@ -345,6 +345,7 @@ jobs:
         uses: ./.github/actions/test-build
         with:
           key: ${{ needs.plan.outputs.build-key }}
+          save: "false"
 
       - name: Get backend programs
         uses: ./.github/actions/backend-programs
