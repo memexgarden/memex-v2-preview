@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { WelcomeCloudServiceInterface } from "../services/types";
@@ -34,12 +33,31 @@ export class SavedPageBackgroundLogic extends Logic<
     return createSavedPageStorage(context);
   }
 
+  private runRead<A, E>(work: Effect.Effect<A, E>, caller?: AbortSignal) {
+    const owner = this.signal;
+    if (!caller || owner.aborted)
+      return runBoundaryEffect(work, { signal: owner });
+    if (caller.aborted) return runBoundaryEffect(work, { signal: caller });
+
+    const read = new AbortController();
+    const cancel = () => read.abort();
+    owner.addEventListener("abort", cancel);
+    caller.addEventListener("abort", cancel);
+    const release = Effect.sync(() => {
+      owner.removeEventListener("abort", cancel);
+      caller.removeEventListener("abort", cancel);
+    });
+    return runBoundaryEffect(Effect.ensuring(work, release), {
+      signal: read.signal,
+    });
+  }
+
   loadSavedPage(
     context: SavedPageContext,
     processingRequestId: string,
     signal?: AbortSignal,
   ) {
-    return runBoundaryEffect(
+    return this.runRead(
       Effect.gen({ self: this }, function* () {
         const storage = yield* Effect.promise(() => this.storage(context));
         const deadline = Date.now() + 30_000;
@@ -75,12 +93,12 @@ export class SavedPageBackgroundLogic extends Logic<
           new Error("This link is still processing. Try again in a moment."),
         );
       }),
-      { signal: signal ? combineSignals(this.signal, signal) : this.signal },
+      signal,
     );
   }
 
   loadSavedPageTags(context: SavedPageContext, signal?: AbortSignal) {
-    return runBoundaryEffect(
+    return this.runRead(
       Effect.gen({ self: this }, function* () {
         const storage = yield* Effect.promise(() => this.storage(context));
         return yield* Effect.promise((stepSignal) =>
@@ -90,7 +108,7 @@ export class SavedPageBackgroundLogic extends Logic<
           ),
         );
       }),
-      { signal: signal ? combineSignals(this.signal, signal) : this.signal },
+      signal,
     );
   }
 

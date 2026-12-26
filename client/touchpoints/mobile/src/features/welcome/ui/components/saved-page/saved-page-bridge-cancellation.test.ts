@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { getEventListeners } from "node:events";
 import { App } from "@supabase/lite";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -289,6 +290,52 @@ it("returns ordinary saved-page reads and surfaces failed processing errors", as
     t.background.savedPage.loadSavedPage(t.context, failed.processingRequestId),
   ).rejects.toThrow("Page returned 404");
 });
+
+it.each(["page", "tags"] as const)(
+  "releases both abort listeners after successful and failed %s reads",
+  async (read) => {
+    const { services } = await setupMobileAppTest({});
+    const t = await setupSavedPageDatabase();
+    const page = await t.seedSavedPage("completed");
+    class ObservableSavedPageLogic extends SavedPageBackgroundLogic {
+      get ownerSignal() {
+        return this.signal;
+      }
+    }
+    const logic = new ObservableSavedPageLogic({
+      welcomeCloud: services.welcomeCloud,
+    });
+    await logic.initialize();
+    onTestFinished(() => logic.cleanup());
+    const caller = new AbortController();
+    const listeners = () =>
+      [logic.ownerSignal, caller.signal].map((signal) =>
+        getEventListeners(signal, "abort"),
+      );
+    const before = listeners();
+
+    if (read === "page") {
+      const result = await logic.loadSavedPage(
+        t.context,
+        page.processingRequestId,
+        caller.signal,
+      );
+      expect(result.contentId).toBe(page.contentId);
+    } else {
+      const tags = await logic.loadSavedPageTags(t.context, caller.signal);
+      expect(tags.map((tag) => tag.id)).toContain(page.tagId);
+    }
+    expect.soft(listeners()).toEqual(before);
+
+    const invalid = { ...t.context, userId: "invalid-uuid" };
+    const failed =
+      read === "page"
+        ? logic.loadSavedPage(invalid, page.processingRequestId, caller.signal)
+        : logic.loadSavedPageTags(invalid, caller.signal);
+    await expect(failed).rejects.toBeDefined();
+    expect(listeners()).toEqual(before);
+  },
+);
 
 it("does not issue storage requests when caller signals are already aborted", async () => {
   const t = await setupRenderer();
