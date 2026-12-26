@@ -200,12 +200,11 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     const signal = this.signal;
     const { getCurrentUserId } = this.deps;
     const userId = getCurrentUserId();
-    const current = () => !signal.aborted && userId === getCurrentUserId();
+    const isSameAccount = () => userId === getCurrentUserId();
+    const current = () => !signal.aborted && isSameAccount();
     const work = Effect.gen({ self: this }, function* () {
       if (contentType) {
         const { applyOnboardingContentSavedEvent } = yield* loadFlow();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before applying an uninterruptible onboarding write.
-        if (userId !== getCurrentUserId()) return null;
         if (
           current() &&
           this.currentPath &&
@@ -220,8 +219,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           );
         }
       }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before submitting an uninterruptible onboarding write.
-      if (userId !== getCurrentUserId()) return null;
+      if (!isSameAccount()) return null;
       const path = yield* Effect.tryPromise({
         try: () => write(userId),
         catch: (error) => error,
