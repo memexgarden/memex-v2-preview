@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -269,4 +276,63 @@ test("concurrent contenders reclaiming one stale dead-PID lock stay mutually exc
   // fails with EEXIST if both ever enter concurrently.
   const codes = await Promise.all([runOne(), runOne()]);
   assert.deepEqual(codes, [0, 0]);
+});
+
+test("expired reclaim directories are cleared without breaking mutual exclusion", async (t) => {
+  const slotRoot = mkdtempSync(path.join(os.tmpdir(), "dev-slot-expired-"));
+  t.after(() => rmSync(slotRoot, { recursive: true, force: true }));
+
+  const slotDir = path.join(slotRoot, "heavy", "0");
+  const reclaimDir = `${slotDir}.reclaim`;
+  mkdirSync(slotDir, { recursive: true });
+  writeFileSync(
+    path.join(slotDir, "owner.json"),
+    JSON.stringify({
+      pid: 999_999,
+      pool: "heavy",
+      cwd: slotRoot,
+      command: "dead-holder",
+      acquiredAt: 0,
+    }),
+  );
+  mkdirSync(reclaimDir);
+  const expiredTime = new Date(Date.now() - 20_000);
+  utimesSync(reclaimDir, expiredTime, expiredTime);
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    CI: "",
+    DEV_SLOT_BYPASS: "",
+    DEV_SLOT_HELD_POOLS: "",
+    DEV_SLOT_ROOT: slotRoot,
+    DEV_SLOT_HEAVY_LIMIT: "1",
+  };
+  const activeMarker = path.join(slotRoot, "active");
+  const script = `
+    const fs = require("node:fs");
+    fs.mkdirSync(${JSON.stringify(activeMarker)});
+    setTimeout(() => { fs.rmdirSync(${JSON.stringify(activeMarker)}); }, 220);
+  `;
+  const runOne = () =>
+    new Promise<number>((resolve) => {
+      const child = spawn(
+        process.execPath,
+        [
+          devSlotScript,
+          "heavy",
+          "--nice",
+          "0",
+          "--",
+          process.execPath,
+          "-e",
+          script,
+        ],
+        { env, stdio: "inherit" },
+      );
+      child.once("close", (code) => resolve(code ?? 1));
+    });
+
+  const codes = await Promise.all([runOne(), runOne()]);
+  assert.deepEqual(codes, [0, 0]);
+  assert.equal(existsSync(reclaimDir), false);
 });
