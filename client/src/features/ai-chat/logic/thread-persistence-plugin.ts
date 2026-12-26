@@ -298,6 +298,7 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         ).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed thread deletion even after cleanup.
               errorHandling.captureError(error, {
                 context: "agent-chat:delete-thread",
                 errorClass: "red",

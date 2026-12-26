@@ -167,6 +167,7 @@ export class NotebookSyncButtonLogic extends Logic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed Kindle sync even after the content script stops.
             bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,

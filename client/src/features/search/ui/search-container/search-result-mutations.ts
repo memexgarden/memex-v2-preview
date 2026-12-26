@@ -204,6 +204,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
           catch: (error) => error,
         }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
         if (globalLogic.state.user?.id === userId) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: update the global entity cache after the submitted library save succeeds for the same account.
           globalLogic.addContentEntitiesToCache([savedEntity]);
           ctx.setState({
             filteredResults: ctx

@@ -97,11 +97,13 @@ export class RedditInjectionLogic extends Logic<
 
   private connectEffect(): Effect.Effect<void, unknown> {
     const { bgModules } = this.deps;
+    const signal = this.signal;
     return Effect.gen({ self: this }, function* () {
       yield* Effect.try({
         try: () => this.setupMutationObserver(),
         catch: (error) => error,
       });
+      if (signal.aborted) return;
       const { hostname } = window.location;
       if (hostname === "reddit.com" || hostname.endsWith(".reddit.com")) {
         yield* Effect.tryPromise({
@@ -116,6 +118,7 @@ export class RedditInjectionLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,

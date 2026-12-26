@@ -132,11 +132,13 @@ export function saveNotesListNote(
       if (globalLogic.state.user?.id !== userId) {
         // The text stays in the editor. It must not go to the next account.
         const error = new AccountChangedError();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: report an account change during submitted note ID generation even after the list closes.
         bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
           options: { context: "notes-list:save-note", errorClass: "yellow" },
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface the account-change save error even after the list closes.
         events.emitDetached({
           type: "showError",
           errorCategory: "red",
@@ -148,6 +150,7 @@ export function saveNotesListNote(
     }
     const isEditorOpen =
       activeEditor != null &&
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check whether the editor is still open before committing the submitted note save.
       globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor;
     if (isEditorOpen) {
       // The reader can add text during the wait.

@@ -440,6 +440,7 @@ function loadProviderNativeModels(
   options: LoadCurrentModelsOptions,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
+    const logicSignal = ctx.getSignal();
     const signal = ctx.fields.threadReads;
     // The settings refresh that onInitialize started brings the
     // live provider connections; waiting for it here replaces a
@@ -447,11 +448,13 @@ function loadProviderNativeModels(
     const { settings } = ctx.deps.globalLogic.plugins;
     const settingsConnections = options.connectionsFromSettings
       ? waitForPageLoad(ctx, signal).pipe(
-          Effect.andThen(
-            Effect.tryPromise({
-              try: () => settings.refreshDeferredSettings(),
-              catch: (error) => error,
-            }),
+          Effect.andThen(() =>
+            logicSignal.aborted || signal.aborted
+              ? Effect.void
+              : Effect.tryPromise({
+                  try: () => settings.refreshDeferredSettings(),
+                  catch: (error) => error,
+                }),
           ),
         )
       : Effect.void;

@@ -349,6 +349,7 @@ export class SharedResourcePageLogic extends Logic<
       }
       // A list read started before the write can return the old row.
       this.visitedLinksRequest.cancel();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: update the global visited-links cache after the submitted write succeeds for the same account.
       globalLogic.setVisitedSharedLinks(
         params.change(globalLogic.state.visitedSharedLinks),
       );
