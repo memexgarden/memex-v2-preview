@@ -4,6 +4,7 @@
  * loading them on every page is what the standby avoids. An end-to-end test
  * compares this button with the one of the in-page UI. The colors are the
  * tokens of the theme, which the build picks (`theme-tokens.ts`).
+ * Reviewed: RX-13
  */
 *,
 *::before,

@@ -24,7 +24,7 @@ const SHOW_PROGRESS_AFTER_MS = 250;
 /** The in-page UI can have no corner button, as while the sidebar is open. */
 const KEEP_TRIGGER_MS = 1000;
 
-/** The corner button and the notices of the standby, without React. */
+/** The corner button and the notices of the standby, without React. Reviewed: RX-13 */
 export class StandbyView {
   /** Stops what the view follows. */
   private readonly controller = new AbortController();
