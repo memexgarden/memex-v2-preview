@@ -27,14 +27,19 @@ function setupQueue() {
     getSession: () => session,
     acceptRefresh: () => false,
   });
-  return { logic, storage, services: app.services };
+  const { asyncStorage } = app.storage;
+  const storedQueue = async () => {
+    const raw = await asyncStorage.getItem("memex:mobile-link-save-queue:v2");
+    return raw == null ? null : JSON.parse(raw);
+  };
+  return { logic, asyncStorage, storedQueue, services: app.services };
 }
 
 const first = { id: "first", url: "https://memex.garden/" };
 const second = { id: "second", url: "https://github.com/memexgarden" };
 
 it("persists another share while sending and reports a late failure after cleanup", async () => {
-  const { logic, storage, services } = setupQueue();
+  const { logic, storedQueue, services } = setupQueue();
   const pending = Promise.withResolvers<never>();
   const save = vi
     .spyOn(services.welcomeCloud, "saveContentEntity")
@@ -45,7 +50,7 @@ it("persists another share while sending and reports a late failure after cleanu
   await logic.enqueue(first);
   await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   await logic.enqueue(second);
-  expect(await storage.readLinkSaveQueue()).toMatchObject([
+  expect(await storedQueue()).toMatchObject([
     { ...first, status: "sending" },
     { ...second, status: "pending" },
   ]);
@@ -53,7 +58,7 @@ it("persists another share while sending and reports a late failure after cleanu
   const offline = new Error("offline");
   pending.reject(offline);
   await vi.waitFor(async () =>
-    expect(await storage.readLinkSaveQueue()).toMatchObject([
+    expect(await storedQueue()).toMatchObject([
       { ...first, status: "failed", error: offline.message },
     ]),
   );
@@ -62,16 +67,14 @@ it("persists another share while sending and reports a late failure after cleanu
     errorClass: "yellow",
   });
   await logic.retry(first.id);
-  await vi.waitFor(async () =>
-    expect(await storage.readLinkSaveQueue()).toEqual([]),
-  );
+  await vi.waitFor(async () => expect(await storedQueue()).toEqual([]));
 });
 
 it("serializes acceptance across a failed write and releases the next share", async () => {
-  const { logic, storage, services } = setupQueue();
+  const { logic, asyncStorage, storedQueue, services } = setupQueue();
   const blocked = Promise.withResolvers<void>();
   const write = vi
-    .spyOn(storage, "writeLinkSaveQueue")
+    .spyOn(asyncStorage, "setItem")
     .mockReturnValueOnce(blocked.promise);
   const capture = vi.spyOn(services.errorHandling, "captureError");
   const accepted = logic.enqueue(first);
@@ -88,26 +91,24 @@ it("serializes acceptance across a failed write and releases the next share", as
     context: "mobile-link-save-queue:storage",
     errorClass: "red",
   });
-  expect(await storage.readLinkSaveQueue()).toMatchObject([
-    { ...second, status: "pending" },
-  ]);
+  expect(await storedQueue()).toMatchObject([{ ...second, status: "pending" }]);
   expect(logic.getSnapshot().items).toEqual([]);
 });
 
 it("reports a session failure during a background drain", async () => {
-  const { logic, storage, services } = setupQueue();
+  const { logic, asyncStorage, services } = setupQueue();
   const capture = vi.spyOn(services.errorHandling, "captureError");
   const failure = new Error("session unavailable");
-  const read = storage.readLinkSaveQueue.bind(storage);
-  vi.spyOn(storage, "readLinkSaveQueue").mockImplementationOnce(async () => {
-    const items = await read();
+  const read = asyncStorage.getItem.bind(asyncStorage);
+  vi.spyOn(asyncStorage, "getItem").mockImplementationOnce(async (key) => {
+    const value = await read(key);
     logic.remoteInterface.configureAuth({
       getSession: () => {
         throw failure;
       },
       acceptRefresh: () => false,
     });
-    return items;
+    return value;
   });
   logic.resume();
   await vi.waitFor(
