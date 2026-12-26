@@ -87,6 +87,13 @@ export class DashboardEventRoutingLogic extends Logic<
     });
   }
 
+  private readonly reportCommandFailure = (error: unknown) =>
+    Effect.sync(() =>
+      this.deps.services.logger.error("Error routing dashboard event", {
+        error,
+      }),
+    );
+
   private routeEvent(
     event: Parameters<typeof withDefaultInstantExecutePrompt>[0],
   ): Promise<void> {
@@ -112,12 +119,7 @@ export class DashboardEventRoutingLogic extends Logic<
             )
           : commands;
         yield* routeDashboardEventCommands(pending, handlers).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() =>
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed dashboard event command even after the dashboard closes.
-              services.logger.error("Error routing dashboard event", { error }),
-            ),
-          ),
+          Effect.catch(this.reportCommandFailure),
         );
       }),
     );

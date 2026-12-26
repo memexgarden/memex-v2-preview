@@ -1,5 +1,8 @@
-import { Effect } from "effect";
-import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
+import { Effect, Result } from "effect";
+import {
+  isAccountChangedError,
+  readAccountAccessToken,
+} from "@/features/core/utils/require-current-account";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   KindleImportAnnotation,
@@ -21,7 +24,10 @@ import {
   mergeKindleBookMetadata,
 } from "./kindle-book-enrichment";
 import { readHighlightEntities, type KindleNoteIds } from "./existing-content";
-import { normalizeKindleAnnotationText } from "./kindle-annotation-helpers";
+import {
+  isKindleReauthError,
+  normalizeKindleAnnotationText,
+} from "./kindle-annotation-helpers";
 import {
   buildKindleAnnotationSaveInput,
   legacyNotebookIds,
@@ -35,6 +41,8 @@ import {
   mergeBooks,
   type ExtractedKindlePayload,
 } from "./kindle-library-parsing";
+
+const MAX_SAVE_ATTEMPTS = 4;
 
 type KindlePayloadSaveDeps = {
   auth: Pick<BackgroundModuleDeps["services"]["auth"], "getCurrentSession">;
@@ -197,6 +205,31 @@ export function saveKindlePayload(
       userId,
     );
     return result;
+  });
+}
+
+export function saveKindlePayloadWithRetry(
+  deps: KindlePayloadSaveDeps,
+  params: Parameters<typeof saveKindlePayload>[1],
+): Effect.Effect<KindlePayloadSaveResult, unknown> {
+  return Effect.gen(function* () {
+    for (let attempt = 1; ; attempt += 1) {
+      const saved = yield* Effect.result(saveKindlePayload(deps, params));
+      if (Result.isSuccess(saved)) return saved.success;
+      const error = saved.failure;
+      if (
+        isKindleReauthError(error) ||
+        isAccountChangedError(error) ||
+        attempt >= MAX_SAVE_ATTEMPTS
+      ) {
+        return yield* Effect.fail(error);
+      }
+      deps.logger.warn("Kindle import save attempt failed; retrying", {
+        attempt,
+        maxAttempts: MAX_SAVE_ATTEMPTS,
+        error,
+      });
+    }
   });
 }
 

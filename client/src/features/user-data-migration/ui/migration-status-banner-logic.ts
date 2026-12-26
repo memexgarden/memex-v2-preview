@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -125,7 +126,11 @@ export class MigrationStatusBannerLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       this.setState({ refreshState: "running", refreshError: null });
       const result = yield* Effect.tryPromise({
-        try: () => this.deps.auth.getSelfServeMigrationStatus(),
+        try: (readSignal) =>
+          withRpcSignal(
+            this.deps.auth,
+            readSignal,
+          ).getSelfServeMigrationStatus(),
         catch: (error) => error,
       });
       if (signal.aborted || !this.connected) {
@@ -169,6 +174,17 @@ export class MigrationStatusBannerLogic extends Logic<
     );
   }
 
+  private applyDismissal(runId: string): void {
+    // A restarted banner can show the same run or a newer migration.
+    this.dismissedRunId = runId;
+    if (this.state.status?.runId !== runId) return;
+    clearV1MigrationStarted();
+    this.setState({ status: null });
+    if (!this.connected || this.signal.aborted) return;
+    this.currentInputs.onVisibilityChange(false);
+    this.stopPolling();
+  }
+
   dismiss = async (): Promise<void> => {
     if (
       this.state.status?.status !== "completed" ||
@@ -186,18 +202,7 @@ export class MigrationStatusBannerLogic extends Logic<
             try: () => this.deps.auth.dismissSelfServeMigration(),
             catch: (error) => error,
           });
-          // A refresh in flight may belong to the next migration. Only
-          // suppress a late answer about the run that was dismissed.
-          this.dismissedRunId = runId;
-          if (this.state.status?.runId !== runId) return;
-          clearV1MigrationStarted();
-          this.setState({ status: null });
-          // A cleanup already hid the banner and stopped the poll. After a
-          // restart, `this.signal` is new, so the banner still hides.
-          if (this.signal.aborted) return;
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: after a restart during dismiss, the live signal is active so the banner still hides.
-          this.currentInputs.onVisibilityChange(false);
-          this.stopPolling();
+          this.applyDismissal(runId);
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {

@@ -1,6 +1,12 @@
 import { expect, it, vi } from "vitest";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { createTestBackendServices } from "../../core/tests/test-services";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
+import { manageXSync } from "../handlers/index";
 import {
   createXSyncReader,
   createXSyncWorld,
@@ -11,6 +17,7 @@ import {
   profile,
   query,
   setupXSyncTests,
+  xId,
 } from "../utils/test-x-sync-world";
 import { XSyncApiError } from "../utils/x-sync-api-error";
 
@@ -179,6 +186,112 @@ it("records a webhook that X made before a stop and uses it again", async () => 
   expect(await world.connection()).toMatchObject({
     own_webhook_id: "webhook-1",
     like_subscription_id: "subscription-1",
+  });
+});
+
+function manageRequest(userId: string, fetch = globalThis.fetch) {
+  const context = setupDatabaseDeps({
+    services: createTestBackendServices(),
+    fetch,
+  });
+  const apiUrl = "https://memex.example";
+  return (action: "status" | "activity", signal?: AbortSignal) =>
+    manageXSync(
+      { action },
+      {
+        ...context,
+        request: new Request(`${apiUrl}/manage-x-sync`, { signal }),
+        userId,
+        getApiUrl: () => apiUrl,
+      },
+    );
+}
+
+it("skips a disconnected status request and serves the next reader", async () => {
+  const world = await createXSyncReader({ connection: {} });
+  let reads = 0;
+  const manage = manageRequest(world.userId, (input, init) => {
+    reads += 1;
+    return fetch(input, init);
+  });
+
+  await expect(manage("status", AbortSignal.abort())).rejects.toThrow(
+    RequestCancelledError,
+  );
+  expect(reads).toBe(0);
+  expect((await manage("status")).status).toMatchObject({
+    connected: true,
+    status: "connected",
+    xUsername: (await world.connection())?.x_username,
+  });
+});
+
+it("records activity even when the caller has disconnected", async () => {
+  const world = await createXSyncReader({ connection: {} });
+  const before = await world.connection();
+  const manage = manageRequest(world.userId);
+
+  await manage("activity", AbortSignal.abort());
+
+  const after = await world.connection();
+  expect(
+    after && before && after.last_memex_active_at > before.last_memex_active_at,
+  ).toBe(true);
+});
+
+it("finishes a claimed sweep when the status reader disconnects", async () => {
+  const readingPosts = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const world = await createXSyncWorld({
+    enabled: ["post"],
+    connection: {},
+    answers: {
+      "services.xSync.listOwnPosts": async () => {
+        readingPosts.resolve();
+        await release.promise;
+        return postPage(post("p1"));
+      },
+    },
+  });
+  const client = new AbortController();
+  const responseReady = Promise.withResolvers<AbortSignal | null | undefined>();
+  const releaseResponse = Promise.withResolvers<void>();
+  const manage = manageRequest(world.userId, async (input, init) => {
+    const response = await fetch(input, init);
+    responseReady.resolve(init?.signal);
+    await releaseResponse.promise;
+    return response;
+  });
+
+  const sweep = world.logic.sweep({}, world.save);
+  try {
+    await readingPosts.promise;
+    const claim = await world.connection();
+    expect(claim).toMatchObject({
+      status: "syncing",
+      lease_expires_at: expect.any(String),
+      posts_since_id: "100",
+    });
+    const reader = expect(manage("status", client.signal)).rejects.toThrow(
+      RequestCancelledError,
+    );
+    const readSignal = await responseReady.promise;
+    client.abort();
+    await reader;
+    expect(readSignal?.aborted).toBe(true);
+    expect(await world.connection()).toEqual(claim);
+  } finally {
+    releaseResponse.resolve();
+    release.resolve();
+    await sweep;
+  }
+
+  expect(await world.library()).toEqual(["p1 post"]);
+  expect(await world.connection()).toMatchObject({
+    status: "connected",
+    posts_since_id: xId("p1"),
+    last_success_at: now(),
+    lease_expires_at: null,
   });
 });
 
