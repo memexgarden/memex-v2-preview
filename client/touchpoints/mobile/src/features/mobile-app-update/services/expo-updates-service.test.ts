@@ -45,6 +45,13 @@ function setupExpoUpdates() {
   };
 }
 
+/** An update as Expo describes it. */
+const update = (id: string) => ({
+  id,
+  commitTime: 1_796_083_200_000,
+  assets: [],
+});
+
 it("tells about each change of an update and stops on request", () => {
   const { service, change } = setupExpoUpdates();
   const listener = vi.fn();
@@ -54,21 +61,35 @@ it("tells about each change of an update and stops on request", () => {
   expect(service.getSnapshot()).toBe(before);
 
   const checkError = new Error("Offline");
-  const rollback = { commitTime: "2026-12-01T00:00:00.000Z" };
-  change({ isDownloading: true, rollback, checkError });
+  change({ isDownloading: true, latestManifest: update("new"), checkError });
   expect(listener).toHaveBeenCalledOnce();
   expect(service.getSnapshot()).toMatchObject({
     isDownloading: true,
-    availableUpdate: rollback,
-    downloadedUpdate: rollback,
+    availableUpdate: update("new"),
+    downloadedUpdate: undefined,
     checkError,
   });
 
   stop();
-  change({ isUpdatePending: true });
+  change({
+    isUpdatePending: true,
+    latestManifest: update("newer"),
+    downloadedManifest: update("new"),
+  });
   expect(listener).toHaveBeenCalledOnce();
   expect(service.getSnapshot()).toMatchObject({
     isUpdatePending: true,
-    availableUpdate: undefined,
+    availableUpdate: update("newer"),
+    downloadedUpdate: update("new"),
+  });
+});
+
+it("offers a rollback as the available and the downloaded update", () => {
+  const { service, change } = setupExpoUpdates();
+  const rollback = { commitTime: "2026-12-01T00:00:00.000Z" };
+  change({ rollback });
+  expect(service.getSnapshot()).toMatchObject({
+    availableUpdate: rollback,
+    downloadedUpdate: rollback,
   });
 });

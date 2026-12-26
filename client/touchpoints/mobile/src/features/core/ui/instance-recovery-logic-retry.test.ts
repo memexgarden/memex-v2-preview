@@ -13,7 +13,7 @@ import {
   MobileInstanceStorage,
   SELECTED_MOBILE_ORIGIN_KEY,
 } from "~/features/self-hosting/storage/mobile-instance-storage";
-import { createMobileInstanceSelection } from "~/features/self-hosting/utils/mobile-instance-selection";
+import { MobileInstanceSelectionBackgroundLogic } from "~/features/self-hosting/logic/mobile-instance-selection-background-logic";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 import { setupTestServices } from "../tests/test-services";
 import { InstanceRecoveryLogic } from "./instance-recovery-logic";
@@ -64,7 +64,7 @@ const serverIsUnreachable = () =>
 function setupTest() {
   const services = setupTestServices();
   const reloadApp = vi.fn<(reason: string) => Promise<void>>(async () => {});
-  const { selectMobileInstance } = createMobileInstanceSelection({
+  const selection = new MobileInstanceSelectionBackgroundLogic({
     storage: new MobileInstanceStorage({
       asyncStorage: AsyncStorage,
       getBootKeyStorage: () => AsyncStorage,
@@ -75,7 +75,7 @@ function setupTest() {
   const background = new MobileInstanceBackgroundLogic({
     defaultOrigin: services.nativeRuntime.getNativeMobilePublicOrigin(),
     selectedOrigin: TEAM_ORIGIN,
-    selectInstance: selectMobileInstance,
+    selectInstance: (origin) => selection.selectMobileInstance(origin),
   });
   const logic = new InstanceRecoveryLogic({
     failure: {
@@ -89,6 +89,7 @@ function setupTest() {
   onTestFinished(async () => {
     await logic.cleanup();
     await background.cleanup();
+    await selection.cleanup();
   });
   return {
     logic,

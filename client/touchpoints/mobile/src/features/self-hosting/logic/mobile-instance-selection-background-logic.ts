@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
 import {
   HOSTED_MEMEX_PUBLIC_ORIGIN,
@@ -7,26 +8,35 @@ import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/ut
 import type { NativeRuntimeServiceInterface } from "~/features/welcome/services/types";
 import type { MobileInstanceStorage } from "../storage/mobile-instance-storage";
 
-/** Resolves the server that the app uses, and switches the app to another one. */
-export function createMobileInstanceSelection<
-  Runtime extends Pick<
-    NativeRuntimeServiceInterface,
-    "getNativeMobilePublicOrigin" | "shouldUseProductionBackend"
-  >,
->({
-  storage,
-  createRuntime,
-  reloadApp,
-}: {
+type SelectionRuntime = Pick<
+  NativeRuntimeServiceInterface,
+  "getNativeMobilePublicOrigin" | "shouldUseProductionBackend"
+>;
+
+interface MobileInstanceSelectionDependencies<
+  Runtime extends SelectionRuntime,
+> {
   storage: MobileInstanceStorage;
   createRuntime: (
     instance?: MemexInstanceDiscovery,
     webRuntimeConfig?: MemexWebRuntimeConfig,
   ) => Runtime;
   reloadApp: (reason: string) => Promise<void>;
-}) {
-  function resolveBundledMobileInstance(selected: string | null) {
-    const runtime = createRuntime();
+}
+
+/** Resolves the server that the app uses, and switches the app to another one. */
+export class MobileInstanceSelectionBackgroundLogic<
+  Runtime extends SelectionRuntime,
+> extends Logic<
+  MobileInstanceSelectionDependencies<Runtime>,
+  Record<string, never>
+> {
+  constructor(deps: MobileInstanceSelectionDependencies<Runtime>) {
+    super({ deps, initialState: {} });
+  }
+
+  resolveBundledMobileInstance(selected: string | null) {
+    const runtime = this.deps.createRuntime();
     const defaultOrigin = runtime.getNativeMobilePublicOrigin();
     const origin =
       selected == null ? defaultOrigin : normalizeMemexPublicOrigin(selected);
@@ -38,26 +48,28 @@ export function createMobileInstanceSelection<
     return { runtime, defaultOrigin, origin, usesBundledConfig };
   }
 
-  async function resolveMobileInstance(
-    selected: string | null,
-    useCache: boolean,
-  ) {
+  async resolveMobileInstance(selected: string | null, useCache: boolean) {
     const { runtime, defaultOrigin, origin, usesBundledConfig } =
-      resolveBundledMobileInstance(selected);
+      this.resolveBundledMobileInstance(selected);
     if (usesBundledConfig)
       return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
 
-    let instance = useCache ? await storage.readInstance(origin) : null;
+    let instance = useCache
+      ? await this.deps.storage.readInstance(origin)
+      : null;
     if (!instance) {
       const { discoverMemexInstance } =
         await import("@app/common/features/self-hosting/utils/discover-instance");
       instance = await discoverMemexInstance(origin);
-      await storage.rememberInstance(instance);
+      await this.deps.storage.rememberInstance(instance);
     }
     const { createMemexWebRuntimeConfig } =
       await import("@app/common/features/self-hosting/utils/runtime-config");
     return {
-      runtime: createRuntime(instance, createMemexWebRuntimeConfig(instance)),
+      runtime: this.deps.createRuntime(
+        instance,
+        createMemexWebRuntimeConfig(instance),
+      ),
       instance: {
         defaultOrigin,
         selectedOrigin: origin === defaultOrigin ? null : origin,
@@ -66,18 +78,10 @@ export function createMobileInstanceSelection<
   }
 
   /** Switch the running app to this server, or pass null for the deployment default. */
-  async function selectMobileInstance(
-    publicOrigin: string | null,
-  ): Promise<void> {
-    const { instance } = await resolveMobileInstance(publicOrigin, false);
-    await storage.storeSelectedOrigin(instance.selectedOrigin);
+  async selectMobileInstance(publicOrigin: string | null): Promise<void> {
+    const { instance } = await this.resolveMobileInstance(publicOrigin, false);
+    await this.deps.storage.storeSelectedOrigin(instance.selectedOrigin);
     // Recreate WebViews, background jobs, and auth clients together on the new instance.
-    await reloadApp("Memex instance changed");
+    await this.deps.reloadApp("Memex instance changed");
   }
-
-  return {
-    resolveBundledMobileInstance,
-    resolveMobileInstance,
-    selectMobileInstance,
-  };
 }

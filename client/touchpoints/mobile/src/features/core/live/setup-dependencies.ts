@@ -13,25 +13,23 @@ import {
   setupStorage,
 } from "~/features/core/live/setup-storage";
 import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
-import { createMobileInstanceSelection } from "~/features/self-hosting/utils/mobile-instance-selection";
+import { MobileInstanceSelectionBackgroundLogic } from "~/features/self-hosting/logic/mobile-instance-selection-background-logic";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
-const {
-  resolveBundledMobileInstance,
-  resolveMobileInstance,
-  selectMobileInstance,
-} = createMobileInstanceSelection({
+const instanceSelection = new MobileInstanceSelectionBackgroundLogic({
   storage: setupMobileInstanceStorage(),
   createRuntime: createNativeRuntimeService,
   reloadApp: reloadAppAsync,
 });
+const selectInstance = (publicOrigin: string | null) =>
+  instanceSelection.selectMobileInstance(publicOrigin);
 
 /** Sets up without awaiting when boot keys are in MMKV and the bundled instance config applies; otherwise null. */
 export function setupDependenciesForInstanceSync(): AppDependencies | null {
   const startup = preloadMobileStorageSync();
   if (!startup || startup.selectedOrigin !== null) return null;
   const { runtime, defaultOrigin, usesBundledConfig } =
-    resolveBundledMobileInstance(null);
+    instanceSelection.resolveBundledMobileInstance(null);
   return usesBundledConfig
     ? setupDependencies(runtime, startup, {
         defaultOrigin,
@@ -45,7 +43,7 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
   let startup: Awaited<ReturnType<typeof preloadMobileStorage>> | undefined;
   try {
     startup = await preloadMobileStorage();
-    const { runtime, instance } = await resolveMobileInstance(
+    const { runtime, instance } = await instanceSelection.resolveMobileInstance(
       startup.selectedOrigin,
       true,
     );
@@ -73,7 +71,7 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
       services,
       mobileInstance: new MobileInstanceBackgroundLogic({
         ...instance,
-        selectInstance: selectMobileInstance,
+        selectInstance,
       }).remoteInterface,
     };
   }
@@ -106,7 +104,7 @@ function setupDependencies(
     background: setupBackgrounds(
       services,
       storage,
-      instance && { ...instance, selectInstance: selectMobileInstance },
+      instance && { ...instance, selectInstance },
     ),
     services,
     preloadedTheme: startup?.preloadedTheme,
