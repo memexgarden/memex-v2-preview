@@ -185,7 +185,7 @@ test("POSIX callers with different TMPDIR values share the default lock root", a
     rmSync(`${defaultDir}.claim`, { force: true, recursive: true });
   });
 
-  const holderEnv = { ...process.env, TMPDIR: tmpA };
+  const holderEnv: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmpA };
   delete holderEnv.MEMEX_MACHINE_LOCK_ROOT;
   const holder = spawn(
     process.execPath,
@@ -211,7 +211,7 @@ test("POSIX callers with different TMPDIR values share the default lock root", a
   const holderDone = once(holder, "close");
   await once(holder.stdout, "data", { signal: AbortSignal.timeout(15000) });
 
-  const waiterEnv = { ...process.env, TMPDIR: tmpB };
+  const waiterEnv: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmpB };
   delete waiterEnv.MEMEX_MACHINE_LOCK_ROOT;
   const waiter = spawn(
     process.execPath,
