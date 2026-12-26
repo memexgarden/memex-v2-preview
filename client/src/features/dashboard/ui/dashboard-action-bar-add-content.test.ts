@@ -1,63 +1,91 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { setupLogicTest } from "@/features/core/tests/full-application";
+import { importUrls } from "@/features/global-ui-state/ui/test-fixtures/bulk-import-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import {
-  importUrls,
-  setupBulkImportApp,
-} from "@/features/global-ui-state/ui/test-fixtures/bulk-import-app";
+  answerOutside,
+  runOnTestServer,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { DashboardActionBarLogic } from "./dashboard-action-bar-logic";
 
+runOnTestServer();
+
 async function openActionBar() {
-  const app = await setupBulkImportApp();
-  await app.signIn(app.firstUser);
-  const logic = new DashboardActionBarLogic({
-    services: app.uiServices,
-    bgModules: app.bgModules,
-    globalLogic: app.globalLogic,
-    initialInputs: {
-      events: app.globalLogic.events,
-      uiCapabilities: createAppUICapabilities(),
-    },
+  const app = await setupSharedReadApp({
+    entitlements: buildTestEntitlements(),
   });
-  await logic.initialize();
-  onTestFinished(() => logic.cleanup());
+  const server = watchCloudCalls(app);
+  const { logic } = await setupLogicTest(
+    {},
+    () =>
+      new DashboardActionBarLogic({
+        services: app.uiServices,
+        bgModules: app.bgModules,
+        globalLogic: app.globalLogic,
+        initialInputs: {
+          events: app.globalLogic.events,
+          uiCapabilities: createAppUICapabilities(),
+        },
+      }),
+  );
   logic.openAddContent();
   logic.setAddContentText(importUrls.join(", "));
-  return { logic, app };
+  async function requests(userId: string) {
+    const { rows } = await app.sql.query<{ status: string; url: string }>(
+      `select overall_status as status, original_payload->'data'->>'url' as url
+       from public.content_processing_requests
+       where user_id = $1
+       order by url`,
+      [userId],
+    );
+    return rows;
+  }
+  return { logic, app, server, requests };
 }
 
 it("reports the changed account after the action bar closes without saving to either library", async () => {
-  const { logic, app } = await openActionBar();
+  const { logic, app, server, requests } = await openActionBar();
   // A second tab changes the session before this page hears about the switch.
   await app.switchTo(app.second);
-  app.save.resolve();
   logic.importAddContentUrls();
   expect(logic.state.isAddContentOpen).toBe(false);
   expect(logic.state.addContentText).toBe("");
   await logic.cleanup();
-  await vi.waitFor(() =>
-    expect(app.logger.entries).toContainEqual(
+  await expect
+    .poll(() => app.logger.entries)
+    .toContainEqual(
       expect.objectContaining({
         level: "error",
         message: "Failed to import dashboard URLs",
       }),
-    ),
-  );
-  expect(app.saves).toEqual([]);
-  expect(await app.storedJobs(app.firstUser.id)).toEqual([]);
-  expect(await app.storedJobs(app.secondUser.id)).toEqual([]);
-});
+    );
+  expect(server.calls).not.toContain("save-content-entity");
+  for (const user of [app.firstUser, app.secondUser]) {
+    expect(await requests(user.id)).toEqual([]);
+    expect(await server.saved(user.id)).toEqual([]);
+  }
+}, 30000);
 
 it("keeps both submitted URLs in the original account after the action bar closes", async () => {
-  const { logic, app } = await openActionBar();
+  const { logic, app, server, requests } = await openActionBar();
+  for (const address of importUrls)
+    await answerOutside({
+      address,
+      body: "<html><head><title>Saved page</title></head><body><main>Page content</main></body></html>",
+    });
+  const saves = server.holdEach("save-content-entity");
   logic.importAddContentUrls();
-  await vi.waitFor(() => expect(app.saves).toHaveLength(1));
+  const save = await saves.next();
   await logic.cleanup();
-  app.save.resolve();
-  await vi.waitFor(async () => {
-    const [job] = await app.storedJobs(app.firstUser.id);
-    expect(job?.items.map((item) => item.url)).toEqual(importUrls);
-    expect(job?.items.map((item) => item.status)).toEqual(["queued", "queued"]);
-    expect(job?.trigger).toBe("add-content");
-  });
-  expect(await app.storedJobs(app.secondUser.id)).toEqual([]);
-});
+  save.release();
+  await expect
+    .poll(() => requests(app.firstUser.id), { timeout: 10000 })
+    .toEqual(importUrls.map((url) => ({ url, status: "completed" })));
+  const saved = await server.saved(app.firstUser.id);
+  expect(saved.map((row) => row.metadata.url).sort()).toEqual(importUrls);
+  expect(await requests(app.secondUser.id)).toEqual([]);
+  expect(await server.saved(app.secondUser.id)).toEqual([]);
+}, 30000);
