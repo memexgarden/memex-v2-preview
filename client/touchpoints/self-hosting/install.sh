@@ -139,6 +139,10 @@ as_install_owner() {
     fi
 }
 
+as_service_user() {
+    as_root runuser -u "$service_user" -- "$@"
+}
+
 node_major() {
     bin=$1
     "$bin" -p "process.versions.node.split('.')[0]" 2>/dev/null || printf '0'
@@ -303,6 +307,15 @@ ensure_service_user_and_dirs() {
     fi
 }
 
+# The service user owns the folders below, also while an older version runs.
+# What root changes there by name can be a link to a file outside of them.
+claim_env_file() {
+    if as_root test -f "$env_file"; then
+        as_root chown -h "${service_uid}:${service_gid}" "$env_file"
+        as_service_user chmod 0600 "$env_file"
+    fi
+}
+
 configure_instance() {
     if [ "$non_interactive" = "true" ]; then
         as_install_owner test -f "$env_file" || die "--non-interactive requires an existing env file at $env_file."
@@ -328,7 +341,8 @@ configure_instance() {
 
     say "Writing Memex configuration to $env_file..."
     if [ "$os" = "Linux" ]; then
-        as_root env \
+        as_root mkdir -p "$install_dir/secrets"
+        as_service_user env \
             MEMEX_HOST_UID="$service_uid" \
             MEMEX_HOST_GID="$service_gid" \
             ${MEMEX_SERVER_VERSION:+MEMEX_SERVER_VERSION="$MEMEX_SERVER_VERSION"} \
@@ -407,6 +421,7 @@ main() {
             --home "$memex_home" \
             --repo-root "$install_dir"
         as_root chown -R "${service_uid}:${service_gid}" "$memex_home"
+        claim_env_file
     else
         "$node_bin" "$launcher_cli" install all \
             --mode self-hosted \
@@ -419,8 +434,6 @@ main() {
     say "Preparing PostgreSQL cluster and running migrations..."
     if [ "$os" = "Linux" ]; then
         # Postgres refuses to run initdb/postgres as root; run prepare as the service user.
-        as_root chown "${service_uid}:${service_gid}" "$env_file"
-        as_root chmod 0600 "$env_file"
         as_root su -s /bin/sh "$service_user" -c \
             "\"$node_bin\" \"$launcher_cli\" prepare --mode self-hosted --skip-seed --env-file \"$env_file\" --home \"$memex_home\" --repo-root \"$install_dir\""
     else

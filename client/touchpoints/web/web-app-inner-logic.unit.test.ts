@@ -274,6 +274,39 @@ it.each([
   },
 );
 
+it("retries the twitter bot viewer lookup when the page restarts after closing during a lookup", async () => {
+  const lookup = "function.resolve-twitter-bot-dashboard-viewer";
+  const page = await openPage({
+    hasAuthSession: false,
+    user: null,
+    twitterBotDashboardTid: "memexgarden",
+  });
+  page.background.server.functionResults[
+    "resolve-twitter-bot-dashboard-viewer"
+  ] = { status: "not-found", twitterHandle: "memexgarden", isReadOnly: true };
+  const release = page.background.hold(lookup);
+  await page.logic.initialize();
+  await waitForCall(page.background.trace, lookup);
+  await page.logic.cleanup();
+  release();
+  await settle();
+
+  expect(page.globalLogic.state.twitterBotDashboardViewer).toMatchObject({
+    status: "loading",
+    requestedTid: "memexgarden",
+  });
+
+  await page.logic.initialize();
+  await vi.waitFor(() =>
+    expect(page.globalLogic.state.twitterBotDashboardViewer).toMatchObject({
+      status: "not-found",
+      requestedTid: "memexgarden",
+      twitterHandle: "memexgarden",
+      isReadOnly: true,
+    }),
+  );
+});
+
 it("reads a missing profile again after a failed read", async () => {
   const page = await openPage({ user: null });
   page.globalLogic.clearWebsiteAuthentication();

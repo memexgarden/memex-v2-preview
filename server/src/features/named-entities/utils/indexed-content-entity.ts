@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { fromPromise } from "./from-promise";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
 import {
   isObjectRecord,
@@ -6,7 +8,7 @@ import {
 } from "./named-entity-indexing-types";
 import type { NamedEntityIndexingStorageInterface } from "../storage/types";
 
-export async function patchContentEntityMetadata(params: {
+export function patchContentEntityMetadata(params: {
   storage: Pick<
     NamedEntityIndexingStorageInterface,
     "loadContentEntity" | "updateContentEntityMetadata"
@@ -15,35 +17,44 @@ export async function patchContentEntityMetadata(params: {
   entityId: string;
   indexingGenerationId: string;
   metadataPatch: Record<string, unknown>;
-}): Promise<void> {
-  const row = await loadContentEntity({
-    storage: params.storage,
-    entityId: params.entityId,
-  });
-  if (!row) {
-    return;
-  }
+}): Effect.Effect<void, unknown> {
+  const {
+    storage,
+    contentBodies,
+    entityId,
+    indexingGenerationId,
+    metadataPatch,
+  } = params;
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const row = yield* restore(
+        fromPromise(() => loadContentEntity({ storage, entityId })),
+      );
+      if (
+        !row ||
+        !isObjectRecord(row.metadata) ||
+        row.metadata.named_entity_generation_id !== indexingGenerationId
+      ) {
+        return;
+      }
 
-  const currentMetadata = isObjectRecord(row.metadata) ? row.metadata : {};
-  if (
-    currentMetadata.named_entity_generation_id !== params.indexingGenerationId
-  ) {
-    return;
-  }
-
-  // The whole metadata is rewritten, so offload any inline bodies first.
-  const metadata = await params.contentBodies.offloadMetadataBodies(
-    params.entityId,
-    {
-      ...currentMetadata,
-      ...params.metadataPatch,
-    },
+      const currentMetadata = row.metadata;
+      // A stop must not give the attempt back between the upload and the update.
+      const metadata = yield* fromPromise(() =>
+        contentBodies.offloadMetadataBodies(entityId, {
+          ...currentMetadata,
+          ...metadataPatch,
+        }),
+      );
+      yield* fromPromise(() =>
+        storage.updateContentEntityMetadata({
+          entityId,
+          indexingGenerationId,
+          metadata,
+        }),
+      );
+    }),
   );
-  await params.storage.updateContentEntityMetadata({
-    entityId: params.entityId,
-    indexingGenerationId: params.indexingGenerationId,
-    metadata,
-  });
 }
 
 export async function loadContentEntity(params: {

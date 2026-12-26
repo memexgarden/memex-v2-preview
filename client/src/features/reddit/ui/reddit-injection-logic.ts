@@ -3,29 +3,49 @@ import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import {
-  getRedditPermalinkFromUrl,
-  isRedditPost,
-} from "@app/common/features/reddit/utils/reddit-extraction";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
 
 import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
+import {
+  findButtonContainer,
+  findClosestElementInComposedTree,
+  findInfoRow,
+  findRedditRows,
+  isButtonContainer,
+  isInfoRow,
+  isRowOrPost,
+  isSameRedditPost,
+  REDDIT_BUTTON_CONTAINER_CLASS,
+  REDDIT_ROW_AND_POST_ATTRIBUTES,
+  resolvePostPermalink,
+} from "../utils/reddit-page-elements";
 
 const REDDIT_POST_HYDRATION_EVENT = "memex:reddit-posts-hydrated";
-const REDDIT_ACTION_ROW_SELECTOR =
-  '[data-testid="action-row"], [slot="actionRow"]';
-const REDDIT_STANDALONE_INFO_ROW_SELECTOR =
-  '[data-testid="seeker-post-info-row"], [data-test-id="seeker-post-info-row"]';
+/**
+ * No event reports a shadow root that an element attaches after it joined the
+ * page. Reddit's posts do this when their component loads, which the hydration
+ * event covers. For all other elements the whole page is searched again, at
+ * most once in this time and only after the page changed.
+ */
+const FULL_SCAN_INTERVAL_MS = 3_000;
+/**
+ * A hidden tab gets no animation frame, so changes wait until it is visible.
+ * Above this number one full scan replaces them, so they cannot keep an
+ * unlimited number of removed elements in memory.
+ */
+const MAX_WAITING_ELEMENTS = 5_000;
+
+interface RedditPostButton {
+  id: string;
+  permalink: string;
+  container: HTMLElement;
+}
 
 export interface RedditInjectionLogicState {
   connectState: TaskState;
   connectError: string | null;
-  posts: Array<{
-    id: string;
-    permalink: string;
-    container: HTMLElement;
-  }>;
+  posts: RedditPostButton[];
 }
 
 interface RedditInjectionLogicDependencies extends ExtUIContextType {}
@@ -46,6 +66,12 @@ export class RedditInjectionLogic extends Logic<
   private observer: MutationObserver | null = null;
   private observedRoots = new WeakSet<Node>();
   private scanAnimationFrame: number | null = null;
+  private fullScanTimer: number | null = null;
+  private isFullScanDue = true;
+  private changedElements = new Set<Element>();
+  private scannedPath: string | null = null;
+  private rowOfContainer = new WeakMap<Element, Element>();
+  private containerOfPost = new WeakMap<Element, HTMLElement>();
 
   constructor(
     deps: RedditInjectionLogicDeps & {
@@ -71,11 +97,13 @@ export class RedditInjectionLogic extends Logic<
 
   private connectEffect(): Effect.Effect<void, unknown> {
     const { bgModules } = this.deps;
+    const signal = this.signal;
     return Effect.gen({ self: this }, function* () {
       yield* Effect.try({
         try: () => this.setupMutationObserver(),
         catch: (error) => error,
       });
+      if (signal.aborted) return;
       const { hostname } = window.location;
       if (hostname === "reddit.com" || hostname.endsWith(".reddit.com")) {
         yield* Effect.tryPromise({
@@ -90,6 +118,7 @@ export class RedditInjectionLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -118,34 +147,65 @@ export class RedditInjectionLogic extends Logic<
 
   private setupMutationObserver() {
     this.observer = new MutationObserver((mutations) => {
-      let shouldCheck = false;
+      let hasNewContent = false;
+      let hasRemovals = false;
       for (const mutation of mutations) {
-        if (mutation.type === "childList") {
-          mutation.addedNodes.forEach((node) => {
-            if (node instanceof HTMLElement) {
-              shouldCheck = true;
-            }
-          });
+        if (mutation.type === "attributes") {
+          const element = mutation.target as Element;
+          if (!isRowOrPost(element)) continue;
+          this.addChangedElement(element);
+          hasNewContent = true;
+          continue;
+        }
+        if (mutation.removedNodes.length > 0) hasRemovals = true;
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof Element) || isButtonContainer(node)) continue;
+          this.addChangedElement(node);
+          hasNewContent = true;
         }
       }
-      if (shouldCheck) this.scheduleActionRowScan();
+      if (hasNewContent || hasRemovals) this.scheduleScan();
+      if (hasNewContent) this.scheduleLaterFullScan();
     });
 
     this.observeNode(document.body);
     document.addEventListener(
       REDDIT_POST_HYDRATION_EVENT,
-      this.scheduleActionRowScan,
+      this.scheduleFullScan,
     );
-    this.scheduleActionRowScan();
+    this.scheduleFullScan();
   }
 
-  private scheduleActionRowScan = () => {
+  private addChangedElement(element: Element) {
+    if (this.isFullScanDue) return;
+    this.changedElements.add(element);
+    if (this.changedElements.size > MAX_WAITING_ELEMENTS) {
+      this.isFullScanDue = true;
+      this.changedElements.clear();
+    }
+  }
+
+  private scheduleFullScan = () => {
+    this.isFullScanDue = true;
+    this.changedElements.clear();
+    this.scheduleScan();
+  };
+
+  private scheduleLaterFullScan() {
+    if (this.fullScanTimer != null) return;
+    this.fullScanTimer = window.setTimeout(() => {
+      this.fullScanTimer = null;
+      this.scheduleFullScan();
+    }, FULL_SCAN_INTERVAL_MS);
+  }
+
+  private scheduleScan() {
     if (this.scanAnimationFrame != null) return;
     this.scanAnimationFrame = window.requestAnimationFrame(() => {
       this.scanAnimationFrame = null;
-      if (this.observer) this.findAndProcessActionRows(document.body);
+      if (this.observer) this.scanChanges();
     });
-  };
+  }
 
   private observeNode(node: Node) {
     if (this.observedRoots.has(node) || !this.observer) {
@@ -154,151 +214,80 @@ export class RedditInjectionLogic extends Logic<
     this.observer.observe(node, {
       childList: true,
       subtree: true,
+      attributeFilter: REDDIT_ROW_AND_POST_ATTRIBUTES,
     });
     this.observedRoots.add(node);
   }
 
-  private findAndProcessActionRows(node: HTMLElement) {
-    const newPosts = this.state.posts.filter(
-      (post) => post.container.isConnected,
+  private scanChanges() {
+    const buttons = new Map<Element, RedditPostButton>();
+    let isChanged = false;
+    for (const post of this.state.posts) {
+      if (post.container.isConnected) {
+        buttons.set(post.container, post);
+        continue;
+      }
+      // Reddit removes posts far from the view and puts the same elements back
+      // later. A container left in them would block the new button.
+      post.container.remove();
+      isChanged = true;
+      const row = this.rowOfContainer.get(post.container);
+      if (row) this.addChangedElement(row);
+    }
+
+    // A row without a post takes its address from the page, so a navigation
+    // inside the page can change every row.
+    const { pathname } = window.location;
+    const isFullScan = this.isFullScanDue || pathname !== this.scannedPath;
+    const changedElements = isFullScan
+      ? [document.body]
+      : [...this.changedElements].filter((element) => element.isConnected);
+    this.scannedPath = pathname;
+    this.isFullScanDue = false;
+    this.changedElements.clear();
+
+    const rows = findRedditRows(changedElements, (root) =>
+      this.observeNode(root),
     );
-    let changed = newPosts.length !== this.state.posts.length;
-
-    const processInjectionTarget = (target: HTMLElement) => {
-      if (target.querySelector(".memex-reddit-button-container")) {
-        return;
-      }
-
-      const commentEl = this.findClosestElementInComposedTree(
-        target,
-        "shreddit-comment",
-      );
-      if (commentEl) {
-        return;
-      }
-
-      const postEl = this.findClosestElementInComposedTree(
-        target,
-        "shreddit-post",
-      );
-      if (postEl?.querySelector(".memex-reddit-button-container")) {
-        return;
-      }
-
-      const standaloneInfoRow = postEl
-        ? this.findStandaloneInfoRow(postEl)
-        : null;
-      const isStandaloneInfoRow = this.isStandaloneInfoRow(target);
-
-      if (!isStandaloneInfoRow && standaloneInfoRow) {
-        return;
-      }
-
-      const permalink = this.resolvePostPermalink(postEl);
-
-      if (permalink) {
-        const id = generateUUID();
-        const container = document.createElement("div");
-        container.className = "memex-reddit-button-container";
-        container.style.zIndex = "1";
-        attachUiStylesToShadowRoot(container.attachShadow({ mode: "open" }));
-        target.prepend(container);
-
-        newPosts.push({ id, permalink, container });
-        changed = true;
-      }
-    };
-
-    const search = (el: HTMLElement) => {
-      if (el.shadowRoot) {
-        this.observeNode(el.shadowRoot);
-        el.shadowRoot
-          .querySelectorAll(REDDIT_STANDALONE_INFO_ROW_SELECTOR)
-          .forEach((row) => processInjectionTarget(row as HTMLElement));
-        el.shadowRoot
-          .querySelectorAll(REDDIT_ACTION_ROW_SELECTOR)
-          .forEach((row) => processInjectionTarget(row as HTMLElement));
-        el.shadowRoot.childNodes.forEach((child) => {
-          if (child instanceof HTMLElement) search(child);
-        });
-      }
-
-      if (this.isStandaloneInfoRow(el) || this.isActionRow(el)) {
-        processInjectionTarget(el);
-      } else {
-        el.querySelectorAll(REDDIT_STANDALONE_INFO_ROW_SELECTOR).forEach(
-          (row) => processInjectionTarget(row as HTMLElement),
-        );
-        el.querySelectorAll(REDDIT_ACTION_ROW_SELECTOR).forEach((row) =>
-          processInjectionTarget(row as HTMLElement),
-        );
-      }
-
-      el.childNodes.forEach((child) => {
-        if (child instanceof HTMLElement) search(child);
-      });
-    };
-
-    search(node);
-
-    if (changed) {
-      this.setState({ posts: newPosts });
+    for (const row of rows) {
+      if (this.placeButton(row, buttons)) isChanged = true;
     }
+    if (isChanged) this.setState({ posts: [...buttons.values()] });
   }
 
-  private isActionRow(el: HTMLElement): boolean {
-    return (
-      el.getAttribute("data-testid") === "action-row" ||
-      el.getAttribute("slot") === "actionRow"
-    );
-  }
+  private placeButton(
+    row: Element,
+    buttons: Map<Element, RedditPostButton>,
+  ): boolean {
+    if (findClosestElementInComposedTree(row, "shreddit-comment")) return false;
+    const postEl = findClosestElementInComposedTree(row, "shreddit-post");
+    const permalink = resolvePostPermalink(postEl);
+    if (!permalink) return false;
 
-  private isStandaloneInfoRow(el: HTMLElement): boolean {
-    return (
-      el.getAttribute("data-testid") === "seeker-post-info-row" ||
-      el.getAttribute("data-test-id") === "seeker-post-info-row"
-    );
-  }
-
-  private findStandaloneInfoRow(postEl: HTMLElement): HTMLElement | null {
-    return postEl.querySelector(REDDIT_STANDALONE_INFO_ROW_SELECTOR);
-  }
-
-  private findClosestElementInComposedTree(
-    start: HTMLElement,
-    tagName: string,
-  ): HTMLElement | null {
-    let current: Node | null = start;
-
-    while (current) {
-      if (
-        current instanceof HTMLElement &&
-        current.tagName.toLowerCase() === tagName
-      ) {
-        return current;
-      }
-
-      current =
-        current.parentNode ??
-        (current instanceof ShadowRoot ? current.host : null);
+    const rowContainer = findButtonContainer(row);
+    if (rowContainer) {
+      const button = buttons.get(rowContainer);
+      if (!button || isSameRedditPost(button.permalink, permalink))
+        return false;
+      // Reddit reused this element for another post.
+      rowContainer.remove();
+      buttons.delete(rowContainer);
+    } else if (postEl) {
+      const hasButton =
+        findButtonContainer(postEl) != null ||
+        this.containerOfPost.get(postEl)?.isConnected;
+      if (hasButton || (!isInfoRow(row) && findInfoRow(postEl))) return false;
     }
 
-    return null;
-  }
-
-  private resolvePostPermalink(postEl: HTMLElement | null): string | null {
-    const permalink =
-      postEl?.getAttribute("permalink") ?? postEl?.getAttribute("content-href");
-
-    if (permalink) {
-      return permalink;
-    }
-
-    if (isRedditPost(window.location.href)) {
-      return getRedditPermalinkFromUrl(window.location.href);
-    }
-
-    return null;
+    const container = document.createElement("div");
+    container.className = REDDIT_BUTTON_CONTAINER_CLASS;
+    container.style.zIndex = "1";
+    attachUiStylesToShadowRoot(container.attachShadow({ mode: "open" }));
+    row.prepend(container);
+    this.rowOfContainer.set(container, row);
+    if (postEl) this.containerOfPost.set(postEl, container);
+    buttons.set(container, { id: generateUUID(), permalink, container });
+    return true;
   }
 
   disconnectInjection = () => {
@@ -309,7 +298,7 @@ export class RedditInjectionLogic extends Logic<
   private disposeInjection(): void {
     document.removeEventListener(
       REDDIT_POST_HYDRATION_EVENT,
-      this.scheduleActionRowScan,
+      this.scheduleFullScan,
     );
     this.observer?.disconnect();
     this.observer = null;
@@ -318,6 +307,11 @@ export class RedditInjectionLogic extends Logic<
       window.cancelAnimationFrame(this.scanAnimationFrame);
       this.scanAnimationFrame = null;
     }
+    if (this.fullScanTimer != null) {
+      window.clearTimeout(this.fullScanTimer);
+      this.fullScanTimer = null;
+    }
+    this.changedElements.clear();
     for (const post of this.state.posts) post.container.remove();
   }
 

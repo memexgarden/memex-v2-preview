@@ -45,7 +45,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await sharing.createLinkButton.click();
 
@@ -91,7 +91,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(gate.dialog).toBeVisible();
 
@@ -128,7 +128,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(gate.dialog).toBeVisible();
 
@@ -161,7 +161,7 @@ describe("share a view without a display name", () => {
       const sharing = new ViewShareDialogPageObject(app, screen);
       const gate = new ShareDisplayNameGatePageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
 
       await sharing.createLinkButton.click();
 

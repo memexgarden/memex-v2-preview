@@ -80,7 +80,6 @@ export class AiBillingLogic extends Logic<
     }
 
     const credentials = this.deps.storage.openRouterCredentials;
-    // The edge bundle contains only the services that code names directly.
     const providerRuntime = this.deps.services.providerRuntime;
     if (!providerRuntime) {
       return Effect.fail(

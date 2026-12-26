@@ -68,6 +68,7 @@ import {
   XIcon,
   Trash2Icon,
 } from "@/features/icons/ui";
+import { getSaveMenuReference } from "./auto-tagging-manager-helpers";
 
 function formatRuleLastUpdated(value: AutoTaggingRuleEntity["updated_at"]) {
   const date = new Date(value);
@@ -120,9 +121,7 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
     context.globalLogic.plugins.autoTagging,
   );
   const rulesById = autoTaggingState.rulesById;
-  const saveMenuReference = logic.getSaveMenuReference(
-    state.saveMenuReferenceRect,
-  );
+  const saveMenuReference = getSaveMenuReference(state.saveMenuReferenceRect);
 
   const popoverOverlay2 = useResponsiveOverlay({
     kind: "menu",

@@ -13,6 +13,8 @@ import {
   USER_ID,
 } from "./test-highlighting-tooltip";
 
+type Tooltip = ReturnType<typeof createTooltip>;
+
 function imageRange(): Range {
   const paragraph = document.createElement("p");
   paragraph.innerHTML = 'Image <img src="/picture.png" alt="Chart">';
@@ -22,10 +24,7 @@ function imageRange(): Range {
   return range;
 }
 
-function expectOneHighlightReport(
-  tooltip: ReturnType<typeof createTooltip>,
-  error: Error,
-): void {
+function expectOneHighlightReport(tooltip: Tooltip, error: Error): void {
   expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
     [
       {
@@ -457,6 +456,46 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(tooltip.logic.state.isOpen).toBe(false);
+    await tooltip.logic.cleanup();
+  });
+
+  it.each([
+    ["a highlight", (tooltip: Tooltip) => tooltip.logic.createHighlight()],
+    [
+      "a highlight for the active editor",
+      (tooltip: Tooltip) =>
+        tooltip.logic.createHighlight({ addToActiveEditor: true }),
+    ],
+    [
+      "an Ask AI highlight",
+      (tooltip: Tooltip) => tooltip.logic.askAI({ source: "context-menu" }),
+    ],
+  ])("keeps a newer selection and its toolbar when %s ends", async (_, run) => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    const addHighlight = tooltip.highlightAnchoring.addHighlight;
+    const added = Promise.withResolvers<void>();
+    const create = addHighlight.getMockImplementation()!;
+    addHighlight.mockImplementationOnce(async (...args) => {
+      await added.promise;
+      return create(...args);
+    });
+
+    const running = run(tooltip);
+    await vi.waitFor(() => expect(addHighlight).toHaveBeenCalled());
+    // The same words at another place are a newer selection too.
+    const newer = selectText("Selected words").range;
+    mouseUp();
+    added.resolve();
+    await running;
+
+    expect(tooltip.globalState.contentEntities["selector-1"]).toBeDefined();
+    const selected = document.getSelection()!.getRangeAt(0);
+    expect(selected.startContainer).toBe(newer.startContainer);
+    expect(tooltip.logic.state.isOpen).toBe(true);
+    expect(tooltip.logic.state.selectionRange!.startContainer).toBe(
+      newer.startContainer,
+    );
     await tooltip.logic.cleanup();
   });
 

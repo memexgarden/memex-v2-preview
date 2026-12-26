@@ -5,6 +5,7 @@ import type {
   CloudFunctionsServiceInterface,
   CloudFunctionName,
   CloudFunctionCallOptions,
+  CloudFunctionStatusInput,
 } from "@app/common/features/cloud-functions/services/types";
 import type {
   SaveContentFunctionInput,
@@ -44,6 +45,14 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
     options?: CloudFunctionCallOptions<"save-content-entity">,
   ): Promise<SaveContentFunctionOutput<Input>>;
   callFunction<
+    Name extends "manage-x-sync" | "self-serve-user-data-migration",
+    Input extends { action: "status" },
+  >(
+    name: Name,
+    input: CloudFunctionStatusInput<Input>,
+    options?: CloudFunctionCallOptions,
+  ): Promise<CloudFunctionMap[Name]["output"]>;
+  callFunction<
     Name extends Exclude<keyof CloudFunctionMap, "save-content-entity">,
   >(
     name: Name,
@@ -57,10 +66,16 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
   ) {
     return runCloudFunctionTask({
       name,
+      input,
       signal: options?.signal,
-      task: () =>
+      task: (input, signal) =>
         Effect.tryPromise({
-          try: () => this.call(name, input, options),
+          try: () =>
+            this.call(
+              name,
+              input,
+              options?.signal && !signal ? { ...options, signal } : options,
+            ),
           catch: (error) => error,
         }),
     });

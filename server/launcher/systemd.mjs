@@ -1,7 +1,7 @@
 import { Effect } from "effect";
-import { io, pathExists } from "./io.mjs";
+import { io, pathExists, writeSharedFile } from "./io.mjs";
 import { spawn } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
@@ -556,7 +556,7 @@ export const writeSystemdUnits = Effect.fnUntraced(function* ({
   const written = [];
   for (const [filename, content] of units.entries()) {
     const filePath = path.join(outputDir, filename);
-    yield* io(() => writeFile(filePath, content, { mode: 0o644 }));
+    yield* writeSharedFile(filePath, content, { mode: 0o644 });
     written.push(filePath);
     log(`Wrote ${filePath}`);
   }

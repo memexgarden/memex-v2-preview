@@ -201,7 +201,11 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
             .sort((a, b) => a.createdAt - b.createdAt)
             .slice(0, params.limit);
           for (const row of claimed) {
-            store.put({ ...row, nextRetryAt: params.leaseUntil });
+            store.put({
+              ...row,
+              nextRetryAt: params.leaseUntil,
+              ...(params.resetsCounter && { [params.resetsCounter(row)]: 0 }),
+            });
           }
         };
         return () => claimed;

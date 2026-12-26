@@ -185,14 +185,11 @@ export function createResultCardActionHandlers(
           catch: (error) => error,
         });
         if (signal.aborted) return;
-        const result = yield* Effect.tryPromise({
-          try: () =>
-            requestShareFlow({
-              source: "mobile-search-result-menu",
-              title: params.shareTitle,
-              url: params.shareUrl,
-            }),
-          catch: (error) => error,
+        const result = yield* requestShareFlow({
+          source: "mobile-search-result-menu",
+          signal,
+          title: params.shareTitle,
+          url: params.shareUrl,
         });
         if (result.status === "error") {
           return yield* Effect.fail(
@@ -234,8 +231,6 @@ export function createResultCardActionHandlers(
             }
           }),
         ),
-        // A share that the user started finishes, and reports its failure,
-        // also when the card has closed.
         Effect.uninterruptible,
       ),
     );

@@ -57,7 +57,7 @@ describe("SettingsBackgroundLogic refresh", () => {
     ]);
     expect(settings.hideScrollbars.config.enabled).toBe(true);
     expect(context.updateCachedSettings.mock.calls).toEqual([
-      [{ userId: USER_ID, settings }],
+      [{ userId: USER_ID, settings, isSave: false }],
     ]);
     expect(context.emitted).toEqual([
       { type: "settingsChanged", userId: USER_ID, settings },
@@ -166,17 +166,20 @@ describe("SettingsBackgroundLogic refresh", () => {
 });
 
 describe("SettingsBackgroundLogic saves", () => {
-  it("returns the saved settings with the joined values of the request", async () => {
+  it("returns the saved settings with the cached connections and the joined values of the request", async () => {
     const context = setupSettingsBackgroundLogic({
       cached: {
         id: USER_ID,
-        settings: settingsWith({ mcpConnected: MCP_CONNECTED }),
+        settings: settingsWith({
+          mcpConnected: MCP_CONNECTED,
+          aiChat: { aiProviderConnections: [runtimeConnection("live")] },
+        }),
       },
     });
     const request = settingsWith({
       hideScrollbars: true,
       aiChat: {
-        aiProviderConnections: [runtimeConnection("live")],
+        aiProviderConnections: [runtimeConnection("earlier")],
         selectedModelDetails: [model("a/one")],
       },
     });

@@ -33,9 +33,6 @@ export function createConfiguredBackendStorage(
       db: deps.db,
       encryptionKey: getEnv("X_SYNC_TOKEN_ENCRYPTION_KEY"),
     }),
-    // Edge bundles that omit Qdrant Storage must not read its configuration.
-    get searchQdrant() {
-      return createQdrantSearchReader();
-    },
+    searchQdrant: createQdrantSearchReader(),
   });
 }

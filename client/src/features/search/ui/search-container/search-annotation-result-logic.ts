@@ -261,26 +261,22 @@ export class SearchAnnotationResultLogic extends Logic<
     content: JSONContent,
     options: { saveAsPrivate?: boolean } | undefined,
   ): Effect.Effect<void, unknown> {
-    const { errorHandling } = this.deps.bgModules;
     return Effect.gen({ self: this }, function* () {
       this.setState({ saveAnnotationError: null });
       const save = yield* Effect.try({
         try: () => this.prepareSave(content, options),
-        catch: (error) => error,
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() =>
-            errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "search-results:save-annotation",
-                errorClass: "red",
-              },
-            }),
-          ),
-        ),
-      );
+        catch: (error) => {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-results:save-annotation",
+              errorClass: "red",
+            },
+          });
+          return error;
+        },
+      });
       yield* Effect.tryPromise({ try: save, catch: (error) => error });
     });
   }

@@ -29,7 +29,7 @@ export const UndoHighlightTooltip = ({
   <OverlayPortal overlay={undoOverlay} portal={SelectionPortal}>
     <div
       role="presentation"
-      className={"w-max pointer-events-auto"}
+      className="pointer-events-auto w-max rounded-xl bg-card"
       ref={setUndoPopupElement}
       style={{
         ...undoOverlay.themeStyle,

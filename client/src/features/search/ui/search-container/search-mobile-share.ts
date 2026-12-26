@@ -57,12 +57,14 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
   const readPendingShare = (): Effect.Effect<string | null | undefined> => {
     const { errorHandling, searchPersistence } = ctx.deps.bgModules;
     const { events } = ctx.getInputs();
+    const signal = ctx.getSignal();
     return Effect.tryPromise({
       try: () => searchPersistence.getPendingMobileSharePayload(),
       catch: (error) => error,
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return undefined;
           errorHandling.events.emitDetached({
             type: "captureError",
             error,

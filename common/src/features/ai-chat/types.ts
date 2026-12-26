@@ -299,6 +299,11 @@ export interface AIChatStorageInterface {
     messages: CommonJson;
   }): Promise<void>;
   clearThreadRelationships(threadId: string): Promise<void>;
+  replaceThreadRelationships(params: {
+    threadId: string;
+    referenceIds: string[];
+    selectorId?: string;
+  }): Effect.Effect<void, unknown>;
   upsertSummarySelector(params: {
     id: string;
     userId: string;
@@ -327,8 +332,7 @@ export interface AIChatStorageInterface {
   getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: { signal?: AbortSignal },
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   getThreadEntityForUser(
     userId: string,
     threadId: string,

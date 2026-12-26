@@ -85,7 +85,7 @@ it("links a highlight to a page outside the library, but not to a missing page",
   ]);
 
   const lost = highlight({ target_id: randomUUID() });
-  expect((await save({ data: lost })).status).toBe(500);
+  expect((await save({ data: lost })).status).toBe(403);
   expect(await linksOf(lost.id)).toEqual([]);
 });
 

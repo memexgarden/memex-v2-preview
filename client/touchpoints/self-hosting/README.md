@@ -681,9 +681,8 @@ Backups contain:
 - metadata describing version, schema, reason, and completion state.
 
 Archives are encrypted with AES-256-CBC using the recovery key that setup
-stores locally as `backup-recovery-key` in the state folder. Setup does not
-display the key. Keep an external copy of it because losing both the server and the key makes
-encrypted backups unusable.
+stores as `backup-recovery-key` in the state folder. Setup does not display it.
+Keep a copy elsewhere, because nobody can read the backups without it.
 
 An admin chooses where backups go in **Settings → Admin → Backups**: an
 S3-compatible bucket, or a folder on the server outside the Memex home. Memex
@@ -694,8 +693,7 @@ To recover on a new server, install Memex, set the same backup location, and
 replace the new `backup-recovery-key` with the old one. Then run
 `memex restore <backup-id>`. The ID is the archive name without `.tar.gz.enc`.
 
-Restore is intentionally destructive and requires explicit backup-ID
-confirmation in the CLI. The controller:
+Restore replaces the live data, so the CLI asks for the backup ID again. It then:
 
 1. On native deployments, stops writer services through `systemctl` or
    `server/launcher/cli.mjs`.
@@ -710,13 +708,15 @@ confirmation in the CLI. The controller:
    native deployments it also attempts to start services.
 
 A new backup location gets a backup at once and then every 24 hours. A failed
-scheduled backup is tried again after an hour.
-Archives are gzip-compressed before encryption. It retains seven backups by
-default and enforces seven as the maximum; setup may select a smaller value
-between two and seven. Manual, scheduled, pre-migration, and pre-update backups
-all count toward the same retention limit. An update takes a pre-update
+scheduled backup is tried again after an hour. Archives are compressed with
+gzip before encryption. Memex keeps seven backups, or a smaller number from two
+that setup selects. Backups of every kind count. An update takes a pre-update
 backup unless the release sets `requiresBackup` to `false`. A resumed
 update reuses its completed backup.
+
+Backups, restores and updates run one at a time. A CLI command says when it
+waits. A killed operation blocks it for about 30 seconds. If the lock file
+cannot be used, the command changes nothing and names the file.
 
 ### PostgreSQL point-in-time recovery
 
@@ -821,8 +821,7 @@ memex diagnostics [destination.tar.gz]
 
 `memex update` takes a JSON file with one release record from the manifest.
 
-The admin UI is the normal surface; the CLI is for when the web app or proxy is
-down.
+Use the CLI when the web app or proxy is down.
 
 ## Release pipeline
 

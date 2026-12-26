@@ -1,0 +1,49 @@
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
+import { createTestBackend } from "../../core/tests/api";
+import { holdRequests } from "../../core/tests/held-request";
+import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
+import { createTestBackendServices } from "../../core/tests/test-services";
+import { resumeContentIndexing } from "../utils/resume-content-indexing";
+
+async function run() {
+  const [processingRequestId, userId] = process.argv.slice(2);
+  if (!process.send || !processingRequestId || !userId)
+    throw new Error("Expected a forked embedding writer");
+  const backend = await createTestBackend();
+  if (
+    process.env.MEMEX_API_URL !== backend.stack.apiUrl ||
+    process.env.QDRANT_URL !== backend.stack.qdrantUrl
+  )
+    throw new Error("Embedding writer must use the test namespace");
+  const openRouter = new TestOpenRouterService();
+  // The dense vectors land together, but each chunk gets its own checkpoint.
+  let writes = 0;
+  const second = holdRequests(
+    ({ url }) =>
+      url.includes("/rpc/write_missing_search_chunk_embedding") &&
+      ++writes === 2,
+  );
+  const indexing = resumeContentIndexing({
+    processingRequestId,
+    deps: {
+      ...setupDatabaseDeps({
+        services: createTestBackendServices({ openRouter }),
+        fetch: second.fetch,
+      }),
+      userId,
+      isServiceRequest: true,
+      request: new Request(backend.stack.apiUrl),
+      getApiUrl: () => backend.stack.apiUrl,
+    },
+  });
+  await Promise.race([
+    second.reached,
+    indexing.then(() => {
+      throw new Error("Indexing ended before the second checkpoint");
+    }),
+  ]);
+  process.send(openRouter.embeddingInputs);
+  await indexing;
+}
+
+void run();

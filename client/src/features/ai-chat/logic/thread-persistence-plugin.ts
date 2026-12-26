@@ -6,7 +6,6 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import {
-  type AIChatRelationshipRow,
   type AIChatStorageInterface,
   type AIChatThreadSaveInput,
   getChatMessageEditorContent,
@@ -103,10 +102,9 @@ function step<A>(call: () => Promise<A>): Effect.Effect<A, unknown> {
 interface ThreadPersistenceDeps {
   storage: Pick<
     AIChatStorageInterface,
-    | "clearThreadRelationships"
     | "getContentEntitiesByAnyIds"
     | "resolveContentEntityId"
-    | "upsertRelationships"
+    | "replaceThreadRelationships"
     | "upsertSummarySelector"
     | "upsertUserContentEntityLink"
   >;
@@ -177,7 +175,7 @@ export class ThreadPersistencePlugin extends LogicPlugin<
   private saveThreadEffect(
     thread: Omit<AIChatThreadSaveInput, "created_at" | "updated_at">,
   ): Effect.Effect<{ id: string; selectorContentId?: string }, unknown> {
-    const { cloudFunctions, getCurrentUserId, storage } = this.deps;
+    const { cloudFunctions, getCurrentUserId } = this.deps;
     return Effect.gen({ self: this }, function* () {
       const userId = yield* step(() => getCurrentUserId());
       const nowMs = Date.now();
@@ -225,87 +223,77 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         }),
       );
 
-      yield* step(() => storage.clearThreadRelationships(data.id));
-
-      if (selectorContentId != null && summaryExternalId != null) {
-        yield* step(() =>
-          storage.upsertSummarySelector({
-            id: selectorContentId,
-            userId,
-            externalId: summaryExternalId,
-            quote: selectorQuote,
-            createdAt,
-            updatedAt: now,
-          }),
-        );
-        yield* step(() =>
-          storage.upsertUserContentEntityLink({
-            id: selectorContentId,
-            userId,
-            createdAt,
-          }),
-        );
-      }
-
-      const relationshipRows: AIChatRelationshipRow[] = [
-        ...normalizedReferenceContentIds.map((targetId) => ({
-          source_id: data.id,
-          target_id: targetId,
-          relationship_type: "reference" as const,
-        })),
-        ...(selectorContentId != null
-          ? [
-              {
-                source_id: data.id,
-                target_id: selectorContentId,
-                relationship_type: "selector" as const,
-              },
-            ]
-          : []),
-        ...(selectorContentId != null &&
-        normalizedReferenceContentIds.length === 1
-          ? [
-              {
-                source_id: selectorContentId,
-                target_id: normalizedReferenceContentIds[0],
-                relationship_type: "chunks" as const,
-              },
-            ]
-          : []),
-      ];
-      if (relationshipRows.length > 0) {
-        yield* step(() => storage.upsertRelationships(relationshipRows));
-      }
+      yield* this.saveThreadRelationships({
+        threadId: data.id,
+        referenceIds: normalizedReferenceContentIds,
+        selector:
+          selectorContentId != null && summaryExternalId != null
+            ? {
+                id: selectorContentId,
+                userId,
+                externalId: summaryExternalId,
+                quote: selectorQuote,
+                createdAt,
+                updatedAt: now,
+              }
+            : undefined,
+      });
 
       return selectorContentId != null
         ? { id: data.id, selectorContentId }
         : { id: data.id };
-    });
+    }).pipe(Effect.uninterruptible);
   }
 
-  // Rule W: the deletion of the chat must finish also after cleanup, so it
-  // runs without the page signal.
+  private saveThreadRelationships({
+    threadId,
+    referenceIds,
+    selector,
+  }: {
+    threadId: string;
+    referenceIds: string[];
+    selector?: Parameters<AIChatStorageInterface["upsertSummarySelector"]>[0];
+  }): Effect.Effect<void, unknown> {
+    const { storage } = this.deps;
+    const replace = storage.replaceThreadRelationships({
+      threadId,
+      referenceIds,
+      selectorId: selector?.id,
+    });
+    if (!selector) return replace;
+
+    const { id, userId, createdAt } = selector;
+    return step(() => storage.upsertSummarySelector(selector)).pipe(
+      Effect.andThen(
+        step(() =>
+          storage.upsertUserContentEntityLink({ id, userId, createdAt }),
+        ),
+      ),
+      Effect.andThen(replace),
+    );
+  }
+
+  private readonly reportFailure = (error: unknown) =>
+    Effect.sync(() =>
+      this.deps.errorHandling.captureError(error, {
+        context: "agent-chat:delete-thread",
+        errorClass: "red",
+      }),
+    );
+
+  // Rule W: a submitted deletion must finish after cleanup.
   deleteThread(threadId: string): Promise<void> {
-    const { cloudFunctions, errorHandling, getCurrentUserId } = this.deps;
+    const { cloudFunctions, getCurrentUserId } = this.deps;
     return runCacheRead(
-      Effect.gen(function* () {
+      Effect.gen({ self: this }, function* () {
         yield* step(() => getCurrentUserId());
         yield* step(() =>
           cloudFunctions.callFunction("delete-content-entity", {
             kind: "chatThread",
             threadId,
           }),
-        ).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() =>
-              errorHandling.captureError(error, {
-                context: "agent-chat:delete-thread",
-                errorClass: "red",
-              }),
-            ),
-          ),
-        );
-      }),
+        ).pipe(Effect.tapError(this.reportFailure));
+      }).pipe(Effect.uninterruptible),
     );
   }
 }

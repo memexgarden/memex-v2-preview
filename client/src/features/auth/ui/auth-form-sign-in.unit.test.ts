@@ -132,6 +132,36 @@ describe("auth form email sign-in", () => {
     expect(closeWindow).toHaveBeenCalledOnce();
   });
 
+  it.each(["email", "google"])(
+    "keeps the form with the error when the host refuses a sign-in with %s",
+    async (method) => {
+      const form = createAuthFormLogic();
+      form.onSuccess.mockImplementationOnce(() => {
+        throw new Error("Host failed");
+      });
+      form.authService.signInWithOAuth.mockResolvedValue({
+        isNewUser: false,
+      } as never);
+      const signIn = () =>
+        method === "email"
+          ? form.logic.submitEmailPassword()
+          : form.logic.signInWithOAuth("google");
+      fillIn(form);
+
+      await signIn();
+      expect(form.logic.state).toMatchObject({
+        success: false,
+        error: "Host failed",
+        isLoading: false,
+      });
+      expect(closeWindow).not.toHaveBeenCalled();
+
+      await signIn();
+      expect(form.logic.state).toMatchObject({ success: true, error: null });
+      expect(form.onSuccess).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("reports success each time without a success page when the caller asks", async () => {
     const form = createAuthFormLogic({ disableSuccessState: true });
     fillIn(form);
@@ -467,4 +497,25 @@ describe("auth form help", () => {
       { error: failure },
     );
   });
+});
+
+it("logs a late support failure without changing the restarted form", async () => {
+  const chat = deferred();
+  const { logic, logger } = createAuthFormLogic({
+    onHelpClick: () => chat.promise,
+  });
+  await logic.initialize();
+  logic.handleHelpClick({ currentTarget: document.createElement("button") });
+  await logic.cleanup();
+  await logic.initialize();
+  const failure = new Error("Chat blocked");
+  chat.reject(failure);
+  await vi.waitFor(() =>
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      "Failed to open support chat",
+      { error: failure },
+    ),
+  );
+  expect(logic.state.helpError).toBeNull();
+  await logic.cleanup();
 });

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
@@ -407,7 +408,11 @@ export class MigrationWizardLogic extends Logic<
   ): Effect.Effect<SelfServeMigrationStatus | null, unknown> {
     return Effect.gen({ self: this }, function* () {
       const result = yield* Effect.tryPromise({
-        try: () => this.deps.bgModules.auth.getSelfServeMigrationStatus(),
+        try: (readSignal) =>
+          withRpcSignal(
+            this.deps.bgModules.auth,
+            readSignal,
+          ).getSelfServeMigrationStatus(),
         catch: (error) => error,
       });
       if (signal.aborted) return null;

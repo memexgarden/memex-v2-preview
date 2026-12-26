@@ -23,7 +23,7 @@ export async function interruptViewSharingChanges(browser: Browser) {
  * `release`. A request that is held before the server would fail after a
  * sign-out, because the server refuses the ended session.
  */
-async function holdAnswers(browser: Browser, pattern: string) {
+async function holdAnswers(browser: Browser, pattern: string | RegExp) {
   let release: () => void = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -48,11 +48,34 @@ async function holdAnswers(browser: Browser, pattern: string) {
   };
 }
 
+/**
+ * Loses the connection of the open pages to the save function. The web engine
+ * has no offline switch, so `restore` also sends the event with which a
+ * browser tells its pages that the network is back.
+ */
+export async function loseSaveConnection(browser: Browser) {
+  const saves = "**/api/v1/functions/save-content-entity";
+  await browser.route(saves, (route) => route.abort());
+  return {
+    restore: async () => {
+      await browser.unroute(saves);
+      await browser.evaluate(() => {
+        window.dispatchEvent(new Event("online"));
+        return null;
+      });
+    },
+  };
+}
+
 export const holdContentSaves = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/save-content-entity");
 
 export const holdContentLookups = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-content-entities");
+
+/** Holds the read of a run that a chat connects to. */
+export const holdRunReads = (browser: Browser) =>
+  holdAnswers(browser, /\/executions\/[0-9a-f-]+$/);
 
 export const holdPdfUploads = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");
@@ -60,6 +83,10 @@ export const holdPdfUploads = (browser: Browser) =>
 /** Holds the content of the references that a chat message needs before its run. */
 export const holdReferenceContexts = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-agent-reference-context");
+
+/** Holds the pictures of MDN articles, which load from their own host. */
+export const holdMdnPictures = (browser: Browser) =>
+  holdAnswers(browser, "https://mdn.github.io/shared-assets/images/**");
 
 /** The first Stop of a reply reaches the server only after `release`. */
 export async function holdFirstStop(browser: Browser) {
@@ -77,4 +104,31 @@ export async function holdFirstStop(browser: Browser) {
     answers.push(status);
   });
   return { sent: () => sent, answers: () => answers, release };
+}
+
+/**
+ * The connection drops for the reads that find out what a saved link opens.
+ * After `hold` they wait, and drop when its result is called.
+ */
+export async function interruptLinkReads(browser: Browser) {
+  const linkReads =
+    /\/api\/v1\/(?:functions\/get-content-entities|rest\/user_content_entities)(?:\?|$)/;
+  let released = Promise.resolve();
+  let sent = 0;
+  await browser.route(linkReads, async (route) => {
+    sent++;
+    await released;
+    await route.abort();
+  });
+  return {
+    sent: () => sent,
+    hold: () => {
+      let drop: () => void = () => {};
+      released = new Promise<void>((resolve) => {
+        drop = resolve;
+      });
+      return drop;
+    },
+    restore: () => browser.unroute(linkReads),
+  };
 }

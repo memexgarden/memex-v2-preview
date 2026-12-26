@@ -170,7 +170,9 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     tid: string;
   }): Promise<ResolveTwitterBotDashboardViewerOutput>;
   claimTwitterBotAccount(
-    params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+    params: CloudFunctionMap["claim-twitter-bot-account"]["input"] & {
+      expectedUserId?: string;
+    },
   ): Promise<CloudFunctionMap["claim-twitter-bot-account"]["output"]>;
   storeTwitterClaimDashboardNotice(
     notice: TwitterClaimDashboardNotice,
@@ -197,8 +199,8 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     search: string;
     hash: string;
   }): Promise<void>;
-  startXSyncConnect(): Promise<string>;
-  consumeXSyncConnectProviderToken(): Promise<{
+  startXSyncConnect(params: { userId: string }): Promise<string>;
+  consumeXSyncConnectProviderToken(params: { userId: string }): Promise<{
     providerToken: string;
     providerRefreshToken: string | null;
   } | null>;

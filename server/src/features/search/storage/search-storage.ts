@@ -66,6 +66,10 @@ export class SearchStorage {
     );
   }
 
+  listLibraryCopies(...args: Args<typeof resultPages.listLibraryCopies>) {
+    return resultPages.listLibraryCopies(this.deps.db, ...args);
+  }
+
   async warmConnection(options?: {
     timeoutMs?: number;
     signal?: AbortSignal;

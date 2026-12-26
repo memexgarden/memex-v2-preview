@@ -223,6 +223,48 @@ it("keeps the picture of an account when another account saves one with its ID",
   expect(await stored(id)).toEqual(before);
 });
 
+it("saves an own picture again when a page has the same address", async () => {
+  const { backend, owner, other, save, stored } = await startTwoAccounts();
+  const address = `${PAPER_URL}/${randomUUID()}/figure-1.png`;
+  const picture = (id: string, fields: object = {}) => ({
+    data: { id, type: "image", external_id: address, ...fields },
+    skipEnrichmentScheduling: true,
+  });
+  const ownId = randomUUID();
+  const sharedCopyId = randomUUID();
+  expect((await save(other, picture(ownId))).status).toBe(200);
+  expect((await save(owner, picture(sharedCopyId))).status).toBe(200);
+  await backend.db.query(
+    `insert into public.content_entities (type, user_id, external_id, metadata)
+     values ('web', $1, $2, '{}')`,
+    [other.id, address],
+  );
+  const before = await stored(sharedCopyId);
+
+  const saved = await save(other, picture(sharedCopyId));
+
+  expect(saved.status).toBe(200);
+  expect(saved.body.entity.id).toBe(ownId);
+  expect(await stored(sharedCopyId)).toEqual(before);
+});
+
+it("refuses the picture of another account with its ID and address", async () => {
+  const { owner, other, save, stored } = await startTwoAccounts();
+  const id = randomUUID();
+  const picture = {
+    data: { id, type: "image", external_id: `${PAPER_URL}/${id}/figure-1.png` },
+    skipEnrichmentScheduling: true,
+  };
+  expect((await save(owner, picture)).status).toBe(200);
+  const before = await stored(id);
+
+  const refused = await save(other, picture);
+
+  expect(refused.status).toBe(403);
+  expect(refused.body).toEqual(REFUSAL);
+  expect(await stored(id)).toEqual(before);
+});
+
 it("saves a highlight that one account sends two times at the same time", async () => {
   const { owner, save, stored } = await startTwoAccounts();
   const ids = Array.from({ length: 8 }, () => randomUUID());

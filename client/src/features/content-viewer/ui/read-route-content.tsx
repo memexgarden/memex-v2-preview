@@ -8,8 +8,11 @@ import {
 } from "@app/common/features/core/utils/content/shared-link-url";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { MessagePanel } from "@/features/core/ui/components/message-panel";
 import type { ViewerPageProps } from "./page";
 import { ReadRouteLogic } from "./read-route-logic";
+import { goBack } from "./viewer-back-navigation";
+import { getViewerViewState } from "./viewer-view-state";
 
 const loadImportUrlToLibrary = () => import("../utils/import-url-to-library");
 
@@ -62,7 +65,28 @@ export const ReadRouteContent: FC<{
     },
     inputs: readRouteInputs,
   });
-  const { resolution } = readRouteState;
+  const { resolution, hasFailed, isRetrying } = readRouteState;
+  if (hasFailed) {
+    return (
+      <MessagePanel
+        title="Could not open this link"
+        subtitle="Check your connection and try again."
+        primaryAction={{
+          label: "Try again",
+          loading: isRetrying,
+          onClick: readRouteLogic.retry,
+        }}
+        secondaryAction={{
+          label: "Back",
+          onClick: () =>
+            goBack(
+              { navigate, onLastBack },
+              getViewerViewState(globalState.deviceInfo).isMobilePhone,
+            ),
+        }}
+      />
+    );
+  }
   if (!resolution) {
     return loadingFallback;
   }
@@ -92,6 +116,7 @@ export const ReadRouteContent: FC<{
         getViewerToolModeForSharedLinkMode(resolution.mode) ?? undefined
       }
       onSavedContentEntityId={readRouteLogic.handleSavedContentEntityId}
+      takeOpenedEntity={readRouteLogic.takeOpenedEntity}
     />
   );
 };

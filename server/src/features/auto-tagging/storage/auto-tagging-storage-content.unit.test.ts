@@ -37,8 +37,8 @@ describe("AutoTaggingStorage content", () => {
     });
     expect(library.takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(1000, 1999) | abortSignal({})",
+        "user_content_entities | select(id, content_id, content_entities!user_content_entities_content_id_fkey!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
+        "user_content_entities | select(id, content_id, content_entities!user_content_entities_content_id_fkey!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(1000, 1999) | abortSignal({})",
       ]
     `);
 
@@ -60,7 +60,7 @@ describe("AutoTaggingStorage content", () => {
     );
     expect(some.takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | in(content_id, ["c0"]) | abortSignal({})",
+        "user_content_entities | select(id, content_id, content_entities!user_content_entities_content_id_fkey!inner(id, type, metadata)) | eq(user_id, u1) | in(content_id, ["c0"]) | abortSignal({})",
       ]
     `);
   });

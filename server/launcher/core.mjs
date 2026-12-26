@@ -612,6 +612,7 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
     hasFunctionTasks() || modules.some((mod) => mod.hasBackgroundTasks?.());
 
   localActivityTracker = createLocalActivityTracker({
+    run: Effect.runFork,
     activityFile: env.MEMEX_LOCAL_IDLE_ACTIVITY_FILE,
     servers: coreServers,
     hasBackgroundTasks: coreHasBackgroundTasks,

@@ -5,7 +5,7 @@ import {
 } from "./prepaint-text-height";
 import { SearchResultCacheResourcesLogic } from "./search-result-cache-resources-logic";
 import { getSearchResultCacheRelevance } from "./search-result-scoped-cache";
-import type { SearchResultsListItem } from "./search-result-types";
+import { getSearchResultsListItemKey } from "./search-result-card-layouts";
 import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import { SearchResultsPaneViewLogic } from "./search-results-pane-view-logic";
 import {
@@ -15,6 +15,7 @@ import {
 import { isSearchResultsPromoItem } from "./search-results-promos";
 import { useSearchSelectionValue } from "./selection-controller";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
 type UseSearchResultsPaneStateInputs = Pick<
   SearchResultsPaneProps,
@@ -112,10 +113,6 @@ export const useSearchResultsPaneState = ({
     searchResultCardsModule?.UniversalResultCard;
   const TwitterProfileClaimCardComponent =
     searchResultCardsModule?.TwitterProfileClaimCard;
-  const getResultsListItemKey = (item: SearchResultsListItem): string =>
-    isSearchResultsPromoItem(item)
-      ? item.renderKey
-      : (item.renderKey ?? item.id);
   const navigationIndexByResultId = new Map(
     navigableVisibleResultIds.map((id, index) => [id, index]),
   );
@@ -145,12 +142,7 @@ export const useSearchResultsPaneState = ({
         update,
       ),
     );
-  const {
-    logic: cacheResources,
-    state: {
-      snapshot: { contentEntitiesById, referencesByContentEntityId },
-    },
-  } = useLogic({
+  const { logic: cacheResources } = useLogic({
     LogicClass: SearchResultCacheResourcesLogic,
     deps: {
       globalLogic,
@@ -164,12 +156,15 @@ export const useSearchResultsPaneState = ({
       suppressedAnnotationReferenceEntityIds,
     },
   });
+  const { contentEntitiesById, referencesByContentEntityId } = useLogicState(
+    cacheResources.shownSnapshot,
+  );
   return {
     observedResultCardElement,
     needsObservedCardWidth,
     paneLogic,
     contentEntitiesById,
-    getResultsListItemKey,
+    getResultsListItemKey: getSearchResultsListItemKey,
     isSearchResultCardsModuleReady,
     isSingleColumnGrid,
     resultCardWidthMeasurementKey,

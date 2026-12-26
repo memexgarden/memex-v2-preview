@@ -88,6 +88,21 @@ export class ViewerPageObject {
     );
   }
 
+  /** The page before the reader knows what a link opens. */
+  get loadingPage(): Locator {
+    return this.#screen.getByRole("status", { name: "Loading", exact: true });
+  }
+
+  /** Shown when a read of the link failed. Its other button is `backButton`. */
+  get linkFailure(): Locator {
+    return this.#screen.getByText("Could not open this link", { exact: true });
+  }
+
+  /** Its name is "Try again Loading" while the retry runs. */
+  get tryAgainButton(): Locator {
+    return this.#screen.getByRole("button", { name: /^Try again\b/ });
+  }
+
   get noteEditor(): Locator {
     return this.#screen.getByRole("textbox", {
       name: "Note editor",

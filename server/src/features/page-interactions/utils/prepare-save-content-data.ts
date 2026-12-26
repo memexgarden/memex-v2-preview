@@ -3,6 +3,8 @@ import { attempt } from "../../core/utils/attempt";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import { normalizeTwitterProfileEntityForSave } from "../handlers/normalize-twitter-profile-entity-for-save";
+import type { SavedPage } from "./find-reusable-saved-page";
+import { findReusableSavedPage } from "./find-reusable-saved-page";
 import { fetchPublicUrlContent } from "./fetch-public-url-content";
 import { getBookAliasKeys } from "./get-book-alias-keys";
 import { getIncomingTiktokSourceUrl } from "./get-incoming-tiktok-source-url";
@@ -39,6 +41,8 @@ export type PreparedSaveContentData = {
   initializedPdfSave: InitializedPdfSave | undefined;
   requestedCreatedAt: ReturnType<typeof getContentEntityCreatedAt>;
   pageContentValidated: boolean;
+  /** The stored copy that this save uses. Its content stays as it is. */
+  savedPage: SavedPage | null;
 };
 
 /** Normalizes the data of a save and finds its type and external ID. */
@@ -46,15 +50,16 @@ export function prepareSaveContentData(params: {
   payload: SaveContentInputInternal;
   deps: Pick<
     FunctionHandlerDeps,
-    "pageInteractionsRuntimeWorkflow" | "services" | "userId"
+    "pageInteractionsRuntimeWorkflow" | "services" | "storage" | "userId"
   >;
   authUserId: string;
   processingRequestId?: string;
   pageContentValidated: boolean;
+  savedPage: SavedPage | null;
 }): Effect.Effect<PreparedSaveContentData, unknown> {
   return Effect.gen(function* () {
     const { deps, authUserId, processingRequestId } = params;
-    let { payload, pageContentValidated } = params;
+    let { payload, pageContentValidated, savedPage } = params;
     let { data } = payload;
     const normalizedData = normalizeTwitterProfileEntityForSave(
       normalizeTypedWebEntityContentTypeFromUrl(data),
@@ -122,6 +127,30 @@ export function prepareSaveContentData(params: {
           (data as Partial<PageEntity | SubstackPostEntity>).normalized_url ??
           normalizeUrl(data.url),
       } as Partial<PageEntity | SubstackPostEntity>;
+    }
+    if (
+      (contentType === "web" || contentType === "substack") &&
+      (data.type === "web" || data.type === "substack") &&
+      !pageContentValidated
+    ) {
+      savedPage = yield* findReusableSavedPage({
+        payload,
+        externalId: externalId as string | undefined,
+        browserHtml: data.html,
+        deps,
+      });
+      pageContentValidated = savedPage != null;
+    }
+    if (savedPage) {
+      const { published_at: requestedPublishedAt } = data as Partial<SavedPage>;
+      entityData = {
+        ...savedPage,
+        published_at: savedPage.published_at ?? requestedPublishedAt,
+      } as Partial<ContentEntity>;
+      data = entityData;
+      payload = { ...payload, data };
+      contentType = savedPage.type;
+      externalId = savedPage.external_id;
     }
     if (
       (contentType === "web" || contentType === "substack") &&
@@ -206,6 +235,7 @@ export function prepareSaveContentData(params: {
       initializedPdfSave,
       requestedCreatedAt,
       pageContentValidated,
+      savedPage,
     };
   });
 }

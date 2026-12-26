@@ -19,6 +19,7 @@ import {
   type SharedReaderInviteClaim,
 } from "./shared-reader-invite-claim";
 import { autoSaveViewerDocument } from "./viewer-auto-save";
+import { compareViewerInputs } from "./viewer-input-changes";
 import { applyViewerEntityUpdate } from "./viewer-resolution-updates";
 import { loadViewerDocumentEffect } from "./viewer-document-load";
 import {
@@ -135,14 +136,8 @@ export class ContentViewerPageLogic extends Logic<
       this.rememberLoadedDocument(null);
       this.viewerAutoSaveRequestKeysRef.current.clear();
     }
-    const documentChanged =
-      ownerChanged ||
-      previous.contentId !== next.contentId ||
-      previous.url !== next.url;
-    const notesSourceChanged =
-      previous.viewerPublicToken !== next.viewerPublicToken ||
-      previous.viewerPublicNoteId !== next.viewerPublicNoteId ||
-      previous.viewerSharedResourceId !== next.viewerSharedResourceId;
+    const { documentChanged, notesSourceChanged, routeChanged } =
+      compareViewerInputs({ previous, next, ownerChanged });
     if (notesSourceChanged) {
       this.rememberLoadedDocument(null);
     }
@@ -155,13 +150,12 @@ export class ContentViewerPageLogic extends Logic<
     if (documentChanged || previous.selectorId !== next.selectorId) {
       this.resetSelectorNavigation();
     }
+    // A running load reads the changed route values when it ends.
     if (
       documentChanged ||
       previous.demoId !== next.demoId ||
-      previous.searchParams !== next.searchParams ||
-      previous.setSearchParams !== next.setSearchParams ||
-      previous.onSavedContentEntityId !== next.onSavedContentEntityId ||
-      notesSourceChanged
+      notesSourceChanged ||
+      (routeChanged && this.state.loadState !== "running")
     ) {
       this.syncDocumentLoad();
     }
@@ -381,6 +375,7 @@ export class ContentViewerPageLogic extends Logic<
           {
             viewer: this,
             inputs: this.currentInputs,
+            getLatestInputs: () => this.currentInputs,
             selectedLocalFile: this.state.selectedLocalFile,
             startSharedReaderInviteClaim: (token) =>
               this.startSharedReaderInviteClaim(token),

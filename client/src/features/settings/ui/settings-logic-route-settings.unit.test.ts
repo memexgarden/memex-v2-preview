@@ -77,6 +77,7 @@ describe("SettingsLogic route settings", () => {
     expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
       { action: "status" },
       expect.anything(),
+      { signal: expect.any(AbortSignal) },
     );
     expect(globalLogic.refreshEntitlementsOnce).toHaveBeenCalled();
   });

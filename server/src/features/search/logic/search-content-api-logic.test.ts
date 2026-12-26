@@ -318,12 +318,12 @@ describe("who a search runs for", () => {
         { viewIds: ["view-1"] },
         {
           runtime: {
-            assertViewsAccessible: async (
+            assertViewsAccessible: (
               deps: { userId: string },
               viewIds: string[],
             ) => {
               checked.push(deps.userId, viewIds);
-              throw new Error("No access");
+              return Effect.fail(new Error("No access"));
             },
           },
         },

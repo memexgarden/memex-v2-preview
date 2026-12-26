@@ -103,6 +103,7 @@ export function createGlobalUIPluginFactories(
     autoTagging: () =>
       new AutoTaggingGlobalLogicPlugin({
         pageInteractions: deps.bgModules.pageInteractions,
+        getUserId: () => getHost().getState().user?.id,
       }),
     highlightAnchoring: () =>
       new HighlightAnchoringGlobalPlugin({

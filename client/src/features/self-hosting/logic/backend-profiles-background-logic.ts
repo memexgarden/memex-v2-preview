@@ -8,7 +8,6 @@ import type {
 } from "../storage/backend-profiles-storage";
 import {
   keepCompatibilityOfServers,
-  type MemexBackendProfile,
   type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "../utils/profiles";
@@ -51,15 +50,9 @@ export class BackendProfilesBackgroundLogic extends Logic<
           keepCompatibility: keepCompatibilityOfServers,
         })
         .pipe(
-          Effect.flatMap(({ removed, store }) => {
-            const origins = findUnusedOrigins(removed, store.profiles);
-            // Chrome rejects this for each origin that the manifest requires,
-            // and `<all_urls>` covers all of them. The server is removed in
-            // both cases.
-            return origins.length === 0
-              ? Effect.void
-              : extensionPermissions.removeOrigins(origins).pipe(Effect.ignore);
-          }),
+          Effect.flatMap((removal) =>
+            removeUnusedOrigins(extensionPermissions, removal),
+          ),
         ),
     );
   }
@@ -93,14 +86,18 @@ function planRemoval(
   return { removed, store: { ...store, profiles, activeProfileId } };
 }
 
-function findUnusedOrigins(
-  removed: MemexBackendProfile,
-  profiles: MemexBackendProfile[],
-): string[] {
+function removeUnusedOrigins(
+  permissions: ExtensionPermissionsServiceInterface,
+  { removed, store }: ServerRemoval,
+): Effect.Effect<void> {
   const retained = new Set(
-    profiles.flatMap(({ discovery }) => discovery.permissionOrigins),
+    store.profiles.flatMap(({ discovery }) => discovery.permissionOrigins),
   );
-  return removed.discovery.permissionOrigins.filter(
+  const origins = removed.discovery.permissionOrigins.filter(
     (origin) => !retained.has(origin),
   );
+  // Chrome rejects removal of origins required by the manifest, including <all_urls>.
+  return origins.length === 0
+    ? Effect.void
+    : permissions.removeOrigins(origins).pipe(Effect.ignore);
 }

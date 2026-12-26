@@ -17,6 +17,7 @@ import {
   maybeCompleteOnboardingWebHighlight,
   requestSelectorReferenceAdd,
 } from "./tooltip-requests";
+import { closeUsedSelection, copySelectedRange } from "./tooltip-visibility";
 
 export type CreateHighlightProps = {
   color?: number;
@@ -219,6 +220,7 @@ function createSelectorEffect(
         addToActiveEditor = false,
       } = props;
       const selection = ctx.getOwnerWindow().getSelection();
+      const usedRange = copySelectedRange(selection);
       const range =
         props.range ??
         (selection && selection.rangeCount > 0 && !selection.isCollapsed
@@ -278,24 +280,19 @@ function createSelectorEffect(
         catch: (error) => error,
       });
 
-      if (selection) {
-        selection.removeAllRanges();
-      }
+      closeUsedSelection(ctx, usedRange);
 
       maybeCompleteOnboardingWebHighlight(ctx);
 
       const selectorId = selector.id;
 
       if (addToActiveEditor) {
-        ctx.setState({ isOpen: false, clickedSelectorId: null });
         requestSelectorReferenceAdd(ctx, {
           selectorId,
           routing: "last-active-editor",
         });
         return null;
       }
-
-      ctx.setState({ isOpen: false, clickedSelectorId: null });
 
       if (openEditor) {
         requestSelectorReferenceAdd(ctx, {

@@ -118,6 +118,11 @@ export function saveNotesListNote(
     const { events } = core.getInputs();
     const activeEditor = globalLogic.getActiveEditor();
     const userId = globalLogic.state.user?.id;
+    const getOpenEditor = () =>
+      activeEditor &&
+      globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor
+        ? activeEditor
+        : undefined;
     let content = activeEditor?.getEditorJSONState();
     let isEmpty = activeEditor?.isEmpty();
     let existingId: string | undefined;
@@ -126,11 +131,7 @@ export function saveNotesListNote(
       core.setEditMode(props.id, "view");
       existingId = core.deps.globalLogic.state.contentEntities?.[props.id]?.id;
     } else {
-      noteId = yield* submit(() =>
-        core.deps.globalLogic.generateContentId("annotation"),
-      );
-      if (globalLogic.state.user?.id !== userId) {
-        // The text stays in the editor. It must not go to the next account.
+      const reportAccountChange = Effect.sync(() => {
         const error = new AccountChangedError();
         bgModules.errorHandling.events.emitDetached({
           type: "captureError",
@@ -142,30 +143,27 @@ export function saveNotesListNote(
           errorCategory: "red",
           message: "Error saving note: " + error.message,
         });
+      });
+      noteId = yield* submit(() =>
+        core.deps.globalLogic.generateContentId("annotation"),
+      );
+      if (globalLogic.state.user?.id !== userId) {
+        // The text stays in the editor. It must not go to the next account.
+        yield* reportAccountChange;
         return;
       }
       props.onNewNoteId?.(noteId);
     }
-    const isEditorOpen =
-      activeEditor != null &&
-      globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor;
-    if (isEditorOpen) {
+    const openEditor = getOpenEditor();
+    if (openEditor) {
       // The reader can add text during the wait.
-      content = activeEditor.getEditorJSONState();
-      isEmpty = activeEditor.isEmpty();
+      content = openEditor.getEditorJSONState();
+      isEmpty = openEditor.isEmpty();
     }
-    if (isEmpty) {
-      return;
-    }
-    if (!content) {
-      return;
-    }
+    if (isEmpty || !content) return;
 
-    if (
-      isEditorOpen &&
-      activeEditor.getEditorId() === DEFAULT_NOTES_EDITOR_ID
-    ) {
-      activeEditor.clearContent();
+    if (openEditor?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
+      openEditor.clearContent();
     }
 
     const isAnnotationReply = contentEntity.type === "annotation";

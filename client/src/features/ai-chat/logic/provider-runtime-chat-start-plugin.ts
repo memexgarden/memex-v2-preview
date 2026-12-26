@@ -45,12 +45,15 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
+  // The background reports the failure once for all waiting views.
+  private readonly reportFailure = (error: unknown) =>
+    Effect.sync(() => this.deps.onFailure(error));
+
   /** Gives null for a message that the user stopped during its preparation. */
   start(
     input: ChatStartInput,
   ): Effect.Effect<ProviderRuntimeChatStarted | null, unknown> {
     const { executionId } = input.execution;
-    const { onFailure } = this.deps;
     return Effect.gen({ self: this }, function* () {
       const running = this.pending.get(executionId);
       if (running) return yield* Deferred.await(running);
@@ -60,8 +63,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
       >();
       this.pending.set(executionId, started);
       return yield* this.prepareAndStart(input).pipe(
-        // A closed view cannot report the failure.
-        Effect.tapError((error) => Effect.sync(() => onFailure(error))),
+        Effect.tapError(this.reportFailure),
         Effect.onExit((exit) => {
           this.pending.delete(executionId);
           this.stopped.delete(executionId);

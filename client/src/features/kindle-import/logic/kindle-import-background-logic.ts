@@ -14,13 +14,11 @@ import type {
   KindleNotebookDomPayload,
 } from "./types";
 import type { KindleHeldHighlights } from "../storage/types";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import { BaseKindleImportBackgroundLogic } from "./base-kindle-import-background-logic";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
-import {
-  isKindleReauthError,
-  isKindleReauthMessage,
-} from "../utils/kindle-annotation-helpers";
+import { isKindleReauthMessage } from "../utils/kindle-annotation-helpers";
 import type { ExtractedKindlePayload } from "../utils/kindle-library-parsing";
 import {
   fingerprintKindleHighlights,
@@ -31,7 +29,7 @@ import {
 } from "../utils/kindle-held-highlights";
 import { fetchPayloadForNotebookDom } from "../utils/kindle-notebook-dom-payload";
 import { fetchKindlePayload } from "../utils/kindle-payload-fetch";
-import { saveKindlePayload } from "../utils/kindle-payload-save";
+import { saveKindlePayloadWithRetry } from "../utils/kindle-payload-save";
 import {
   createCommandBridgeMessageListener,
   createSyncPopupMessageListener,
@@ -43,10 +41,23 @@ import {
   KINDLE_ALARM_NAME,
 } from "../utils/kindle-sync-schedule";
 
-const MAX_SAVE_ATTEMPTS = 4;
-
 const request = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
+
+function reportKindleBackgroundFailure(
+  errorHandling: BackgroundModuleDeps["services"]["errorHandling"],
+  context: string,
+) {
+  return Effect.tapError((error: unknown) =>
+    Effect.sync(() => {
+      if (isAccountChangedError(error)) return;
+      errorHandling.captureError(error, {
+        context,
+        errorClass: "yellow",
+      });
+    }),
+  );
+}
 
 export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic {
   remoteInterface: KindleImportBackgroundRemoteInterface = {
@@ -88,17 +99,16 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
 
   /** Nobody waits for the schedule, so its failure goes to the error report and the status. */
   private reportScheduleFailure(context: string) {
-    const { errorHandling } = this.deps.services;
     return (work: Effect.Effect<void, unknown>): Effect.Effect<void> =>
       work.pipe(
-        Effect.catchCause((cause) =>
+        Effect.catchCause((cause) => Effect.fail(Cause.squash(cause))),
+        reportKindleBackgroundFailure(
+          this.deps.services.errorHandling,
+          context,
+        ),
+        Effect.catch((error) =>
           Effect.sync(() => {
-            const error = Cause.squash(cause);
             if (isAccountChangedError(error)) return;
-            errorHandling.captureError(error, {
-              context,
-              errorClass: "yellow",
-            });
             this.setLastError(
               error instanceof Error ? error.message : String(error),
             );
@@ -365,20 +375,25 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
       const fingerprints = yield* fingerprintKindleHighlights(
         payload.annotations,
       );
-      const { matched, unmatched } = yield* this.savePayload({
-        payload,
-        userId,
-        selectHighlights: (highlights) =>
-          params.isFullSyncRequested
-            ? Effect.succeed(highlights)
-            : selectChangedHighlights({
-                highlights,
-                fingerprints,
-                held,
-                readContent: (ids) =>
-                  storage.aiChat.getContentEntitiesByAnyIds(userId, ids),
-              }),
-      });
+      const readContent = (ids: string[]) =>
+        storage.aiChat.getContentEntitiesByAnyIds(userId, ids);
+      const { matched, unmatched } = yield* saveKindlePayloadWithRetry(
+        this.deps.services,
+        {
+          readContent,
+          payload,
+          userId,
+          selectHighlights: (highlights) =>
+            params.isFullSyncRequested
+              ? Effect.succeed(highlights)
+              : selectChangedHighlights({
+                  highlights,
+                  fingerprints,
+                  held,
+                  readContent,
+                }),
+        },
+      );
       const nextHeld = getNextHeldHighlights({
         matched,
         unmatched,
@@ -432,31 +447,6 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
     });
   }
 
-  private savePayload(params: Parameters<typeof saveKindlePayload>[1]) {
-    const { auth, cloudFunctions, logger } = this.deps.services;
-    return Effect.gen(function* () {
-      for (let attempt = 1; ; attempt += 1) {
-        const saved = yield* Effect.result(
-          saveKindlePayload({ auth, cloudFunctions, logger }, params),
-        );
-        if (Result.isSuccess(saved)) return saved.success;
-        const error = saved.failure;
-        if (
-          isKindleReauthError(error) ||
-          isAccountChangedError(error) ||
-          attempt >= MAX_SAVE_ATTEMPTS
-        ) {
-          return yield* Effect.fail(error);
-        }
-        logger.warn("Kindle import save attempt failed; retrying", {
-          attempt,
-          maxAttempts: MAX_SAVE_ATTEMPTS,
-          error,
-        });
-      }
-    });
-  }
-
   private finishFailedSync(
     error: unknown,
     started: { marketplaceDomain: string; userId: string } | undefined,
@@ -483,16 +473,15 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
               errorMessage: message,
             },
             started.userId,
+          ).pipe(
+            reportKindleBackgroundFailure(
+              errorHandling,
+              "kindle-import:save-sync-error",
+            ),
           ),
         );
         if (Result.isSuccess(stored)) return;
         settingsError = stored.failure;
-        if (!isAccountChangedError(settingsError)) {
-          errorHandling.captureError(settingsError, {
-            context: "kindle-import:save-sync-error",
-            errorClass: "yellow",
-          });
-        }
       }
       // The next account must not start from the settings of this one.
       if (isAccountChangedError(settingsError)) {

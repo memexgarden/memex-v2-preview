@@ -204,6 +204,8 @@ describe("the hash of each part", () => {
   const files = [
     "server/src/handler.ts",
     "server/launcher/cli.mjs",
+    "server/launcher/env-file.mjs",
+    "server/launcher/operations-lock.mjs",
     "server/src/handler.test.ts",
     "client/src/screen.ts",
     "client/touchpoints/mobile/app.ts",
@@ -247,6 +249,9 @@ describe("the hash of each part", () => {
 
   const cases = [
     { file: "server/src/handler.ts", changes: ["runtime"] },
+    // The server imports these two.
+    { file: "server/launcher/env-file.mjs", changes: ["runtime"] },
+    { file: "server/launcher/operations-lock.mjs", changes: ["runtime"] },
     { file: "client/src/screen.ts", changes: ["web"] },
     { file: "common/src/shared.ts", changes: ["runtime", "web"] },
     { file: "scripts/build-tools/build.mjs", changes: ["runtime", "web"] },

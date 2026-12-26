@@ -36,13 +36,15 @@ export function assertContentIdCanBeSaved(params: {
     if (!stored || !belongsToAnotherAccount(stored, userId)) return;
 
     // The save prefers the user's own copy of the same address to the ID.
-    const ownCopy =
-      type !== "selector" && externalId
-        ? yield* attempt(() =>
-            pageInteractions.getContentEntityByExternalId(externalId, userId),
-          )
-        : null;
-    if (ownCopy?.type !== type) {
+    const ownCopies =
+      type && type !== "selector" && externalId
+        ? yield* pageInteractions.listOwnedContentRows({
+            type,
+            externalId,
+            userId,
+          })
+        : [];
+    if (ownCopies.length === 0) {
       return yield* Effect.fail(new ContentEntityNotSavableError());
     }
   });

@@ -173,6 +173,7 @@ it("answers a bare mention without a parent post with annotate guidance", async 
   expect(world.writes).toEqual([
     "mention:claim",
     "user:user-author-1",
+    "mention:update",
     "post:9001",
     "mention:replied",
     "save:twitter:9001",
@@ -235,6 +236,7 @@ it("answers a bare mention under a post with a contributable share link", async 
     "mention:update",
     `share-link:${targetId}:user-known`,
     "share-permission:collaborate",
+    "mention:update",
     "post:9001",
     "mention:replied",
     "save:twitter:9001",
