@@ -11,6 +11,7 @@ import {
   createTestEntity,
   createTestResolution,
 } from "./test-content-viewer-page";
+import { createRegistry } from "../utils/test-fixtures/embedpdf-fakes";
 import { PdfDocumentRendererLogic } from "./pdf-document-renderer-logic";
 
 const PDF_BYTES = new Uint8Array(
@@ -92,9 +93,10 @@ function createPdfRendererHarness(getBytes: () => Promise<Uint8Array>) {
     pdfConfirmTextMarkupAnnotations: false,
   };
 
+  const handleReady = vi.fn();
   const logic = new PdfDocumentRendererLogic({
     viewerActions: {
-      handleReady: vi.fn(),
+      handleReady,
       handleKeyDown: vi.fn(),
       handleViewerEvent: vi.fn(),
     },
@@ -103,6 +105,7 @@ function createPdfRendererHarness(getBytes: () => Promise<Uint8Array>) {
 
   return {
     logic,
+    handleReady,
     initialInputs,
     makeDocument,
     browserFile,
@@ -185,3 +188,55 @@ it("finishes a requested PDF download and revokes its URL after close", async ()
   expect(page.calls.downloads).toHaveLength(1);
   await vi.waitFor(() => expect(page.calls.revokedUrls).toHaveLength(1));
 });
+
+it.each(["document", "registry", "cleanup", "current"])(
+  "only reports the live PDF render after %s",
+  async (change) => {
+    const { logic, initialInputs, makeDocument, handleReady } =
+      createPdfRendererHarness(async () => PDF_BYTES);
+    await logic.initialize();
+    await vi.waitFor(() => expect(logic.state.pdfObjectUrl).toBeTruthy());
+    const url = logic.state.pdfObjectUrl;
+    const registry = createRegistry({});
+    logic.handleEmbedPdfReady(registry, url);
+    expect(handleReady).toHaveBeenCalledOnce();
+    handleReady.mockClear();
+    vi.useFakeTimers();
+    try {
+      logic.scheduleDocumentRendered(
+        registry,
+        initialInputs.onDocumentRendered,
+      );
+      if (change === "document") {
+        const document = makeDocument(async () => PDF_BYTES, "fp-b");
+        logic.receiveInputs({
+          ...initialInputs,
+          document,
+          resolvedDocument: { ...initialInputs.resolvedDocument, document },
+        } as never);
+      } else if (change === "registry") {
+        logic.handleEmbedPdfReady(createRegistry({}), url);
+      } else if (change === "cleanup") {
+        await logic.cleanup();
+      }
+      if (change === "cleanup" || change === "document") {
+        logic.handleEmbedPdfReady(registry, url);
+        expect(handleReady).not.toHaveBeenCalled();
+      }
+      if (change !== "current") {
+        logic.scheduleDocumentRendered(
+          registry,
+          initialInputs.onDocumentRendered,
+        );
+        expect(vi.getTimerCount()).toBe(0);
+      }
+      vi.runAllTimers();
+      expect(initialInputs.onDocumentRendered).toHaveBeenCalledTimes(
+        change === "current" ? 1 : 0,
+      );
+    } finally {
+      vi.useRealTimers();
+      await logic.cleanup();
+    }
+  },
+);
