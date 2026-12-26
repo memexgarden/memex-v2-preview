@@ -1,8 +1,8 @@
-import { Deferred, Effect, Result, Semaphore } from "effect";
+import { Deferred, Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
-import { captureNoteDraft, withFullReferences } from "./note-save-draft";
+import { captureNoteDraft } from "./note-save-draft";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import type {
   QueuedAnnotationSave,
@@ -11,7 +11,6 @@ import type {
   SaveNoteToPageRequest,
   SaveNoteToPageResult,
   UnsavedAnnotationSaveEntry,
-  UnsavedAnnotationSavesStorage,
 } from "./annotation-save-types";
 import type { ExtGlobalUIState } from "../types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
@@ -44,17 +43,20 @@ type GlobalUIAnnotationSaveQueueControllerDeps = Pick<
   | "executeSaveNoteToPageRequest"
   | "getSignal"
   | "getState"
+  | "getUnsavedAnnotationSaveEntries"
+  | "hasUnsavedAnnotationSaveEntry"
   | "holdTab"
+  | "keepDraftOfSlowSave"
   | "markOptimisticNotePersisted"
   | "plugins"
+  | "removeUnsavedAnnotationSaveEntries"
   | "services"
   | "setSharedState"
 >;
 
 /**
  * Queues the note saves: one save runs for each note at a time and the
- * latest edit waits. It also keeps the saves that failed in local storage
- * and retries them.
+ * latest edit waits. It also shows the saves that failed and retries them.
  */
 export class GlobalUIAnnotationSaveQueueController {
   constructor(
@@ -123,75 +125,6 @@ export class GlobalUIAnnotationSaveQueueController {
     return hasReferencedWebHighlight ? ["annotation-web-highlight"] : [];
   }
 
-  private async getUnsavedAnnotationSaveEntries(): Promise<
-    UnsavedAnnotationSaveEntry[]
-  > {
-    const stored =
-      (await this.deps.bgModules.globalUI.getUnsavedAnnotationSaves()) as UnsavedAnnotationSavesStorage | null;
-
-    return Array.isArray(stored?.entries) ? stored.entries : [];
-  }
-
-  private readonly backupLock = Semaphore.makeUnsafe(1);
-
-  private updateBackups(
-    entry: UnsavedAnnotationSaveEntry,
-    { remove = false, keepsPageData = false } = {},
-  ): Effect.Effect<void, unknown> {
-    return this.backupLock.withPermit(
-      Effect.gen({ self: this }, function* () {
-        const userId = entry.noteEntity.user_id;
-        if (!userId) return yield* Effect.fail(new AccountChangedError());
-        const current = yield* Effect.tryPromise({
-          try: () => this.getUnsavedAnnotationSaveEntries(),
-          catch: (error) => error,
-        });
-        const others = current.filter(
-          (item) =>
-            item.annotationId !== entry.annotationId ||
-            item.noteEntity.user_id !== userId ||
-            item.savedAt > entry.savedAt,
-        );
-        if (remove && others.length === current.length) return;
-        const earlier = keepsPageData
-          ? current.find(
-              (item) =>
-                item.annotationId === entry.annotationId &&
-                item.noteEntity.user_id === userId,
-            )
-          : undefined;
-        const stored = earlier
-          ? withFullReferences(entry, earlier.unsavedReferences)
-          : entry;
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
-              entries: remove ? others : [stored, ...others],
-              change: {
-                userId,
-                annotationId: entry.annotationId,
-                savedAt: entry.savedAt,
-                remove,
-              },
-            }),
-          catch: (error) => error,
-        });
-      }),
-    );
-  }
-
-  /** `keepsPageData` keeps the full references of the earlier draft. */
-  upsertUnsavedAnnotationSaveEntry(
-    entry: UnsavedAnnotationSaveEntry,
-    options?: { keepsPageData: boolean },
-  ) {
-    return this.updateBackups(entry, options);
-  }
-
-  removeUnsavedAnnotationSaveEntries(entry: UnsavedAnnotationSaveEntry) {
-    return this.updateBackups(entry, { remove: true });
-  }
-
   private applyUnsavedAnnotationSaveEntryToCache(
     entry: UnsavedAnnotationSaveEntry,
   ): void {
@@ -233,7 +166,7 @@ export class GlobalUIAnnotationSaveQueueController {
     const finishedBeforeRead = this.finishedSaves;
     return Effect.runPromise(
       Effect.tryPromise({
-        try: () => this.getUnsavedAnnotationSaveEntries(),
+        try: () => this.deps.getUnsavedAnnotationSaveEntries(),
         catch: (error) => error,
       }).pipe(
         Effect.map((entries) => {
@@ -285,7 +218,7 @@ export class GlobalUIAnnotationSaveQueueController {
         const succeeded: string[] = [];
         const failed: string[] = [];
         const entries = yield* Effect.tryPromise({
-          try: () => this.getUnsavedAnnotationSaveEntries(),
+          try: () => this.deps.getUnsavedAnnotationSaveEntries(),
           catch: (error) => error,
         }).pipe(
           Effect.tapError((error) =>
@@ -306,7 +239,8 @@ export class GlobalUIAnnotationSaveQueueController {
           this.activeAnnotationSaveIds.add(key);
           const result = yield* Effect.result(
             Effect.gen({ self: this }, function* () {
-              if (!(yield* this.hasDraftOf(entry))) return false;
+              if (!(yield* this.deps.hasUnsavedAnnotationSaveEntry(entry)))
+                return false;
               const save = yield* Effect.result(
                 Effect.tryPromise({
                   // oxlint-disable-next-line architecture/logic-signal -- Rule W: the submitted retry survives view cleanup.
@@ -335,7 +269,9 @@ export class GlobalUIAnnotationSaveQueueController {
               );
               if (Result.isFailure(save)) {
                 // An automatic replay can save the note while this retry waits.
-                const draft = yield* Effect.result(this.hasDraftOf(entry));
+                const draft = yield* Effect.result(
+                  this.deps.hasUnsavedAnnotationSaveEntry(entry),
+                );
                 if (Result.isSuccess(draft) && !draft.success) return false;
                 return yield* Effect.fail(save.failure);
               }
@@ -347,7 +283,7 @@ export class GlobalUIAnnotationSaveQueueController {
                   saveResult.processingRequestId,
                 );
               }
-              yield* this.removeUnsavedAnnotationSaveEntries(entry);
+              yield* this.deps.removeUnsavedAnnotationSaveEntries(entry);
               if (
                 !signal.aborted &&
                 this.state.user?.id === ownerId &&
@@ -372,26 +308,6 @@ export class GlobalUIAnnotationSaveQueueController {
     );
   };
 
-  private hasDraftOf({
-    annotationId,
-    noteEntity,
-    savedAt,
-  }: UnsavedAnnotationSaveEntry) {
-    return Effect.map(
-      Effect.tryPromise({
-        try: () => this.getUnsavedAnnotationSaveEntries(),
-        catch: (error) => error,
-      }),
-      (entries) =>
-        entries.some(
-          (item) =>
-            item.annotationId === annotationId &&
-            item.noteEntity.user_id === noteEntity.user_id &&
-            item.savedAt === savedAt,
-        ),
-    );
-  }
-
   private enqueueLatestAnnotationSave(
     noteId: AnnotationEntity["id"],
     request: SaveNoteToPageRequest,
@@ -410,20 +326,6 @@ export class GlobalUIAnnotationSaveQueueController {
     });
   }
 
-  /**
-   * Keeps the text of a slow save on this device. The mark shows the note with
-   * its retry button when the tab closes before the save ends.
-   */
-  keepDraftOfSlowSave(
-    entry: UnsavedAnnotationSaveEntry,
-    options?: { keepsPageData: boolean },
-  ): Effect.Effect<boolean> {
-    return this.updateBackups(
-      { ...entry, noteEntity: { ...entry.noteEntity, localSaveFailed: true } },
-      options,
-    ).pipe(Effect.isSuccess);
-  }
-
   /** The active save is slow, so the edits behind it wait on this device. */
   private releaseEditsBehind(key: string): Effect.Effect<void> {
     return Effect.suspend(() => {
@@ -438,7 +340,9 @@ export class GlobalUIAnnotationSaveQueueController {
       const waiting = this.queuedAnnotationSaves[key];
       const draft = waiting?.request.draft;
       if (!draft) return;
-      if (!(yield* this.keepDraftOfSlowSave(draft, { keepsPageData: true })))
+      if (
+        !(yield* this.deps.keepDraftOfSlowSave(draft, { keepsPageData: true }))
+      )
         return;
       waiting.releaseTab();
       yield* Deferred.succeed(waiting.answer, draft.annotationId);
