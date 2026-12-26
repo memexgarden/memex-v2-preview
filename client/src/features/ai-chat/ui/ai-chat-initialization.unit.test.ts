@@ -83,6 +83,29 @@ describe("AIChatLogic initialization", () => {
     `);
   });
 
+  it("shows and reports a shared payload missing its chat thread", async () => {
+    const { logic, capturedErrors } = await setup({
+      initialInputs: {
+        sharedThreadEntities: [steveJobsDConferenceLocalhostYoutubeEntity],
+        readOnly: true,
+      },
+    });
+    expect(logic.state).toMatchObject({
+      initializeState: "error",
+      loadState: "error",
+      threadLoadState: "error",
+      threadLoadError: "Shared chat thread payload did not include a thread",
+    });
+    await expect
+      .poll(() => capturedErrors)
+      .toContainEqual(
+        expect.objectContaining({
+          type: "captureError",
+          options: { context: "Initialize AI chat", errorClass: "red" },
+        }),
+      );
+  });
+
   it("does not load a thread when the inputs disable the bootstrap", async () => {
     const { logic, getThreadCalls } = await setup({
       initialInputs: { disableThreadBootstrap: true },

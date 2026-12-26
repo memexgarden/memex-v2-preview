@@ -3,6 +3,9 @@ import {
   runOnTestServer,
   seedOwnNote,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { ResultCardShellLogic } from "../result-cards/result-card-shell-logic";
+import { annotation } from "../result-cards/test-result-card-shell";
 import type { SearchResultEntity } from "../../types";
 import { setupSearchApp } from "./test-search-app";
 
@@ -59,6 +62,35 @@ it("shows and reports why an unsaved result could not be saved", async () => {
   ]);
   await expect
     .poll(() => reportsOf("save-unsaved-result"))
+    .toEqual(["search:save-unsaved-result"]);
+}, 30_000);
+
+it("reports a refused save once after the result card closes", async () => {
+  const app = await startWithForeignNote();
+  const server = watchCloudCalls(app);
+  const save = server.holdRequest("save-content-entity");
+  const entity = {
+    ...annotation,
+    id: app.note,
+    user_id: app.firstUser.id,
+    unsaved: true,
+  };
+  const card = new ResultCardShellLogic({ initialInputs: { entity } });
+  await card.initialize();
+  const submitted = card.saveUnsavedResult({
+    entity,
+    saveUnsavedResult: app.logic.saveUnsavedResult,
+  });
+  await save.reached;
+  await card.cleanup();
+  save.release();
+  await expect(submitted).resolves.toBeUndefined();
+  expect(
+    server.calls.filter((name) => name === "save-content-entity"),
+  ).toHaveLength(1);
+  expect(app.shownErrors).toEqual([saveFailure]);
+  await expect
+    .poll(() => app.reportsOf("save-unsaved-result"))
     .toEqual(["search:save-unsaved-result"]);
 }, 30_000);
 
