@@ -4,6 +4,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 import type { ResultCardHeightChangeHandler } from "../result-cards";
 import { GridRearrangeAnimator } from "./grid-rearrange-animator";
+import { SearchResultCardLayouts } from "./search-result-card-layouts";
 import { isMeasuredGridItemHeight } from "./results-virtual-layout-model";
 import type { ExtDependencies } from "@/features/core/live/types";
 import {
@@ -332,6 +333,8 @@ export class SearchResultsPaneViewLogic extends Logic<
   ): void => {
     this.revealedAnnotationReadinessKeys.set(resultKey, readinessKey);
   };
+
+  readonly cardLayouts = new SearchResultCardLayouts();
 
   private readonly gridRearrange = new GridRearrangeAnimator();
   readonly syncGridRearrange = this.gridRearrange.sync;
