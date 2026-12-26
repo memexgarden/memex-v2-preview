@@ -1,0 +1,68 @@
+[
+  {
+    "type": "textBlock",
+    "title": "Memex vs Readwise Reader: Summary",
+    "body": [
+      "I think Memex and Readwise Reader are both useful if you save, highlight, and return to online content, but I do not experience them as interchangeable tools. Readwise Reader is strongest when I want a clean reading inbox, excellent RSS, text-to-speech, and automatic syncing into note-taking apps.",
+      "Memex is strongest when my work happens on the real web: saving web pages, PDFs, images, social posts, videos, and highlights in their original context, then searching, annotating, and reusing that knowledge through semantic search, entity recognition, APIs, MCP, Claude, Codex, ChatGPT, and other next-step tools, including chatting with my entire knowledge base."
+    ]
+  },
+  {
+    "type": "textBlock",
+    "title": "Where Memex fits as a web highlighter and research tool",
+    "body": [
+      "I would describe Memex less as a pure read-it-later app and more as a web highlighter, PDF highlights tool, YouTube highlights tool, and research database for people whose work starts in the browser. The core difference is that Memex keeps notes, highlights, screenshots, transcripts, and source references attached to the original page, PDF, video, or social post instead of making everything pass through a separate reading inbox first.",
+      "That makes Memex a stronger Readwise Reader alternative for workflows built around PDF summaries, PDF chat, video transcripts, YouTube summaries, YouTube transcripts, YouTube notes, Twitter / x.com summaries, web article summaries, PDF annotations, PDF highlights, web annotations, and downstream AI reuse. It also makes Memex more useful than traditional bookmarking tools when the goal is not just saving links, but returning to sources later and using them in Claude, ChatGPT, MCP clients, APIs, and writing workflows."
+    ]
+  },
+  {
+    "type": "quickVerdict",
+    "title": "TLDR; Quick verdict",
+    "memexReasons": [
+      "You want a browser-native research workflow on the real source content, instead of moving everything into a separate reader first.",
+      "You want to chat with your entire knowledge base and make saved research useful in other AI tools like Claude or ChatGPT.",
+      "You want your saved knowledge to be usable in Claude, Codex, custom search APIs, MCP workflows, and other next-processing steps.",
+      "You collect across many real-web formats: web pages, Twitter / x.com, TikTok, Instagram, PDFs, images, videos, and ebooks.",
+      "You need powerful search across saved content, including semantic search and entity recognition.",
+      "You want to highlight and take notes directly on web pages, videos, images, and PDFs."
+    ],
+    "competitorReasons": [
+      "You want a polished, distraction-free reading experience for web articles, PDFs, ebooks, and newsletters.",
+      "You want text-to-speech as part of your reading workflow.",
+      "RSS is central to your workflow and you want one of the strongest RSS reading experiences available.",
+      "You want automatic syncing into note-taking apps such as Obsidian, Roam, Notion, and similar knowledge-base tools.",
+      "Your workflow is mostly reading, reviewing, and exporting highlights rather than researching across live web surfaces."
+    ]
+  },
+  {
+    "type": "textBlock",
+    "title": "Who is this comparison for?",
+    "body": [
+      "The audiences for Memex and Readwise Reader overlap a lot. I would put both in the world of creators, writers, students, researchers, analysts, and heavy note takers who want a better way to capture what they read and research.",
+      "The difference, in my experience, is how I want to engage with that material. Readwise Reader works best when I want a reader-first experience: collect sources, prioritize what to read, read in a clean interface, and sync highlights into my note system. Memex works best when I want a web-first research experience: work on the original source, annotate across more content types, search flexibly, and turn saved material into reusable research."
+    ]
+  },
+  {
+    "type": "toolComparisonList",
+    "title": "Best fit by user type",
+    "memex": {
+      "title": "Memex is made for...",
+      "items": [
+        "Creators who want to deeply integrate research and curated sources into prep work for articles, papers, blog posts, interviews, and reports.",
+        "Students who need a dependable database of original reference material that is flexibly searchable.",
+        "Academics who want a searchable and annotatable database of papers and source material.",
+        "Analysts who need a way to capture, organize, search, and share their research.",
+        "Creators who want to share research, curated lists, annotated sources, and collections with followers."
+      ]
+    },
+    "competitor": {
+      "title": "Readwise Reader is made for...",
+      "items": [
+        "People who want to monitor a steady set of sources such as RSS feeds, newsletters, articles, papers, and saved links.",
+        "People who want a personal library of books, articles, papers, and tweets.",
+        "People who want a smooth and flexible way to prioritize what to read and when to read it.",
+        "Readers who want a clean reading environment before they export highlights into their note-taking system."
+      ]
+    }
+  }
+]

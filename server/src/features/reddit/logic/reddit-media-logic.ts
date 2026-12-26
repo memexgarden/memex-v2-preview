@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ImageMediaEntry } from "@app/common/features/page-interactions/types";
 import type { BackendLogicProps } from "../../core/logic/types";
+import { attempt } from "../../core/utils/attempt";
 import type { RedditRemoteAsset } from "../types";
 import {
   getRedditMediaAssetPath,
@@ -20,51 +22,51 @@ export class RedditMediaLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private async uploadStoredAsset(params: {
-    assetPath: string;
-    asset: RedditRemoteAsset;
-  }): Promise<void> {
-    await this.deps.storage.reddit.uploadMediaAsset({
-      assetPath: params.assetPath,
-      bytes: params.asset.bytes,
-      contentType: params.asset.contentType,
-    });
-  }
-
-  async uploadRedditImageAsset(params: {
+  uploadRedditImageAsset({
+    media,
+  }: {
     media: ImageMediaEntry;
-  }): Promise<RedditRemoteAsset> {
-    if (!params.media.asset_id?.trim()) {
-      throw new Error("Reddit image asset_id is required");
+  }): Effect.Effect<RedditRemoteAsset, unknown> {
+    if (!media.asset_id?.trim()) {
+      return Effect.fail(new Error("Reddit image asset_id is required"));
     }
-    if (!params.media.original_url?.trim()) {
-      throw new Error("Reddit image original_url is required");
+    if (!media.original_url?.trim()) {
+      return Effect.fail(new Error("Reddit image original_url is required"));
     }
-
-    const asset = await this.deps.services.reddit.fetchRemoteAsset(
-      params.media.original_url,
+    return this.copyAsset(
+      media.original_url,
+      getRedditMediaAssetPath(media.asset_id),
     );
-    await this.uploadStoredAsset({
-      assetPath: getRedditMediaAssetPath(params.media.asset_id),
-      asset,
-    });
-
-    return asset;
   }
 
-  async uploadRedditVideoAsset(params: {
+  uploadRedditVideoAsset(params: {
     assetId: string;
     sourceUrl: string;
-  }): Promise<RedditRemoteAsset> {
-    const asset = await this.deps.services.reddit.fetchRemoteAsset(
+  }): Effect.Effect<RedditRemoteAsset, unknown> {
+    return this.copyAsset(
       params.sourceUrl,
+      getRedditVideoAssetPath(params.assetId),
     );
-    await this.uploadStoredAsset({
-      assetPath: getRedditVideoAssetPath(params.assetId),
-      asset,
-    });
+  }
 
-    return asset;
+  private copyAsset(
+    sourceUrl: string,
+    assetPath: string,
+  ): Effect.Effect<RedditRemoteAsset, unknown> {
+    const { services, storage } = this.deps;
+    return services.reddit.fetchRemoteAsset(sourceUrl).pipe(
+      Effect.tap(({ bytes, contentType }) =>
+        Effect.uninterruptible(
+          attempt(() =>
+            storage.reddit.uploadMediaAsset({
+              assetPath,
+              bytes,
+              contentType,
+            }),
+          ),
+        ),
+      ),
+    );
   }
 }
 

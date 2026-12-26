@@ -1,10 +1,14 @@
+import { Effect } from "effect";
 import type { ImageContentEntity } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
-  createDeferredEnrichContentResult,
+  runEnrichment,
   type EnrichContentResult,
+  type EnrichmentPlan,
+  type EnrichmentStopOptions,
 } from "../../core/utils/deferred-enrichment";
 
 type EnrichImageContentInput = {
@@ -20,21 +24,30 @@ function toImageMetadata(metadata: unknown): Partial<ImageContentEntity> {
   return metadata as Partial<ImageContentEntity>;
 }
 
-async function uploadDeferredImageAsset(params: {
+function uploadDeferredImageAsset(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   sourceUrl: string;
-}): Promise<void> {
-  const asset = await params.deps.services.images.fetchRemoteImageAsset(
-    params.sourceUrl,
-  );
-  if (!sniffRasterImageMimeType(asset.bytes)) {
-    throw new Error("Deferred image asset is not a raster image");
-  }
-  await params.deps.storage.images.uploadImageAsset({
-    storagePath: `images/content-images/${params.entityId}`,
-    bytes: asset.bytes,
-    contentType: asset.contentType,
+}): Effect.Effect<void, unknown> {
+  const { services, storage } = params.deps;
+  return Effect.gen(function* () {
+    const { bytes, contentType } = yield* attempt(async () =>
+      services.images.fetchRemoteImageAsset(params.sourceUrl),
+    );
+    if (!sniffRasterImageMimeType(bytes)) {
+      return yield* Effect.fail(
+        new Error("Deferred image asset is not a raster image"),
+      );
+    }
+    yield* Effect.uninterruptible(
+      attempt(async () =>
+        storage.images.uploadImageAsset({
+          storagePath: `images/content-images/${params.entityId}`,
+          bytes,
+          contentType,
+        }),
+      ),
+    );
   });
 }
 
@@ -64,103 +77,96 @@ function buildOutput(params: {
 export async function enrichImageContent(
   payload: EnrichImageContentInput & { waitForEnrichment: true },
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult>;
 export async function enrichImageContent(
   payload: EnrichImageContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput>;
 export async function enrichImageContent(
   payload: EnrichImageContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult> {
-  const entityId = payload.entity_id?.trim();
-  if (!entityId) {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: missing entity_id",
-    };
-  }
-
-  const row = await deps.storage.images.getContentEntity(entityId);
-
-  if (!row || row.type !== "image") {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: image entity not found",
-    };
-  }
-
-  const metadata = toImageMetadata(row.metadata);
-  const sourceUrl = metadata.original_url?.trim();
-  const uploadedStoragePath = row.user_id
-    ? `images/${row.user_id}/${row.id}`
-    : null;
-  if (!sourceUrl && !uploadedStoragePath) {
-    return buildOutput({
-      rowId: row.id,
-      metadata,
-      updated: false,
-      message: "No-op: image already enriched",
-    });
-  }
-
-  const nextDescription = !sourceUrl
-    ? await deps.imageAnalysisWorkflow.analyzeTransformedStorageImage({
-        path: uploadedStoragePath ?? "",
-      })
-    : metadata.description?.trim().length
-      ? metadata.description
-      : await deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({
-          sourceUrl,
-        });
-
-  const nextMetadata: Partial<ImageContentEntity> = {
-    ...metadata,
-    ...(nextDescription ? { description: nextDescription } : {}),
-  };
-  const requiredOutput = buildOutput({
-    rowId: row.id,
-    metadata: nextMetadata,
-    updated: nextDescription !== metadata.description,
-    message:
-      nextDescription == null
-        ? "No-op: image enrichment unavailable"
-        : undefined,
-    includeEntity: payload.waitForEnrichment,
+  return runEnrichment(prepareImageEnrichment(payload, deps), {
+    waitForEnrichment: payload.waitForEnrichment,
+    ...options,
   });
+}
 
-  const requiredPromise = (async (): Promise<EnrichContentOutput> => {
-    await deps.storage.pageInteractions.patchContentEntityMetadata({
-      contentEntityId: row.id,
-      patch: nextDescription ? { description: nextDescription } : {},
+function prepareImageEnrichment(
+  payload: EnrichImageContentInput,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown> {
+  return Effect.gen(function* () {
+    const entityId = payload.entity_id?.trim();
+    if (!entityId) {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: missing entity_id",
+      };
+    }
+
+    const row = yield* attempt(async () =>
+      deps.storage.images.getContentEntity(entityId),
+    );
+    if (!row || row.type !== "image") {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: image entity not found",
+      };
+    }
+
+    const metadata = toImageMetadata(row.metadata);
+    const sourceUrl = metadata.original_url?.trim();
+    if (!sourceUrl && !row.user_id) {
+      return buildOutput({
+        rowId: row.id,
+        metadata,
+        updated: false,
+        message: "No-op: image already enriched",
+      });
+    }
+
+    const description =
+      sourceUrl && metadata.description?.trim().length
+        ? metadata.description
+        : yield* attempt(async (signal) =>
+            sourceUrl
+              ? deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+                  { sourceUrl },
+                  { signal },
+                )
+              : deps.imageAnalysisWorkflow.analyzeTransformedStorageImage(
+                  { path: `images/${row.user_id}/${row.id}` },
+                  { signal },
+                ),
+          );
+    const patch = description ? { description } : {};
+    const output = buildOutput({
+      rowId: row.id,
+      metadata: { ...metadata, ...patch },
+      updated: description !== metadata.description,
+      message:
+        description == null ? "No-op: image enrichment unavailable" : undefined,
+      includeEntity: payload.waitForEnrichment,
     });
 
-    return requiredOutput;
-  })();
-
-  const backgroundPromise = sourceUrl
-    ? (async (): Promise<EnrichContentOutput> => {
-        await Promise.all([
-          requiredPromise,
-          uploadDeferredImageAsset({
-            deps,
-            entityId: row.id,
-            sourceUrl,
-          }),
-        ]);
-
-        return requiredOutput;
-      })()
-    : requiredPromise;
-
-  if (!payload.waitForEnrichment) {
-    return backgroundPromise;
-  }
-
-  return createDeferredEnrichContentResult({
-    requiredResult: requiredPromise,
-    backgroundResult: backgroundPromise,
+    return {
+      required: databaseStep(async () =>
+        deps.storage.pageInteractions.patchContentEntityMetadata({
+          contentEntityId: row.id,
+          patch,
+        }),
+      ).pipe(Effect.as(output)),
+      background: () =>
+        (sourceUrl
+          ? uploadDeferredImageAsset({ deps, entityId: row.id, sourceUrl })
+          : Effect.void
+        ).pipe(Effect.as(output)),
+    };
   });
 }

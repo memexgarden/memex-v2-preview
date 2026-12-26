@@ -1,5 +1,8 @@
+import { Effect } from "effect";
 import { getCanonicalLinkedInCompanyUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { attemptSync } from "../../core/utils/attempt";
 import type {
+  DirectLinkedInServiceInterface,
   LinkedInCompanyAcquisition,
   LinkedInPostAcquisition,
   LinkedInServiceInterface,
@@ -9,7 +12,10 @@ import {
   type SocialContentProviderConfig,
 } from "./provider-config";
 import { asRecord, asNumber, firstValue, firstString } from "./payload-helpers";
-import type { AcquireSocialContent, ProviderResponseTape } from "../types";
+import type {
+  AcquireSocialContentEffect,
+  ProviderResponseTape,
+} from "../types";
 
 function toLinkedInPostAcquisition(
   payload: unknown,
@@ -191,35 +197,44 @@ function toLinkedInCompanyAcquisition(
 
 export function wrapLinkedInService(params: {
   config: SocialContentProviderConfig;
-  acquire: AcquireSocialContent;
+  acquire: AcquireSocialContentEffect;
   currentProviderMode: ProviderResponseTape["currentProviderMode"];
-  legacy: LinkedInServiceInterface;
+  direct: DirectLinkedInServiceInterface;
 }): LinkedInServiceInterface {
   return {
-    fetchPublicPost: async (url) =>
-      toLinkedInPostAcquisition(
-        await params.acquire("linkedin-post", { url }),
-        url,
-      ),
-    fetchPublicCompany: async (url) =>
-      toLinkedInCompanyAcquisition(
-        await params.acquire("linkedin-company", { url }),
-        url,
-      ),
-    fetchPublicPostHtml: async (url) => {
-      if (params.currentProviderMode(params.config.mode) !== "memex") {
-        return params.legacy.fetchPublicPostHtml(url);
-      }
-      const result = asRecord(
-        await params.acquire("linkedin-profile", { url }),
-      );
-      if (typeof result?.html !== "string" || !result.html.trim()) {
-        throw new SocialContentProviderError({
-          code: "invalid_response",
-          message: "LinkedIn profile acquisition returned no HTML",
-        });
-      }
-      return result.html;
-    },
+    fetchPublicPost: (url) =>
+      params
+        .acquire("linkedin-post", { url })
+        .pipe(
+          Effect.flatMap((payload) =>
+            attemptSync(() => toLinkedInPostAcquisition(payload, url)),
+          ),
+        ),
+    fetchPublicCompany: (url) =>
+      params
+        .acquire("linkedin-company", { url })
+        .pipe(
+          Effect.flatMap((payload) =>
+            attemptSync(() => toLinkedInCompanyAcquisition(payload, url)),
+          ),
+        ),
+    fetchPublicPostHtmlEffect: (url) =>
+      Effect.gen(function* () {
+        if (params.currentProviderMode(params.config.mode) !== "memex") {
+          return yield* params.direct.fetchPublicPostHtmlEffect(url);
+        }
+        const result = asRecord(
+          yield* params.acquire("linkedin-profile", { url }),
+        );
+        if (typeof result?.html !== "string" || !result.html.trim()) {
+          return yield* Effect.fail(
+            new SocialContentProviderError({
+              code: "invalid_response",
+              message: "LinkedIn profile acquisition returned no HTML",
+            }),
+          );
+        }
+        return result.html;
+      }),
   };
 }

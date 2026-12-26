@@ -26,6 +26,7 @@ import type {
 } from "./web-app-inner-logic";
 
 const DASHBOARD_AUTH_REDIRECT_TTL_MS = 10000;
+const EXTENSION_PAIRING_PATH = "/auth/extension-pairing";
 
 interface WebAppBootStateParams {
   loadState: TaskState;
@@ -41,6 +42,8 @@ interface WebAppBootStateParams {
    * does not wait for the user. A lost session still redirects.
    */
   renderBeforeLoad?: boolean;
+  /** An account signed out while the app was open. */
+  hasAccountLeft: boolean;
 }
 
 export interface WebAppBootState {
@@ -85,7 +88,7 @@ function requiresAuthenticatedRouteback(pathname: string): boolean {
     routePath === "/search" ||
     routePath === "/read" ||
     routePath.startsWith("/read/") ||
-    routePath === "/auth/extension-pairing"
+    routePath === EXTENSION_PAIRING_PATH
   );
 }
 
@@ -97,6 +100,17 @@ function getAuthPath(pathname: string, search: string): string {
     isKindleImportAuthIntent(search)
     ? buildAuthRedirectPath({ pathname, search })
     : buildAuthPath(search);
+}
+
+/**
+ * The next account must not open the address of the one that left: it can name
+ * a chat, or a link that the reader saves. The page that connects the extension
+ * names no content, and a person can change the account for it.
+ */
+function getAuthPathAfterSignOut(pathname: string, search: string): string {
+  return normalizeRoutePath(pathname) === EXTENSION_PAIRING_PATH
+    ? getAuthPath(pathname, search)
+    : buildAuthPath();
 }
 
 function hasFreshPendingDashboardAuthRedirect(
@@ -305,7 +319,9 @@ function getWebAppBootState(params: WebAppBootStateParams): WebAppBootState {
       showBlockingLoader: false,
       renderChildren: false,
       redirectToAuth: true,
-      authPath: getAuthPath(params.pathname, params.search),
+      authPath: params.hasAccountLeft
+        ? getAuthPathAfterSignOut(params.pathname, params.search)
+        : getAuthPath(params.pathname, params.search),
       clearPendingDashboardAuthRedirect: pendingAt != null,
     };
   }
@@ -368,5 +384,6 @@ export function getWebAppInnerBootState(
     now: state.pendingDashboardAuthRedirectCheckedAt,
     twitterBotDashboardViewer: getEffectiveTwitterBotDashboardViewer(inputs),
     renderBeforeLoad: inputs.renderBeforeLoad,
+    hasAccountLeft: inputs.hasAccountLeft,
   });
 }

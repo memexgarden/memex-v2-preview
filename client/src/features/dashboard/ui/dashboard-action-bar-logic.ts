@@ -95,6 +95,7 @@ export class DashboardActionBarLogic extends Logic<
   private readonly kindleImport: ActionBarKindleImportCore = {
     deps: this.deps,
     statusUser: { id: null },
+    getSignal: () => this.signal,
     getStatusRequest: () => this.kindleImportStatusRequest,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
@@ -147,6 +148,9 @@ export class DashboardActionBarLogic extends Logic<
       this.addContentShortcuts.sync();
     }
     const kindleImport = this.kindleImport;
+    if (inputs.userId !== previous.userId) {
+      this.setState({ isKindleImportSyncing: false });
+    }
     if (
       getGlobalKindleImportSettings(
         kindleImport,
@@ -157,6 +161,7 @@ export class DashboardActionBarLogic extends Logic<
       syncKindleImportSettingsFromGlobalState(kindleImport);
     }
     if (inputs.userId !== previous.userId) {
+      this.hydrateBulkProgress(this.signal);
       if (inputs.userId == null) {
         cancelKindleImportStatusRead(kindleImport);
         kindleImport.statusUser.id = null;
@@ -213,6 +218,10 @@ export class DashboardActionBarLogic extends Logic<
     );
     this.ready = true;
     readKindleImportStateForUser(this.kindleImport);
+    this.hydrateBulkProgress(signal);
+  }
+
+  private hydrateBulkProgress(signal: AbortSignal): void {
     void this.deps.globalLogic
       .hydrateSaveContentBulkImportProgressFromCache()
       .catch((error) => {
@@ -550,16 +559,16 @@ export class DashboardActionBarLogic extends Logic<
     syncKindleImportNow(this.kindleImport);
   };
 
-  startKindleImportLogin = async () => {
+  startKindleImportLogin = (): Promise<void> => {
     this.closeDownloadMenu();
     if (!(
       this.currentInputs.hasInstalledExtension ?? hasMemexExtensionInjection()
     )) {
       this.openKindleInstallOverlay();
-      return;
+      return Promise.resolve();
     }
 
-    await startKindleImportLoginFlow(
+    return startKindleImportLoginFlow(
       this.kindleImport,
       this.setKindleImportStartError,
     );

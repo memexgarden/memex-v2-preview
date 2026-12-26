@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { type PageNoteLoad } from "./page-note-load";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
@@ -199,7 +200,6 @@ export abstract class BaseGlobalUILogic<
   readonly uploadImage = this.parts.imageUpload.uploadImage;
   readonly getCurrentUser = this.parts.userState.getCurrentUser;
   readonly refreshGlobalState = this.parts.globalLoad.refreshGlobalState;
-  readonly refreshGlobalPlugins = this.parts.globalLoad.refreshGlobalPlugins;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -214,8 +214,6 @@ export abstract class BaseGlobalUILogic<
     this.parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage;
   readonly retryUnsavedAnnotationSaves =
     this.parts.annotationSaveQueue.retryUnsavedAnnotationSaves;
-  readonly loadAnnotationRepliesForContentIds =
-    this.parts.notesLoad.loadAnnotationRepliesForContentIds;
   readonly releaseDeferredBootBundle =
     this.parts.boot.releaseDeferredBootBundle;
   readonly loadLibraryResourcesIntoGlobalCache =
@@ -291,6 +289,7 @@ export abstract class BaseGlobalUILogic<
       isActionAllowed: (...args) => this.isActionAllowed(...args),
       checkExtensionValidity: this.checkExtensionValidity,
       deleteAnnotation: this.deleteAnnotation,
+      hasReaderDocument: this.parts.viewer.hasReaderDocument,
       getExternalCurrentPage: this.getExternalCurrentPage,
       applyTrackedOnboardingPath:
         this.parts.hostUpdates.applyTrackedOnboardingPath,
@@ -306,22 +305,41 @@ export abstract class BaseGlobalUILogic<
 
   protected abstract getHighlightUserBubbleContext(): HighlightUserBubbleContext;
 
+  /** The state that drops the content of an account that ends. */
+  protected getStateWithoutAccountContent(): Partial<ExtGlobalUIState> {
+    return {};
+  }
+
   /**
    * Simply acts as a local way to get around the type strictness of the base logic
    */
   private setSharedState(updates: Partial<ExtGlobalUIState>): void {
-    if ("user" in updates && updates.user?.id !== this.state.user?.id) {
-      if (this.state.user) this.parts.currentUserLoad.invalidateBootRead();
+    const accountChanges =
+      "user" in updates && updates.user?.id !== this.state.user?.id;
+    if (accountChanges) {
+      if (this.state.user) {
+        this.parts.currentUserLoad.invalidateBootRead();
+        this.emitSharedEvent({ type: "clearErrors" });
+        this.parts.overlays.closeDialogOfEarlierAccount();
+      }
       this.parts.boot.resetLibrary();
       this.parts.contentCache.cancelPendingReads();
       this.parts.publicProfiles.cancelPendingReads();
       updates = {
         currentUserPublicProfileLoadState: "pristine",
         currentUserPublicProfileLoadError: null,
+        ...(this.state.user && {
+          // A save of the earlier account must not stay in the search list.
+          pendingSearchEntries: {},
+          accountChangeCount: this.state.accountChangeCount + 1,
+          ...this.getStateWithoutAccountContent(),
+        }),
         ...updates,
       };
     }
     this.setState(updates as Partial<State>);
+    // The purchase compares its account with the state, so it goes on last.
+    if (accountChanges) this.parts.overlays.endUpgradeResultWait();
   }
 
   private reportContentProcessingError(error: unknown, context: string): void {
@@ -388,7 +406,8 @@ export abstract class BaseGlobalUILogic<
     this.parts.contentChanges.refreshContentChangesSubscription;
   protected readonly setUserEntitlementsState =
     this.parts.entitlements.setUserEntitlementsState;
-  protected readonly withTabBlocking = this.parts.tabGuards.withTabBlocking;
+  protected readonly withTabBlockingEffect =
+    this.parts.tabGuards.withTabBlockingEffect;
   protected readonly hasInFlightSourceContentSave =
     this.parts.noteReferences.hasInFlightSourceContentSave;
 
@@ -421,9 +440,11 @@ export abstract class BaseGlobalUILogic<
 
   protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    return this.parts.noteReferences.buildSourceContentUnsavedReferenceForNoteSave(
-      targetContentId,
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return Effect.sync(() =>
+      this.parts.noteReferences.buildSourceContentUnsavedReferenceForNoteSave(
+        targetContentId,
+      ),
     );
   }
 

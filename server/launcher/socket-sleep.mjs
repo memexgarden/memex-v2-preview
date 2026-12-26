@@ -1,6 +1,19 @@
 export const LOCAL_DEFAULT_IDLE_SLEEP_MINUTES = 10;
 export const LOCAL_DEFAULT_REALTIME_IDLE_SLEEP_MINUTES = 2;
 
+export const LAUNCHER_ONLY_ENV_KEYS = [
+  "MEMEX_IDLE_SLEEP_MINUTES",
+  "MEMEX_REALTIME_IDLE_SLEEP_MINUTES",
+  "MEMEX_LOCAL_IDLE_SHUTDOWN_MINUTES",
+  "MEMEX_LOCAL_IDLE_SHUTDOWN_MS",
+];
+
+const LAUNCHER_ONLY_ENV_KEY_SET = new Set(LAUNCHER_ONLY_ENV_KEYS);
+
+export function isLauncherOnlyEnvKey(key) {
+  return LAUNCHER_ONLY_ENV_KEY_SET.has(key);
+}
+
 export const IDLE_SLEEP_SERVICES = ["core", "workers", "provider-runtime"];
 
 export const NATIVE_SOCKET_SLEEP_SERVICES = new Set([

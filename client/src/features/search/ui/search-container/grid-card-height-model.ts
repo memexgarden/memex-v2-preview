@@ -161,16 +161,3 @@ export const computeGridResultCardHeight = (
       };
   }
 };
-
-/**
- * Warms the pretext text layout caches for a slice of grid items during idle
- * time so scrolling into them and mounting their cards is instant.
- */
-export const warmGridCardHeights = (
-  entities: ReadonlyArray<SearchResultEntity>,
-  getContext: (entity: SearchResultEntity) => GridCardHeightModelContext,
-): void => {
-  for (const entity of entities) {
-    computeGridResultCardHeight(entity, getContext(entity));
-  }
-};

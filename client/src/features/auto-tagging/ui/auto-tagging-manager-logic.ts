@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
@@ -8,6 +10,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
 import {
   type RuleConditionKind,
@@ -23,7 +26,12 @@ import {
   requireAiProvider,
   saveAutoTaggingModel,
 } from "./auto-tagging-model-operations";
-import { saveRuleEnabled } from "./auto-tagging-rule-operations";
+import {
+  DELETE_RULE_QUESTION,
+  deleteRule,
+  saveRuleDraft,
+  saveRuleEnabled,
+} from "./auto-tagging-rule-operations";
 import { openAutoTaggingSupportChat } from "./auto-tagging-support-operations";
 import {
   loadTagsAndRules,
@@ -35,23 +43,20 @@ import {
   getEditSnapshot,
   getInitialAutoTaggingManagerLogicState,
   getRuleListState,
+  isSameDraft,
   type AutoTaggingManagerLogicDeps,
   type AutoTaggingManagerState,
   type AutoTaggingSaveMenuItem,
 } from "./auto-tagging-manager-state";
 import {
   AUTO_TAGGING_RULE_KINDS,
-  buildAutoTaggingRuleData,
   buildSaveMenuItems,
   doesRuleUseAi,
   formatItemCount,
   getCurrentAiPromptCharacterCount,
   getExistingAddTagIds,
-  getRuleDraftError,
   getTotalAiPromptCharacterCount,
-  hasAiCondition,
   MISSING_TAG_ENABLE_MESSAGE,
-  normalizeErrorMessage,
   toggleTagId,
   upsertLocalTag,
 } from "./auto-tagging-manager-helpers";
@@ -69,9 +74,15 @@ export class AutoTaggingManagerLogic extends Logic<
   { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
-  private loadRequest = new LatestRequest(this.signal);
-  private scanCountRequest = new LatestRequest(this.signal);
-  private modelPreferenceRequest = new LatestRequest(this.signal);
+  private draftVersion = 0;
+  /** Changes when the editor opens or leaves a rule, but not on an edit. */
+  private editorId = 0;
+  private readonly loadRequest = new LatestRequest(() => this.signal);
+  private readonly scanCountRequest = new LatestRequest(() => this.signal);
+  private readonly modelPreferenceRequest = new LatestRequest(
+    () => this.signal,
+  );
+  private readonly providerModelsRequest = new LatestRequest(() => this.signal);
   constructor(deps: AutoTaggingManagerLogicDeps) {
     super({
       deps,
@@ -84,11 +95,35 @@ export class AutoTaggingManagerLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    this.loadRequest = new LatestRequest(this.signal);
-    this.scanCountRequest = new LatestRequest(this.signal);
-    this.modelPreferenceRequest = new LatestRequest(this.signal);
     this.ready = true;
     await this.openManager();
+  }
+
+  protected async onCleanup(): Promise<void> {
+    this.cancelPendingReads();
+  }
+
+  private cancelPendingReads(): void {
+    this.loadRequest.cancel();
+    this.invalidateDraft();
+    this.providerModelsRequest.cancel();
+  }
+
+  private invalidateDraft(): void {
+    this.draftVersion++;
+    this.modelPreferenceRequest.cancel();
+    this.scanCountRequest.cancel();
+    // The open question still shows the count that the user agreed to.
+    if (
+      !this.state.isAiBackfillConfirmOpen &&
+      (this.state.fullLibraryScanCount !== null ||
+        this.state.fullLibraryScanCountState !== "idle")
+    ) {
+      this.setState({
+        fullLibraryScanCount: null,
+        fullLibraryScanCountState: "idle",
+      });
+    }
   }
 
   private async openManager(): Promise<void> {
@@ -110,14 +145,21 @@ export class AutoTaggingManagerLogic extends Logic<
   protected onInputsChange(
     previous: Readonly<typeof this.currentInputs>,
   ): void {
+    if (!this.ready) return;
+    if (this.currentInputs.isOpen === false) {
+      if (previous.isOpen !== false) {
+        this.cancelPendingReads();
+      }
+      return;
+    }
     if (
-      this.ready &&
       this.currentInputs.isOpen === true &&
       (previous.isOpen !== true ||
         previous.initialRuleId !== this.currentInputs.initialRuleId ||
         previous.initialAddTagId !== this.currentInputs.initialAddTagId ||
         previous.initialCreateRule !== this.currentInputs.initialCreateRule)
     ) {
+      this.cancelPendingReads();
       void this.openManager();
     }
   }
@@ -130,14 +172,6 @@ export class AutoTaggingManagerLogic extends Logic<
     rulesById: AutoTaggingPluginState["rulesById"],
   ): AutoTaggingRuleEntity[] {
     return getAutoTaggingRules({ rulesById });
-  }
-
-  getSaveMenuReference(
-    referenceRect: DOMRect | null,
-  ): { getBoundingClientRect: () => DOMRect } | null {
-    return referenceRect
-      ? { getBoundingClientRect: () => referenceRect }
-      : null;
   }
 
   get currentAiPromptCharacterCount(): number {
@@ -175,6 +209,8 @@ export class AutoTaggingManagerLogic extends Logic<
   }
 
   async load(): Promise<void> {
+    if (this.currentInputs.isOpen === false) return;
+    const draft = this.draftVersion;
     const signal = this.loadRequest.start();
     if (signal.aborted) return;
     this.setState({
@@ -189,7 +225,7 @@ export class AutoTaggingManagerLogic extends Logic<
       task: () =>
         loadTagsAndRules(this.deps, {
           signal,
-          onLoaded: (data) => this.applyLoadedData(data, signal),
+          onLoaded: (data) => this.applyLoadedData(data, draft),
           onFailed: (message) =>
             this.setState({
               loadState: "error",
@@ -213,24 +249,28 @@ export class AutoTaggingManagerLogic extends Logic<
 
   private applyLoadedData(
     { tags, rules }: LoadedTagsAndRules,
-    signal: AbortSignal,
+    draft: number,
   ): void {
     this.setState({ tags });
-    const { initialRuleId, initialAddTagId } = this.currentInputs;
-    const initialRule = initialRuleId
-      ? rules.find((candidate) => candidate.id === initialRuleId)
-      : undefined;
-    if (initialRule) {
-      this.editRule(initialRule.id);
-    } else if (initialAddTagId) {
-      this.startCreatingRule(initialAddTagId);
+    if (draft === this.draftVersion) {
+      const { initialRuleId, initialAddTagId } = this.currentInputs;
+      const initialRule = initialRuleId
+        ? rules.find((candidate) => candidate.id === initialRuleId)
+        : undefined;
+      if (initialRule) {
+        this.editRule(initialRule.id);
+      } else if (initialAddTagId) {
+        this.startCreatingRule(initialAddTagId);
+      }
     }
-    if (!signal.aborted && this.state.loadState === "running") {
+    if (this.state.loadState === "running") {
       this.setState({ loadState: "success" });
     }
   }
 
   private setDraftFromRule(rule: AutoTaggingRuleEntity): void {
+    this.editorId++;
+    this.invalidateDraft();
     this.setState(getEditingRuleState(this.state, rule));
   }
 
@@ -275,10 +315,12 @@ export class AutoTaggingManagerLogic extends Logic<
       description: "Your changes to this rule will be lost.",
       confirmLabel: "Discard",
     });
-    if (confirmed) discard();
+    if (!this.signal.aborted && confirmed) discard();
   };
 
   showList = () => {
+    this.editorId++;
+    this.invalidateDraft();
     if (this.currentInputs.inline) {
       this.currentInputs.onClose();
       return;
@@ -287,6 +329,8 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   startCreatingRule = (initialAddTagId?: string | null) => {
+    this.editorId++;
+    this.invalidateDraft();
     this.setState(getCreatingRuleState(this.state, initialAddTagId));
   };
 
@@ -297,11 +341,16 @@ export class AutoTaggingManagerLogic extends Logic<
       this.setState({ errorMessage: MISSING_TAG_ENABLE_MESSAGE });
       return;
     }
-    await saveRuleEnabled(this.deps, {
-      ruleId,
-      enabled,
-      getEnabledOverrides: () => this.state.enabledOverrides,
-      applyPatch: (patch) => this.setState(patch),
+    await runTask({
+      name: "setRuleEnabled",
+      deps: this.deps,
+      task: () =>
+        saveRuleEnabled(this.deps, {
+          ruleId,
+          enabled,
+          getEnabledOverrides: () => this.state.enabledOverrides,
+          applyPatch: (patch) => this.setState(patch),
+        }),
     });
   };
 
@@ -312,12 +361,20 @@ export class AutoTaggingManagerLogic extends Logic<
     }
   };
 
-  setEnabled = (enabled: boolean) => this.setState({ enabled });
-  setRulesExpression = (rulesExpression: RuleExpression | null) =>
+  setEnabled = (enabled: boolean) => {
+    this.invalidateDraft();
+    this.setState({ enabled });
+  };
+  setRulesExpression = (rulesExpression: RuleExpression | null) => {
+    this.invalidateDraft();
     this.setState({ rulesExpression });
+  };
 
-  setRulesTextError = (rulesTextError: string | null) =>
+  setRulesTextError = (rulesTextError: string | null) => {
+    // The text that cannot be read is an edit too, but gives no expression.
+    if (rulesTextError != null) this.invalidateDraft();
     this.setState({ rulesTextError });
+  };
 
   /** Blocks AI prompts when provider connections load successfully and none is connected. */
   canUseRuleKind = (kind: RuleConditionKind): boolean => {
@@ -325,6 +382,7 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   toggleAddTag = (tagId: string) => {
+    this.invalidateDraft();
     this.setState({ addTagIds: toggleTagId(this.state.addTagIds, tagId) });
   };
 
@@ -343,10 +401,12 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   closeSaveMenu = (): void => {
+    this.scanCountRequest.cancel();
     this.setState({ saveMenuReferenceRect: null });
   };
 
   private async countFullLibraryScanItems(): Promise<void> {
+    if (this.currentInputs.isOpen === false) return;
     const signal = this.scanCountRequest.start();
     if (signal.aborted) return;
     this.setState({
@@ -384,6 +444,8 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   cancelAiBackfill = (): void => {
+    this.modelPreferenceRequest.cancel();
+    this.providerModelsRequest.cancel();
     this.setState({
       isAiBackfillConfirmOpen: false,
       isModelSelectOpen: false,
@@ -414,36 +476,67 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   private async saveAndEnqueueFullLibraryBackfill(): Promise<void> {
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("fullLibraryApply", async () => {
-      const ruleId = await this.saveCurrentRule();
-      if (!ruleId) {
-        // The save showed its own error at the top of the overlay.
-        this.setState({
-          isAiBackfillConfirmOpen: false,
-          isModelSelectOpen: false,
-        });
-        return;
-      }
-      await enqueueFullLibraryBackfill(this.deps, {
-        ruleId,
-        applyPatch: (patch) => this.setState(patch),
-      });
-    });
+    const signal = this.signal;
+    const expectedUserId = this.deps.globalLogic.state.user?.id;
+    await this.executeTask("fullLibraryApply", () =>
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const ruleId = yield* this.saveCurrentRuleEffect();
+          if (!ruleId) {
+            if (signal.aborted) return;
+            // The save showed its own error at the top of the overlay.
+            this.setState({
+              isAiBackfillConfirmOpen: false,
+              isModelSelectOpen: false,
+            });
+            return;
+          }
+          yield* enqueueFullLibraryBackfill(this.deps, {
+            ruleId,
+            expectedUserId,
+            applyPatch: (patch) => {
+              if (!signal.aborted) this.setState(patch);
+            },
+          });
+        }),
+      ),
+    );
   }
 
-  private loadProviderRuntimeModels(): Promise<void> {
-    return loadProviderRuntimeModels(this.deps, {
-      signal: this.signal,
-      applyPatch: (patch) => this.setState(patch),
+  private async loadProviderRuntimeModels(): Promise<void> {
+    if (this.currentInputs.isOpen === false) return;
+    const signal = this.providerModelsRequest.start();
+    if (signal.aborted) return;
+    await runTask({
+      name: "loadProviderRuntimeModels",
+      signal,
+      deps: this.deps,
+      task: () =>
+        loadProviderRuntimeModels(this.deps, {
+          signal,
+          applyPatch: (patch) => this.setState(patch),
+        }),
     });
   }
 
   private async loadAutoTaggingModelPreference(): Promise<void> {
-    if (this.state.modelPreferenceState === "running") return;
-    await loadAutoTaggingModelPreference(this.deps, {
-      signal: this.modelPreferenceRequest.start(),
-      applyPatch: (patch) => this.setState(patch),
+    if (
+      this.currentInputs.isOpen === false ||
+      this.state.modelPreferenceState === "running"
+    ) {
+      return;
+    }
+    const signal = this.modelPreferenceRequest.start();
+    if (signal.aborted) return;
+    await runTask({
+      name: "loadAutoTaggingModelPreference",
+      signal,
+      deps: this.deps,
+      task: () =>
+        loadAutoTaggingModelPreference(this.deps, {
+          signal,
+          applyPatch: (patch) => this.setState(patch),
+        }),
     });
   }
 
@@ -462,10 +555,9 @@ export class AutoTaggingManagerLogic extends Logic<
   };
 
   private async updateAutoTaggingModel(modelId: string): Promise<void> {
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("modelPreference", async () => {
+    await this.executeTask("modelPreference", () => {
       this.modelPreferenceRequest.cancel();
-      await saveAutoTaggingModel(this.deps, {
+      return saveAutoTaggingModel(this.deps, {
         modelId,
         previous: this.state.autoTaggingModelPreference,
         signal: this.signal,
@@ -476,26 +568,34 @@ export class AutoTaggingManagerLogic extends Logic<
 
   openSupportChat = (event: { currentTarget: Element }): void => {
     const anchor = event.currentTarget;
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    void this.executeTask("support", async () => {
-      await openAutoTaggingSupportChat(this.deps, {
+    void this.executeTask("support", () =>
+      openAutoTaggingSupportChat(this.deps, {
         anchor,
         supportChat: this.currentInputs.uiCapabilities.supportChat,
-      });
-    });
+      }),
+    );
   };
 
+  /** Deletes the rule that was open when the question appeared. */
   confirmDeleteCurrentRule = async (): Promise<void> => {
-    if (
-      !(await this.plugins.confirmation.request({
-        title: "Delete auto-tag rule",
-        description: "Delete this auto-tag rule?",
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-    await this.deleteCurrentRule();
+    const ruleId = this.state.editingRuleId;
+    if (!ruleId) return;
+    const { editorId: editor, signal } = this;
+    const isSameAccount = trackAccount(() => this.deps.globalLogic.state);
+    const confirmed =
+      await this.plugins.confirmation.request(DELETE_RULE_QUESTION);
+    if (!confirmed || signal.aborted || !isSameAccount()) return;
+    await this.executeTask("save", () =>
+      deleteRule(this.deps, {
+        ruleId,
+        onError: (errorMessage) => {
+          if (!signal.aborted) this.setState({ errorMessage });
+        },
+        onDeleted: () => {
+          if (!signal.aborted && editor === this.editorId) this.showList();
+        },
+      }),
+    );
   };
 
   startCreatingRuleFromButton = (): void => {
@@ -509,93 +609,41 @@ export class AutoTaggingManagerLogic extends Logic<
 
   private async saveCurrentRuleAndCloseMenu(): Promise<string | null> {
     const ruleId = await this.saveCurrentRule();
-    if (ruleId) {
+    if (!this.signal.aborted && ruleId) {
       this.closeSaveMenu();
     }
     return ruleId;
   }
 
-  saveCurrentRule = async (): Promise<string | null> => {
-    let savedRuleId: string | null = null;
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("save", async () => {
-      const addTagIds = getExistingAddTagIds(this.state);
-      const draftError = getRuleDraftError(this.state, addTagIds);
-      if (draftError) {
-        this.setState({ errorMessage: draftError });
-        throw new Error(draftError);
-      }
+  saveCurrentRule = (): Promise<string | null> =>
+    runBoundaryEffect(this.saveCurrentRuleEffect());
 
-      // The designer starts with an AI prompt condition, so the check
-      // that runs when a condition becomes an AI prompt is not enough.
-      if (
-        hasAiCondition(this.state.rulesExpression) &&
-        !this.canUseRuleKind("ai")
-      ) {
-        throw new Error("An AI prompt rule needs an AI subscription.");
-      }
-
-      this.setState({ errorMessage: null });
-      const data = buildAutoTaggingRuleData(this.state, addTagIds);
-      const editingRuleId = this.state.editingRuleId;
-      const signal = this.signal;
-      try {
-        if (this.state.isCreatingRule || !editingRuleId) {
-          const ruleId =
-            await this.deps.globalLogic.plugins.autoTagging.createRule(data);
-          savedRuleId = ruleId;
-          if (signal.aborted) return;
-          this.setState({
-            editingRuleId: ruleId,
-            isCreatingRule: false,
-          });
-          this.showList();
-        } else {
-          await this.deps.globalLogic.plugins.autoTagging.updateRule(
-            editingRuleId,
-            data,
-          );
-          savedRuleId = editingRuleId;
-          if (signal.aborted) return;
-          if (this.state.editingRuleId === editingRuleId) {
+  private saveCurrentRuleEffect(): Effect.Effect<string | null> {
+    return Effect.gen({ self: this }, function* () {
+      let savedRuleId: string | null = null;
+      const { editorId: editor, state: saved, signal } = this;
+      const save = saveRuleDraft(this.deps, {
+        state: saved,
+        onError: (errorMessage) => {
+          if (!signal.aborted) this.setState({ errorMessage });
+        },
+        onSaved: (id) => {
+          savedRuleId = id;
+          if (signal.aborted || editor !== this.editorId) return;
+          if (isSameDraft(saved, this.state)) {
             this.showList();
+            return;
           }
-        }
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Could not save auto-tagging rule",
-            errorClass: "red",
-          },
-        });
-        if (!signal.aborted) {
+          // Newer edits stay open, and their save updates this rule.
           this.setState({
-            errorMessage: normalizeErrorMessage(error),
+            editingRuleId: id,
+            isCreatingRule: false,
+            editSnapshot: getEditSnapshot(saved),
           });
-        }
-        throw new Error(normalizeErrorMessage(error), { cause: error });
-      }
+        },
+      });
+      yield* Effect.promise(() => this.executeTask("save", () => save));
+      return savedRuleId;
     });
-    return savedRuleId;
-  };
-
-  deleteCurrentRule = async () => {
-    const ruleId = this.state.editingRuleId;
-    if (!ruleId) return;
-    await this.executeTask("save", async () => {
-      this.setState({ errorMessage: null });
-      try {
-        await this.deps.globalLogic.plugins.autoTagging.deleteRule(ruleId);
-        if (this.signal.aborted) return;
-        this.showList();
-      } catch (error) {
-        this.setState({
-          errorMessage: normalizeErrorMessage(error),
-        });
-        throw new Error(normalizeErrorMessage(error));
-      }
-    });
-  };
+  }
 }

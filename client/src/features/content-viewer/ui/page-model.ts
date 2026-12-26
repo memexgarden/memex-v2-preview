@@ -7,7 +7,7 @@ import type {
   ViewerResolvedDocument,
   ViewerYoutubeToolMode,
 } from "../types";
-import { resolveViewerBackend } from "../utils/registry";
+import type { ViewerBackendResolution } from "../utils/registry";
 import { type ViewerSidebarRequest } from "../utils/viewer-sidebar-adapter";
 
 export const PDF_ZOOM_DEFAULT_PERCENT = 100;
@@ -47,7 +47,7 @@ export function parsePdfZoomPercentInput(value: string): number | null {
 }
 
 export type ViewerResolution = {
-  backend: Awaited<ReturnType<typeof resolveViewerBackend>>["backend"];
+  backend: ViewerBackendResolution["backend"];
   resolvedDocument: ViewerResolvedDocument;
 };
 
@@ -80,6 +80,7 @@ export type ContentViewerPageInputs = {
     navigateOpts?: { replace?: boolean },
   ) => void;
   onSavedContentEntityId: ((contentId: string) => void) | undefined;
+  takeOpenedEntity?: (contentId: string) => ContentEntity | null;
   viewerPublicToken: string | undefined;
   viewerPublicNoteId: string | undefined;
   viewerSharedResourceId: string | undefined;

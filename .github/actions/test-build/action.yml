@@ -16,6 +16,7 @@ runs:
         # The key is e2e-build-<OS>-<ARCH>-<runtime hash>-<web hash>.
         echo "runtime=${KEY%-*}-" >> "$GITHUB_OUTPUT"
         echo "platform=${KEY%-*-*}-" >> "$GITHUB_OUTPUT"
+        echo "web=${KEY##*-}" >> "$GITHUB_OUTPUT"
 
     # An older build of the same runtime (only the web app is stale), or of
     # any inputs, lets the build below make only the stale parts. A re-run
@@ -30,6 +31,19 @@ runs:
         restore-keys: |
           ${{ steps.prefixes.outputs.runtime }}
           ${{ steps.prefixes.outputs.platform }}
+
+    # The React Compiler pass is most of a cold web build. The build finds each
+    # result by a hash of the file content, the options and the tool versions
+    # (client/build-config/plugins/react-babel-cache.ts). Only `main` saves the
+    # results, and it starts without older ones, so the cache does not grow.
+    - name: Restore the React Compiler results of main
+      if: ${{ github.event_name != 'push' && github.run_attempt == 1 }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules/.cache/react-compiler-babel
+        key: react-compiler-${{ runner.os }}-${{ runner.arch }}-${{ steps.prefixes.outputs.web }}
+        restore-keys: |
+          react-compiler-${{ runner.os }}-${{ runner.arch }}-
 
     # --no-old-parts keeps the folders of the older parts out of the saved
     # cache, so a build restored from an older one does not grow.
@@ -57,3 +71,20 @@ runs:
       with:
         path: .cache/e2e/_build
         key: ${{ inputs.key }}
+
+    # Without this folder the web app was not built, so there is nothing new.
+    - name: Look for new React Compiler results
+      id: react-compiler
+      if: ${{ github.event_name == 'push' }}
+      shell: bash
+      run: |
+        if [ -d node_modules/.cache/react-compiler-babel ]; then
+          echo "new=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Save the React Compiler results on main
+      if: ${{ steps.react-compiler.outputs.new == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules/.cache/react-compiler-babel
+        key: react-compiler-${{ runner.os }}-${{ runner.arch }}-${{ steps.prefixes.outputs.web }}

@@ -1,8 +1,8 @@
 import { Effect } from "effect";
-import { io, guarded } from "./io.mjs";
+import { io, guarded, writeSharedFile } from "./io.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { instanceAuthKey } from "../services/railway/auth/credential.mjs";
 import { signProjectJwt } from "./service-access.mjs";
@@ -27,12 +27,8 @@ export const OAUTH_PROVIDER_KEYS = [
   ],
 ];
 
-export const privateWrite = Effect.fnUntraced(function* (filename, content) {
-  yield* io(() =>
-    mkdir(path.dirname(filename), { recursive: true, mode: 0o700 }),
-  );
-  yield* io(() => writeFile(filename, content, { mode: 0o600 }));
-});
+export const privateWrite = (filename, content) =>
+  writeSharedFile(filename, content, { mode: 0o600, directoryMode: 0o700 });
 
 export const readJson = Effect.fnUntraced(function* (
   filename,

@@ -1,6 +1,7 @@
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { localDevelopmentEnvironment } from "../../launcher/config.mjs";
 import { buildCanonicalChunkSpecsForIndexing } from "../../src/features/search/indexing/shared/canonical-chunks";
+import { runBoundaryEffect } from "../../src/features/core/utils/boundary-effect";
 import { persistSelectorChunks } from "../../src/features/search/indexing/shared/selector-chunks";
 import type { FunctionHandlerDeps } from "../../src/features/core/handlers/types";
 import { setupDatabaseDeps } from "../../src/features/core/live/setup-deps";
@@ -41,7 +42,7 @@ async function main() {
 
   const qdrant = storage.searchQdrant;
   if (!qdrant) throw new Error("Demo search requires local Qdrant");
-  await qdrant.ensureCollection();
+  await runBoundaryEffect(qdrant.ensureCollection());
   let indexed = 0;
   for (const { id: libraryId, content_entities: entity } of library) {
     const { id, type, external_id, metadata } = entity;
@@ -49,29 +50,35 @@ async function main() {
       contentEntityId: id,
     });
     if (!chunks.length) {
-      const row = await storage.contentBodies.hydrateBodies(
-        { id, type, ...(metadata as Record<string, unknown>) },
-        { html: true, transcripts: true },
+      const row = await runBoundaryEffect(
+        storage.contentBodies.hydrateBodiesEffect(
+          { id, type, ...(metadata as Record<string, unknown>) },
+          { html: true, transcripts: true },
+        ),
       );
-      const selectorChunks = await buildCanonicalChunkSpecsForIndexing({
-        deps,
-        contentEntityId: id,
-        contentType: type,
-        externalId: external_id,
-        row,
-        userId,
-      });
+      const selectorChunks = await runBoundaryEffect(
+        buildCanonicalChunkSpecsForIndexing({
+          deps,
+          contentEntityId: id,
+          contentType: type,
+          externalId: external_id,
+          row,
+          userId,
+        }),
+      );
       if (!selectorChunks.length) continue;
       // Preserve the seeded reader anchors and enqueue no AI jobs.
-      await persistSelectorChunks({
-        deps,
-        userId,
-        parentContentEntityId: id,
-        parentLibraryId: libraryId,
-        parentContentType: type,
-        skipStaleCleanup: true,
-        selectorChunks,
-      });
+      await runBoundaryEffect(
+        persistSelectorChunks({
+          deps,
+          userId,
+          parentContentEntityId: id,
+          parentLibraryId: libraryId,
+          parentContentType: type,
+          skipStaleCleanup: true,
+          selectorChunks,
+        }),
+      );
       chunks = await storage.search.getSearchChunks({
         contentEntityId: id,
       });
@@ -85,10 +92,12 @@ async function main() {
       if (queueError) throw queueError;
       if (queue.revision === queue.indexed_revision) continue;
     }
-    await deps.searchWorkflow.syncSearchContentChunks({
-      entityId: id,
-      chunks,
-    });
+    await runBoundaryEffect(
+      deps.searchWorkflow.syncSearchContentChunks({
+        entityId: id,
+        chunks,
+      }),
+    );
     indexed++;
   }
   console.log(`Indexed ${indexed} local landing demo items`);

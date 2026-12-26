@@ -53,9 +53,8 @@ function assertInstallsLauncherBeforeUse(
     pinnedPnpmVersion,
     `${label} (${railpackPath}) must pin packages.pnpm to ${pinnedPnpmVersion} so isolated builds can install server/launcher`,
   );
-  assert.equal(
-    typeof buildCommand,
-    "string",
+  assert.ok(
+    typeof buildCommand === "string",
     `${label} must define buildCommand to install server/launcher`,
   );
   const installIndex = buildCommand.indexOf(INSTALL_LAUNCHER_CMD);
@@ -211,6 +210,9 @@ test("isolated staged Railway service fails without launcher install and runs af
         name: "memex-railway-rest",
         private: true,
         type: "module",
+        // Without it, Corepack runs the newest pnpm that this machine used,
+        // and the launcher package refuses another version than its own.
+        packageManager: launcherPackage.packageManager,
         engines: { node: ">=24 <25" },
       },
       null,

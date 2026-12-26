@@ -14,8 +14,9 @@ replaces the UI interaction under test.
 - Expected titles, bodies, identities, metadata and search results come from a
   recorded real response, a real public web page or text that the app showed.
   Never invent them.
-- The backend under test does not call external APIs. It answers from
-  recordings, as [External APIs](testing.md#external-apis) says. A test still
+- The backend under test does not call external APIs, except in the
+  [daily suite](#the-daily-black-box-suite). It answers from recordings, as
+  [External APIs](testing.md#external-apis) says. A test still
   opens a real public web page in its browser when the workflow needs one.
 - A missing recording or an unavailable page is a failure. Never invent a
   response, and never change an expectation to match invented data.
@@ -33,7 +34,8 @@ replaces the UI interaction under test.
   with `db:reset`, `db:start`, `db:stop` or a bare `pnpm dev`.
 - Never stop, restart, `--refresh` or destroy a namespace you did not start.
   One agent per namespace and per extension profile.
-- Only a recording session needs provider keys. They reach a namespace only through
+- Only a recording session and the [daily suite](#the-daily-black-box-suite)
+  need provider keys. They reach a namespace only through
   `.cache/e2e/<ns>/provider-keys.env`. Never print, echo or commit a key;
   check a key by prefix or hash only.
 - Nothing resets the database. Isolation comes from a fresh account per test
@@ -108,3 +110,29 @@ transient provider failure. Fix the root cause, rerun the case, then rerun its
 feature folder. Do not retry blindly, bypass the UI, reset state speculatively
 or weaken an assertion without proving the old one was wrong. A product fix
 follows the bug-fix gate and is reported separately.
+
+## The daily black box suite
+
+`black-box-schedule.yml` runs the full suite each day on `main`, and on
+request. It is not a check of a pull request or of the merge queue. The project
+owns this workflow. `black-box-suite.yml` of the template is not used, because
+it has no Memex backend.
+
+Each group of `scripts/ci/black-box-groups.mjs` is one GitHub job with a test
+backend of its own. `scripts/ci/run-black-box.mjs <group>` runs a group, also on
+your computer. The `backend` group runs the backend tests that pull requests
+leave out because they need a key. The same file lists what the suite leaves
+out, and the report repeats that list.
+
+- **Key:** the secret `E2E_STRIPE_SECRET_KEY` (test mode) goes only to runs on
+  `main`. A manual run on another branch has no key, so the scenarios that need
+  it fail. Before the upload, a key in a text report is replaced by `[key]`.
+  Any other file with a key is deleted, and the group fails. The `backend`
+  group also needs the Stripe command line tool: its backend gets the webhook
+  secret of `stripe listen`.
+- **Cost:** no call to an AI provider. The
+  [fake OpenRouter](testing.md#external-apis) answers in each backend.
+- **Result:** the last jobs join the reports. They fail when a test failed, a
+  group has no report, or a scenario file did not run. A failed full run opens
+  or updates one issue with the label `black-box-failure`, and the next passed
+  run closes it. A manual run of one group reports only in its own summary.

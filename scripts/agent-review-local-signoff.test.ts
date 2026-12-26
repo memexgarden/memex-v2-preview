@@ -121,6 +121,33 @@ test("plan trusts only an unedited sign-off of a maintainer for this head, merge
   assert.equal(unpack<{ head: string }>(scriptFinding.earlier).head, repo.base);
 });
 
+test("plan starts no model for a pull request from a fork, and accepts the sign-off of a maintainer", async (context) => {
+  const repo = await repository(context);
+  const plan = async (comments: unknown[], headRepository?: string) =>
+    (
+      await run({
+        repo,
+        command: "plan",
+        action: "synchronize",
+        title: TITLE,
+        body: BODY,
+        ...(headRepository && { headRepository }),
+        answers: {
+          [`GET ${COMMENTS}`]: comments,
+          [`GET ${LINE_COMMENTS}`]: [],
+          [`GET repos/${REPOSITORY}/compare/${repo.base}...${repo.head}?per_page=1`]:
+            { merge_base_commit: { sha: repo.base } },
+        },
+      })
+    ).outputs.mode;
+
+  assert.equal(await plan([]), "review");
+  assert.equal(await plan([], "contributor/project"), "fork");
+  const stale = signOff(repo, { head: repo.base });
+  assert.equal(await plan([stale], "contributor/project"), "fork");
+  assert.equal(await plan([signOff(repo)], "contributor/project"), "local");
+});
+
 test("verdict of a sign-off runs only the checks of the scripts", async (context) => {
   const repo = await repository(context);
   const verdict = (head: string) =>

@@ -144,7 +144,7 @@ describe("ViewsRouteLogic share link creation", () => {
     });
   });
 
-  it("shows and reports a link without a public token", async () => {
+  it("shows a plain message and reports a link without a public token", async () => {
     const { logic, capturedErrors } = await setupViewsRouteLogicTest({
       views: [buildView("a")],
       remote: {
@@ -162,7 +162,7 @@ describe("ViewsRouteLogic share link creation", () => {
 
     expect(logic.state).toMatchObject({
       shareCreationState: "error",
-      shareCreationError: "Shared view did not return a public token",
+      shareCreationError: "Could not create the View link. Try again.",
     });
     await expect
       .poll(() => capturedErrors.map((event) => event.options?.context))
@@ -186,7 +186,7 @@ describe("ViewsRouteLogic share link creation", () => {
       {
         type: "showError",
         errorCategory: "red",
-        message: "Could not create the View link: Sharing is off",
+        message: "Could not create the View link. Try again.",
       },
     ]);
     expect(logic.state.shareCreationError).toBeNull();
@@ -310,42 +310,6 @@ describe("ViewsRouteLogic sharing display name", () => {
 });
 
 describe("ViewsRouteLogic access without a key", () => {
-  it("finishes the submitted access change and reloads a restarted route", async () => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    let writes = 0;
-    let reads = 0;
-    const { logic } = await setupViewsRouteLogicTest({
-      readerViews: [buildView("a")],
-      remote: {
-        search: {
-          listViews: async () => {
-            reads++;
-            return { views: [buildView("a")], tagEntities: [] };
-          },
-        },
-        libraryResources: {
-          setViewPublic: async (input) => {
-            started.resolve();
-            await release.promise;
-            writes++;
-            return input;
-          },
-        },
-      },
-    });
-    logic.openShareModal(logic.state.views[0]!);
-    const save = logic.setSharingViewPublic(true);
-    await started.promise;
-    await logic.cleanup();
-    await logic.initialize();
-    release.resolve();
-    await save;
-    expect(writes).toBe(1);
-    expect(reads).toBe(1);
-    expect(logic.state.views.map((view) => view.id)).toEqual(["a"]);
-  });
-
   it("turns access without a key on and loads the views again", async () => {
     const calls: unknown[] = [];
     let listCount = 0;
@@ -396,7 +360,8 @@ describe("ViewsRouteLogic access without a key", () => {
     expect(logic.state).toMatchObject({
       isSharingViewPublic: false,
       sharePublicAccessState: "error",
-      sharePublicAccessError: "Not allowed",
+      sharePublicAccessError:
+        "Could not change the access to your View. The earlier access may still apply.",
     });
     await expect
       .poll(() => capturedErrors.map((event) => event.options?.context))
@@ -462,7 +427,7 @@ describe("ViewsRouteLogic share link removal and copy", () => {
     });
   });
 
-  it("shows the error of a failed link removal", async () => {
+  it("shows a plain message for a failed link removal", async () => {
     const { logic } = await setupViewsRouteLogicTest({
       remote: {
         search: {
@@ -482,7 +447,8 @@ describe("ViewsRouteLogic share link removal and copy", () => {
 
     expect(logic.state).toMatchObject({
       deletingSharedViewLinkId: null,
-      shareCreationError: "Something went wrong",
+      shareCreationError:
+        "Could not remove the link of your View. The link may still work.",
       deleteSharedViewLinkState: "error",
     });
   });

@@ -1,7 +1,6 @@
 name: Effect check
 
-# Drafts skip ci.yml. Ready pull requests and pushes to main already run
-# check:effect through ci:checks:fast.
+# Drafts without remote-babysit still need check:effect because they skip ci.yml.
 on:
   pull_request:
     types: [opened, synchronize, reopened, converted_to_draft]
@@ -16,7 +15,7 @@ concurrency:
 jobs:
   check-effect:
     name: Effect check
-    if: ${{ github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'remote-babysit') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -26,20 +25,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Set up Node, pnpm, and dependencies
+        uses: ./.github/actions/setup-ci-deps
         with:
-          version: 12.29.0
-
-      - name: Use Node.js 24.x
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "24.x"
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          save-cache: "false"
 
       - name: Check Effect use in async work
         run: pnpm run check:effect

@@ -3,7 +3,7 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import { forceKindleImportSync } from "../start-login-flow";
+import { forceKindleImportSyncEffect } from "../start-login-flow";
 import type { KindleLoginCompleteOverlayProps } from "./login-complete-overlay";
 
 const DEFAULT_SYNCS_PER_DAY = 24;
@@ -55,25 +55,23 @@ export class LoginCompleteOverlayLogic extends Logic<
     });
   }
 
-  protected async onInitialize(): Promise<void> {
-    const signal = this.signal;
-    await this.executeTask("loadStatus", () =>
+  protected onInitialize(): Promise<void> {
+    const { signal } = this;
+    return this.executeTask("loadStatus", () =>
       Effect.tryPromise({
-        try: async () => {
-          try {
-            const currentStatus =
-              await this.deps.bgModules.kindleImport.getStatus();
-            if (signal.aborted) {
-              return;
-            }
+        try: () => this.deps.bgModules.kindleImport.getStatus(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap(({ settings }) =>
+          Effect.sync(() =>
             this.setState({
-              syncsPerDay:
-                currentStatus.settings?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY,
-            });
-          } catch (error) {
-            if (signal.aborted) {
-              return;
-            }
+              syncsPerDay: settings?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY,
+            }),
+          ),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             this.deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -86,11 +84,9 @@ export class LoginCompleteOverlayLogic extends Logic<
               "Failed to load Kindle sync status",
               { error },
             );
-            throw error;
-          }
-        },
-        catch: (error) => error,
-      }),
+          }),
+        ),
+      ),
     );
   }
 
@@ -121,65 +117,72 @@ export class LoginCompleteOverlayLogic extends Logic<
   };
 
   startFirstSync = (): void => {
-    void this.executeTask("startSync", async () => {
-      const { displayMode = "onboarding" } = this.currentInputs;
-      const { syncsPerDay } = this.state;
-      if (displayMode !== "popup") {
-        this.currentInputs.onClose();
-      }
-
-      await this.deps.bgModules.kindleImport
-        .updateSettings({
-          enabled: true,
-          marketplaceDomain: this.currentInputs.marketplaceDomain,
-          resume: true,
-          syncsPerDay,
-        })
-        .then(() => {
-          if (displayMode !== "popup") {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: onClose() above closes this overlay, so the owner always learns of the started sync after cleanup.
-            this.currentInputs.onFirstSyncStarted?.({
-              marketplaceDomain: this.currentInputs.marketplaceDomain,
+    if (this.state.startSyncState === "running") return;
+    const signal = this.signal;
+    const {
+      displayMode = "onboarding",
+      marketplaceDomain,
+      bridgeService,
+      onClose,
+      onFirstSyncStarted,
+    } = this.currentInputs;
+    const { syncsPerDay } = this.state;
+    void this.executeTask("startSync", () =>
+      Effect.gen({ self: this }, function* () {
+        if (displayMode !== "popup") onClose();
+        yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.kindleImport.updateSettings({
+              enabled: true,
+              marketplaceDomain,
+              resume: true,
               syncsPerDay,
-            });
-          }
-
-          return forceKindleImportSync({
-            bgModules: this.deps.bgModules,
-            bridgeService: this.currentInputs.bridgeService,
-            marketplaceDomain: this.currentInputs.marketplaceDomain,
-          });
-        })
-        .then(() => {
-          if (displayMode === "popup") {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the popup closes itself as the last step of the sync that the user started.
-            this.deps.browserWindow.close();
-          }
-        })
-        .catch((error) => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: onClose() above can close this overlay, and the failed sync start of the user is still reported.
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "kindle-import:start-first-sync",
-              errorClass: "yellow",
-            },
-          });
-          if (displayMode !== "popup") {
-            toastManager.add({
-              title: "Could not start the first Kindle sync",
-              description: error instanceof Error ? error.message : undefined,
-              type: "error",
-            });
-          }
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: onClose() above can close this overlay, and the failed sync start of the user is still logged.
-          this.deps.services.logger.error(
-            "First Kindle sync could not be started",
-            { error },
-          );
-          throw error;
+            }),
+          catch: (error) => error,
         });
-    });
+        if (displayMode !== "popup")
+          yield* Effect.try({
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the overlay closes before the owner records the submitted sync.
+            try: () => onFirstSyncStarted?.({ marketplaceDomain, syncsPerDay }),
+            catch: (error) => error,
+          });
+        yield* forceKindleImportSyncEffect({
+          bgModules: this.deps.bgModules,
+          bridgeService,
+          marketplaceDomain,
+        });
+        if (!signal.aborted && displayMode === "popup")
+          this.deps.browserWindow.close();
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.reportFirstSyncFailure(error, displayMode)),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
+
+  private reportFirstSyncFailure(
+    error: unknown,
+    displayMode: KindleLoginCompleteOverlayProps["displayMode"],
+  ): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "kindle-import:start-first-sync",
+        errorClass: "yellow",
+      },
+    });
+    if (displayMode !== "popup") {
+      toastManager.add({
+        title: "Could not start the first Kindle sync",
+        description: error instanceof Error ? error.message : undefined,
+        type: "error",
+      });
+    }
+    this.deps.services.logger.error("First Kindle sync could not be started", {
+      error,
+    });
+  }
 }

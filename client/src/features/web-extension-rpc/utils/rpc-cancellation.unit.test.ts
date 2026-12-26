@@ -16,6 +16,7 @@ import { ThreadHistoryPlugin } from "@/features/ai-chat/ui/thread-history-plugin
 import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
 import { setupStorage } from "@/features/core/live/storage";
@@ -83,6 +84,7 @@ interface CapturedRequest {
   table:
     | "content_entities_relationships"
     | "content_entities"
+    | "get_accessible_chat_thread_with_references"
     | "list_chat_thread_history";
   url: URL;
   body: string | undefined;
@@ -129,6 +131,7 @@ function createControlledPostgrestFetch() {
     if (
       table !== "content_entities_relationships" &&
       table !== "content_entities" &&
+      table !== "get_accessible_chat_thread_with_references" &&
       table !== "list_chat_thread_history"
     ) {
       return Promise.reject(
@@ -306,7 +309,13 @@ function setupHarness(mode: "direct" | "extension" = "direct") {
     storage: setupStorage({ database: createDatabaseService(db) }),
     ...rpc,
   };
-  const pageInteractions = createPageInteractionsBackground(deps);
+  const pageInteractions = createPageInteractionsBackground({
+    ...deps,
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
+  });
   const aiChat = new AgentChatBackgroundLogic({
     ...deps,
     preferencesStorage: new AgentChatPreferencesStorage({
@@ -345,7 +354,8 @@ function setupHarness(mode: "direct" | "extension" = "direct") {
           contentEntityId,
         });
 
-  return { postgrest, pageInteractions, rpcClient, call, chromePorts };
+  const { auth } = services;
+  return { auth, postgrest, pageInteractions, rpcClient, call, chromePorts };
 }
 
 function expectRelationshipRead(req: CapturedRequest, entityId: string) {
@@ -536,5 +546,37 @@ describe("aiChat.getThreads cancellation", () => {
     expect(next.map((r) => r.signal?.aborted)).toEqual([true, true]);
     expect(history.state.loadError).toBeNull();
     expect(postgrest.requests).toHaveLength(5);
+  });
+});
+
+describe("aiChat.getThread cancellation", () => {
+  it("starts no citation lookup when the reader leaves during the thread query", async () => {
+    const { auth, postgrest, rpcClient } = setupHarness();
+    vi.spyOn(auth, "getCurrentUser").mockResolvedValue({
+      uid: WEB.entityId,
+      isAnonymous: false,
+      email: null,
+      displayName: null,
+      photoURL: null,
+      created_at: null,
+    });
+    const reader = new AbortController();
+    const reading = rpcClient.aiChat.getThread(WEB.entityId, {
+      signal: reader.signal,
+    });
+    const threadRead = await postgrest.nextRequest();
+    expect(threadRead.table).toBe("get_accessible_chat_thread_with_references");
+
+    reader.abort();
+    await expectAbort(reading);
+    expect(threadRead.signal?.aborted).toBe(true);
+    const parts = [{ type: "text", text: `{{content:${PDF.entityId}}}` }];
+    const messages = [{ role: "assistant", content: { parts } }];
+    threadRead.respondJson([
+      { payload: { id: WEB.entityId, type: "chatThread", messages } },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(postgrest.requests).toHaveLength(1);
   });
 });

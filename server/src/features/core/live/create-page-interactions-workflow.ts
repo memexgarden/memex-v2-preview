@@ -21,11 +21,13 @@ import {
   loadContentProcessingRequest,
   markContentProcessingPipelineCompleted,
   markContentProcessingStageCompleted,
+  markContentProcessingStageFailed,
   markContentProcessingStageFailedAndContinue,
   markContentProcessingStageRunning,
   markContentProcessingStageSkipped,
   patchContentProcessingResult,
 } from "~/features/content-processing/utils/processing-requests";
+import { endOldContentProcessingRequests } from "~/features/content-processing/utils/end-old-requests";
 import { waitForContentProcessingStage } from "~/features/content-processing/utils/wait-for-content-processing-stage";
 import {
   createContentProcessingRequest,
@@ -124,11 +126,13 @@ export function createPageInteractionsWorkflow({
     contentProcessing: {
       createContentProcessingRequest,
       createQueuedContentProcessingChild,
+      endOldContentProcessingRequests,
       failCurrentContentProcessingStage,
       findActiveContentProcessingRequestForContentEntity,
       loadContentProcessingRequest,
       markContentProcessingPipelineCompleted,
       markContentProcessingStageCompleted,
+      markContentProcessingStageFailed,
       markContentProcessingStageFailedAndContinue,
       markContentProcessingStageRunning,
       markContentProcessingStageSkipped,
@@ -180,8 +184,6 @@ export function createPageInteractionsWorkflow({
           ...input,
           deps: { storage, userId: input.userId },
         }),
-      completeStage: (input) =>
-        markContentProcessingStageCompleted({ ...input, deps }),
     }),
     enrichment: new SaveContentEnrichmentLogic({
       logger: services.logger,
@@ -210,6 +212,9 @@ export function createPageInteractionsWorkflow({
       },
       failCurrentStage: (input) =>
         failCurrentContentProcessingStage({ ...input, deps }),
+      hasFailedIndexing: async (requestId) =>
+        (await loadContentProcessingRequest({ deps, requestId }))
+          ?.indexing_status === "failed",
       isPendingError: (error) => error instanceof ContentProcessingPendingError,
     }),
     urlSave: new BuildSavePayloadFromUrlInputLogic(deps),

@@ -1,9 +1,12 @@
+import { Effect } from "effect";
 import type { McpAppConnection } from "@/features/auth/types";
 import type {
   ComposerAttachment,
   ComposerContext,
   ComposerServiceInterface,
 } from "../types";
+
+const RESPONSE_TIMEOUT_MS = 30_000;
 
 interface McpAppComposerServiceDeps {
   connection: McpAppConnection;
@@ -15,57 +18,58 @@ export class McpAppComposerService implements ComposerServiceInterface {
   private request(
     method: "getContext" | "updateContext",
     content?: ComposerAttachment[],
-  ): Promise<ComposerContext> {
-    return new Promise((resolve, reject) => {
+  ): Effect.Effect<ComposerContext, unknown> {
+    const { parentOrigin, nonce } = this.deps.connection;
+    return Effect.callback<ComposerContext, unknown>((resume) => {
       const id = crypto.randomUUID();
-      const cleanup = () => {
-        window.clearTimeout(timeout);
-        window.removeEventListener("message", handleMessage);
-      };
       const handleMessage = (event: MessageEvent) => {
         if (
           event.source !== window.parent ||
-          event.origin !== this.deps.connection.parentOrigin ||
+          event.origin !== parentOrigin ||
           event.data?.type !== "MEMEX_MCP_COMPOSER_RESPONSE" ||
-          event.data?.nonce !== this.deps.connection.nonce ||
+          event.data?.nonce !== nonce ||
           event.data?.id !== id
         ) {
           return;
         }
-        cleanup();
-        if (event.data.error) {
-          reject(new Error(event.data.error));
-        } else {
-          resolve(event.data.result);
-        }
-      };
-      const timeout = window.setTimeout(() => {
-        cleanup();
-        reject(
-          new Error(
-            "The composer did not respond. Reopen Memex and try again.",
-          ),
+        stopListening();
+        resume(
+          event.data.error
+            ? Effect.fail(new Error(event.data.error))
+            : Effect.succeed(event.data.result),
         );
-      }, 30000);
+      };
+      const stopListening = () =>
+        window.removeEventListener("message", handleMessage);
       window.addEventListener("message", handleMessage);
-      window.parent.postMessage(
-        {
-          type: "MEMEX_MCP_COMPOSER_REQUEST",
-          nonce: this.deps.connection.nonce,
-          id,
-          method,
-          content,
-        },
-        this.deps.connection.parentOrigin,
-      );
-    });
+      try {
+        window.parent.postMessage(
+          { type: "MEMEX_MCP_COMPOSER_REQUEST", nonce, id, method, content },
+          parentOrigin,
+        );
+      } catch (error) {
+        stopListening();
+        resume(Effect.fail(error));
+      }
+      return Effect.sync(stopListening);
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: RESPONSE_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(
+            new Error(
+              "The composer did not respond. Reopen Memex and try again.",
+            ),
+          ),
+      }),
+    );
   }
 
-  getContext(): Promise<ComposerContext> {
+  getContext(): Effect.Effect<ComposerContext, unknown> {
     return this.request("getContext");
   }
 
-  async updateContext(content: ComposerAttachment[]): Promise<void> {
-    await this.request("updateContext", content);
+  updateContext(content: ComposerAttachment[]): Effect.Effect<void, unknown> {
+    return Effect.asVoid(this.request("updateContext", content));
   }
 }

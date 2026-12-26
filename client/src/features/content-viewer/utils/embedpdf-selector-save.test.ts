@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { type PdfErrorReason, Task, TaskStage } from "@embedpdf/models";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -19,6 +20,7 @@ import {
 } from "./test-fixtures/embedpdf-fakes";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -198,6 +200,28 @@ describe("saving a painted annotation", () => {
       { context: "pdf-viewer:upload-image", errorClass: "red" },
     ]);
     expect(emitted.map((event) => event.type)).toEqual(["showError"]);
+  });
+
+  it("stops the image of a rectangle that takes too long", async () => {
+    vi.useFakeTimers();
+    const image = new Task<Blob, PdfErrorReason>();
+    const { context, state } = createReaderContext();
+    const saving = saveEmbedPdfPaintedAnnotationSelector({
+      annotation: rectangleAnnotation(),
+      render: {
+        forDocument: () => ({ renderPageRect: () => image }),
+      } as unknown as RenderCapability,
+      documentId: DOCUMENT_ID,
+      context,
+      resolvedDocument: createResolvedDocument(),
+    });
+    const failure = expect(saving).rejects.toThrow(
+      "Failed to render PDF rectangle image",
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    await failure;
+    expect(image.state.stage).toBe(TaskStage.Aborted);
+    expect(state.contentEntities).toEqual({});
   });
 
   it("removes the optimistic rectangle when the selector is not saved", async () => {

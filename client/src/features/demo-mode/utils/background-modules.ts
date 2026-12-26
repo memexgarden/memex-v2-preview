@@ -1,4 +1,5 @@
-import { previewSearch, type PreviewLibrary } from "./preview-search";
+import type { PreviewLibrary } from "../types";
+import { previewSearch } from "./preview-search";
 import {
   LANDING_DEMO_ACCOUNT_EMAIL,
   LOCAL_LANDING_DEMO_OWNER_USER_ID,
@@ -117,6 +118,7 @@ export function createDemoBackgroundModules(params: {
         preview
           ? createDemoUserDoc(demoMode)
           : getDemoUserDoc({ modules, demoMode }),
+      checkStoredSession: async () => {},
       refreshCurrentUser: async () =>
         preview
           ? createDemoUserDoc(demoMode)

@@ -1,5 +1,5 @@
-import { getEnv, isEmulator } from "../../core/utils/env";
-import jwt from "jsonwebtoken";
+import { Effect } from "effect";
+import { isEmulator } from "../../core/utils/env";
 import { UserDoc } from "@app/common/features/users/types";
 import {
   SPECIAL_TAG_TYPES,
@@ -14,17 +14,22 @@ import {
 } from "../../core/types";
 import type { User } from "@supabase/supabase-js";
 import { getPublicAssetUrl } from "~/features/core/utils/image-url";
-import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { InitializeUserInput } from "../types";
 import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
+import {
+  generateOptionalFeaturebaseJWT,
+  normalizeDisplayName,
+  registerFeaturebaseContact,
+  runXProfileSetup,
+  trackSupplementalSignupTask,
+} from "./signup-follow-up";
 
 const ROOT_FOLDER_NAME = "Root";
 const AVATAR_ASSET_BASE_PATH = "images/avatars/memex";
 
-function normalizeDisplayName(name?: string | null): string | null {
-  const trimmedName = typeof name === "string" ? name.trim() : "";
-  return trimmedName.length > 0 ? trimmedName : null;
-}
+const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 const getDefaultEntitlements = (now: number): UserDoc["entitlements"] => ({
   createdAt: now,
@@ -57,142 +62,40 @@ function normalizeRemoteAvatarUrl(value: string | null): string | null {
   }
 }
 
-async function storeRemoteSignupAvatar(params: {
+function storeRemoteSignupAvatar(params: {
   service: BackendServicesModules["auth"];
   storage: BackendStorageModules["auth"];
   runtimeConfig: BackendServicesModules["runtimeConfig"];
   userId: string;
   picture: string | null;
-}): Promise<string | null> {
+}): Effect.Effect<string | null, unknown> {
   const remoteAvatarUrl = normalizeRemoteAvatarUrl(params.picture);
   if (!remoteAvatarUrl) {
-    return null;
+    return Effect.succeed(null);
   }
 
-  const { bytes, contentType } =
-    await params.service.fetchSignupAvatar(remoteAvatarUrl);
+  return Effect.gen(function* () {
+    const { bytes, contentType } =
+      yield* params.service.fetchSignupAvatar(remoteAvatarUrl);
 
-  const assetPath = `${AVATAR_ASSET_BASE_PATH}/${params.userId}/avatar`;
-  await params.storage.uploadSignupAvatar({
-    assetPath,
-    bytes,
-    contentType,
-  });
-
-  return getPublicAssetUrl(
-    {
-      path: assetPath,
-      profile: "original",
-    },
-    params.runtimeConfig,
-  );
-}
-
-function trackSupplementalSignupTask(params: {
-  backgroundTaskTracker?: BackgroundFunctionTaskTracker;
-  promise: Promise<unknown>;
-  contextLabel: string;
-  payload?: Record<string, unknown>;
-}): void {
-  params.backgroundTaskTracker?.track({
-    functionName: "initialize-user",
-    contextLabel: params.contextLabel,
-    promise: params.promise,
-    payload: params.payload,
-  });
-
-  if (!params.backgroundTaskTracker) {
-    void params.promise.catch((error) => {
-      console.error("Failed to set up X profile data:", error);
+    const assetPath = `${AVATAR_ASSET_BASE_PATH}/${params.userId}/avatar`;
+    yield* params.storage.uploadSignupAvatar({
+      assetPath,
+      bytes,
+      contentType,
     });
-  }
-}
 
-/**
- * Creates the new user's Featurebase contact, subscribed to the changelog,
- * so the help chat and changelog emails know them before they open the chat.
- * A failure goes to Sentry and leaves `featurebaseSignedUp` false, which
- * marks the user for a later backfill.
- */
-async function registerFeaturebaseContact(params: {
-  services: BackendServicesModules;
-  storage: BackendStorageModules;
-  userId: string;
-  email: string;
-  name: string | null;
-  picture: string | null;
-}): Promise<void> {
-  try {
-    await params.services.featurebase.upsertContact({
-      userId: params.userId,
-      email: params.email,
-      name: params.name,
-      profilePicture: params.picture,
-      subscribedToChangelog: true,
+    return yield* Effect.try({
+      try: () =>
+        getPublicAssetUrl(
+          {
+            path: assetPath,
+            profile: "original",
+          },
+          params.runtimeConfig,
+        ),
+      catch: (error) => error,
     });
-    await params.storage.user.updateUser(params.userId, {
-      featurebaseSignedUp: true,
-    });
-  } catch (error) {
-    params.services.backendSentry.captureException(error, {
-      context: "featurebase-signup-contact",
-      extras: { userId: params.userId },
-    });
-  }
-}
-
-async function runXProfileSetup(params: {
-  userId: string;
-  xProfileSetup: InitializeUserInput["xProfileSetup"];
-  backgroundTaskTracker?: BackgroundFunctionTaskTracker;
-}): Promise<void> {
-  const { xProfileSetup } = params;
-  const shouldUseXProvider =
-    xProfileSetup?.providerId === "twitter" ||
-    xProfileSetup?.providerId === "x";
-  const providerToken = shouldUseXProvider
-    ? xProfileSetup?.providerToken?.trim()
-    : null;
-  const twitterHandle = xProfileSetup?.twitterHandle?.trim();
-  const twitterUserId = xProfileSetup?.twitterUserId?.trim();
-  if (
-    !xProfileSetup ||
-    (!providerToken && !twitterHandle && !twitterUserId && !shouldUseXProvider)
-  ) {
-    return;
-  }
-
-  const promise = xProfileSetup.apply({
-    userId: params.userId,
-    providerToken,
-    twitterHandle,
-    twitterUserId,
-    assignMemexHandleIfMissing: true,
-    assignDisplayNameIfMissing: true,
-    requireProfileIdentifier: xProfileSetup.runInline === true,
-    requireFetchedProfile:
-      xProfileSetup.runInline === true && (!!twitterHandle || !!twitterUserId),
-  });
-
-  if (xProfileSetup.runInline) {
-    await promise;
-    return;
-  }
-
-  if (shouldUseXProvider) {
-    await promise.catch((error) => {
-      console.error("Failed to set up X profile data:", error);
-    });
-    return;
-  }
-
-  trackSupplementalSignupTask({
-    backgroundTaskTracker: params.backgroundTaskTracker,
-    contextLabel: "x-profile-setup",
-    promise,
-    payload: {
-      userId: params.userId,
-    },
   });
 }
 
@@ -220,24 +123,40 @@ const isEmailAlreadyRegisteredError = (error: unknown): boolean => {
   );
 };
 
-const hasEmailAlreadyRegisteredProfile = async (
-  storage: BackendStorageModules,
-  email: string,
-  currentUserId?: string,
-): Promise<boolean> => {
-  try {
-    const existingUser = await storage.user.getUserByEmail(email);
-    return !!existingUser && existingUser.id !== currentUserId;
-  } catch {
-    return false;
-  }
+/** The text of a database error can hold the email address. The code cannot. */
+const databaseErrorCode = (error: unknown): string => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string" && /^[A-Z0-9]{5,8}$/.test(code)) return code;
+  return cause ? databaseErrorCode(cause) : "unknown";
 };
 
-async function createDefaultTagPickerStructure(
+const hasEmailAlreadyRegisteredProfile = (
+  storage: InitializeUserInput["storage"],
+  email: string,
+  currentUserId: string,
+): Effect.Effect<boolean, unknown> =>
+  storage.user
+    .getUserByEmail(email)
+    .pipe(
+      Effect.map(
+        (existingUser) => !!existingUser && existingUser.id !== currentUserId,
+      ),
+    );
+
+const wrapError = (err: unknown, context: string): Error => {
+  if (err instanceof Error) return err;
+  if (err && typeof err === "object") {
+    const e = err as Record<string, unknown>;
+    return new Error(`${context}: ${e.message || e.code || JSON.stringify(e)}`);
+  }
+  return new Error(`${context}: ${String(err)}`);
+};
+
+function createDefaultTagPickerStructure(
   authStorage: BackendStorageModules["auth"],
   userId: string,
   now: number,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const nowIso = new Date(now).toISOString();
   const rootFolderId = generateUUID();
   const specialTagRows = SPECIAL_TAG_TYPES.map((specialType) => ({
@@ -249,7 +168,7 @@ async function createDefaultTagPickerStructure(
     updated_at: nowIso,
   }));
 
-  await authStorage.createDefaultTagPickerStructure({
+  return authStorage.createDefaultTagPickerStructure({
     tags: specialTagRows,
     folders: [
       {
@@ -269,211 +188,190 @@ async function createDefaultTagPickerStructure(
   });
 }
 
-export async function initializeUser(
-  input: InitializeUserInput,
-): Promise<User> {
-  const {
-    storage,
-    services,
-    email,
-    userId,
-    now,
-    name,
-    picture,
-    password,
-    likelyTimeZone,
-    likelyTimeZoneSource,
-    signupIpAddress,
-    signupIpAddressSource,
-    isClaimablePlaceholder,
-    xProfileSetup,
-    backgroundTaskTracker,
-  } = input;
-  let user: User;
-
-  const wrapError = (err: unknown, context: string): Error => {
-    if (err instanceof Error) return err;
-    if (err && typeof err === "object") {
-      const e = err as Record<string, unknown>;
-      return new Error(
-        `${context}: ${e.message || e.code || JSON.stringify(e)}`,
+function createAuthUser({
+  services,
+  email,
+  name,
+  picture,
+  password,
+}: InitializeUserInput): Effect.Effect<User, unknown> {
+  return Effect.gen(function* () {
+    const { user, error } = yield* attempt(() =>
+      services.authAdmin.createUser({
+        email,
+        emailConfirm: true,
+        userMetadata: {
+          full_name: name,
+          avatar_url: picture,
+        },
+        password,
+      }),
+    );
+    if (error) {
+      console.error("Failed to create user", error);
+      return yield* Effect.fail(
+        isEmailAlreadyRegisteredError(error)
+          ? new Error("This email address has already been registered.")
+          : wrapError(error, "createUser failed"),
       );
     }
-    return new Error(`${context}: ${String(err)}`);
-  };
+    if (!user) return yield* Effect.fail(new Error("Creation failed"));
+    return user;
+  });
+}
 
-  try {
+function findAuthUser({
+  services,
+  email,
+  userId,
+}: InitializeUserInput): Effect.Effect<User | null, unknown> {
+  return Effect.gen(function* () {
     if (userId) {
-      const { user: existingAuthUser, error } =
-        await services.authAdmin.getUserById(userId);
-      if (error) throw wrapError(error, "getUserById failed");
-      if (!existingAuthUser) throw new Error("User not found");
-      user = existingAuthUser;
-    } else {
-      // The auth admin API doesn't have a direct "getUserByEmail" for admin in the same way,
-      // but we can list users or just try to create/get
-      const { users, error } = await services.authAdmin.listUsers();
-      if (error) throw wrapError(error, "listUsers failed");
-      const foundUser = users.find((u) => u.email === email);
-      if (!foundUser) throw new Error("auth/user-not-found");
-      user = foundUser;
-    }
-
-    const metadata = user.user_metadata ?? {};
-    if (
-      (name && metadata.full_name !== name) ||
-      (picture && metadata.avatar_url !== picture)
-    ) {
-      const { user: updatedAuthUser, error } =
-        await services.authAdmin.updateUserById(user.id, {
-          user_metadata: {
-            ...metadata,
-            full_name: name ?? metadata.full_name,
-            avatar_url: picture ?? metadata.avatar_url,
-          },
-        });
-      if (error) throw wrapError(error, "updateUserById failed");
-      if (!updatedAuthUser) throw new Error("Update failed");
-      user = updatedAuthUser;
-    }
-  } catch (error) {
-    if (!userId && (error as Error).message === "auth/user-not-found") {
-      const { user: createdAuthUser, error: createError } =
-        await services.authAdmin.createUser({
-          email,
-          emailConfirm: true,
-          userMetadata: {
-            full_name: name,
-            avatar_url: picture,
-          },
-          password,
-        });
-      if (createError) {
-        console.error("Failed to create user", createError);
-        if (isEmailAlreadyRegisteredError(createError)) {
-          throw new Error("This email address has already been registered.");
-        }
-        throw wrapError(createError, "createUser failed");
-      }
-      if (!createdAuthUser) throw new Error("Creation failed");
-      user = createdAuthUser;
-    } else {
-      console.error("Failed to get or create user", error);
-      throw error instanceof Error
-        ? error
-        : wrapError(error, "Auth operation failed");
-    }
-  }
-
-  const finalUserId = user.id;
-  const metadata = user.user_metadata ?? {};
-  const finalName = normalizeDisplayName(
-    name ?? metadata.full_name ?? metadata.name,
-  );
-  const remoteFinalPicture =
-    picture ?? metadata.avatar_url ?? metadata.picture ?? null;
-  let finalPicture = remoteFinalPicture;
-
-  let existingUser;
-  try {
-    existingUser = await storage.user.getUser(finalUserId);
-  } catch (getUserError) {
-    console.error("Failed to get user:", getUserError);
-    throw getUserError;
-  }
-
-  if (!existingUser) {
-    try {
-      finalPicture =
-        (await storeRemoteSignupAvatar({
-          service: services.auth,
-          storage: storage.auth,
-          runtimeConfig: services.runtimeConfig,
-          userId: finalUserId,
-          picture: remoteFinalPicture,
-        })) ?? remoteFinalPicture;
-    } catch (avatarError) {
-      console.error(
-        "Failed to store signup avatar; using provider avatar URL:",
-        avatarError,
+      const { user, error } = yield* attempt(() =>
+        services.authAdmin.getUserById(userId),
       );
+      if (error)
+        return yield* Effect.fail(wrapError(error, "getUserById failed"));
+      if (!user) return yield* Effect.fail(new Error("User not found"));
+      return user;
     }
+    // The auth admin API doesn't have a direct "getUserByEmail" for admin in the same way,
+    // but we can list users or just try to create/get
+    const { users, error } = yield* attempt(() =>
+      services.authAdmin.listUsers(),
+    );
+    if (error) return yield* Effect.fail(wrapError(error, "listUsers failed"));
+    return users.find((u) => u.email === email) ?? null;
+  });
+}
+
+function updateAuthUserMetadata(
+  user: User,
+  { services, name, picture }: InitializeUserInput,
+): Effect.Effect<User, unknown> {
+  const metadata = user.user_metadata ?? {};
+  if (
+    !(name && metadata.full_name !== name) &&
+    !(picture && metadata.avatar_url !== picture)
+  ) {
+    return Effect.succeed(user);
+  }
+  return Effect.gen(function* () {
+    const { user: updatedAuthUser, error } = yield* attempt(() =>
+      services.authAdmin.updateUserById(user.id, {
+        user_metadata: {
+          ...metadata,
+          full_name: name ?? metadata.full_name,
+          avatar_url: picture ?? metadata.avatar_url,
+        },
+      }),
+    );
+    if (error)
+      return yield* Effect.fail(wrapError(error, "updateUserById failed"));
+    if (!updatedAuthUser) return yield* Effect.fail(new Error("Update failed"));
+    return updatedAuthUser;
+  });
+}
+
+function findOrCreateAuthUser(
+  input: InitializeUserInput,
+): Effect.Effect<User, unknown> {
+  return Effect.gen(function* () {
+    const existingAuthUser = yield* findAuthUser(input).pipe(
+      Effect.flatMap((user) =>
+        user ? updateAuthUserMetadata(user, input) : Effect.succeed(null),
+      ),
+      Effect.catch((error) => {
+        console.error("Failed to get or create user", error);
+        return Effect.fail(wrapError(error, "Auth operation failed"));
+      }),
+    );
+    return existingAuthUser ?? (yield* createAuthUser(input));
+  });
+}
+
+function createProfile({
+  input,
+  userId,
+  name,
+  remotePicture,
+}: {
+  input: InitializeUserInput;
+  userId: string;
+  name: string | null;
+  remotePicture: string | null;
+}): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const { storage, services, email, now } = input;
+    const picture = yield* storeRemoteSignupAvatar({
+      service: services.auth,
+      storage: storage.auth,
+      runtimeConfig: services.runtimeConfig,
+      userId,
+      picture: remotePicture,
+    }).pipe(
+      Effect.map((storedPicture) => storedPicture ?? remotePicture),
+      Effect.catch((avatarError) => {
+        console.error(
+          "Failed to store signup avatar; using provider avatar URL:",
+          avatarError,
+        );
+        return Effect.succeed(remotePicture);
+      }),
+    );
 
     const featurebaseJwtToken = isEmulator()
       ? null
-      : generateOptionalFeaturebaseJWT(
-          finalUserId,
-          email,
-          finalName,
-          finalPicture,
-        );
+      : generateOptionalFeaturebaseJWT(userId, email, name, picture);
 
-    const defaultEntitlements = getDefaultEntitlements(now);
-    const onboardingPath = createInitialOnboardingPath({
-      now: new Date(now).toISOString(),
-      platform: "desktop",
-      userId: finalUserId,
-    });
-
-    try {
-      await storage.user.createUser({
-        id: finalUserId,
+    const isCreated = yield* attempt(() =>
+      storage.user.createUser({
+        id: userId,
         email,
-        name: finalName,
-        picture: finalPicture,
+        name,
+        picture,
         featurebaseJwtToken,
-        entitlements: defaultEntitlements,
-        onboardingPath,
-        likelyTimeZone,
-        likelyTimeZoneSource,
-        signupIpAddress,
-        signupIpAddressSource,
-        isTwitterBotPlaceholder: isClaimablePlaceholder === true,
+        entitlements: getDefaultEntitlements(now),
+        onboardingPath: createInitialOnboardingPath({
+          now: new Date(now).toISOString(),
+          platform: "desktop",
+          userId,
+        }),
+        likelyTimeZone: input.likelyTimeZone,
+        likelyTimeZoneSource: input.likelyTimeZoneSource,
+        signupIpAddress: input.signupIpAddress,
+        signupIpAddressSource: input.signupIpAddressSource,
+        isTwitterBotPlaceholder: input.isClaimablePlaceholder === true,
         now,
-      });
-
-      await createDefaultTagPickerStructure(storage.auth, finalUserId, now);
-    } catch (createUserError) {
-      const hasRegisteredProfile = await hasEmailAlreadyRegisteredProfile(
-        storage,
-        email,
-        finalUserId,
-      );
-      if (hasRegisteredProfile) {
-        throw new Error("This email address has already been registered.");
-      }
-
-      if (isEmailAlreadyRegisteredError(createUserError)) {
-        const initializedUser = await storage.user
-          .getUser(finalUserId)
-          .catch(() => null);
-        if (initializedUser) {
-          return user;
-        }
-      }
-
-      console.error(
-        "Failed during new-user initialization storage setup:",
-        createUserError,
-      );
-      throw createUserError;
-    }
+      }),
+    ).pipe(
+      Effect.andThen(
+        createDefaultTagPickerStructure(storage.auth, userId, now),
+      ),
+      Effect.as(true),
+      Effect.catch((createUserError) =>
+        recoverProfileCreation({ storage, email, userId, createUserError }),
+      ),
+    );
+    if (!isCreated) return false;
 
     // Only a server that signs Featurebase tokens uses Featurebase:
     // not the emulator, not a self-hosted server.
     if (featurebaseJwtToken != null) {
       trackSupplementalSignupTask({
-        backgroundTaskTracker,
+        backgroundTaskTracker: input.backgroundTaskTracker,
         contextLabel: "Register the new user with Featurebase",
-        payload: { userId: finalUserId },
-        promise: registerFeaturebaseContact({
-          services,
-          storage,
-          userId: finalUserId,
-          email,
-          name: finalName,
-          picture: finalPicture,
-        }),
+        payload: { userId },
+        promise: runBoundaryEffect(
+          registerFeaturebaseContact({
+            services,
+            storage,
+            userId,
+            email,
+            name,
+            picture,
+          }),
+        ),
       });
     }
 
@@ -491,13 +389,77 @@ export async function initializeUser(
     //             console.error('Failed to update Airtable user:', error)
     //         })
     // }
-  } else {
-    const profileRow = await storage.auth
+    return true;
+  });
+}
+
+/** False when a concurrent sign-up of the same user made the profile first. */
+function recoverProfileCreation({
+  storage,
+  email,
+  userId,
+  createUserError,
+}: {
+  storage: InitializeUserInput["storage"];
+  email: string;
+  userId: string;
+  createUserError: unknown;
+}): Effect.Effect<boolean, unknown> {
+  const fail = (lookupError?: unknown) => {
+    console.error("Failed during new-user initialization storage setup:", {
+      profileErrorCode: databaseErrorCode(createUserError),
+      ...(lookupError
+        ? { lookupErrorCode: databaseErrorCode(lookupError) }
+        : {}),
+    });
+    return Effect.fail(
+      new Error("Memex could not set up the account. Try again."),
+    );
+  };
+
+  return Effect.gen(function* () {
+    const isEmailTaken = yield* hasEmailAlreadyRegisteredProfile(
+      storage,
+      email,
+      userId,
+    ).pipe(Effect.catch(fail));
+    if (isEmailTaken) {
+      return yield* Effect.fail(
+        new Error("This email address has already been registered."),
+      );
+    }
+
+    if (isEmailAlreadyRegisteredError(createUserError)) {
+      const initializedUser = yield* storage.user
+        .getUserEffect(userId)
+        .pipe(Effect.catch(fail));
+      if (initializedUser) return false;
+    }
+    return yield* fail();
+  });
+}
+
+function updateExistingProfile({
+  input,
+  userId: finalUserId,
+  name: finalName,
+  picture: finalPicture,
+}: {
+  input: InitializeUserInput;
+  userId: string;
+  name: string | null;
+  picture: string | null;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { storage, email, now, isClaimablePlaceholder } = input;
+    const profileRow = yield* storage.auth
       .getUserInitializationProfile(finalUserId)
-      .catch((error) => {
-        throw wrapError(error, "Failed to inspect user entitlements");
-      });
-    const hydratedProfile = await storage.user.getUser(finalUserId);
+      .pipe(
+        Effect.mapError((error) =>
+          wrapError(error, "Failed to inspect user entitlements"),
+        ),
+      );
+    const hydratedProfile = yield* storage.user.getUserEffect(finalUserId);
 
     const updates: Partial<UserDoc> = {};
 
@@ -551,104 +513,89 @@ export async function initializeUser(
     }
 
     if (Object.keys(updates).length > 0) {
-      try {
-        await storage.user.updateUser(finalUserId, updates);
-      } catch (updateUserError) {
-        console.error(
-          "Failed during existing-user initialization update:",
-          updateUserError,
-        );
-        throw wrapError(
-          updateUserError,
-          "updateUser failed during initialization",
-        );
-      }
+      yield* attempt(() => storage.user.updateUser(finalUserId, updates)).pipe(
+        Effect.catch((updateUserError) => {
+          console.error(
+            "Failed during existing-user initialization update:",
+            updateUserError,
+          );
+          return Effect.fail(
+            wrapError(
+              updateUserError,
+              "updateUser failed during initialization",
+            ),
+          );
+        }),
+      );
     }
-  }
-
-  const initializedProfile = await storage.user.getUser(finalUserId);
-  if (!initializedProfile) {
-    throw new Error("User profile is unavailable after initialization");
-  }
-  await input.grantV1Subscriber({
-    userId: finalUserId,
-    email,
-    entitlements: initializedProfile.entitlements,
-    now,
-  });
-
-  await runXProfileSetup({
-    userId: finalUserId,
-    xProfileSetup,
-    backgroundTaskTracker,
-  });
-
-  return user;
-}
-
-function generateOptionalFeaturebaseJWT(
-  userId: string,
-  email: string,
-  name: string | null,
-  picture: string | null,
-): string | null {
-  const jwtSecret = getEnv("FEATUREBASE_JWT_SECRET").trim();
-  if (!jwtSecret) return null;
-
-  return signFeaturebaseJWT(userId, email, name, picture, jwtSecret);
-}
-
-function signFeaturebaseJWT(
-  userId: string,
-  email: string,
-  name: string | null,
-  picture: string | null,
-  jwtSecret: string,
-): string {
-  const userData = {
-    name: normalizeDisplayName(name) ?? "",
-    email,
-    userId,
-    profilePicture: picture,
-    subscribedToChangelog: true,
-  };
-
-  return jwt.sign(userData, jwtSecret, {
-    algorithm: "HS256",
   });
 }
 
-async function createUserRecords(
-  storage: BackendStorageModules,
-  userId: string,
-  email: string,
-  name: string,
-  picture: string | null,
-  now: number,
-): Promise<void> {
-  const featurebaseJwtToken = generateOptionalFeaturebaseJWT(
-    userId,
-    email,
-    name,
-    picture,
-  );
+/**
+ * Makes or updates the account of a sign-in user. An interruption waits for the
+ * end: a profile without its default tags is not repaired by a later sign-in.
+ */
+export function initializeUserEffect(
+  input: InitializeUserInput,
+): Effect.Effect<User, unknown> {
+  return Effect.gen(function* () {
+    const { storage, email, now } = input;
+    const user = yield* findOrCreateAuthUser(input);
 
-  const userData: UserDoc = {
-    id: userId,
-    email,
-    name,
-    picture,
-    featurebaseJwtToken: featurebaseJwtToken ?? "",
-    created_at: now,
-    updated_at: now,
-  };
+    const userId = user.id;
+    const metadata = user.user_metadata ?? {};
+    const name = normalizeDisplayName(
+      input.name ?? metadata.full_name ?? metadata.name,
+    );
+    const picture =
+      input.picture ?? metadata.avatar_url ?? metadata.picture ?? null;
 
-  await storage.user.createUser({
-    id: userId,
-    email,
-    name,
-    picture,
-    featurebaseJwtToken,
-    now,
-  });
+    const existingUser = yield* storage.user
+      .getUserEffect(userId)
+      .pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => console.error("Failed to get user:", error)),
+        ),
+      );
+
+    if (existingUser) {
+      yield* updateExistingProfile({ input, userId, name, picture });
+    } else {
+      const isCreated = yield* createProfile({
+        input,
+        userId,
+        name,
+        remotePicture: picture,
+      });
+      if (!isCreated) return user;
+    }
+
+    const initializedProfile = yield* storage.user.getUserEffect(userId);
+    if (!initializedProfile) {
+      return yield* Effect.fail(
+        new Error("User profile is unavailable after initialization"),
+      );
+    }
+    yield* attempt(() =>
+      input.grantV1Subscriber({
+        userId,
+        email,
+        entitlements: initializedProfile.entitlements,
+        now,
+      }),
+    );
+
+    yield* runXProfileSetup({
+      userId,
+      xProfileSetup: input.xProfileSetup,
+      backgroundTaskTracker: input.backgroundTaskTracker,
+    });
+
+    return user;
+  }).pipe(Effect.uninterruptible);
+}
+
+/** The Promise contract of the X bot, the agent sign-up and the handlers. */
+export function initializeUser(input: InitializeUserInput): Promise<User> {
+  return runBoundaryEffect(initializeUserEffect(input));
 }

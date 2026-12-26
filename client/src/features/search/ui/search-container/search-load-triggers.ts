@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
@@ -85,14 +88,17 @@ export function createSearchLoadTriggers(ctx: SearchLoadTriggersContext) {
     const pendingDashboardViewId = ctx.getPendingDashboardViewDeepLinkId();
     if (pendingDashboardViewId != null) {
       ctx.setState({ loadState: "running" });
-      const signal = ctx.getSignal();
-      void (async () => {
-        await ctx.resolveInitialDashboardView(pendingDashboardViewId);
-        if (signal.aborted) {
-          return;
-        }
-        await ctx.loadContent({ performance: "page-load" });
-      })();
+      void runSearch(
+        cacheRead(() =>
+          ctx.resolveInitialDashboardView(pendingDashboardViewId),
+        ).pipe(
+          Effect.andThen(
+            cacheRead(() => ctx.loadContent({ performance: "page-load" })),
+          ),
+        ),
+        ctx.getSignal(),
+        undefined,
+      );
     } else {
       void ctx.loadContent({ performance: "page-load" });
     }

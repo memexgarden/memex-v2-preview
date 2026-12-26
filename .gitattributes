@@ -24,6 +24,8 @@ client/src/features/icons/services/generated-icons.ts linguist-generated
 scripts/baselines/*.json linguist-generated
 # Manifest of black-box scenarios per behaviour; it grows with each scenario.
 testing/e2e/black-box-coverage.json linguist-generated
+# Real images for the upload tests.
+testing/e2e/files/*.svg linguist-generated
 # Root manifest of scripts and settings; pnpm reads it whole, so it cannot split.
 package.json linguist-generated
 # Lint configuration with one override block per area; oxlint reads one file.

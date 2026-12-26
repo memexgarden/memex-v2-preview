@@ -1,7 +1,12 @@
+import { Effect } from "effect";
 import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
+import { attemptSync } from "../../core/utils/attempt";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 
 export async function getSearchChunks(
   db: BackendDatabaseClient,
@@ -124,37 +129,21 @@ export async function getSearchChunkReferenceRows(
   }));
 }
 
-export async function getPrimarySearchChunkAnchors(
+export function getPrimarySearchChunkAnchors(
   db: BackendDatabaseClient,
   searchChunkIds: string[],
-): Promise<
-  Array<{
-    search_chunk_id: string;
-    selector_content_entity_id: string;
-  }>
+): Effect.Effect<
+  Array<{ search_chunk_id: string; selector_content_entity_id: string }>,
+  unknown
 > {
-  const { data, error } = await db
-    .from("content_search_chunk_anchors")
-    .select("search_chunk_id, selector_content_entity_id")
-    .in("search_chunk_id", searchChunkIds)
-    .eq("role", "primary");
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
-}
-
-export async function getSearchChunkIdsForEntityIds(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<string[]> {
-  if (contentEntityIds.length === 0) return [];
-  const { data, error } = await db
-    .from("content_search_chunks")
-    .select("id")
-    .in("content_entity_id", contentEntityIds);
-  if (error) throw error;
-  return (data ?? []).map((row) => row.id);
+  return readByIdsEffect(searchChunkIds, (batch, signal) =>
+    db
+      .from("content_search_chunk_anchors")
+      .select("search_chunk_id, selector_content_entity_id")
+      .in("search_chunk_id", batch)
+      .eq("role", "primary")
+      .abortSignal(signal),
+  );
 }
 
 export async function getSearchChunkIdsForSelector(
@@ -185,22 +174,23 @@ export async function getSearchChunkMetadataByIds(
   return data ?? [];
 }
 
-export async function getSearchChunkTexts(
+export function getSearchChunkTexts(
   db: BackendDatabaseClient,
   searchChunkIds: string[],
-): Promise<Array<{ id: string; text: string }>> {
-  if (searchChunkIds.length === 0) return [];
-  const { data, error } = await db
-    .from("content_search_chunks")
-    .select("id, text:chunk_text")
-    .in("id", searchChunkIds);
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    text: requireSearchChunkText(row),
-  }));
+): Effect.Effect<Array<{ id: string; text: string }>, unknown> {
+  return readByIdsEffect(searchChunkIds, (ids, signal) =>
+    db
+      .from("content_search_chunks")
+      .select("id, text:chunk_text")
+      .in("id", ids)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.flatMap((rows) =>
+      attemptSync(() =>
+        rows.map((row) => ({ id: row.id, text: requireSearchChunkText(row) })),
+      ),
+    ),
+  );
 }
 
 export async function deleteSearchChunks(
@@ -289,6 +279,40 @@ export async function cleanupStaleContentIndexRows(
   if (error) {
     throw error;
   }
+}
+
+const INDEX_SELECTOR_CONTENT_BATCH_SIZE = 100;
+
+/**
+ * Deletes the selectors that indexing made from the title and text of content.
+ * Finds them by the content ID that indexing gave them, so it works after the
+ * content and its links are gone. Content with an external ID from its source
+ * can share its selectors with content of other users, so they stay.
+ */
+export function deleteContentIndexSelectors(
+  db: BackendDatabaseClient,
+  contentIds: string[],
+): Effect.Effect<void, unknown> {
+  return Effect.forEach(
+    chunkArray(contentIds, INDEX_SELECTOR_CONTENT_BATCH_SIZE),
+    (externalIds) =>
+      writePostgrestEffect(() =>
+        db
+          .from("content_entities")
+          .delete()
+          .eq("type", "selector")
+          .is("user_id", null)
+          .in("external_id", externalIds)
+          .in("metadata->>selector_type", [
+            "text_chunk",
+            "transcript_chunk",
+            "image_description",
+            "summary",
+            "title",
+          ]),
+      ),
+    { discard: true },
+  );
 }
 
 export async function hasPriorContentIndexRows(

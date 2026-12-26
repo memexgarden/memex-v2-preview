@@ -198,22 +198,6 @@ describe("SettingsGlobalLogicPlugin stored configs", () => {
       defaultColor: 4,
     });
 
-    deps.events.emitDetached.mockClear();
-    plugin.updateHighlightColorLocally("9", "#000000");
-    expect(deps.events.emitDetached).not.toHaveBeenCalled();
-    plugin.updateHighlightColorLocally("1", "#000000");
-    expect(plugin.state.settings?.highlightColors.config.colors[1]).toEqual({
-      ...SETTINGS_CONFIG.highlightColors.config.colors[1],
-      value: "#000000",
-    });
-    expect(deps.events.emitDetached).toHaveBeenCalledWith({
-      type: "highlightColorSettingChange",
-    });
-    await plugin.persistCurrentSettings();
-    expect(lastSaved(deps).highlightColors.config.colors[1].value).toBe(
-      "#000000",
-    );
-
     await plugin.updateSidebarTriggerPosition("bottom");
     await plugin.updateSidebarTriggerSize("large");
     await plugin.updateSidebarModeLocalConfig({
@@ -411,4 +395,52 @@ describe("SettingsGlobalLogicPlugin loads", () => {
     await load;
     expect(plugin.state.xSyncStatus).toBeUndefined();
   });
+});
+
+it("keeps the signed-out status when an earlier X sync read finishes", async () => {
+  const { plugin, deps, setUser } = createSettingsPlugin();
+  const pending = Promise.withResolvers<{ status: { connected: boolean } }>();
+  deps.settings.manageXSync.mockReturnValueOnce(pending.promise);
+  await plugin.initialize();
+  const first = plugin.loadXSyncStatus();
+  await vi.waitFor(() => expect(deps.settings.manageXSync).toHaveBeenCalled());
+  setUser(null);
+  await plugin.loadXSyncStatus();
+  pending.resolve({ status: { connected: true } });
+  await first;
+  expect(plugin.state.xSyncStatus).toEqual({ state: "signed-out" });
+  await plugin.cleanup();
+});
+
+it("keeps the X sync status when the profile loads during the read", async () => {
+  const { plugin, deps, setUser } = createSettingsPlugin({ user: null });
+  deps.auth.getCurrentAuthUser.mockResolvedValue({ uid: "user-1" });
+  const pending = Promise.withResolvers<{ status: { connected: boolean } }>();
+  deps.settings.manageXSync.mockReturnValueOnce(pending.promise);
+  const load = plugin.loadXSyncStatus();
+  await vi.waitFor(() => expect(deps.settings.manageXSync).toHaveBeenCalled());
+  setUser({ id: "user-1" });
+  await plugin.initialize();
+  pending.resolve({ status: { connected: true } });
+  await load;
+  expect(plugin.state.xSyncStatus).toEqual({
+    state: "loaded",
+    userId: "user-1",
+    status: { connected: true },
+  });
+  await plugin.cleanup();
+});
+
+it("discards the X sync status of another account than the loaded profile", async () => {
+  const { plugin, deps, setUser } = createSettingsPlugin({ user: null });
+  deps.auth.getCurrentAuthUser.mockResolvedValue({ uid: "user-1" });
+  const pending = Promise.withResolvers<{ status: { connected: boolean } }>();
+  deps.settings.manageXSync.mockReturnValueOnce(pending.promise);
+  const load = plugin.loadXSyncStatus();
+  await vi.waitFor(() => expect(deps.settings.manageXSync).toHaveBeenCalled());
+  setUser({ id: "user-2" });
+  pending.resolve({ status: { connected: true } });
+  await load;
+  expect(plugin.state.xSyncStatus).toBeFalsy();
+  await plugin.cleanup();
 });

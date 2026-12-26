@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import type { ContentEntityRow } from "../../../core/utils/content-entity";
 
@@ -22,6 +23,7 @@ export type IndexContentPayload =
       preserve_stale_selector_rows?: boolean;
       skip_embeddings?: boolean;
       skipEmbeddings?: boolean;
+      summary_in_enrichment?: boolean;
     }
   | {
       table: "user_content_entities";
@@ -40,6 +42,7 @@ export type NormalizedIndexRequest = {
   processingRequestId?: string;
   preserveStaleSelectorRowsRequested: boolean;
   skipEmbeddingsRequested: boolean;
+  hasSummaryInEnrichment: boolean;
 };
 
 export type ContentEmbeddingType =
@@ -138,4 +141,4 @@ export type IndexingHandlerResult = {
 
 export type IndexingHandler = (
   context: IndexingContext,
-) => Promise<IndexingHandlerResult>;
+) => Effect.Effect<IndexingHandlerResult, unknown>;

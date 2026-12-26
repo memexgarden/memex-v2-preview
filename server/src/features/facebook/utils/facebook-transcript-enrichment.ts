@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FacebookContentEntity,
   VideoMediaEntry,
@@ -5,6 +6,7 @@ import type {
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import { getFacebookTranscriptSourceUrl } from "./facebook-assets";
 import type { FacebookContentEnrichmentCollaborators } from "./content-enrichment";
@@ -59,7 +61,7 @@ function getFacebookTranscriptSourceCandidates(
   ];
 }
 
-export async function enrichFacebookTranscript(params: {
+export function enrichFacebookTranscript(params: {
   deps: FunctionHandlerDeps;
   contentEnrichment: FacebookContentEnrichmentCollaborators;
   entityId: string;
@@ -67,41 +69,36 @@ export async function enrichFacebookTranscript(params: {
   metadata: Partial<FacebookContentEntity>;
   billingUserId?: string | null;
   processingRequestId?: string;
-}): Promise<{
+}): Effect.Effect<{
   media: FacebookContentEntity["media"];
   updated: boolean;
   errors: string[];
 }> {
-  const errors: string[] = [];
-  const targetIndex = params.media.findIndex(
+  const { deps, contentEnrichment, media } = params;
+  const targetIndex = media.findIndex(
     (item) =>
       item.type === "video" &&
       Object.keys(item.transcript ?? {}).length === 0 &&
       !isTranscriptBodyRef(item.transcript_ref) &&
       !!getFacebookTranscriptSourceUrl(item),
   );
-
-  if (targetIndex === -1) {
-    return {
-      media: params.media,
-      updated: false,
-      errors,
-    };
+  const target = media[targetIndex];
+  if (target?.type !== "video") {
+    return Effect.succeed({ media, updated: false, errors: [] });
   }
 
-  const target = params.media[targetIndex] as VideoMediaEntry;
   const transcriptSourceUrl = getFacebookTranscriptSourceUrl(target);
   // Progress media keys follow the order of video entries in stored `media`.
   const mediaKey = String(
-    params.media.slice(0, targetIndex).filter((item) => item.type === "video")
-      .length,
+    media.slice(0, targetIndex).filter((item) => item.type === "video").length,
   );
 
-  try {
-    const transcriptionResult =
-      await params.contentEnrichment.transcribeMediaUrlCandidatesWithBilling({
-        deps: params.deps,
-        transcriptionWorkflow: params.deps.mediaEnrichmentWorkflow,
+  return Effect.gen(function* () {
+    const transcription = yield* attempt(async (signal) =>
+      contentEnrichment.transcribeMediaUrlCandidatesWithBilling({
+        deps,
+        signal,
+        transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
         urls: getFacebookTranscriptSourceCandidates(target),
         speakerId: true,
         mediaDurationMs:
@@ -126,82 +123,74 @@ export async function enrichFacebookTranscript(params: {
               },
             }
           : {}),
-        mapResult: (transcription) =>
-          normalizeLocalizedTranscriptMap(mapTranscript(transcription), {
+        mapResult: (result) =>
+          normalizeLocalizedTranscriptMap(mapTranscript(result), {
             defaultLanguage: "en",
           }),
-      });
+      }),
+    );
     const transcript =
-      transcriptionResult?.status === "success"
-        ? transcriptionResult.mappedResult
-        : {};
-
-    const speakerIds =
-      Object.keys(transcript).length > 0
-        ? await params.contentEnrichment.identifyTranscriptSpeakerIds({
-            deps: params.deps,
-            context: {
-              contentType: "facebook",
-              text: params.metadata.text,
-              authorName: params.metadata.author_name,
-              authorHandle: params.metadata.author_handle,
-            },
-            transcript,
-          })
-        : null;
-
+      transcription?.status === "success" ? transcription.mappedResult : {};
     if (Object.keys(transcript).length === 0) {
-      return {
-        media: params.media,
-        updated: false,
-        errors,
-      };
+      return { media, updated: false, errors: [] };
     }
 
+    const speakerIds = yield* attempt(
+      async (signal) =>
+        contentEnrichment.identifyTranscriptSpeakerIds({
+          deps,
+          signal,
+          context: {
+            contentType: "facebook",
+            text: params.metadata.text,
+            authorName: params.metadata.author_name,
+            authorHandle: params.metadata.author_handle,
+          },
+          transcript,
+        }),
+      // This step reports its own failure. The paid transcript stays.
+    ).pipe(Effect.orElseSucceed(() => null));
+    const enriched = {
+      ...target,
+      transcript: speakerIds
+        ? ({ ...transcript, speakerIds } as VideoMediaEntry["transcript"])
+        : transcript,
+    };
     return {
-      media: params.media.map((item, index) =>
-        index === targetIndex && item.type === "video"
-          ? {
-              ...item,
-              transcript: speakerIds
-                ? ({
-                    ...transcript,
-                    speakerIds,
-                  } as VideoMediaEntry["transcript"])
-                : transcript,
-            }
-          : item,
+      media: media.map((item, index) =>
+        index === targetIndex ? enriched : item,
       ),
       updated: true,
-      errors,
+      errors: [],
     };
-  } catch (error) {
-    errors.push(
-      `Failed to transcribe Facebook video asset ${
-        target.thumbnail?.asset_id ?? transcriptSourceUrl ?? "unknown"
-      }: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    params.deps.services.logger.error(
-      "Failed to transcribe Facebook media audio",
-      { error },
-    );
-    params.contentEnrichment.reportAsyncEnrichmentIssue({
-      backendSentry: params.deps.services.backendSentry,
-      error,
-      contentType: "facebook",
-      stage: "transcribe-video",
-      entityId: params.entityId,
-      userId: params.billingUserId ?? params.deps.userId,
-      extras: {
-        videoUrl: transcriptSourceUrl,
-      },
-    });
-    return {
-      media: params.media,
-      updated: false,
-      errors,
-    };
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error(
+          "Failed to transcribe Facebook media audio",
+          { error },
+        );
+        contentEnrichment.reportAsyncEnrichmentIssue({
+          backendSentry: deps.services.backendSentry,
+          error,
+          contentType: "facebook",
+          stage: "transcribe-video",
+          entityId: params.entityId,
+          userId: params.billingUserId ?? deps.userId,
+          extras: { videoUrl: transcriptSourceUrl },
+        });
+        return {
+          media,
+          updated: false,
+          errors: [
+            `Failed to transcribe Facebook video asset ${
+              target.thumbnail?.asset_id ?? transcriptSourceUrl ?? "unknown"
+            }: ${error instanceof Error ? error.message : String(error)}`,
+          ],
+        };
+      }),
+    ),
+  );
 }
 
 export function mergeFacebookMedia(params: {

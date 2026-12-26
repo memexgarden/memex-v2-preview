@@ -1,7 +1,9 @@
+import { Effect, Exit } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
-import type { TaskName } from "@app/common/features/core/logic/logic";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { TaskQueue } from "@/features/core/utils/tasks";
 import type { FolderMemberType } from "@app/common/features/tag-picker/types";
 import type { ResourceRowMenuAction } from "@/features/core/ui/components/resource-row";
@@ -19,7 +21,7 @@ import {
   bindOp,
   createTagPickerRuntime,
   type TagPickerOperationContext,
-  type TagPickerQueues,
+  type TagPickerSaveName,
 } from "../utils/tag-picker-operation-context";
 import type {
   TagPickerLogicDependencies,
@@ -90,7 +92,6 @@ import {
   setListMode,
 } from "../utils/tag-picker-assignment-operations";
 import {
-  addTagToFavoritesTop,
   addViewToFavoritesTop,
   initiateRootFavoriteCreation,
 } from "../utils/tag-picker-favorite-operations";
@@ -165,6 +166,7 @@ import {
   toggleViewRowExpansionFromEvent,
 } from "../utils/tag-picker-row-operations";
 import { startMobileReorder } from "../utils/tag-picker-mobile-drag-operations";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { createInitialTagPickerState } from "../utils/tag-picker-initial-state";
 import {
   applyPickerInputsChange,
@@ -181,35 +183,24 @@ export class TagPickerLogic extends Logic<
   /** Prefix of the row element ids, unique per picker, for the search field's `aria-activedescendant`. */
   readonly rowElementIdPrefix = `tag-picker-${++nextTagPickerListId}`;
   /** Timers, request counters and DOM elements that the operation functions use. */
-  private readonly runtime = createTagPickerRuntime();
-  private treeMutationTaskQueue = new TaskQueue();
-  private persistenceTaskQueue = new TaskQueue();
-  // The tree mutation queue is ONLY for tree structure mutations (move, reorder, create in folder, rename, delete)
-  // Tag selection/unselection does NOT use this queue - they run sequentially but independently
-  private readonly queues: TagPickerQueues = {
-    treeMutation: {
-      run: <Result>(task: () => Promise<Result>): Promise<Result> =>
-        this.runQueuedTask(this.treeMutationTaskQueue, "mutateTree", task),
-    },
-    persistence: {
-      run: <Result>(task: () => Promise<Result>): Promise<Result> =>
-        this.runQueuedTask(this.persistenceTaskQueue, "persist", task),
-    },
-    assignment: new TaskQueue(),
-    folderMutation: new TaskQueue(),
-    preferencesSave: new TaskQueue(),
+  private readonly runtime = createTagPickerRuntime(() => this.signal);
+  private readonly saveQueues: Record<TagPickerSaveName, TaskQueue> = {
+    mutateTree: new TaskQueue(),
+    persist: new TaskQueue(),
+    assignTags: new TaskQueue(),
+    mutateFolder: new TaskQueue(),
+    savePreferences: new TaskQueue(),
   };
   /** What the operation functions in `utils/` read and write through. */
   private readonly ctx: TagPickerOperationContext = {
     deps: this.deps,
     runtime: this.runtime,
-    queues: this.queues,
     getSignal: () => this.signal,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
     getSnapshot: () => this.getRenderSnapshot(),
-    runQueuedTask: (queue, name, task) => this.runQueuedTask(queue, name, task),
+    saveInOrder: (name, save) => this.saveInOrder(name, save),
     executeTask: (name, task) => this.executeTask(name, task),
   };
 
@@ -255,7 +246,6 @@ export class TagPickerLogic extends Logic<
     expandFoldersForSelectedItems,
   );
   retryServerTagLoad = bindOp(this.ctx, retryServerTagLoad);
-  addTagToFavoritesTop = bindOp(this.ctx, addTagToFavoritesTop);
   addViewToFavoritesTop = bindOp(this.ctx, addViewToFavoritesTop);
   initiateRootFavoriteCreation = bindOp(this.ctx, initiateRootFavoriteCreation);
   setEditingTag = bindOp(this.ctx, setEditingTag);
@@ -443,23 +433,38 @@ export class TagPickerLogic extends Logic<
     return getViewMenuActions(this.ctx, view, snapshot);
   }
 
-  private runQueuedTask<Result>(
-    queue: TaskQueue,
-    name: TaskName<TagPickerLogicState>,
-    task: () => Promise<Result>,
-  ): Promise<Result> {
-    return queue.run(async () => {
-      if (this.signal.aborted) return task();
-      let pending: Promise<Result> | undefined;
-      await this.executeTask(name, async () => {
-        pending = Promise.resolve().then(task);
-        await pending;
-      });
-      if (pending == null) {
-        throw new Error("Queued tag picker task did not start");
-      }
-      return pending;
+  private saveInOrder<A>(
+    name: TagPickerSaveName,
+    save: Effect.Effect<A, unknown>,
+  ): Effect.Effect<A | undefined, unknown> {
+    const saveNow = Effect.gen({ self: this }, function* () {
+      if (this.signal.aborted) return yield* save;
+      let exit: Exit.Exit<A, unknown> = Exit.die(
+        new Error("Queued tag picker task did not start"),
+      );
+      yield* Effect.promise(() =>
+        this.executeTask(name, () =>
+          Effect.uninterruptible(
+            Effect.onExit(save, (result) =>
+              Effect.sync(() => {
+                exit = result;
+              }),
+            ),
+          ),
+        ),
+      );
+      return yield* exit;
     });
+    return Effect.uninterruptible(
+      Effect.suspend(() => {
+        const isSameAccount = trackAccount(() => this.deps.globalLogic.state);
+        return cacheRead(() =>
+          this.saveQueues[name].run(async () =>
+            isSameAccount() ? runBoundaryEffect(saveNow) : undefined,
+          ),
+        );
+      }),
+    );
   }
 
   private getRenderSnapshot(): TagPickerRenderSnapshot {

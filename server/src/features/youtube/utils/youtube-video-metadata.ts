@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   YoutubeContentEntity,
   YoutubeVideoLikeContentEntity,
@@ -24,7 +25,7 @@ import {
 } from "./youtube-thumbnail-asset";
 import type { YoutubeVideoMetadataOptions } from "../types";
 
-export async function readYoutubeVideoMetadata(
+export function readYoutubeVideoMetadata(
   deps: YoutubeThumbnailAssetDeps,
   {
     userId,
@@ -37,198 +38,186 @@ export async function readYoutubeVideoMetadata(
     currentEntity: Partial<YoutubeVideoLikeContentEntity>;
     options: YoutubeVideoMetadataOptions;
   },
-): Promise<Partial<YoutubeContentEntity>> {
-  const existingChannelId = normalizeNonEmptyString(currentEntity.channel_id);
-  const existingChannelTitle = normalizeNonEmptyString(
-    currentEntity.channel_title,
-  );
-  const existingChannelAvatarPath = normalizeNonEmptyString(
-    currentEntity.channel_avatar_path,
-  );
+): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+  return Effect.gen(function* () {
+    const existingChannelId = normalizeNonEmptyString(currentEntity.channel_id);
+    const existingChannelTitle = normalizeNonEmptyString(
+      currentEntity.channel_title,
+    );
+    const existingChannelAvatarPath = normalizeNonEmptyString(
+      currentEntity.channel_avatar_path,
+    );
 
-  const videoInfoPromise = (async (): Promise<YoutubeVideoInfo | null> => {
-    if (options.initialVideoInfo !== undefined) {
-      return options.initialVideoInfo;
-    }
-    if (hasCoreYoutubeMetadataForEnrichment(currentEntity)) {
-      return null;
-    }
-
-    try {
-      return await deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId);
-    } catch (error) {
-      deps.services.logger.error(
-        "Failed to fetch YouTube video metadata for save hydration",
-        { error },
+    const readVideoInfo: Effect.Effect<YoutubeVideoInfo | null, unknown> =
+      options.initialVideoInfo !== undefined
+        ? Effect.succeed(options.initialVideoInfo)
+        : hasCoreYoutubeMetadataForEnrichment(currentEntity)
+          ? Effect.succeed(null)
+          : deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId).pipe(
+              Effect.tapError((error) =>
+                Effect.sync(() => {
+                  deps.services.logger.error(
+                    "Failed to fetch YouTube video metadata for save hydration",
+                    { error },
+                  );
+                  reportYoutubeEnrichmentIssue({
+                    backendSentry: deps.services.backendSentry,
+                    error,
+                    stage: "fetch-video-info",
+                    youtubeId,
+                    userId,
+                  });
+                }),
+              ),
+            );
+    const readChannelInfo = (
+      channelId: string,
+    ): Effect.Effect<YoutubeChannelInfoResult | null> =>
+      deps.services.youtubeChannels.fetchChannelInfo(channelId).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            deps.services.logger.error(
+              "Failed to fetch YouTube channel metadata",
+              { error },
+            );
+            reportYoutubeEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              stage: "fetch-channel-info",
+              youtubeId,
+              userId,
+              extras: { channelId },
+            });
+            return null;
+          }),
+        ),
       );
-      reportYoutubeEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
-        error,
-        stage: "fetch-video-info",
-        youtubeId,
-        userId,
-      });
-      throw error;
-    }
-  })();
-  const channelInfoPromise =
-    (async (): Promise<YoutubeChannelInfoResult | null> => {
-      const shouldFetchExistingChannelInfo =
-        Boolean(existingChannelId) &&
-        (!existingChannelAvatarPath || !existingChannelTitle);
-      if (shouldFetchExistingChannelInfo) {
-        try {
-          return await deps.services.youtubeChannels.fetchChannelInfo(
-            existingChannelId!,
-          );
-        } catch (error) {
-          deps.services.logger.error(
-            "Failed to fetch YouTube channel metadata",
-            { error },
-          );
-          reportYoutubeEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
-            error,
-            stage: "fetch-channel-info",
-            youtubeId,
-            userId,
-            extras: {
-              channelId: existingChannelId,
-            },
-          });
-          return null;
-        }
-      }
-
-      const videoInfo = await videoInfoPromise;
+    const readChannelInfoOfVideo = (
+      videoInfo: YoutubeVideoInfo | null,
+    ): Effect.Effect<YoutubeChannelInfoResult | null> => {
       const derivedChannelId = normalizeNonEmptyString(videoInfo?.channel_id);
       if (!derivedChannelId) {
-        return null;
+        return Effect.succeed(null);
       }
       if (
         derivedChannelId === existingChannelId &&
         existingChannelAvatarPath &&
         existingChannelTitle
       ) {
-        return null;
+        return Effect.succeed(null);
       }
 
       const videoChannelThumbnail = pickLargestYoutubeVideoImage(
         videoInfo?.channel_thumbnail,
       );
       if (videoChannelThumbnail?.url?.trim()) {
-        return {
+        return Effect.succeed({
           id: derivedChannelId,
           title: videoInfo?.channel_title,
           avatarUrl: videoChannelThumbnail.url.trim(),
-        };
-      }
-
-      try {
-        return await deps.services.youtubeChannels.fetchChannelInfo(
-          derivedChannelId,
-        );
-      } catch (error) {
-        deps.services.logger.error("Failed to fetch YouTube channel metadata", {
-          error,
         });
-        reportYoutubeEnrichmentIssue({
-          backendSentry: deps.services.backendSentry,
-          error,
-          stage: "fetch-channel-info",
-          youtubeId,
-          userId,
-          extras: {
-            channelId: derivedChannelId,
-          },
-        });
-        return null;
       }
-    })();
+      return readChannelInfo(derivedChannelId);
+    };
 
-  const [videoInfo, channelInfo] = await Promise.all([
-    videoInfoPromise,
-    channelInfoPromise,
-  ]);
+    // A known channel does not wait for the video that names it.
+    const [videoInfo, channelInfo] =
+      existingChannelId && (!existingChannelAvatarPath || !existingChannelTitle)
+        ? yield* Effect.all(
+            [readVideoInfo, readChannelInfo(existingChannelId)],
+            {
+              concurrency: "unbounded",
+            },
+          )
+        : yield* readVideoInfo.pipe(
+            Effect.flatMap((info) =>
+              Effect.map(
+                readChannelInfoOfVideo(info),
+                (channel) => [info, channel] as const,
+              ),
+            ),
+          );
 
-  const metadata: Partial<YoutubeContentEntity> = {};
+    const metadata: Partial<YoutubeContentEntity> = {};
 
-  if (videoInfo) {
-    const existingThumbnailAssetId = normalizeNonEmptyString(
-      extractPrimaryYoutubeVideoEntry(currentEntity)?.thumbnail?.asset_id,
-    );
-    const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
-      currentEntity.id,
-    );
-    const uploadedThumbnailAssetId =
-      options.persistAssets === false
-        ? undefined
-        : await ensureYoutubeThumbnailAsset(deps, {
-            userId,
-            youtubeId,
-            assetId: thumbnailContentEntityId ?? existingThumbnailAssetId ?? "",
-            thumbnailUrl: videoInfo.thumbnail_url,
-          });
-    const thumbnailAssetId =
-      uploadedThumbnailAssetId ?? existingThumbnailAssetId;
+    if (videoInfo) {
+      const existingThumbnailAssetId = normalizeNonEmptyString(
+        extractPrimaryYoutubeVideoEntry(currentEntity)?.thumbnail?.asset_id,
+      );
+      const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
+        currentEntity.id,
+      );
+      const uploadedThumbnailAssetId =
+        options.persistAssets === false
+          ? undefined
+          : yield* ensureYoutubeThumbnailAsset(deps, {
+              userId,
+              youtubeId,
+              assetId:
+                thumbnailContentEntityId ?? existingThumbnailAssetId ?? "",
+              thumbnailUrl: videoInfo.thumbnail_url,
+            });
+      const thumbnailAssetId =
+        uploadedThumbnailAssetId ?? existingThumbnailAssetId;
 
-    metadata.title = videoInfo.title;
-    metadata.description = videoInfo.description;
-    metadata.published_at = normalizePublishedAt(videoInfo.publish_date);
-    metadata.channel_id = normalizeNonEmptyString(videoInfo.channel_id);
-    metadata.channel_title = normalizeNonEmptyString(videoInfo.channel_title);
-    metadata.media = buildYoutubeMediaEntries(videoInfo, {
-      thumbnailAssetId,
-      existingEntity: currentEntity,
+      metadata.title = videoInfo.title;
+      metadata.description = videoInfo.description;
+      metadata.published_at = normalizePublishedAt(videoInfo.publish_date);
+      metadata.channel_id = normalizeNonEmptyString(videoInfo.channel_id);
+      metadata.channel_title = normalizeNonEmptyString(videoInfo.channel_title);
+      metadata.media = buildYoutubeMediaEntries(videoInfo, {
+        thumbnailAssetId,
+        existingEntity: currentEntity,
+      });
+    }
+
+    const channelMetadata = yield* resolveYoutubeChannelMetadata(deps, {
+      userId,
+      youtubeId,
+      currentEntity: {
+        ...currentEntity,
+        ...metadata,
+      },
+      initialVideoInfo: videoInfo,
+      initialChannelInfo: channelInfo,
+      persistAvatar: options.persistAssets !== false,
     });
-  }
 
-  const channelMetadata = await resolveYoutubeChannelMetadata(deps, {
-    userId,
-    youtubeId,
-    currentEntity: {
-      ...currentEntity,
-      ...metadata,
-    },
-    initialVideoInfo: videoInfo,
-    initialChannelInfo: channelInfo,
-    persistAvatar: options.persistAssets !== false,
+    const canonicalChannelId = getPreferredString(
+      channelMetadata.channel_id,
+      metadata.channel_id,
+      currentEntity.channel_id,
+    );
+    const canonicalChannelTitle = getPreferredString(
+      channelMetadata.channel_title,
+      metadata.channel_title,
+      currentEntity.channel_title,
+    );
+    const canReuseCurrentAvatar =
+      canonicalChannelId != null && canonicalChannelId === existingChannelId;
+
+    return {
+      title: getPreferredString(metadata.title, currentEntity.title),
+      description:
+        typeof metadata.description === "string"
+          ? metadata.description
+          : currentEntity.description,
+      published_at: getPreferredNumber(
+        metadata.published_at,
+        currentEntity.published_at,
+      ),
+      media: getPreferredMediaEntries(metadata.media, currentEntity.media),
+      channel_id: canonicalChannelId,
+      channel_title: canonicalChannelTitle,
+      channel_avatar_path: getPreferredString(
+        channelMetadata.channel_avatar_path,
+        canReuseCurrentAvatar ? existingChannelAvatarPath : undefined,
+      ),
+    };
   });
-
-  const canonicalChannelId = getPreferredString(
-    channelMetadata.channel_id,
-    metadata.channel_id,
-    currentEntity.channel_id,
-  );
-  const canonicalChannelTitle = getPreferredString(
-    channelMetadata.channel_title,
-    metadata.channel_title,
-    currentEntity.channel_title,
-  );
-  const canReuseCurrentAvatar =
-    canonicalChannelId != null && canonicalChannelId === existingChannelId;
-
-  return {
-    title: getPreferredString(metadata.title, currentEntity.title),
-    description:
-      typeof metadata.description === "string"
-        ? metadata.description
-        : currentEntity.description,
-    published_at: getPreferredNumber(
-      metadata.published_at,
-      currentEntity.published_at,
-    ),
-    media: getPreferredMediaEntries(metadata.media, currentEntity.media),
-    channel_id: canonicalChannelId,
-    channel_title: canonicalChannelTitle,
-    channel_avatar_path: getPreferredString(
-      channelMetadata.channel_avatar_path,
-      canReuseCurrentAvatar ? existingChannelAvatarPath : undefined,
-    ),
-  };
 }
 
-export async function readYoutubeCoreMetadataForSave(
+export function readYoutubeCoreMetadataForSave(
   deps: YoutubeThumbnailAssetDeps,
   params: {
     userId: string | null;
@@ -236,46 +225,52 @@ export async function readYoutubeCoreMetadataForSave(
     contentEntityId: string;
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
   },
-): Promise<Partial<YoutubeContentEntity>> {
-  const videoInfo = await deps.services.youtubeTranscripts.fetchVideoInfo(
-    params.youtubeId,
-  );
-  const title =
-    normalizeNonEmptyString(videoInfo.title) ??
-    normalizeNonEmptyString(params.currentEntity?.title);
-
-  if (!title) {
-    throw new Error(
-      `YouTube video metadata missing a title for video ${params.youtubeId}`,
+): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+  return Effect.gen(function* () {
+    const videoInfo = yield* deps.services.youtubeTranscripts.fetchVideoInfo(
+      params.youtubeId,
     );
-  }
+    const title =
+      normalizeNonEmptyString(videoInfo.title) ??
+      normalizeNonEmptyString(params.currentEntity?.title);
 
-  const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
-    params.contentEntityId,
-  );
-  const existingThumbnailAssetId = normalizeNonEmptyString(
-    extractPrimaryYoutubeVideoEntry(params.currentEntity)?.thumbnail?.asset_id,
-  );
-  const uploadedThumbnailAssetId = thumbnailContentEntityId
-    ? await ensureYoutubeThumbnailAsset(deps, {
-        userId: params.userId,
-        youtubeId: params.youtubeId,
-        assetId: thumbnailContentEntityId,
-        thumbnailUrl: videoInfo.thumbnail_url,
-      })
-    : undefined;
-  const thumbnailAssetId = uploadedThumbnailAssetId ?? existingThumbnailAssetId;
-  const metadata: Partial<YoutubeContentEntity> = {
-    title,
-    description:
-      videoInfo.description ?? params.currentEntity?.description ?? "",
-    published_at: normalizePublishedAt(videoInfo.publish_date),
-    channel_id: normalizeNonEmptyString(videoInfo.channel_id),
-    channel_title: normalizeNonEmptyString(videoInfo.channel_title),
-    media: buildYoutubeMediaEntries(videoInfo, {
-      thumbnailAssetId,
-      existingEntity: params.currentEntity,
-    }),
-  };
-  return metadata;
+    if (!title) {
+      return yield* Effect.fail(
+        new Error(
+          `YouTube video metadata missing a title for video ${params.youtubeId}`,
+        ),
+      );
+    }
+
+    const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
+      params.contentEntityId,
+    );
+    const existingThumbnailAssetId = normalizeNonEmptyString(
+      extractPrimaryYoutubeVideoEntry(params.currentEntity)?.thumbnail
+        ?.asset_id,
+    );
+    const uploadedThumbnailAssetId = thumbnailContentEntityId
+      ? yield* ensureYoutubeThumbnailAsset(deps, {
+          userId: params.userId,
+          youtubeId: params.youtubeId,
+          assetId: thumbnailContentEntityId,
+          thumbnailUrl: videoInfo.thumbnail_url,
+        })
+      : undefined;
+    const thumbnailAssetId =
+      uploadedThumbnailAssetId ?? existingThumbnailAssetId;
+    const metadata: Partial<YoutubeContentEntity> = {
+      title,
+      description:
+        videoInfo.description ?? params.currentEntity?.description ?? "",
+      published_at: normalizePublishedAt(videoInfo.publish_date),
+      channel_id: normalizeNonEmptyString(videoInfo.channel_id),
+      channel_title: normalizeNonEmptyString(videoInfo.channel_title),
+      media: buildYoutubeMediaEntries(videoInfo, {
+        thumbnailAssetId,
+        existingEntity: params.currentEntity,
+      }),
+    };
+    return metadata;
+  });
 }

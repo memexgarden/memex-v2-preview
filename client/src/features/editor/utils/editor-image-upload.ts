@@ -1,5 +1,7 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import type { Editor, JSONContent } from "@tiptap/react";
 import { TextSelection } from "prosemirror-state";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import { captureComposerAttachmentInsertion } from "./t3-composer-attachment-insertion";
@@ -45,197 +47,213 @@ export function updateReferenceNodeAttrs(
   });
 }
 
-export async function insertAndUploadImage(
-  context: Pick<
-    EditorContext,
-    "deps" | "getEditor" | "getInputs" | "registerCleanup"
-  >,
-  params: InsertImageParams,
-) {
-  const editor = context.getEditor();
-  if (!editor || !context.deps.bgModules) {
-    return;
-  }
+type ImageUploadContext = Pick<
+  EditorContext,
+  "deps" | "getEditor" | "getInputs" | "registerCleanup"
+>;
 
-  const isChatComposer = context.getInputs().context === "agent-chat";
-  const insertion = isChatComposer
-    ? captureComposerAttachmentInsertion(
-        editor,
-        params.insertAt == null
-          ? editor.state.selection
-          : { from: params.insertAt, to: params.insertAt },
-      )
-    : null;
+function reportImageInsertFailure(
+  context: Pick<EditorContext, "deps" | "getInputs">,
+  failure: { error: unknown; context: string; message: string },
+): void {
+  context.deps.bgModules.errorHandling.events.emitDetached({
+    type: "captureError",
+    error: failure.error,
+    options: { context: failure.context, errorClass: "red" },
+  });
+  emitErrorToContentScript({
+    logger: context.deps.services.logger,
+    events: context.getInputs().events,
+    message: failure.message,
+    errorCategory: "red",
+  });
+}
 
-  let imageId: ContentEntity["id"];
-  try {
-    imageId = await context.deps.bgModules.pageInteractions.generateContentId();
-  } catch (error) {
-    insertion?.dispose();
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed image insert of the user is reported also when the editor closed
-    context.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Memex editor image reference creation failed",
-        errorClass: "red",
-      },
-    });
-    emitErrorToContentScript({
-      logger: context.deps.services.logger,
-      events: context.getInputs().events,
-      message: "Could not insert the image. Please try again.",
-      errorCategory: "red",
-    });
-    return;
-  }
-
-  if (!isCurrentLiveEditor(context, editor)) {
-    insertion?.dispose();
-    return;
-  }
-
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload continues after the Logic cleanup while the editor is alive; an editor destroyed before the content ID arrives loses it (memex-ugk6)
-  const localObjectUrl = context.deps.services.browserFile.createObjectUrl(
-    params.file,
+/**
+ * Returns the account that has the image, or undefined when none has it.
+ * uploadImage reports its own failure.
+ */
+function uploadImageFile(
+  context: Pick<EditorContext, "deps">,
+  imageId: string,
+  { file, originalUrl }: InsertImageParams,
+): Effect.Effect<string | undefined> {
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: () =>
+        context.deps.globalLogic.uploadImage({
+          imageId,
+          file,
+          description: "",
+          originalUrl,
+          isReference: true,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.catch(() => Effect.succeed(undefined))),
   );
+}
+
+function insertImageNode(
+  editor: Editor,
+  node: JSONContent,
+  insertAt: number | undefined,
+): void {
+  const chain = editor.chain().focus();
+  (typeof insertAt === "number"
+    ? chain.insertContentAt(insertAt, node)
+    : chain.insertContent(node)
+  )
+    .command(({ tr, dispatch }) => {
+      if (dispatch) {
+        const $pos = tr.doc.resolve(tr.selection.to);
+        tr.setSelection(TextSelection.near($pos, 1));
+      }
+      return true;
+    })
+    .run();
+}
+
+function showLocalImage(
+  context: ImageUploadContext,
+  {
+    editor,
+    imageId,
+    insertion,
+    params,
+  }: {
+    editor: Editor;
+    imageId: string;
+    insertion: ReturnType<typeof captureComposerAttachmentInsertion> | null;
+    params: InsertImageParams;
+  },
+): (() => void) | null {
+  const { browserFile } = context.deps.services;
+  const localObjectUrl = browserFile.createObjectUrl(params.file);
   const releaseObjectUrl = context.registerCleanup(() =>
-    context.deps.services.browserFile.revokeObjectUrl(localObjectUrl),
+    browserFile.revokeObjectUrl(localObjectUrl),
   );
-
-  const imageReferenceNode = {
-    type: isChatComposer ? "memex-inline-reference" : "memex-block-reference",
+  const node = {
+    type: insertion ? "memex-inline-reference" : "memex-block-reference",
     attrs: {
       contentId: imageId,
       referenceType: "image",
-      renderType: isChatComposer ? "small" : "big",
+      renderType: insertion ? "small" : "big",
       imageUrl: localObjectUrl,
       comment: "",
     },
   };
-
-  if (insertion) {
-    if (!insertion.insert([imageReferenceNode])) {
-      releaseObjectUrl();
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed image insert of the user is reported also when the editor closed
-      context.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: new Error(
-          "The image insertion selection is no longer available",
-        ),
-        options: {
-          context: "Memex editor image reference insertion failed",
-          errorClass: "red",
-        },
-      });
-      emitErrorToContentScript({
-        logger: context.deps.services.logger,
-        events: context.getInputs().events,
-        message: "Could not insert the image at the original cursor position.",
-        errorCategory: "red",
-      });
-      return;
-    }
-  } else if (typeof params.insertAt === "number") {
-    editor
-      .chain()
-      .focus()
-      .insertContentAt(params.insertAt, imageReferenceNode)
-      .command(({ tr, dispatch }) => {
-        if (dispatch) {
-          const $pos = tr.doc.resolve(tr.selection.to);
-          tr.setSelection(TextSelection.near($pos, 1));
-        }
-        return true;
-      })
-      .run();
-  } else {
-    editor
-      .chain()
-      .focus()
-      .insertContent(imageReferenceNode)
-      .command(({ tr, dispatch }) => {
-        if (dispatch) {
-          const $pos = tr.doc.resolve(tr.selection.to);
-          tr.setSelection(TextSelection.near($pos, 1));
-        }
-        return true;
-      })
-      .run();
+  if (!insertion) {
+    insertImageNode(editor, node, params.insertAt);
+    return releaseObjectUrl;
   }
-
-  try {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload of an inserted image finishes after the editor closes
-    await context.deps.globalLogic.uploadImage({
-      imageId,
-      file: params.file,
-      description: "",
-      originalUrl: params.originalUrl,
-      isReference: true,
-    });
-
-    if (!isCurrentLiveEditor(context, editor)) {
-      return;
-    }
-
-    const userId = context.deps.globalLogic.state.user?.id;
-    updateReferenceNodeAttrs(context, imageId, {
-      imageUrl: userId
-        ? getPublicImageUrl(
-            { userId, imageId },
-            context.deps.services.runtimeConfig,
-          )
-        : null,
-      referenceType: "image",
-      renderType: "big",
-    });
-    releaseObjectUrl();
-  } catch (error) {
-    if (!isCurrentLiveEditor(context, editor)) {
-      return;
-    }
-    updateReferenceNodeAttrs(context, imageId, {
-      imageUrl: null,
-      comment: "Upload failed",
-    });
-    releaseObjectUrl();
-  }
+  if (insertion.insert([node])) return releaseObjectUrl;
+  releaseObjectUrl();
+  return null;
 }
 
-export async function insertImageFromBase64(
-  context: Pick<
-    EditorContext,
-    "deps" | "getEditor" | "getInputs" | "registerCleanup"
-  >,
-  imageBase64: string,
-) {
-  const editor = context.getEditor();
-  if (!editor) return;
+/**
+ * Rule W: the image that the user inserts uploads also after the editor
+ * closes. An editor that closes before the content ID arrives gets no image and
+ * no upload, so the user sees an error.
+ */
+function insertAndUploadImageEffect(
+  context: ImageUploadContext,
+  params: InsertImageParams,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const editor = context.getEditor();
+      if (!editor || !context.deps.bgModules) {
+        return;
+      }
 
-  const dataUrl = imageBase64;
-  const matches = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-  if (!matches) {
-    return;
-  }
+      const insertion =
+        context.getInputs().context === "agent-chat"
+          ? captureComposerAttachmentInsertion(
+              editor,
+              params.insertAt == null
+                ? editor.state.selection
+                : { from: params.insertAt, to: params.insertAt },
+            )
+          : null;
 
-  const mimeType = matches[1];
-  const base64Data = matches[2];
+      const imageId = yield* Effect.tryPromise({
+        try: () => context.deps.bgModules.pageInteractions.generateContentId(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            reportImageInsertFailure(context, {
+              error,
+              context: "Memex editor image reference creation failed",
+              message: "Could not insert the image. Please try again.",
+            });
+            return null;
+          }),
+        ),
+      );
+      if (imageId == null) {
+        insertion?.dispose();
+        return;
+      }
+      // Tiptap destroys an editor only a moment after it left the page.
+      if (
+        !isCurrentLiveEditor(context, editor) ||
+        !editor.view.dom.isConnected
+      ) {
+        insertion?.dispose();
+        reportImageInsertFailure(context, {
+          error: new Error("The editor closed before the image had an ID"),
+          context: "Memex editor closed before the image insertion",
+          message: "Could not insert the image. Please try again.",
+        });
+        return;
+      }
 
-  const binary = atob(base64Data);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const blob = new Blob([bytes], { type: mimeType });
-  const file = new File([blob], `screenshot-${Date.now()}.jpg`, {
-    type: mimeType,
-  });
+      const releaseObjectUrl = showLocalImage(context, {
+        editor,
+        imageId,
+        insertion,
+        params,
+      });
+      if (!releaseObjectUrl) {
+        reportImageInsertFailure(context, {
+          error: new Error(
+            "The image insertion selection is no longer available",
+          ),
+          context: "Memex editor image reference insertion failed",
+          message:
+            "Could not insert the image at the original cursor position.",
+        });
+        return;
+      }
 
-  editor.chain().focus().run();
-  const currentPos = editor.state.selection.anchor;
-  await insertAndUploadImage(context, {
-    file,
-    insertAt: currentPos,
-  });
+      const userId = yield* uploadImageFile(context, imageId, params);
+      if (!isCurrentLiveEditor(context, editor)) {
+        return;
+      }
+      updateReferenceNodeAttrs(
+        context,
+        imageId,
+        userId
+          ? {
+              imageUrl: getPublicImageUrl(
+                { userId, imageId },
+                context.deps.services.runtimeConfig,
+              ),
+              referenceType: "image",
+              renderType: "big",
+            }
+          : { imageUrl: null, comment: "Upload failed" },
+      );
+      releaseObjectUrl();
+    }),
+  );
+}
+
+export function insertAndUploadImage(
+  context: ImageUploadContext,
+  params: InsertImageParams,
+): Promise<void> {
+  return runBoundaryEffect(insertAndUploadImageEffect(context, params));
 }

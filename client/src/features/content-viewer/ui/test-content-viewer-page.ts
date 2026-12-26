@@ -71,6 +71,7 @@ export function createTestContentViewerInputs(
       },
     },
     globalLogic: {
+      state: { user: { id: "me" } },
       setViewerStorageReady: () => undefined,
       saveCurrentPage: async () => {
         calls.savedPages += 1;

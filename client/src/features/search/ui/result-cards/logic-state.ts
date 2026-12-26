@@ -51,13 +51,10 @@ export interface ResultCardLogicState {
   actionMenuTriggerElement: HTMLElement | null;
   isTagPickerOpen: boolean;
   isMobileActionSheetOpen: boolean;
-  mobileSheetDragOffset: number;
   isSuppressingUnderlyingClick: boolean;
   hoveringTagId: string | null;
-  tagPickerAnchor: "button" | "footer";
   resolvedTagPickerTarget: HTMLElement | null;
   tagPickerSurfaceElement: HTMLElement | null;
-  resolvedTagPickerPlacement: "left-start" | "bottom-start";
   isShrinkMeasurementPending: boolean;
   isShrinkable: boolean;
   shrunkTextHeight: number | null;
@@ -194,13 +191,10 @@ export function createResultCardInitialState(): ResultCardLogicState {
     actionMenuTriggerElement: null,
     isTagPickerOpen: false,
     isMobileActionSheetOpen: false,
-    mobileSheetDragOffset: 0,
     isSuppressingUnderlyingClick: false,
     hoveringTagId: null,
-    tagPickerAnchor: "button",
     resolvedTagPickerTarget: null,
     tagPickerSurfaceElement: null,
-    resolvedTagPickerPlacement: "left-start",
     isShrinkMeasurementPending: true,
     isShrinkable: false,
     shrunkTextHeight: null,

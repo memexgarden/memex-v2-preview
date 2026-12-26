@@ -5,18 +5,12 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { buildSubsetHlsPlaylistContents } from "./hls-playlist.mjs";
+import { attempt } from "./worker-effects.mjs";
 
 // The CDN now and then closes a connection mid-segment; one request downloads
 // thousands of segments, so a dropped one is tried again before the part fails.
 const SEGMENT_DOWNLOAD_MAX_ATTEMPTS = 3;
 const SEGMENT_RETRY_DELAY_MS = 250;
-
-function tryPromise(tryFn) {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
 
 function waitForAbortEffect(signal) {
   return Effect.callback((resume) => {
@@ -39,27 +33,17 @@ function waitForAbortEffect(signal) {
 export function createConcurrencyLimiter(maxConcurrency) {
   const semaphore = Semaphore.makeUnsafe(maxConcurrency);
 
-  function runEffect(effect, signal) {
-    if (signal?.aborted) {
-      return Effect.fail(signal.reason);
-    }
-    const guarded = semaphore.withPermit(effect);
-    return signal
-      ? Effect.raceFirst(guarded, waitForAbortEffect(signal))
-      : guarded;
-  }
-
-  function runInQueue(task, signal) {
-    return Effect.runPromise(
-      runEffect(
-        tryPromise(() => task()),
-        signal,
-      ),
-    );
-  }
-
-  runInQueue.runEffect = runEffect;
-  return runInQueue;
+  return {
+    runEffect(effect, signal) {
+      if (signal?.aborted) {
+        return Effect.fail(signal.reason);
+      }
+      const guarded = semaphore.withPermit(effect);
+      return signal
+        ? Effect.raceFirst(guarded, waitForAbortEffect(signal))
+        : guarded;
+    },
+  };
 }
 
 export function localSegmentName(prefix, index, url) {
@@ -77,28 +61,20 @@ function downloadSegmentOnceEffect({
   url,
 }) {
   return Effect.gen(function* () {
-    const { response } = yield* Effect.tryPromise({
-      try: (effectSignal) =>
-        fetchRemote(url, {
-          headers: byteRange
-            ? {
-                range: `bytes=${byteRange.offset}-${byteRange.offset + byteRange.length - 1}`,
-              }
-            : undefined,
-          signal: AbortSignal.any([
-            signal,
-            effectSignal,
-            AbortSignal.timeout(timeoutMs),
-          ]),
-        }),
-      catch: (error) => error,
+    const { response } = yield* fetchRemote(url, {
+      headers: byteRange
+        ? {
+            range: `bytes=${byteRange.offset}-${byteRange.offset + byteRange.length - 1}`,
+          }
+        : undefined,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     });
     if (
       !response.ok ||
       !response.body ||
       (byteRange && response.status !== 206)
     ) {
-      yield* Effect.ignore(tryPromise(() => response.body?.cancel()));
+      yield* Effect.ignore(attempt(() => response.body?.cancel()));
       return yield* Effect.fail(
         Object.assign(
           new Error(`HLS segment download failed (${response.status})`),
@@ -106,14 +82,12 @@ function downloadSegmentOnceEffect({
         ),
       );
     }
-    yield* Effect.tryPromise({
-      try: (effectSignal) =>
-        pipeline(Readable.fromWeb(response.body), createWriteStream(path), {
-          signal: AbortSignal.any([signal, effectSignal]),
-        }),
-      catch: (error) => error,
-    });
-  });
+    yield* attempt((effectSignal) =>
+      pipeline(Readable.fromWeb(response.body), createWriteStream(path), {
+        signal: AbortSignal.any([signal, effectSignal]),
+      }),
+    );
+  }).pipe(Effect.scoped);
 }
 
 // A URL the outbound policy blocks carries `statusCode` 422 and is not retried.
@@ -235,7 +209,7 @@ function downloadHlsSegmentsToLocalPlaylistEffect({
 
 // Remote segments are downloaded by the worker, many at once and through the
 // outbound URL policy; ffmpeg then reads only the local copies.
-function buildSegmentHlsFfmpegInputEffect({
+export function buildSegmentHlsFfmpegInputEffect({
   buildHlsFfmpegInput,
   directory,
   isFixtureFileUrl,
@@ -249,16 +223,14 @@ function buildSegmentHlsFfmpegInputEffect({
   return Effect.gen(function* () {
     const playlistPath = join(directory, playlistName);
     if (isFixtureFileUrl(mediaPlaylistUrl)) {
-      return yield* tryPromise(() =>
-        buildHlsFfmpegInput({
-          mediaPlaylistUrl,
-          playlistContents: buildSubsetHlsPlaylistContents({
-            mediaSequence,
-            segments,
-          }),
-          playlistPath,
+      return yield* buildHlsFfmpegInput({
+        mediaPlaylistUrl,
+        playlistContents: buildSubsetHlsPlaylistContents({
+          mediaSequence,
+          segments,
         }),
-      );
+        playlistPath,
+      });
     }
 
     const playlistContents = yield* downloadHlsSegmentsToLocalPlaylistEffect({
@@ -269,7 +241,7 @@ function buildSegmentHlsFfmpegInputEffect({
       segmentTimeoutMs,
       segments,
     });
-    yield* tryPromise(() => writeFile(playlistPath, playlistContents, "utf8"));
+    yield* attempt(() => writeFile(playlistPath, playlistContents, "utf8"));
     return {
       args: [
         "-protocol_whitelist",
@@ -283,9 +255,4 @@ function buildSegmentHlsFfmpegInputEffect({
       stdinText: null,
     };
   });
-}
-
-// Promise boundary for the legacy Promise-based callers of the worker.
-export function buildSegmentHlsFfmpegInput(params) {
-  return Effect.runPromise(buildSegmentHlsFfmpegInputEffect(params));
 }

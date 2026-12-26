@@ -4,8 +4,10 @@ import type {
   ContentEntity,
   VideoScreenshotSelectorEntity,
 } from "@app/common/features/page-interactions/types";
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "../../core/types";
+import { databaseStep } from "../../core/utils/attempt";
 
 function buildOutput(params: {
   rowId: string;
@@ -42,7 +44,9 @@ function isYoutubeScreenshotSelector(
 
 type AnnotationEnrichmentLogicDeps = {
   storage: Pick<BackendStorageModules, "annotations" | "pageInteractions">;
-  analyzeImage: (params: { path: string }) => Promise<string | undefined>;
+  analyzeImage: (params: {
+    path: string;
+  }) => Effect.Effect<string | undefined, unknown>;
 };
 
 export class AnnotationEnrichmentLogic extends Logic<
@@ -53,110 +57,123 @@ export class AnnotationEnrichmentLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async enrich(params: {
+  enrich(params: {
     entityId: string;
     userId: string;
     waitForEnrichment?: boolean;
-  }): Promise<EnrichContentOutput> {
-    const annotationLibraryId =
-      (await this.deps.storage.pageInteractions.findLibraryEntryId(
-        params.entityId,
-        params.userId,
-      )) ?? params.entityId;
-    const annotation =
-      await this.deps.storage.pageInteractions.getContentEntityByUserLibraryId(
-        annotationLibraryId,
-        params.userId,
-      );
+  }): Effect.Effect<EnrichContentOutput, unknown> {
+    const { pageInteractions } = this.deps.storage;
+    return Effect.gen({ self: this }, function* () {
+      const annotationLibraryId =
+        (yield* Effect.tryPromise({
+          try: () =>
+            pageInteractions.findLibraryEntryId(params.entityId, params.userId),
+          catch: (error) => error,
+        })) ?? params.entityId;
+      const annotation = yield* Effect.tryPromise({
+        try: () =>
+          pageInteractions.getContentEntityByUserLibraryId(
+            annotationLibraryId,
+            params.userId,
+          ),
+        catch: (error) => error,
+      });
 
-    if (!annotation || annotation.type !== "annotation") {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: annotation not found",
-      };
-    }
+      if (!annotation || annotation.type !== "annotation") {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: annotation not found",
+        };
+      }
 
-    const screenshotSelectors =
-      await this.loadReferencedYoutubeScreenshotSelectors({
+      const selectors = yield* this.loadReferencedYoutubeScreenshotSelectors({
         annotationContentId: annotation.id,
         userId: params.userId,
       });
 
-    let updated = false;
-
-    for (const selector of screenshotSelectors) {
-      const existingText = selector.text?.trim();
-      if (existingText) {
-        continue;
-      }
-
-      const imageId = selector.image_id?.trim();
-      if (!imageId) {
-        continue;
-      }
-
-      try {
-        const analysisText = await this.deps.analyzeImage({
-          path: `${params.userId}/${imageId}`,
-        });
-
-        if (!analysisText) {
+      let updated = false;
+      for (const selector of selectors) {
+        const imageId = selector.image_id?.trim();
+        if (selector.text?.trim() || !imageId) {
           continue;
         }
-
-        await this.deps.storage.pageInteractions.patchContentEntityMetadata({
-          contentEntityId: selector.id,
-          patch: { text: analysisText },
-        });
-        updated = true;
-      } catch (error) {
-        console.warn(
-          "[enrichAnnotationContent] Failed to analyze YouTube screenshot selector",
-          {
-            annotationId: annotation.id,
-            selectorId: selector.id,
-            imageId,
-            error: error instanceof Error ? error.message : String(error),
-          },
+        const added = yield* this.addScreenshotText({
+          selectorId: selector.id,
+          path: `${params.userId}/${imageId}`,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              console.warn(
+                "[enrichAnnotationContent] Failed to analyze YouTube screenshot selector",
+                {
+                  annotationId: annotation.id,
+                  selectorId: selector.id,
+                  imageId,
+                  error: error instanceof Error ? error.message : String(error),
+                },
+              );
+              return false;
+            }),
+          ),
         );
+        updated ||= added;
       }
-    }
 
-    return buildOutput({
-      rowId: annotation.id,
-      metadata: annotation,
-      updated,
-      ...(params.waitForEnrichment ? { includeEntity: true } : {}),
+      return buildOutput({
+        rowId: annotation.id,
+        metadata: annotation,
+        updated,
+        ...(params.waitForEnrichment ? { includeEntity: true } : {}),
+      });
     });
   }
 
-  private async loadReferencedYoutubeScreenshotSelectors(params: {
+  private addScreenshotText(params: {
+    selectorId: string;
+    path: string;
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const text = yield* this.deps.analyzeImage({ path: params.path });
+      if (!text) {
+        return false;
+      }
+      yield* databaseStep(async () =>
+        this.deps.storage.pageInteractions.patchContentEntityMetadata({
+          contentEntityId: params.selectorId,
+          patch: { text },
+        }),
+      );
+      return true;
+    });
+  }
+
+  private loadReferencedYoutubeScreenshotSelectors(params: {
     annotationContentId: string;
     userId: string;
-  }): Promise<VideoScreenshotSelectorEntity[]> {
-    const selectorContentIds =
-      await this.deps.storage.annotations.listReferencedContentIds(
-        params.annotationContentId,
+  }): Effect.Effect<VideoScreenshotSelectorEntity[], unknown> {
+    const { annotations, pageInteractions } = this.deps.storage;
+    return Effect.gen(function* () {
+      const contentIds = yield* Effect.tryPromise({
+        try: () =>
+          annotations.listReferencedContentIds(params.annotationContentId),
+        catch: (error) => error,
+      });
+      const entities = yield* Effect.forEach(
+        contentIds,
+        (contentId) =>
+          Effect.tryPromise({
+            try: () =>
+              pageInteractions.getContentEntitiesByIds([contentId], {
+                user_id: params.userId,
+              }),
+            catch: (error) => error,
+          }),
+        { concurrency: "unbounded" },
       );
-
-    if (selectorContentIds.length === 0) {
-      return [];
-    }
-
-    const selectors = await Promise.all(
-      selectorContentIds.map(async (selectorContentId) => {
-        const [entity] =
-          await this.deps.storage.pageInteractions.getContentEntitiesByIds(
-            [selectorContentId],
-            {
-              user_id: params.userId,
-            },
-          );
-        return entity ?? null;
-      }),
-    );
-
-    return selectors.filter(isYoutubeScreenshotSelector);
+      return entities
+        .map(([entity]) => entity ?? null)
+        .filter(isYoutubeScreenshotSelector);
+    });
   }
 }

@@ -3,6 +3,7 @@ import {
   resolveViewExpressionContentEntityIds,
 } from "~/features/search/utils/qdrant-view-keywords";
 import { SearchRetrievalLogic } from "~/features/search/logic/search-retrieval-logic";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
 import type { SearchWorkflow } from "../handlers/search-workflow-types";
 
@@ -29,13 +30,20 @@ export function bindSearchWorkflow({
 
   return {
     ...searchWorkflow,
-    retrieve: (input) => retrieval.execute(input),
-    resolveSearchFilterViewKeywords: (input) =>
-      resolveSearchFilterViewKeywords({ ...input, ...viewKeywordsDeps }),
-    resolveViewExpressionContentEntityIds: (input) =>
-      resolveViewExpressionContentEntityIds({
-        ...input,
-        ...viewKeywordsDeps,
-      }),
+    retrieve: ({ signal, ...input }) =>
+      runBoundaryEffect(retrieval.execute(input), { signal }),
+    resolveSearchFilterViewKeywords: ({ signal, ...input }) =>
+      runBoundaryEffect(
+        resolveSearchFilterViewKeywords({ ...input, ...viewKeywordsDeps }),
+        { signal },
+      ),
+    resolveViewExpressionContentEntityIds: ({ signal, ...input }) =>
+      runBoundaryEffect(
+        resolveViewExpressionContentEntityIds({
+          ...input,
+          ...viewKeywordsDeps,
+        }),
+        { signal },
+      ),
   };
 }

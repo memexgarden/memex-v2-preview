@@ -20,6 +20,7 @@ import type {
   OpenRouterModelSummary,
   OpenRouterModelCatalogEntry,
 } from "@app/common/features/ai-chat/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type { TypeSafeQuestions } from "../../typesafe/services/types";
 import {
@@ -90,38 +91,10 @@ export class OpenRouterChatLogic extends Logic<
   }): Effect.Effect<T, unknown> {
     return Effect.gen({ self: this }, function* () {
       const isAvailable = yield* this.supportsChat();
-      const providerDispatch = yield* Effect.tryPromise({
-        try: () =>
-          this.plugins.billingDispatch.beginDispatch({
-            options: params.options,
-            modelId: params.modelId,
-          }),
-        catch: (error) => error,
+      return yield* this.plugins.billingDispatch.executeDispatch({
+        ...params,
+        isAvailable,
       });
-      const result = yield* Effect.gen({ self: this }, function* () {
-        const apiKey = yield* Effect.try({
-          try: () =>
-            this.plugins.billingDispatch.resolveDispatchApiKey(
-              providerDispatch,
-              params.configuredApiKey,
-              isAvailable,
-            ),
-          catch: (error) => error,
-        });
-        return yield* params.dispatch(apiKey);
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.tryPromise({
-            try: () =>
-              this.plugins.billingDispatch.failDispatch(
-                providerDispatch,
-                error,
-              ),
-            catch: (failError) => failError,
-          }),
-        ),
-      );
-      return result.value;
     });
   }
 
@@ -210,10 +183,9 @@ export class OpenRouterChatLogic extends Logic<
         let yieldedContent = false;
         let providerDispatch: ProviderDispatch | null = null;
         try {
-          providerDispatch = await this.plugins.billingDispatch.beginDispatch({
-            options,
-            modelId,
-          });
+          providerDispatch = await runBoundaryEffect(
+            this.plugins.billingDispatch.beginDispatch({ options, modelId }),
+          );
           const stream = await params.dispatch({
             modelId,
             apiKey: this.plugins.billingDispatch.resolveDispatchApiKey(
@@ -235,9 +207,8 @@ export class OpenRouterChatLogic extends Logic<
           }
           return next.value;
         } catch (error) {
-          await this.plugins.billingDispatch.failDispatch(
-            providerDispatch,
-            error,
+          await runBoundaryEffect(
+            this.plugins.billingDispatch.failDispatch(providerDispatch, error),
           );
           lastError = error;
           if (
@@ -422,12 +393,13 @@ export class OpenRouterChatLogic extends Logic<
     return Promise.resolve(this.streamChat(options));
   }
 
-  proxyChatCompletions(options: OpenRouterProxyChatOptions): Promise<Response> {
+  proxyChatCompletions(
+    options: OpenRouterProxyChatOptions,
+  ): Effect.Effect<Response, unknown> {
     const service = this.deps.services.openRouterChat;
-    if (!service.proxyChatCompletions) {
-      throw new Error("OpenRouter proxy chat is not available");
-    }
-    return service.proxyChatCompletions(options);
+    return service.proxyChatCompletions
+      ? service.proxyChatCompletions(options)
+      : Effect.fail(new Error("OpenRouter proxy chat is not available"));
   }
 
   listModels(options?: {

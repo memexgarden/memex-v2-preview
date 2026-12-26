@@ -9,7 +9,6 @@ import { ContentProcessingTriggerLogic } from "~/features/content-processing/log
 import { AiBillingLogic } from "~/features/ai-billing/logic/ai-billing-logic";
 import { AiProviderGatewayLogic } from "~/features/ai-billing/logic/ai-provider-gateway-logic";
 import { AnnotationEnrichmentLogic } from "~/features/annotations/logic/annotation-enrichment-logic";
-import { BlogLogic } from "~/features/blog/logic/blog-logic";
 import { getEnv } from "~/features/core/utils/env";
 import { createAiBillingWorkflow } from "~/features/ai-billing/utils/billing-workflow";
 import { OnboardingLogic } from "~/features/onboarding/logic/onboarding-logic";
@@ -116,6 +115,7 @@ import {
   createAutoTaggingRulesRequestLogic,
   createContentEnrichmentRequestLogic,
   createContentNoteRequestLogic,
+  createContentProcessingRecoveryRequestLogic,
   createCurrentUserSettingsRequestLogic,
   createEmojiDataRequestLogic,
   createFaviconRequestLogic,
@@ -123,6 +123,7 @@ import {
   createNamedEntityFilterOptionsRequestLogic,
   createOffscreenOAuthRequestLogic,
   createPublicImageRequestLogic,
+  createSavedContentByUrlRequestLogic,
   createSharedInviteClaimRequestLogic,
   createSharingRequestLogic,
 } from "./request-logic-factories";
@@ -235,6 +236,10 @@ export function createBackendWorkflows(
   };
 
   const webAppOrigin = getBillingWebAppOrigin();
+  const redditMedia = new RedditMediaLogic({
+    storage: { reddit: storage.reddit },
+    services: { reddit: services.reddit },
+  });
 
   const workflows: BackendWorkflows = {
     agentActionsWorkflow: createAgentActionsRequestLogic(),
@@ -244,6 +249,8 @@ export function createBackendWorkflows(
     autoTaggingWorkflow: createAutoTaggingRequestLogic(),
     autoTaggingRulesWorkflow: createAutoTaggingRulesRequestLogic(),
     contentEnrichmentRequestWorkflow: createContentEnrichmentRequestLogic(),
+    contentProcessingRecoveryWorkflow:
+      createContentProcessingRecoveryRequestLogic(),
     contentNoteWorkflow: createContentNoteRequestLogic(),
     currentUserSettingsWorkflow: createCurrentUserSettingsRequestLogic(),
     emojiDataWorkflow: createEmojiDataRequestLogic(),
@@ -253,6 +260,7 @@ export function createBackendWorkflows(
       createNamedEntityFilterOptionsRequestLogic(),
     offscreenOAuthWorkflow: createOffscreenOAuthRequestLogic(),
     publicImageWorkflow: createPublicImageRequestLogic(),
+    savedContentByUrlWorkflow: createSavedContentByUrlRequestLogic(),
     sharedInviteClaimWorkflow: createSharedInviteClaimRequestLogic(),
     sharingWorkflow: createSharingRequestLogic(),
     twitterBotWorkflow: createTwitterBotWorkflow({
@@ -334,10 +342,6 @@ export function createBackendWorkflows(
       analyzeImage: (input) =>
         imageAnalysis.analyzeTransformedStorageImage(input),
     }),
-    blogWebhookWorkflow: {
-      logic: new BlogLogic(deps),
-      key: getEnv("OUTRANK_WEBHOOK_KEY"),
-    },
     aiRuntimeWorkflow: { executeProviderRuntimeTask },
     contentProcessingWorkflow: createContentProcessingWorkflow(),
     contentApiWorkflow: createContentApiWorkflow(
@@ -405,10 +409,7 @@ export function createBackendWorkflows(
     searchRuntimeWorkflow: createSearchRuntimeWorkflow({
       executeProviderRuntimeTask,
     }),
-    redditMediaWorkflow: new RedditMediaLogic({
-      storage: { reddit: storage.reddit },
-      services: { reddit: services.reddit },
-    }),
+    redditMediaWorkflow: redditMedia,
     searchWorkflow: createSearchWorkflow({
       services,
       evaluateJev,

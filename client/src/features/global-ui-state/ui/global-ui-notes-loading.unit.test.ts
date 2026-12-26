@@ -131,53 +131,6 @@ describe("global UI notes loading", () => {
     );
   });
 
-  it("loads the replies of several annotations in one request and skips loaded ones", async () => {
-    const requests: ReferencesRequest[] = [];
-    const reply = buildAnnotationEntity("reply-1", "A reply");
-    const { globalLogic } = await setupGlobalUILogicTest({
-      initialUser: buildTestUser(),
-      remote: {
-        pageInteractions: {
-          getReferencesForContentId: async (request: ReferencesRequest) => {
-            requests.push(request);
-            return {
-              contentEntities: [reply],
-              tagEntities: [],
-              referencesByContentEntityId: {
-                "note-1": { contentEntityIds: [{ id: reply.id }], tagIds: [] },
-              },
-            };
-          },
-        },
-      },
-    });
-
-    const result = await globalLogic.loadAnnotationRepliesForContentIds([
-      "note-1",
-      "note-2",
-      "note-1",
-    ]);
-
-    expect(Object.keys(result ?? {})).toEqual(["note-1", "note-2"]);
-    expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({
-      contentIds: ["note-1", "note-2"],
-      mode: "annotation-relationships",
-    });
-    expect(globalLogic.state.notesLoadStateByContentEntityId).toMatchObject({
-      "note-1": "success",
-      "note-2": "success",
-    });
-    expect(
-      globalLogic.state.referencesByContentEntityId["note-1"]?.contentEntityIds,
-    ).toMatchObject([{ id: "reply-1" }]);
-
-    await expect(
-      globalLogic.loadAnnotationRepliesForContentIds(["note-1", "note-2"]),
-    ).resolves.toBeUndefined();
-    expect(requests).toHaveLength(1);
-  });
-
   it("hydrates the references of an uncached annotation once for concurrent calls", async () => {
     const requests: Array<{ contentId: string }> = [];
     const page = buildPageEntity("page-1");

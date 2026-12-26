@@ -9,6 +9,7 @@ import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../../services/types";
+import { submitInstanceWrite } from "../submit-instance-write";
 
 export type MemexGardenFrameState = {
   /** memex.garden in a frame: the sign-in and the credit packs. Empty when closed. */
@@ -66,11 +67,11 @@ export class MemexGardenFramePlugin extends LogicPlugin<
   /** Asks the server for a connect link; the caller reports and shows a failure. */
   openEffect(session: Session): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
       const credentials = yield* session.credentials();
-      const { connectUrl } = yield* Effect.tryPromise({
-        try: () => this.deps.adminUpdate.requestMemexServices(credentials),
-        catch: (error) => error,
-      });
+      if (signal.aborted) return;
+      const { connectUrl } =
+        yield* this.deps.adminUpdate.requestMemexServices(credentials);
       this.session = session;
       this.connection = null;
       this.setState({
@@ -123,14 +124,10 @@ export class MemexGardenFramePlugin extends LogicPlugin<
     // Rule W: saving the approved memex.garden connection finishes after unmount.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const credentials = yield* session.credentials();
-        const { balanceMicros } = yield* Effect.tryPromise({
-          try: (requestSignal) =>
-            this.deps.adminUpdate.confirmMemexServices({
-              ...credentials,
-              signal: requestSignal,
-            }),
-          catch: (error) => error,
+        const { balanceMicros } = yield* submitInstanceWrite({
+          signIn: session.credentials(),
+          write: (credentials) =>
+            this.deps.adminUpdate.confirmMemexServices(credentials),
         });
         if (balanceMicros === null) {
           return yield* Effect.fail(

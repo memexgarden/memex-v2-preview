@@ -1,31 +1,41 @@
 import { createServer, type Server } from "node:http";
 import { Effect, Exit, Scope } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AiExecution, AiExecutionEvent } from "../../core/types";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { AiExecutionEvent } from "../../core/types";
 import { answerWithActivity } from "../../core/utils/request-activity";
 import { sendRequest } from "../../core/utils/request-test-helpers";
 import {
   createRuntimeScope,
   runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import {
-  createRecordedDatabase,
-  eventRow,
-  executionRow,
-  testEncryption,
-} from "../../provider-state/utils/test-recorded-database";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { handleExecutionRequest } from "../handlers/execution-routes";
 import { ExecutionRequestLogic } from "../logic/execution-request-logic";
 import { streamExecution } from "./stream-execution";
 import {
-  chatCapture,
   setupCoordinator,
-  toolFreeRequest,
+  type CoordinatorOptions,
 } from "./test-execution-coordinator-scenario";
+import { chatCapture } from "./test-stored-execution";
+
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
 const { validAnswer } = chatCapture;
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
 
 afterEach(() => {
   vi.useRealTimers();
@@ -40,20 +50,11 @@ function parseEvents(chunks: string[]): AiExecutionEvent[] {
     .map((line) => JSON.parse(line) as AiExecutionEvent);
 }
 
-function createStreamHarness(
-  answers: Parameters<typeof createRecordedDatabase>[0],
-  options?: {
-    onBeforeListEvents?: () => Promise<void>;
-    onAfterListEvents?: () => void;
-  },
-) {
+/** A run whose provider works, with a server for its readers. */
+async function createStreamHarness(send?: CoordinatorOptions["send"]) {
   const processScope = createRuntimeScope();
-  const recorded = createRecordedDatabase(answers);
-  const storage = new AiRuntimeStorage({
-    db: recorded.db,
-    encryption: testEncryption,
-  });
-  const eventPublisher = new DurableEventPublisher(storage);
+  const scenario = await setupCoordinator(database, { send, processScope });
+  const { coordinator, events: eventPublisher, storage, userId } = scenario;
   let activeSubscriptions = 0;
   const originalSubscribe = eventPublisher.subscribe.bind(eventPublisher);
   vi.spyOn(eventPublisher, "subscribe").mockImplementation(
@@ -69,26 +70,12 @@ function createStreamHarness(
       };
     },
   );
-  if (options?.onBeforeListEvents || options?.onAfterListEvents) {
-    const originalListAfter = eventPublisher.listAfter.bind(eventPublisher);
-    vi.spyOn(eventPublisher, "listAfter").mockImplementation(
-      async (userId, executionId, after) => {
-        await options.onBeforeListEvents?.();
-        const result = await originalListAfter(userId, executionId, after);
-        options.onAfterListEvents?.();
-        return result;
-      },
-    );
-  }
-
   const executionRequests = new ExecutionRequestLogic({
     storage,
-    createForTask: async () => {
-      throw new Error("createForTask unused in stream harness");
-    },
-    resolveForExecution: async () => {
-      throw new Error("resolveForExecution unused in stream harness");
-    },
+    createForTask: () =>
+      Effect.die(new Error("createForTask unused in stream harness")),
+    resolveForExecution: () =>
+      Effect.die(new Error("resolveForExecution unused in stream harness")),
   });
 
   const activity = { active: 0 };
@@ -107,11 +94,7 @@ function createStreamHarness(
         handleExecutionRequest(
           {
             executionRequests,
-            executionCoordinator: {
-              approve: async () => undefined,
-              cancel: () => Effect.void,
-              steer: async () => undefined,
-            },
+            executionCoordinator: coordinator,
             streamExecution: (streamParams) =>
               streamExecution({
                 ...streamParams,
@@ -125,7 +108,7 @@ function createStreamHarness(
             request: req,
             response: res,
             url: new URL(req.url ?? "/", "http://runtime.test"),
-            auth: { userId: "user-1", isServiceAuthenticated: false },
+            auth: { userId, isServiceAuthenticated: false },
           },
         ).pipe(
           Effect.asVoid,
@@ -141,32 +124,18 @@ function createStreamHarness(
     });
   });
 
-  const openStream = (executionId = "execution-1", after = 0) =>
+  const process = await scenario.start();
+  const openStream = (after = 0) =>
     sendRequest(
       server,
       "GET",
-      `/executions/${encodeURIComponent(executionId)}/stream?after=${after}`,
+      `/executions/${scenario.request.executionId}/stream?after=${after}`,
     );
 
-  const execution = {
-    id: "execution-1",
-    userId: "user-1",
-    connectionId: "connection-1",
-    provider: "codex",
-    taskKind: "chat",
-    status: "running",
-    request: toolFreeRequest({ executionId: "execution-1", userId: "user-1" }),
-    capabilities: { provider: "codex" },
-    lastEventSequence: 0,
-    createdAt: "2026-12-08T09:00:00.000Z",
-    updatedAt: "2026-12-08T09:00:00.000Z",
-  } as AiExecution;
-
   return {
+    ...scenario,
+    process,
     processScope,
-    requests: recorded.requests,
-    eventPublisher,
-    execution,
     activity,
     getActiveSubscriptions: () => activeSubscriptions,
     openStream,
@@ -175,20 +144,17 @@ function createStreamHarness(
 
 describe("provider-runtime coordinator and attempt Effect scopes", () => {
   it("leaves an admitted execution running to completion after subscribers detach", async () => {
-    const scenario = setupCoordinator();
-    const execution = await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
 
     const seen: AiExecutionEvent[] = [];
-    const unsubscribe = scenario.events.subscribe(execution.id, (event) => {
-      seen.push(event);
-    });
-    process.events({
-      type: "message_delta",
-      messageId: "answer",
-      text: "Part one. ",
-    });
+    const unsubscribe = scenario.events.subscribe(
+      scenario.request.executionId,
+      (event) => {
+        seen.push(event);
+      },
+    );
+    process.delta("Part one. ");
     await expect
       .poll(() => seen.some((event) => event.type === "message_delta"))
       .toBe(true);
@@ -196,151 +162,119 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
 
     unsubscribe();
     expect(scenario.coordinator.hasActiveExecutions()).toBe(true);
-    expect(process.written).toEqual([]);
+    expect(process.stops).toBe(0);
 
     process.answer(validAnswer);
     await scenario.settle();
     expect(seen).toHaveLength(countBeforeDetach);
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "completed",
-    });
-    expect(scenario.live.at(-1)?.type).toBe("completed");
+    expect((await scenario.storedExecution()).status).toBe("completed");
+    expect((await scenario.storedEvents()).at(-1)?.type).toBe("completed");
+    const messages = await scenario.storedMessages();
+    expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
   });
 
-  it("targets an active execution at most once on repeated authorized Stop and rejects unauthorized Stop", async () => {
-    let status = "running";
-    const scenario = setupCoordinator({
-      storage: {
-        getExecution: () => ({ status }),
-      },
-    });
-    const execution = await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
+  it("targets an active execution at most once on repeated authorized Stop and ignores unauthorized Stop", async () => {
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
 
-    await expect(
-      runRuntimeEffect(scenario.coordinator.cancel("other-user", execution.id)),
-    ).rejects.toThrow("Active execution not found");
-    expect(process.written).toEqual([]);
+    await scenario.stop(await database.createUser());
+    expect(process.stops).toBe(0);
 
-    await Promise.all([
-      runRuntimeEffect(
-        scenario.coordinator.cancel(execution.userId, execution.id),
-      ),
-      runRuntimeEffect(
-        scenario.coordinator.cancel(execution.userId, execution.id),
-      ),
-    ]);
-    expect(process.written).toEqual([{ cancel: true }]);
+    await Promise.all([scenario.stop(), scenario.stop()]);
+    expect(process.stops).toBe(1);
 
     process.end(1);
     await scenario.settle();
-    expect(scenario.lastCall("updateExecution")?.status).toBe("cancelled");
-
-    status = "cancelled";
-    await expect(
-      runRuntimeEffect(
-        scenario.coordinator.cancel(execution.userId, execution.id),
-      ),
-    ).rejects.toThrow("Execution is already terminal");
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+    await expect(scenario.stop()).rejects.toThrow(
+      "Execution is already terminal",
+    );
   });
 
   it("cancels immediately when conversation restart overtakes a user Stop without duplicate cancel writes", async () => {
-    let threadConnection: string | undefined;
-    const scenario = setupCoordinator({
-      turns: [undefined!, (process) => process.answer(validAnswer)],
-      storage: { getThreadSessionConnectionId: () => threadConnection },
+    const scenario = await setupCoordinator(database, {
+      turns: [undefined, (process) => process.answer(validAnswer)],
     });
-    const first = await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [firstProcess] = scenario.processes;
-
-    await runRuntimeEffect(scenario.coordinator.cancel(first.userId, first.id));
-    expect(firstProcess.written).toEqual([{ cancel: true }]);
+    const firstProcess = await scenario.start();
+    await scenario.stop();
+    expect(firstProcess.stops).toBe(1);
     expect(scenario.log).not.toContain("process.cancel");
 
-    threadConnection = "old-connection";
+    // The chat moves to another provider account.
+    const next = scenario.nextRequest({
+      connectionId: await scenario.connect(),
+    });
     const before = scenario.log.length;
-    await scenario.create(toolFreeRequest({ executionId: "run-2" }));
+    const start = performance.now();
+    await scenario.create(next);
+    // A Stop alone gives the provider 5 seconds.
+    expect(performance.now() - start).toBeLessThan(5_000);
     const restartLog = scenario.log.slice(before);
     expect(restartLog).toContain("process.cancel");
-    expect(firstProcess.written).toEqual([{ cancel: true }]);
+    // The old run ends before the chat gets its new session.
+    expect(restartLog.indexOf("execution cancelled")).toBeGreaterThan(-1);
+    expect(restartLog.indexOf("execution cancelled")).toBeLessThan(
+      restartLog.indexOf("restart_ai_runtime_session"),
+    );
+    expect(firstProcess.stops).toBe(1);
     await scenario.settle();
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+    expect((await scenario.storedExecution(next.executionId)).status).toBe(
+      "completed",
+    );
   });
 
   it("aborts an in-flight provider launch and disposes late-acquired resources when processScope closes", async () => {
     const processScope = createRuntimeScope();
-    let workspaceStarted!: () => void;
-    const workspaceEntered = new Promise<void>((resolve) => {
-      workspaceStarted = resolve;
-    });
-    let releaseWorkspace!: () => void;
-    const workspaceGate = new Promise<void>((resolve) => {
-      releaseWorkspace = resolve;
-    });
-
-    const scenario = setupCoordinator({
+    const processStart = Promise.withResolvers<void>();
+    const scenario = await setupCoordinator(database, {
       processScope,
-      onWorkspaceAcquire: async () => {
-        workspaceStarted();
-        await workspaceGate;
-      },
+      onProcessStart: () => processStart.promise,
     });
-
     await scenario.create();
-    await workspaceEntered;
+    await expect.poll(() => scenario.launches.length).toBe(1);
 
-    const closeDone = runRuntimeEffect(Scope.close(processScope, Exit.void));
-    releaseWorkspace();
-    await closeDone;
+    let closed = false;
+    const closing = runRuntimeEffect(Scope.close(processScope, Exit.void)).then(
+      () => {
+        closed = true;
+      },
+    );
+    await expect.poll(() => scenario.launches[0].signal?.aborted).toBe(true);
+    // The clean-up comes next. The command can still use its home and
+    // workspace, so it must wait.
+    await expect.poll(() => scenario.log).toContain("chat final");
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(scenario.log).not.toContain("session released");
+    expect(await scenario.openFiles()).toHaveLength(2);
+    expect(closed).toBe(false);
+
+    processStart.resolve();
+    await closing;
     await scenario.settle();
-
-    expect(scenario.processes).toHaveLength(0);
-    expect(scenario.log).toContain("workspace.acquire");
-    expect(scenario.log).toContain("workspace.dispose");
-    expect(scenario.log).toContain("home.dispose");
-    expect(scenario.log).toContain("storage.releaseSessionLease");
+    expect(scenario.processes).toEqual([]);
+    expect(scenario.log).toContain("process.cancel");
+    expect(await scenario.openFiles()).toEqual([]);
+    expect(await scenario.storedLeases()).toEqual([{ lease: null }]);
   });
 });
+
+const outline = (events: { sequence: number; type: string }[]) =>
+  events.map(({ sequence, type }) => [sequence, type]);
+
+const isReplayRead = ({ method, url }: Request) =>
+  method === "GET" && new URL(url).searchParams.has("sequence");
 
 describe("provider-runtime stream subscriber Effect scopes", () => {
   it("detaches only a disconnecting subscriber and isolates other active readers", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const harness = createStreamHarness([
-      { table: "ai_runtime_executions", data: executionRow() },
-      { table: "ai_runtime_events", data: [] },
-      { table: "ai_runtime_executions", data: executionRow() },
-      { table: "ai_runtime_events", data: [] },
-      {
-        table: "rpc/append_ai_runtime_event",
-        data: eventRow({
-          sequence: 1,
-          event_type: "message_delta",
-          payload: { messageId: "answer", text: "Shared prefix. " },
-        }),
-      },
-      {
-        table: "rpc/append_ai_runtime_event",
-        data: eventRow({
-          sequence: 2,
-          event_type: "completed",
-          payload: {},
-        }),
-      },
-    ]);
+    const harness = await createStreamHarness();
 
     const first = harness.openStream();
     const second = harness.openStream();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(2);
 
-    harness.eventPublisher.appendLive({
-      execution: harness.execution,
-      payload: {
-        type: "message_delta",
-        messageId: "answer",
-        text: "Shared prefix. ",
-      },
-    });
+    harness.process.delta("Shared prefix. ");
     await expect
       .poll(() =>
         parseEvents(first.chunks).some((e) => e.type === "message_delta"),
@@ -357,34 +291,28 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(1);
     expect(first.response.listenerCount("close")).toBe(0);
 
-    harness.eventPublisher.appendLive({
-      execution: harness.execution,
-      payload: { type: "completed", result: undefined as never },
-    });
+    harness.process.answer(validAnswer);
     await second.finished;
+    await harness.settle();
 
     expect(harness.getActiveSubscriptions()).toBe(0);
     expect(parseEvents(first.chunks)).toHaveLength(firstSnapshotCount);
-    const secondEvents = parseEvents(second.chunks);
-    expect(secondEvents.map((e) => [e.sequence, e.type])).toEqual([
-      [1, "message_delta"],
-      [2, "completed"],
-    ]);
+    expect(outline(parseEvents(second.chunks))).toEqual(
+      outline(await harness.storedEvents()),
+    );
+    expect((await harness.storedExecution()).status).toBe("completed");
   });
 
   it("releases a subscriber that disconnects while event replay is still loading", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    let releaseReplay!: () => void;
-    const replayGate = new Promise<void>((resolve) => {
-      releaseReplay = resolve;
+    const replay = Promise.withResolvers<void>();
+    // The start of a run also reads its events.
+    let isStarted = false;
+    const harness = await createStreamHarness(async (request) => {
+      if (isStarted && isReplayRead(request)) await replay.promise;
+      return database.answer(request);
     });
-    const harness = createStreamHarness(
-      [
-        { table: "ai_runtime_executions", data: executionRow() },
-        { table: "ai_runtime_events", data: [] },
-      ],
-      { onBeforeListEvents: () => replayGate },
-    );
+    isStarted = true;
 
     const reader = harness.openStream();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(1);
@@ -392,109 +320,56 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
     reader.response.destroy();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(0);
     expect(reader.response.listenerCount("close")).toBe(0);
-    releaseReplay();
+    replay.resolve();
     await expect.poll(() => harness.activity.active).toBe(0);
     expect(reader.chunks).toEqual([]);
+
+    harness.process.answer(validAnswer);
+    await harness.settle();
+    expect((await harness.storedExecution()).status).toBe("completed");
   });
 
   it("deduplicates live events already covered by replay and closes immediately on a terminal cursor", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    let emitDuringReplay = true;
-
-    const harness = createStreamHarness(
-      [
-        // Background persistence for initial appendLive calls (seq 1..2)
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({ sequence: 1 }),
-        },
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({ sequence: 2 }),
-        },
-        // First stream (?after=2): replays sequence 3, then stops paging.
-        { table: "ai_runtime_executions", data: executionRow() },
-        {
-          table: "ai_runtime_events",
-          data: [
-            eventRow({
-              sequence: 3,
-              event_type: "message_delta",
-              payload: { messageId: "answer", text: "Replayed. " },
-            }),
-          ],
-        },
-        { table: "ai_runtime_events", data: [] },
-        // hasTerminalEventThrough(sequence=2) -> false
-        { table: "ai_runtime_events", data: [] },
-        // Background persistence for live events emitted while replaying (seq 3..4)
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({ sequence: 3 }),
-        },
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({
-            sequence: 4,
-            event_type: "completed",
-            payload: {},
-          }),
-        },
-        // Second stream (?after=4): no events after 4, terminal exists through 4.
-        { table: "ai_runtime_executions", data: executionRow() },
-        { table: "ai_runtime_events", data: [] },
-        { table: "ai_runtime_events", data: [{ sequence: 4 }] },
-      ],
-      {
-        onAfterListEvents: () => {
-          if (!emitDuringReplay) return;
-          emitDuringReplay = false;
-          // Sequence 3 overlaps replay and sequence 4 completes while replaying is still true.
-          harness.eventPublisher.appendLive({
-            execution: harness.execution,
-            payload: {
-              type: "message_delta",
-              messageId: "answer",
-              text: "Replayed. ",
-            },
-          });
-          harness.eventPublisher.appendLive({
-            execution: harness.execution,
-            payload: { type: "completed", result: undefined as never },
-          });
-        },
-      },
-    );
-
-    // Advance publisher sequence to 2 before the reconnecting reader attaches.
-    harness.eventPublisher.appendLive({
-      execution: harness.execution,
-      payload: { type: "status", status: "running" },
+    let onReplay: (() => Promise<void>) | undefined;
+    const harness = await createStreamHarness(async (request) => {
+      if (isReplayRead(request)) {
+        const run = onReplay;
+        onReplay = undefined;
+        await run?.();
+      }
+      return database.answer(request);
     });
-    harness.eventPublisher.appendLive({
-      execution: harness.execution,
-      payload: {
-        type: "message_delta",
-        messageId: "answer",
-        text: "Earlier. ",
-      },
-    });
-    await harness.eventPublisher.flush("execution-1");
 
-    const resumed = harness.openStream("execution-1", 2);
+    // The first reader left after the second event.
+    harness.process.delta("Earlier. ");
+    await expect
+      .poll(() => harness.live.some(({ type }) => type === "message_delta"))
+      .toBe(true);
+    const lastSeen = harness.live.at(-1)!.sequence;
+    // The database saves the next event before it answers the replay.
+    onReplay = async () => {
+      const count = harness.live.length;
+      harness.process.delta("Replayed. ");
+      await expect
+        .poll(async () => (await harness.storedEvents()).length)
+        .toBeGreaterThan(count);
+    };
+
+    const resumed = harness.openStream(lastSeen);
+    await expect
+      .poll(() => parseEvents(resumed.chunks).map(({ type }) => type))
+      .toEqual(["message_delta"]);
+    harness.process.answer(validAnswer);
     await resumed.finished;
-    expect(
-      parseEvents(resumed.chunks).map((event) => [event.sequence, event.type]),
-    ).toEqual([
-      [3, "message_delta"],
-      [4, "completed"],
-    ]);
-    expect(harness.requests).toContain(
-      "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.2&order=sequence.asc&limit=500",
+    await harness.settle();
+    const stored = await harness.storedEvents();
+    expect(stored.at(-1)?.type).toBe("completed");
+    expect(outline(parseEvents(resumed.chunks))).toEqual(
+      outline(stored.filter(({ sequence }) => sequence > lastSeen)),
     );
-    await harness.eventPublisher.flush("execution-1");
 
-    const caughtUp = harness.openStream("execution-1", 4);
+    const caughtUp = harness.openStream(stored.at(-1)!.sequence);
     await caughtUp.finished;
     expect(parseEvents(caughtUp.chunks)).toEqual([]);
     expect(harness.getActiveSubscriptions()).toBe(0);
@@ -502,16 +377,14 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
 
   it("closes active subscriber streams cleanly when the process scope closes", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const harness = createStreamHarness([
-      { table: "ai_runtime_executions", data: executionRow() },
-      { table: "ai_runtime_events", data: [] },
-    ]);
+    const harness = await createStreamHarness();
 
     const reader = harness.openStream();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(1);
 
     await runRuntimeEffect(Scope.close(harness.processScope, Exit.void));
     await reader.finished;
+    await harness.settle();
     expect(harness.getActiveSubscriptions()).toBe(0);
     expect(reader.response.listenerCount("close")).toBe(0);
   });

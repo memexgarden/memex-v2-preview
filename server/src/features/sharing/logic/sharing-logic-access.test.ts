@@ -148,6 +148,10 @@ describe("open a shared resource", () => {
       id: "content-1",
       type: "chatThread",
       agent_state: { secret: true },
+    };
+    const completeThread = {
+      ...thread,
+      tag_ids: ["private-tag"],
       messages: [
         {
           id: "m1",
@@ -183,6 +187,7 @@ describe("open a shared resource", () => {
           ],
         },
         pageInteractions: {
+          getContentEntitiesByIds: [completeThread],
           getDirectContentEntitiesByIds: (ids: string[]) =>
             ids[0] === "content-1"
               ? [thread]
@@ -212,6 +217,7 @@ describe("open a shared resource", () => {
       .toMatchInlineSnapshot(`
       [
         "pages.getDirectContentEntitiesByIds ["content-1"],{"user_id":"owner"}",
+        "pages.getContentEntitiesByIds ["content-1"],{"user_id":"owner"}",
         "pages.getDirectContentEntitiesByIds ["range","summary","content-1"],{"user_id":"owner","includeHtml":false,"includeSelectors":true}",
         "pages.getDirectContentEntitiesByIds ["video"],{"user_id":"owner","includeHtml":false,"includeSelectors":true}",
       ]
@@ -429,8 +435,8 @@ test("lists the note sources with their contributors", async () => {
   ).toMatchInlineSnapshot(`
     {
       "calls": [
-        "sharing.listGrantedLibraryEntryResourcesForExternalId {"granteeUserId":"owner","externalId":"external-1"}",
-        "sharing.listOwnedLibraryEntryResourcesForExternalId {"ownerUserId":"owner","externalId":"external-1"}",
+        "sharing.listGrantedLibraryEntryResourcesForExternalId {"granteeUserId":"owner","externalId":"external-1","contentTypes":["web","substack"]}",
+        "sharing.listOwnedLibraryEntryResourcesForExternalId {"ownerUserId":"owner","externalId":"external-1","contentTypes":["web","substack"]}",
         "sharing.listOwnedViewResources {"ownerUserId":"owner"}",
         "sharing.listGrantedViewResources {"granteeUserId":"owner"}",
         "sharing.listActiveGrantsForResources ["resource-1","granted"]",

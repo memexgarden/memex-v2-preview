@@ -19,7 +19,7 @@ Source: `client/touchpoints/extension/manifest.json`.
 
 | Entry point | Exists? | Where | Drivable by Playwright as a user? |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Toolbar action click | yes, no popup | `OnboardingBackgroundLogic.handleActionClick`: signed out → opens `/auth`; PDF tab → redirects to Memex reader; else `ui.toggleSidebar({forceOpen})` | **No.** Browser toolbar is native UI. Only reachable by dispatching from the service worker, which is not black-box. |
+| Toolbar action click | yes, no popup | `OnboardingBackgroundLogic.handleActionClick`: signed out → opens `/auth`; PDF tab → redirects to Memex reader; else `ui.toggleSidebar({forceOpen})` | **Yes.** `extension.clickToolbarButton()` clicks the native button for the page. `signed-in/service-worker-restart.e2e.ts` covers the sidebar case. |
 | Popup | no | — | — |
 | Side panel | no | — | — |
 | Omnibox | no | — | — |
@@ -29,7 +29,7 @@ Source: `client/touchpoints/extension/manifest.json`.
 | Context menus | `Add highlight`, `Add Note`, `Ask AI` (selection), `Save Image` (image/selection) in `OnboardingBackgroundLogic`; `Memex server settings` on the action (`self-hosting/extension/backend-profiles.ts:546`) | | **No.** Native context menus are not drivable; mark as integration-level (content-script RPC `contextMenu.*` handlers). |
 | Content script on every page | ribbon trigger ("Open Memex actions"), action ribbon, sidebar, highlighting tooltip, save notification, error box, full-screen overlays | `content-script.tsx` → `content-script-ui.js` → `content-script-shared.ts:main` | Yes |
 | Site injections | YouTube action bar (`in-page-ui/ui/youtube-injections`), X, Instagram, TikTok, Facebook, LinkedIn, Reddit save hooks, X video summary, Kindle (read.amazon.com) | `content-script-shared.ts:520-560` | Partly; most need a logged-in third-party account (see each workflow). |
-| PDF | `pdf-probe.js` in all frames adds a "Memex" button to Chrome's PDF viewer toolbar (`browser-pdf-viewer/content-script/index.ts:279`) — the click handler only logs (dummy). Real PDF path = toolbar action on a PDF tab → Memex reader `/…?url=` (web app content-viewer). | | Toolbar button: drivable only if headless Chromium renders the PDF viewer (verify). Action click: not drivable. |
+| PDF | `pdf-probe.js` in all frames adds a "Memex" button to Chrome's PDF viewer toolbar (`browser-pdf-viewer/content-script/index.ts:279`) — the click handler only logs (dummy). Real PDF path = toolbar action on a PDF tab → Memex reader `/…?url=` (web app content-viewer). | | Toolbar button: drivable only if headless Chromium renders the PDF viewer (verify). Action click: `extension.clickToolbarButton()`. |
 | Memex web-app pages | content script mounts only bridges there: `#memex-installed` marker, command bridge, self-uninstall bridge, self-hosted pairing bridge | `content-script-shared.ts:208-270` | Indirectly (web app detects the extension). |
 | Install / update | `runtime.onInstalled` install → opens `/auth?<onboarding>=1`; update → `simulateUpdate`; old tabs show "Reload / Enable Auto Mode" notice (`in-page-ui/ui/sidebar/index.tsx:1414`) | | Install: yes (first launch of a fresh profile). Update: harness reloads the extension (`chrome.runtime.reload()` from the worker) as a prerequisite. |
 | Offscreen document | `offscreen-latex.html`: LaTeX render + OAuth start (`MEMEX_OFFSCREEN_AUTH_START`) | `offscreen-runtime/utils/extension-offscreen-runtime.ts` | Not user-facing; covered through LaTeX/OAuth consumers. |
@@ -396,7 +396,7 @@ Stability: stable (writes); 18 commits in 30 days, mostly realtime and storage m
 ### Workflow: saved-page-body-stored
 
 - Intent: the saved page's text/HTML is stored (reader and search work).
-- Entry point(s): save → `getHtmlFromTab` → upload to object storage.
+- Entry point(s): save → HTML of the tab → upload to object storage.
 - Acceptance: open the saved page in the web reader → body text from the live page visible; stored object exists for the entity.
 - Layer: black-box E2E (extension + web)
 - Priority: P1
@@ -433,7 +433,7 @@ Stability: not-applicable (internal transport; protected by every extension work
 ### Workflow: service-worker-restart (extension-level, recorded here)
 
 - Intent: Memex keeps working after Chrome stops the idle MV3 worker.
-- Entry point(s): RPC transport + fatal-channel circuit breaker (`WebExtensionRpcTransport`), session restore in `background.ts:main`.
+- Entry point(s): RPC transport + fatal-channel circuit breaker (`WebExtensionRpcTransport`), session restore in `startBackground`.
 - Starting state: signed in, page open with the ribbon loaded.
 - Steps: harness stops the service worker (CDP `ServiceWorker.stopWorker`) → user clicks Save Page / highlights text.
 - Acceptance: action succeeds (Saved state + row); user still signed in; no "unknown error" toast.
@@ -493,7 +493,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 ### Workflow: signed-out-action-opens-auth
 
 - Intent: a signed-out user is sent to sign in.
-- Entry point(s): toolbar action (not drivable); ribbon actions while signed out.
+- Entry point(s): toolbar action (`extension.clickToolbarButton()`); ribbon actions while signed out.
 - Acceptance: ribbon Save while signed out shows the sign-in prompt / opens `/auth`; no row written.
 - Layer: black-box E2E (ribbon path); toolbar path → background integration (`handleActionClick`).
 - Priority: P1
@@ -575,99 +575,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 
 ## black-box-coverage.json fragment
 
-```json
-{
-  "features": {
-    "in-page-ui": {
-      "workflows": {
-        "open-ribbon-and-sidebar": { "status": "planned" },
-        "save-page-from-ribbon": { "status": "planned" },
-        "save-page-by-hotkey": { "status": "planned" },
-        "delete-saved-page": { "status": "planned" },
-        "save-current-window-tabs": { "status": "planned" },
-        "tag-page-from-ribbon": { "status": "planned" },
-        "tag-page-by-hotkey": { "status": "planned" },
-        "auto-tagging-rules-from-ribbon": { "status": "planned" },
-        "highlight-selected-text": { "status": "planned" },
-        "annotate-selected-text": { "status": "planned" },
-        "highlight-colour-and-delete": { "status": "planned" },
-        "highlight-undo-redo": { "status": "planned" },
-        "auto-highlighter": { "status": "planned" },
-        "ask-ai-page-summary": { "status": "planned" },
-        "ask-ai-selection": { "status": "planned" },
-        "search-from-ribbon": { "status": "planned" },
-        "notes-tab-lists-page-notes": { "status": "planned" },
-        "open-highlight-from-dashboard": { "status": "planned" },
-        "sidebar-mode-and-resize": { "status": "planned" },
-        "ribbon-appearance-settings": { "status": "planned" },
-        "hide-for-session-and-block-site": { "status": "planned" },
-        "save-image": { "status": "planned" },
-        "youtube-action-bar-save": { "status": "planned" },
-        "youtube-screenshot-note": { "status": "planned" },
-        "social-site-save-hooks": {
-          "status": "unstable",
-          "note": "Needs logged-in third-party accounts; covered per site plan."
-        },
-        "extension-update-notice": { "status": "planned" },
-        "full-screen-overlays": { "status": "planned" },
-        "spa-and-hash-navigation": { "status": "planned" },
-        "service-worker-restart": { "status": "planned" },
-        "mobile-browser-layout": {
-          "status": "unstable",
-          "note": "Phone in-app browser chrome redesigned 2026-11-29/30; mobile plan."
-        }
-      }
-    },
-    "context-sidebar": {
-      "workflows": {
-        "context-sidebar-shell": { "status": "planned" }
-      }
-    },
-    "page-interactions": {
-      "workflows": {
-        "offline-save-queued-and-replayed": { "status": "planned" },
-        "saved-page-body-stored": { "status": "planned" },
-        "realtime-update-across-tabs": { "status": "planned" }
-      }
-    },
-    "web-extension-api": {
-      "workflows": {
-        "web-app-detects-extension": { "status": "planned" }
-      }
-    },
-    "web-extension-rpc": {
-      "status": "not-applicable",
-      "reason": "Internal RPC transport; protected by every extension workflow and service-worker-restart."
-    },
-    "offscreen-runtime": {
-      "status": "not-applicable",
-      "reason": "Offscreen document for LaTeX and OAuth start; covered by its consumers."
-    },
-    "indexed-db": {
-      "status": "not-applicable",
-      "reason": "Storage adapter; covered by offline-save-queued-and-replayed."
-    },
-    "local-storage": {
-      "status": "not-applicable",
-      "reason": "Device-local settings adapter; covered by settings persistence in sidebar workflows."
-    },
-    "app-entry-points": {
-      "status": "not-applicable",
-      "reason": "Entry bundle paths; every extension workflow loads them."
-    },
-    "app-runtime": {
-      "status": "not-applicable",
-      "reason": "Frontend app factory; covered by every UI workflow."
-    },
-    "api": {
-      "status": "not-applicable",
-      "reason": "API client write-event plumbing; covered by write workflows."
-    }
-  }
-}
-```
-
-Workflows for `auth`, `onboarding`, `self-hosting`, `browser-pdf-viewer` (extension variants: `sign-in-from-options`, `web-sign-in-syncs-extension`, `signed-out-action-opens-auth`, `install-opens-onboarding`, `sign-out`, `connect-self-hosted-server`, `options-permission-prompt`, `pdf-open-in-memex-reader`, `blocked-url-recovery`) go into those features' entries; the coordinator merges them. `service-worker-restart` and `spa-and-hash-navigation` are listed under `in-page-ui` because the user sees them there.
+Moved to [extension-black-box-fragment.md](./extension-black-box-fragment.md).
 
 ## Shared page objects and fixtures
 
@@ -709,4 +617,4 @@ Fixtures (`testing/e2e/fixtures.ts`, extension variant):
 | realtime-update-across-tabs                                                   | `signed-in/realtime-across-tabs.e2e.ts` (save in tab B, tab A's open sidebar shows Saved)                                                        | pass. The in-page UI follows changes only while its sidebar is open; an open dashboard does not add a page saved elsewhere until reload (open question)                                 |
 | web-app-detects-extension                                                     | `signed-in/web-app-detects-extension.e2e.ts` (dashboard "Save content on the go", no install button)                                             | pass                                                                                                                                                                                    |
 | save-image                                                                    | —                                                                                                                                                | not drivable: native context menu only; the sidebar drop-zone save has no rendered drop zone                                                                                            |
-| connect-self-hosted-server (second reachable server), extension-update-notice | —                                                                                                                                                | blocked: chrome.runtime.reload() (called by "Add server", needed for an update) unloads the extension in Chrome for Testing, with --load-extension and with CDP Extensions.loadUnpacked |
+| connect-self-hosted-server (second reachable server), extension-update-notice | `fresh-install/second-server.e2e.ts` (add, pair twice, server update, extension update, remove); no scenario for the notice                      | second server: passes. A reload unloads the extension, so the test starts a new browser on a copy of the profile. Notice: blocked by that unload, also with CDP Extensions.loadUnpacked |

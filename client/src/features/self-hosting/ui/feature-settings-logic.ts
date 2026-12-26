@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -79,6 +80,9 @@ export class FeatureSettingsLogic
 {
   private verification: AbortController | null = null;
   private releaseHold: (() => void) | null = null;
+  private readonly instanceScope = new LatestRequest(() => this.signal);
+  /** Aborts when the page closes or shows another instance. */
+  private instanceSignal = this.signal;
 
   constructor(deps: Dependencies) {
     super({
@@ -109,6 +113,7 @@ export class FeatureSettingsLogic
   }
 
   protected override async onInitialize(): Promise<void> {
+    this.instanceSignal = this.instanceScope.start();
     this.registerCleanup(() => this.verification?.abort());
     this.registerCleanup(() => {
       this.releaseHold?.();
@@ -123,9 +128,31 @@ export class FeatureSettingsLogic
 
   protected onInputsChange(previous: Inputs): void {
     if (previous.publicOrigin !== this.currentInputs.publicOrigin) {
+      this.leaveInstance();
       this.showCachedFeatures();
       void this.holdFeatures();
     }
+  }
+
+  /**
+   * Drops the drafts, messages and unfinished work of the previous instance.
+   * An accepted save still finishes on the instance that it was made for.
+   */
+  private leaveInstance(): void {
+    this.instanceSignal = this.instanceScope.start();
+    this.plugins.confirmation.cancel();
+    this.closeConnection();
+    this.setState({
+      error: null,
+      notice: null,
+      apiKey: "",
+      editingKey: false,
+      savingKey: false,
+      restarting: null,
+      saveKeyState: "pristine",
+      removeProviderState: "pristine",
+      restartState: "pristine",
+    });
   }
 
   /** A key that a Logic holds stays fresh; one that it released loads again in the background on the next visit. */
@@ -175,14 +202,12 @@ export class FeatureSettingsLogic
     this.deps.features.refreshFeatures(this.currentInputs.publicOrigin);
 
   private saveEffect(
+    publicOrigin: string,
     payload: InstanceFeatureUpdate,
   ): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
+    return Effect.suspend(() => {
       this.setState({ notice: null });
-      yield* this.deps.features.saveFeatureEffect(
-        this.currentInputs.publicOrigin,
-        payload,
-      );
+      return this.deps.features.saveFeatureEffect(publicOrigin, payload);
     });
   }
 
@@ -205,7 +230,7 @@ export class FeatureSettingsLogic
   removeApiKey = (): Promise<void> =>
     this.executeTask("saveKey", () =>
       Effect.gen({ self: this }, function* () {
-        const signal = this.signal;
+        const signal = this.instanceSignal;
         const confirmed = yield* Effect.promise(() =>
           this.plugins.confirmation.request({
             title: "Remove the OpenRouter key?",
@@ -221,24 +246,28 @@ export class FeatureSettingsLogic
     );
 
   private writeApiKeyEffect(apiKey: string): Effect.Effect<void, unknown> {
+    const signal = this.instanceSignal;
+    const { publicOrigin } = this.currentInputs;
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         if (this.state.savingKey) return;
         this.setState({ savingKey: true, error: null });
-        yield* this.saveEffect({ setting: "openRouter", apiKey });
+        yield* this.saveEffect(publicOrigin, { setting: "openRouter", apiKey });
+        if (signal.aborted) return;
         this.setState({ apiKey: "", editingKey: false });
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            this.setState({
-              error: {
-                action: "ai",
-                message: this.report(error, "save-openrouter"),
-              },
-            });
+            const message = this.report(error, "save-openrouter");
+            if (signal.aborted) return;
+            this.setState({ error: { action: "ai", message } });
           }),
         ),
-        Effect.ensuring(Effect.sync(() => this.setState({ savingKey: false }))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!signal.aborted) this.setState({ savingKey: false });
+          }),
+        ),
       ),
     );
   }
@@ -351,31 +380,39 @@ export class FeatureSettingsLogic
     },
     verification: AbortController,
   ): Effect.Effect<void, unknown> {
+    const { signal } = verification;
+    const { publicOrigin } = this.currentInputs;
+    const showFailure = (error: unknown) => {
+      const message = this.report(error, "verify-provider");
+      if (signal.aborted) return;
+      this.setState({ verifying: false, connectionError: message });
+    };
     return Effect.gen({ self: this }, function* () {
       this.setState({ verifying: true, connectionError: null });
       yield* verifyProviderCredentialsEffect({
         service: this.deps.adminUpdate,
         getCredentials: this.credentialsEffect,
         input,
-        signal: verification.signal,
-      });
-      if (verification.signal.aborted) return;
+        signal,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) showFailure(error);
+          }),
+        ),
+      );
+      if (signal.aborted) return;
       // Rule W: once sign-in completed, saving the verified credentials finishes after unmount.
       yield* Effect.uninterruptible(
-        this.saveEffect({ setting: "signInProvider", ...input }),
+        this.saveEffect(publicOrigin, {
+          setting: "signInProvider",
+          ...input,
+        }).pipe(
+          Effect.tapError((error) => Effect.sync(() => showFailure(error))),
+        ),
       );
-      if (!verification.signal.aborted) this.closeConnection();
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          if (verification.signal.aborted) return;
-          this.setState({
-            verifying: false,
-            connectionError: this.report(error, "verify-provider"),
-          });
-        }),
-      ),
-    );
+      if (!signal.aborted) this.closeConnection();
+    });
   }
 
   removeConnection = (): void => {
@@ -391,7 +428,8 @@ export class FeatureSettingsLogic
     provider: SignUpProvider,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const signal = this.signal;
+      const signal = this.instanceSignal;
+      const { publicOrigin } = this.currentInputs;
       const { label } = SIGN_UP_PROVIDERS[provider];
       const confirmed = yield* Effect.promise(() =>
         this.plugins.confirmation.request({
@@ -403,7 +441,7 @@ export class FeatureSettingsLogic
       if (signal.aborted || !confirmed) return;
       this.setState({ connectionError: null });
       yield* Effect.uninterruptible(
-        this.saveEffect({
+        this.saveEffect(publicOrigin, {
           setting: "signInProvider",
           provider,
           clientId: "",
@@ -411,14 +449,16 @@ export class FeatureSettingsLogic
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
-              this.setState({
-                connectionError: this.report(error, "remove-provider"),
-              });
+              const message = this.report(error, "remove-provider");
+              if (signal.aborted) return;
+              this.setState({ connectionError: message });
             }),
           ),
         ),
       );
-      if (this.state.connection === provider) this.closeConnection();
+      if (!signal.aborted && this.state.connection === provider) {
+        this.closeConnection();
+      }
     });
   }
 
@@ -427,9 +467,9 @@ export class FeatureSettingsLogic
     if (this.state.restarting || startedAt === undefined) {
       return Promise.resolve();
     }
+    const signal = this.instanceSignal;
     return this.executeTask("restart", () =>
       Effect.gen({ self: this }, function* () {
-        const signal = this.signal;
         this.setState({
           restarting: section,
           error: null,
@@ -453,12 +493,16 @@ export class FeatureSettingsLogic
         Effect.tapError((error) =>
           Effect.sync(() => {
             const message = this.report(error, "restart");
+            if (signal.aborted) return;
             this.setState({
               restarting: null,
               error: { action: section, message },
             });
           }),
         ),
+        // The wait for the server stops with the signal; the accepted restart
+        // and its failure report finish.
+        Effect.uninterruptible,
       ),
     );
   };

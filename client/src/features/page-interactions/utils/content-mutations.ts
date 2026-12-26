@@ -1,15 +1,26 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { Cause, Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import type {
   AddNoteToContentInput,
   AddNoteToContentOutput,
+  DeleteContentEntityInput,
 } from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
+import {
+  deleteNoteAndQueuedSaves,
+  deletePageAndQueuedSaves,
+} from "./delete-queued-saves";
+import { setNotePrivacy } from "./note-privacy";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
-import { requireCurrentUserId } from "./require-current-user-id";
+import {
+  requireCurrentUserId,
+  requireWriteAccount,
+} from "./require-current-user-id";
 
 export async function addNoteToContent(
   ctx: OperationContext,
@@ -73,142 +84,194 @@ export async function indexAnnotation(
   });
 }
 
-async function saveExistingContentToUserLibrary(
+export function saveContentEntityToUserLibrary(
   ctx: OperationContext,
-  params: {
-    userId: string;
-    contentId: string;
-  },
+  { contentId, expectedUserId }: { contentId: string; expectedUserId?: string },
 ): Promise<ContentEntity> {
-  try {
-    const { libraryId } = await ctx.deps.services.cloudFunctions.callFunction(
-      "save-user-library-entry",
-      {
-        contentEntityId: params.contentId,
-      },
+  const { services, storage } = ctx.deps;
+  const request = <A>(run: () => Promise<A>) =>
+    Effect.tryPromise({ try: run, catch: (error) => error });
+  const saveForUser = (userId: string, accessToken: string) =>
+    Effect.gen(function* () {
+      const { libraryId } = yield* request(() =>
+        services.cloudFunctions.callFunction(
+          "save-user-library-entry",
+          { contentEntityId: contentId },
+          { accessToken },
+        ),
+      );
+      const [savedEntity] = yield* request(() =>
+        storage.pageInteractions.getContentEntitiesByIds([contentId], {
+          user_id: userId,
+        }),
+      );
+      if (!savedEntity) {
+        return yield* Effect.fail(
+          new Error(`Content entity not found for library entry ${libraryId}`),
+        );
+      }
+      const entity = normalizeContentEntityForClient(savedEntity);
+      ctx.events.emitDetached({ type: "entityUpdated", entity });
+      return entity;
+    }).pipe(
+      Effect.tapCause((cause) =>
+        Effect.sync(() =>
+          services.errorHandling.captureError(Cause.squash(cause), {
+            context: "page-interactions:save-user-library-entry",
+            errorClass: "red",
+          }),
+        ),
+      ),
     );
-    const [updatedEntity] =
-      await ctx.deps.storage.pageInteractions.getContentEntitiesByIds(
-        [params.contentId],
-        { user_id: params.userId },
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const { userId, accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        expectedUserId,
       );
-    if (!updatedEntity) {
-      throw new Error(
-        `Content entity not found for library entry ${libraryId}`,
-      );
-    }
-    const entity = normalizeContentEntityForClient(updatedEntity);
-
-    ctx.events.emitDetached({
-      type: "entityUpdated",
-      entity,
-    });
-
-    return entity;
-  } catch (error) {
-    ctx.deps.services.errorHandling.captureError(error, {
-      context: "page-interactions:save-user-library-entry",
-      errorClass: "red",
-    });
-    throw error;
-  }
+      yield* Effect.try({
+        try: () => assertUserCanWrite(userId),
+        catch: (error) => error,
+      });
+      return yield* saveForUser(userId, accessToken);
+    }),
+  );
 }
 
-export async function saveContentEntityToUserLibrary(
+function sendDelete(
   ctx: OperationContext,
-  params: {
-    contentId: string;
-  },
-): Promise<ContentEntity> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  assertUserCanWrite(userId);
-
-  return saveExistingContentToUserLibrary(ctx, {
-    userId,
-    contentId: params.contentId,
+  input: DeleteContentEntityInput,
+  accessToken: string,
+) {
+  return Effect.tryPromise({
+    try: () =>
+      ctx.deps.services.cloudFunctions.callFunction(
+        "delete-content-entity",
+        input,
+        { accessToken },
+      ),
+    catch: (error) => error,
   });
 }
 
-export async function deleteAnnotation(
+export function deleteAnnotation(
   ctx: OperationContext,
   {
     annotationContentId,
+    expectedUserId,
   }: {
     annotationContentId: string;
+    expectedUserId?: string;
   },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  await ctx.deps.services.cloudFunctions.callFunction("delete-content-entity", {
-    kind: "annotation",
-    annotationId: annotationContentId,
-  });
-  ctx.events.emitDetached({
-    type: "entityDeleted",
-    entityId: annotationContentId,
-  });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { userId, accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        expectedUserId,
+      );
+      yield* deleteNoteAndQueuedSaves(ctx.deps, {
+        userId,
+        annotationId: annotationContentId,
+        send: sendDelete(
+          ctx,
+          { kind: "annotation", annotationId: annotationContentId },
+          accessToken,
+        ),
+      });
+      ctx.events.emitDetached({
+        type: "entityDeleted",
+        entityId: annotationContentId,
+      });
+    }),
+  );
 }
 
-export async function deleteSelector(
+export function deleteSelector(
   ctx: OperationContext,
   {
     selectorContentId,
+    expectedUserId,
   }: {
     selectorContentId: string;
+    expectedUserId?: string;
   },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  await ctx.deps.services.cloudFunctions.callFunction("delete-content-entity", {
-    kind: "selector",
-    selectorId: selectorContentId,
-  });
-  ctx.events.emitDetached({
-    type: "entityDeleted",
-    entityId: selectorContentId,
-  });
-}
-
-export async function deletePage(
-  ctx: OperationContext,
-  { pageId }: { pageId: string },
-): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  const deletedPage = await ctx.deps.services.cloudFunctions.callFunction(
-    "delete-content-entity",
-    {
-      kind: "page",
-      pageId,
-    },
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const { accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        expectedUserId,
+      );
+      yield* sendDelete(
+        ctx,
+        { kind: "selector", selectorId: selectorContentId },
+        accessToken,
+      );
+      ctx.events.emitDetached({
+        type: "entityDeleted",
+        entityId: selectorContentId,
+      });
+    }),
   );
-
-  for (const annotationId of deletedPage.deletedAnnotationContentIds) {
-    ctx.events.emitDetached({
-      type: "entityDeleted",
-      entityId: annotationId,
-    });
-  }
-  for (const selectorId of deletedPage.deletedSelectorContentIds) {
-    ctx.events.emitDetached({
-      type: "entityDeleted",
-      entityId: selectorId,
-    });
-  }
-  ctx.events.emitDetached({ type: "entityDeleted", entityId: pageId });
 }
 
-export async function setAnnotationPrivate(
+export function deletePage(
   ctx: OperationContext,
-  params: {
+  { pageId, expectedUserId }: { pageId: string; expectedUserId?: string },
+): Promise<void> {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { userId, accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        expectedUserId,
+      );
+      const deleted = yield* deletePageAndQueuedSaves(ctx.deps, {
+        userId,
+        pageId,
+        send: sendDelete(ctx, { kind: "page", pageId }, accessToken),
+      });
+      for (const entityId of [
+        ...deleted.deletedAnnotationContentIds,
+        ...deleted.deletedSelectorContentIds,
+        pageId,
+      ]) {
+        ctx.events.emitDetached({ type: "entityDeleted", entityId });
+      }
+    }),
+  );
+}
+
+export function setAnnotationPrivate(
+  ctx: OperationContext,
+  {
+    expectedUserId,
+    ...params
+  }: {
     annotationId: string;
     isPrivate: boolean;
+    expectedUserId?: string;
   },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  await ctx.deps.services.cloudFunctions.callFunction(
-    "set-annotation-private",
-    params,
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { userId, accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        expectedUserId,
+      );
+      yield* setNotePrivacy(ctx.deps, {
+        ...params,
+        userId,
+        send: Effect.tryPromise({
+          try: () =>
+            ctx.deps.services.cloudFunctions.callFunction(
+              "set-annotation-private",
+              params,
+              { accessToken },
+            ),
+          catch: (error) => error,
+        }),
+      });
+    }),
   );
 }

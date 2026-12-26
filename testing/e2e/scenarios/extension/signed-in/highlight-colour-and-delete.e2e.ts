@@ -73,6 +73,10 @@ type SelectorDetailRow = {
 const STATUS_PAGES =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status";
 
+// How the page paints a Green highlight that is not selected. A selected one
+// is stronger, so a colour read just after the choice can be either of the two.
+const GREEN = "rgb(167, 251, 178)";
+
 /** Highlight marks split at inline elements; compare their words only. */
 const words = (text: string) => text.replace(/\s+/g, "");
 
@@ -119,7 +123,6 @@ test("a person changes the colour of a highlight and the new colour is kept afte
 
   // Visible: the mark is painted in another colour.
   await expect.poll(() => host.firstHighlightBackground()).not.toBe(before);
-  const after = await host.firstHighlightBackground();
   // Persisted: the same highlight now has the second colour (Green).
   await expect
     .poll(async () =>
@@ -131,7 +134,7 @@ test("a person changes the colour of a highlight and the new colour is kept afte
 
   // After a reload the highlight comes back in the new colour.
   await extension.openWebsite(browser, pageUrl);
-  await expect.poll(() => host.firstHighlightBackground()).toBe(after);
+  await expect.poll(() => host.firstHighlightBackground()).toBe(GREEN);
 });
 
 test("a second account highlighting the same passage still gets the default colour after the first account changed theirs", async ({
@@ -143,7 +146,7 @@ test("a second account highlighting the same passage still gets the default colo
 }) => {
   // A page no other signed-in scenario highlights (auto-highlighter uses
   // 409), so this account has no selector on it yet.
-  const pageUrl = `${STATUS_PAGES}/410`;
+  const pageUrl = `${STATUS_PAGES}/511`;
   const params = [signedInExtension.id, pageUrl];
   expect(await extensionDb.query(PAGE_SELECTORS_SQL, params)).toHaveLength(0);
 
@@ -179,7 +182,6 @@ test("a second account highlighting the same passage still gets the default colo
   await tooltip.colorOption("Green").tap();
 
   await expect.poll(() => host.firstHighlightBackground()).not.toBe(before);
-  const greenBg = await host.firstHighlightBackground();
   await expect
     .poll(async () =>
       readPageHighlightColorForAccount(extensionNamespace, signedInExtension, {
@@ -245,7 +247,7 @@ test("a second account highlighting the same passage still gets the default colo
   ).toBe(2);
 
   await extension.openWebsite(browser, pageUrl);
-  await expect.poll(() => host.firstHighlightBackground()).toBe(greenBg);
+  await expect.poll(() => host.firstHighlightBackground()).toBe(GREEN);
 });
 
 test("a person deletes a highlight from its toolbar and it stays gone after a reload", async ({

@@ -172,6 +172,11 @@ export interface AccountFunctionMap {
     input: Record<string, never>;
     output: OpenRouterModelSummary[];
   };
+  /** Refreshes the shared OpenRouter model list, when an OpenRouter key exists. */
+  "refresh-openrouter-models": {
+    input: { onlyIfMissing: boolean };
+    output: { refreshed: boolean };
+  };
   "manage-openrouter-key": {
     input:
       | {

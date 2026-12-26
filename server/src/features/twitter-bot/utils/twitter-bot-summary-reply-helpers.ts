@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type { OpenRouterServiceInterface } from "~/features/open-router/types";
 import type { TranslateRepliesInput } from "../logic/types";
 
@@ -7,6 +9,9 @@ export type LogTiming = (
 ) => void;
 export type SummaryReplyDeps = {
   openRouter: OpenRouterServiceInterface;
+  backendSentry: Pick<BackendSentryServiceInterface, "captureException">;
   logTiming: LogTiming;
-  translateReplies(input: TranslateRepliesInput): Promise<string[]>;
+  translateReplies(
+    input: TranslateRepliesInput,
+  ): Effect.Effect<string[], unknown>;
 };

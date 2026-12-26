@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type {
   DynamicLatexServiceInterface,
@@ -35,30 +36,36 @@ export class DynamicLatexRendererLogic
   isLatexRendererReady: LatexRenderer["isLatexRendererReady"] = () =>
     this.deps.service.isReady();
 
-  preloadLatexRenderer: LatexRenderer["preloadLatexRenderer"] = async () => {
+  preloadLatexRenderer: LatexRenderer["preloadLatexRenderer"] = () => {
     if (this.deps.service.isReady()) {
-      return;
+      return Promise.resolve();
     }
-
-    this.loadPromise ??= this.executeTask("preload", async () => {
-      await this.deps.service.preload();
-      if (!this.signal.aborted) {
-        this.notifySubscribers();
-      }
-    })
-      .then(() => {
-        if (this.state.preloadState === "error") {
-          throw new Error(
-            this.state.preloadError ?? "Failed to load LaTeX renderer",
-          );
-        }
-      })
-      .finally(() => {
-        this.loadPromise = null;
-      });
-
-    await this.loadPromise;
+    this.loadPromise ??= this.loadRenderer().finally(() => {
+      this.loadPromise = null;
+    });
+    return this.loadPromise;
   };
+
+  private async loadRenderer(): Promise<void> {
+    await this.executeTask("preload", () =>
+      Effect.tryPromise({
+        try: () => this.deps.service.preload(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.andThen(
+          Effect.try({
+            try: () => this.notifySubscribers(),
+            catch: (error) => error,
+          }),
+        ),
+      ),
+    );
+    if (this.state.preloadState === "error") {
+      throw new Error(
+        this.state.preloadError ?? "Failed to load LaTeX renderer",
+      );
+    }
+  }
 
   renderLatexToString: LatexRenderer["renderLatexToString"] = (
     latex,

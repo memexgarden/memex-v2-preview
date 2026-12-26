@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
@@ -57,18 +59,50 @@ function prepareResponseNoteContentForSave(params: {
   return normalizeResponseNoteReferenceBlocks(params.content);
 }
 
-export async function createNoteFromMessage(
+export function createNoteFromMessage(
   ctx: AIChatResponseNotesContext,
   messageId: ChatMessageEntity["id"],
 ): Promise<void> {
-  const message = ctx.getState().messages.find((m) => m.id === messageId);
-  if (message?.llmMessage?.role !== "assistant") {
-    return;
-  }
+  return runBoundaryEffect(saveMessageAsNote(ctx, messageId));
+}
 
-  const existingNote = ctx.getState().responseNotesByMessageId[messageId];
-  if (existingNote != null) {
-    return;
+function saveMessageAsNote(
+  ctx: AIChatResponseNotesContext,
+  messageId: ChatMessageEntity["id"],
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const note = addResponseNote(ctx, messageId);
+    if (!note) return Effect.void;
+    const { content, noteId, targetContentId } = note;
+    return Effect.tryPromise({
+      try: () =>
+        ctx.deps.globalLogic.saveNoteToPage(
+          content,
+          targetContentId,
+          noteId,
+          false,
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => removeFailedNote(ctx, { messageId, noteId })),
+      ),
+    );
+  });
+}
+
+/** Marks the reply before the save. Gives null when there is nothing to save. */
+function addResponseNote(
+  ctx: AIChatResponseNotesContext,
+  messageId: ChatMessageEntity["id"],
+) {
+  const { messages, responseNotesByMessageId } = ctx.getState();
+  const message = messages.find((m) => m.id === messageId);
+  if (
+    message?.llmMessage?.role !== "assistant" ||
+    responseNotesByMessageId[messageId] != null
+  ) {
+    return null;
   }
 
   const targetContentId = getResponseNoteTargetContentId(ctx);
@@ -78,33 +112,31 @@ export async function createNoteFromMessage(
       errorCategory: "red",
       message: "No content found to attach this note to.",
     });
-    return;
+    return null;
   }
 
   const noteId = generateUUID();
-  const noteContent = prepareResponseNoteContentForSave({
+  const content = prepareResponseNoteContentForSave({
     content: buildNoteContentFromMessage(ctx, message),
   });
   ctx.setState({
     responseNotesByMessageId: {
-      ...ctx.getState().responseNotesByMessageId,
+      ...responseNotesByMessageId,
       [messageId]: { noteId, targetContentId },
     },
   });
+  return { content, noteId, targetContentId };
+}
 
-  try {
-    await ctx.deps.globalLogic.saveNoteToPage(
-      noteContent,
-      targetContentId,
-      noteId,
-      false,
-    );
-  } catch (error) {
-    const { [messageId]: _failedNote, ...remainingNotes } =
-      ctx.getState().responseNotesByMessageId;
-    ctx.setState({ responseNotesByMessageId: remainingNotes });
-    throw error;
-  }
+function removeFailedNote(
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
+  { messageId, noteId }: { messageId: ChatMessageEntity["id"]; noteId: string },
+): void {
+  const { [messageId]: note, ...remainingNotes } =
+    ctx.getState().responseNotesByMessageId;
+  // Message IDs repeat in each thread, so the mark can be of another thread.
+  if (note?.noteId !== noteId) return;
+  ctx.setState({ responseNotesByMessageId: remainingNotes });
 }
 
 export function openOrCreateResponseNote(
@@ -117,7 +149,8 @@ export function openOrCreateResponseNote(
     return;
   }
 
-  void createNoteFromMessage(ctx, messageId);
+  // saveNoteToPage reports its own failure.
+  void runBoundaryEffect(Effect.ignore(saveMessageAsNote(ctx, messageId)));
 }
 
 function openResponseNote(

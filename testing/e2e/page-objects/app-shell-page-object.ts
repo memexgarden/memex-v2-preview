@@ -52,6 +52,13 @@ export class AppShellPageObject {
       .click();
   }
 
+  /** An open message in the corner of the page, such as a save error. */
+  notification(message: string): Locator {
+    return this.#screen
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("dialog", { name: message });
+  }
+
   /** A row of the open account menu, such as "Settings" or "100 credits". */
   accountMenuItem(name: string): Locator {
     return this.#screen.getByRole("menuitem", { name, exact: true });

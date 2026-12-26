@@ -5,7 +5,8 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
 import {
-  emitSidebarDashboardEvents,
+  emitSidebarDashboardEventsEffect,
+  sidebarStep,
   type SidebarDashboardEventDeps,
 } from "./sidebar-dashboard-events";
 import {
@@ -24,175 +25,182 @@ export type SidebarOpenEventDeps = SidebarDashboardEventDeps & {
   setFloatNextOpen: (floatNextOpen: boolean) => void;
 };
 
-async function resolveDefaultInstantExecutePrompt(
+function resolveDefaultInstantExecutePromptEffect(
   promptTemplates: SidebarLogicDependencies["bgModules"]["promptTemplates"],
-): Promise<string> {
-  try {
-    const cachedTemplates = await promptTemplates.getCachedPromptTemplates();
-
-    return (
-      getDefaultPromptTextFromTemplates(cachedTemplates) ??
-      ASK_INSTANT_EXECUTE_FALLBACK_PROMPT
-    );
-  } catch {
-    return ASK_INSTANT_EXECUTE_FALLBACK_PROMPT;
-  }
+): Effect.Effect<string> {
+  return Effect.tryPromise({
+    try: async () =>
+      getDefaultPromptTextFromTemplates(
+        await promptTemplates.getCachedPromptTemplates(),
+      ) ?? ASK_INSTANT_EXECUTE_FALLBACK_PROMPT,
+    catch: (error) => error,
+  }).pipe(
+    Effect.catch(() => Effect.succeed(ASK_INSTANT_EXECUTE_FALLBACK_PROMPT)),
+  );
 }
 
-/** Opens the sidebar on the requested tab and gives the request to its Dashboard. */
-export async function openSidebarForRequest(
+/**
+ * Opens the sidebar on the requested tab and gives the request to its Dashboard.
+ * A later open or a close of the sidebar aborts the signal.
+ */
+export function openSidebarForRequestEffect(
   deps: SidebarOpenEventDeps,
   event: Extract<ExtUIEvent, { type: "sidebarOpen" }>,
-) {
-  const { signal } = deps;
-  deps.agentChatProviderGate.cancel();
-  if (
-    event.forceOpen &&
-    event.route !== "settings" &&
-    event.tab !== "settings"
-  ) {
-    deps.setState({ setForceOpen: true });
-  }
-
-  const mode = event.mode || "sidebar";
-  if (mode !== "sidebar") {
-    if (deps.getState().mode !== mode) {
-      return deps.setMode(mode, {
-        force: event.forceOpen,
-      });
+  signal: AbortSignal,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    if (
+      event.forceOpen &&
+      event.route !== "settings" &&
+      event.tab !== "settings"
+    ) {
+      deps.setState({ setForceOpen: true });
     }
-    return;
-  }
 
-  const { queryMode, route, nextSidebarTab } = resolveSidebarOpenRoute(
-    event,
-    deps.getInputs(),
-  );
-  if (route === "settings") {
-    deps
-      .getInputs()
-      .uiCapabilities.dashboard.preloadSettings(deps.bgModules.errorHandling);
-    return emitSidebarDashboardEvents(deps, {
-      dashboardEvents: [
-        {
-          type: "dashboardRouteRequested",
-          route: "settings",
-          settingsSearchQuery: event.settingsSearchQuery,
-        },
-      ],
-      openSidebar: false,
-    });
-  }
-  if (
-    route === "agent-chat" &&
-    event.skipProviderGate !== true &&
-    (await Effect.runPromise(
-      shouldBlockSidebarAgentChatEffect(
+    const mode = event.mode || "sidebar";
+    if (mode !== "sidebar") {
+      if (deps.getState().mode !== mode) {
+        yield* sidebarStep(() =>
+          deps.setMode(mode, { force: event.forceOpen }),
+        );
+      }
+      return;
+    }
+
+    const { queryMode, route, nextSidebarTab } = resolveSidebarOpenRoute(
+      event,
+      deps.getInputs(),
+    );
+    if (route === "settings") {
+      deps
+        .getInputs()
+        .uiCapabilities.dashboard.preloadSettings(deps.bgModules.errorHandling);
+      yield* emitSidebarDashboardEventsEffect(deps, {
+        dashboardEvents: [
+          {
+            type: "dashboardRouteRequested",
+            route: "settings",
+            settingsSearchQuery: event.settingsSearchQuery,
+          },
+        ],
+        openSidebar: false,
+      });
+      return;
+    }
+    if (
+      route === "agent-chat" &&
+      event.skipProviderGate !== true &&
+      (yield* shouldBlockSidebarAgentChatEffect(
         {
           globalLogic: deps.globalLogic,
           bgModules: deps.bgModules,
           events: deps.getInputs().events,
           uiCapabilities: deps.getInputs().uiCapabilities,
         },
-        deps.agentChatProviderGate.start(),
-      ),
-    ))
-  ) {
-    return;
-  }
-  if (signal.aborted) return;
-  const referenceContentId = event.initEditor?.["memex-reference"]?.contentId;
-  const dashboardEvents: ExtUIEvent[] = [];
-  if (nextSidebarTab != null) {
-    deps.setState({
-      tab: nextSidebarTab,
-      queryMode,
-      visitedTabs: new Set([...deps.getState().visitedTabs, nextSidebarTab]),
-    });
-  }
-
-  if (route === "notes") {
-    if (referenceContentId) {
-      dashboardEvents.push({
-        type: "dashboardMentionRequested",
-        target: "notes",
-        contentEntityId: referenceContentId,
-        contentEntity: getCachedContentEntity(
-          deps.globalLogic,
-          referenceContentId,
-        ),
-        routing: event.selectorReferenceRouting,
-        editorId: event.initEditor?.editorId,
-        initialEditNoteId: event.initialEditNoteId,
-        sourceContext: event.sourceContext,
-      } as ExtUIEvent);
-    } else {
-      dashboardEvents.push({
-        type: "showNotes",
-        contentEntityId: event.notesContentEntityId,
-        initialEditNoteId: event.initialEditNoteId,
-        sourceContext: event.sourceContext,
-      } as ExtUIEvent);
+        signal,
+      ))
+    ) {
+      return;
     }
-  } else if (route === "agent-chat") {
-    if (referenceContentId) {
-      const instantExecutePrompt =
-        event.instantExecute === true
-          ? event.instantExecutePrompt?.trim() ||
-            (await resolveDefaultInstantExecutePrompt(
-              deps.bgModules.promptTemplates,
-            ))
-          : event.instantExecutePrompt;
-      if (signal.aborted) return;
+    if (signal.aborted) return;
+    const referenceContentId = event.initEditor?.["memex-reference"]?.contentId;
+    const dashboardEvents: ExtUIEvent[] = [];
+    if (nextSidebarTab != null) {
+      deps.setState({
+        tab: nextSidebarTab,
+        queryMode,
+        visitedTabs: new Set([...deps.getState().visitedTabs, nextSidebarTab]),
+      });
+    }
 
-      dashboardEvents.push({
-        type: "dashboardMentionRequested",
-        target: "agent-chat",
-        contentEntityId: referenceContentId,
-        contentEntity: getCachedContentEntity(
-          deps.globalLogic,
-          referenceContentId,
-        ),
-        editorId: event.initEditor?.editorId,
-        routing: event.selectorReferenceRouting,
-        threadId: event.threadId,
-        messageId: event.messageId,
-        instantExecute: event.instantExecute,
-        instantExecutePrompt,
-        skipIfAgentThreadExists: event.skipIfAgentThreadExists,
-      } as ExtUIEvent);
-    } else {
+    if (route === "notes") {
+      if (referenceContentId) {
+        dashboardEvents.push({
+          type: "dashboardMentionRequested",
+          target: "notes",
+          contentEntityId: referenceContentId,
+          contentEntity: getCachedContentEntity(
+            deps.globalLogic,
+            referenceContentId,
+          ),
+          routing: event.selectorReferenceRouting,
+          editorId: event.initEditor?.editorId,
+          initialEditNoteId: event.initialEditNoteId,
+          sourceContext: event.sourceContext,
+        } as ExtUIEvent);
+      } else {
+        dashboardEvents.push({
+          type: "showNotes",
+          contentEntityId: event.notesContentEntityId,
+          initialEditNoteId: event.initialEditNoteId,
+          sourceContext: event.sourceContext,
+        } as ExtUIEvent);
+      }
+    } else if (route === "agent-chat") {
+      if (referenceContentId) {
+        const instantExecutePrompt =
+          event.instantExecute === true
+            ? event.instantExecutePrompt?.trim() ||
+              (yield* resolveDefaultInstantExecutePromptEffect(
+                deps.bgModules.promptTemplates,
+              ))
+            : event.instantExecutePrompt;
+        if (signal.aborted) return;
+
+        dashboardEvents.push({
+          type: "dashboardMentionRequested",
+          target: "agent-chat",
+          contentEntityId: referenceContentId,
+          contentEntity: getCachedContentEntity(
+            deps.globalLogic,
+            referenceContentId,
+          ),
+          editorId: event.initEditor?.editorId,
+          routing: event.selectorReferenceRouting,
+          threadId: event.threadId,
+          messageId: event.messageId,
+          instantExecute: event.instantExecute,
+          instantExecutePrompt,
+          skipIfAgentThreadExists: event.skipIfAgentThreadExists,
+        } as ExtUIEvent);
+      } else {
+        dashboardEvents.push({
+          type: "dashboardRouteRequested",
+          route: "agent-chat",
+          queryMode: "ask",
+          agentSessionId: event.agentSessionId,
+          threadId: event.threadId,
+          messageId: event.messageId,
+        } as ExtUIEvent);
+      }
+    } else if (route === "search") {
       dashboardEvents.push({
         type: "dashboardRouteRequested",
-        route: "agent-chat",
-        queryMode: "ask",
-        agentSessionId: event.agentSessionId,
-        threadId: event.threadId,
-        messageId: event.messageId,
+        route: "search",
+        queryMode: "search",
+        searchQuery: event.searchQuery,
+      } as ExtUIEvent);
+    } else if (route === "transcript") {
+      dashboardEvents.push({
+        type: "dashboardRouteRequested",
+        route: "transcript",
+        transcriptContent: event.readerContent,
       } as ExtUIEvent);
     }
-  } else if (route === "search") {
-    dashboardEvents.push({
-      type: "dashboardRouteRequested",
-      route: "search",
-      queryMode: "search",
-      searchQuery: event.searchQuery,
-    } as ExtUIEvent);
-  } else if (route === "transcript") {
-    dashboardEvents.push({
-      type: "dashboardRouteRequested",
-      route: "transcript",
-      transcriptContent: event.readerContent,
-    } as ExtUIEvent);
-  }
 
-  // setMode reads the flag before the first wait, so the flag ends before the
-  // wait too and never stays set for a later open.
-  deps.setFloatNextOpen(event.floating === true && deps.canFloat());
-  const opening = emitSidebarDashboardEvents(deps, {
-    dashboardEvents,
-    forceOpen: event.forceOpen,
+    yield* emitSidebarDashboardEventsEffect(
+      {
+        ...deps,
+        // The flag is set only while setMode reads it, so it never stays for a
+        // later open.
+        setMode: (nextMode, options) => {
+          deps.setFloatNextOpen(event.floating === true && deps.canFloat());
+          const opening = deps.setMode(nextMode, options);
+          deps.setFloatNextOpen(false);
+          return opening;
+        },
+      },
+      { dashboardEvents, forceOpen: event.forceOpen },
+    );
   });
-  deps.setFloatNextOpen(false);
-  await opening;
 }

@@ -1,3 +1,5 @@
+import { SearchResultsSectionTitle } from "./search-results-section-title";
+import { isSearchResultsSectionTitle } from "./search-results-sections";
 import {
   SearchResultCardSlot,
   type SearchResultCardShared,
@@ -191,6 +193,9 @@ export const SearchResultsPane = (props: SearchResultsPaneProps) => {
     item: SearchResultsListItem,
     heightMeasurementKey?: string,
   ) => {
+    if (isSearchResultsSectionTitle(item)) {
+      return <SearchResultsSectionTitle section={item.section} />;
+    }
     if (isSearchResultsPromoItem(item)) {
       if (item.listItemType === "claim-twitter-account") {
         return previewTwitterProfile &&

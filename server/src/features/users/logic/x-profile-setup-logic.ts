@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getMemexUserAvatarAssetPath } from "~/features/users/utils/user-avatar-url";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
@@ -18,8 +19,12 @@ import type {
   ApplyXProfileSetupOutput,
   LinkedXIdentityProfile,
 } from "../types";
-import type { ResolveUserXApiAccess } from "../../twitter/types";
+import type {
+  ResolveUserXApiAccess,
+  TwitterAuthenticatedUserProfile,
+} from "../../twitter/types";
 import { UserBannerPlugin } from "./user-banner-plugin";
+import { XProfileNotLinkedError } from "../utils/x-profile-not-linked-error";
 import {
   emptyXIdentityProfile,
   getHighQualityXProfileImageUrl,
@@ -41,21 +46,46 @@ type XProfileSetupDeps = {
   getServerTimestamp: () => number;
 };
 
-async function fetchLinkedXIdentityProfile(
-  userId: string,
-  deps: XProfileSetupDeps,
-): Promise<LinkedXIdentityProfile | null> {
-  const { user: adminUser, error } =
-    await deps.services.authAdmin.getUserById(userId);
-  if (error) {
-    throw error;
-  }
-  return getLatestLinkedXIdentityProfile(
-    getLinkedXIdentityProfilesFromAdminUser(adminUser),
-  );
+const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+/** An answer of X without the expected shape is an error, not a defect. */
+const attemptSync = <A>(run: () => A): Effect.Effect<A, unknown> =>
+  Effect.try({ try: run, catch: (error) => error });
+
+function toLinkedXIdentityProfile(
+  profile: TwitterAuthenticatedUserProfile,
+): LinkedXIdentityProfile {
+  return {
+    bio: normalizeText(profile.description),
+    displayName: normalizeText(profile.name),
+    twitterHandle: normalizeTwitterHandle(profile.username),
+    twitterUserId: normalizeText(profile.id),
+    profileImageUrl: getHighQualityXProfileImageUrl(profile.profileImageUrl),
+    profileBannerUrl: normalizeText(profile.profileBannerUrl),
+  };
 }
 
-async function fetchPublicXProfile(
+function fetchLinkedXIdentityProfile(
+  userId: string,
+  deps: XProfileSetupDeps,
+): Effect.Effect<LinkedXIdentityProfile | null, unknown> {
+  return Effect.gen(function* () {
+    const { user: adminUser, error } = yield* attempt(() =>
+      deps.services.authAdmin.getUserById(userId),
+    );
+    if (error) {
+      return yield* Effect.fail(error);
+    }
+    return yield* attemptSync(() =>
+      getLatestLinkedXIdentityProfile(
+        getLinkedXIdentityProfilesFromAdminUser(adminUser),
+      ),
+    );
+  });
+}
+
+function fetchPublicXProfile(
   params: {
     userId: string;
     twitterHandle?: string | null;
@@ -65,53 +95,52 @@ async function fetchPublicXProfile(
   options: {
     throwOnError?: boolean;
   } = {},
-): Promise<LinkedXIdentityProfile> {
+): Effect.Effect<LinkedXIdentityProfile, unknown> {
   const twitterHandle = normalizeTwitterHandle(params.twitterHandle);
   const twitterUserId = normalizeText(params.twitterUserId);
   if (!twitterHandle && !twitterUserId) {
-    return emptyXIdentityProfile();
+    return Effect.succeed(emptyXIdentityProfile());
   }
 
-  try {
-    const access = await deps.resolveUserXApiAccess({
-      twitterCredentials: deps.storage.twitterCredentials,
-      xOwnKeys: deps.services.xOwnKeys,
-      userId: params.userId,
-    });
+  return Effect.gen(function* () {
+    const access = yield* attempt(() =>
+      deps.resolveUserXApiAccess({
+        twitterCredentials: deps.storage.twitterCredentials,
+        xOwnKeys: deps.services.xOwnKeys,
+        userId: params.userId,
+      }),
+    );
     const bearer =
       access.source === "own_keys"
         ? { bearerToken: access.keys.bearerToken }
         : undefined;
-    const profile = twitterHandle
-      ? await deps.services.twitter.fetchPublicXUserProfileByUsername(
+    const profile = yield* twitterHandle
+      ? deps.services.twitter.fetchPublicXUserProfileByUsername(
           twitterHandle,
           bearer,
         )
-      : await deps.services.twitter.fetchPublicXUserProfileByUserId(
+      : deps.services.twitter.fetchPublicXUserProfileByUserId(
           twitterUserId ?? "",
           bearer,
         );
-    return {
-      bio: normalizeText(profile.description),
-      displayName: normalizeText(profile.name),
-      twitterHandle: normalizeTwitterHandle(profile.username),
-      twitterUserId: normalizeText(profile.id),
-      profileImageUrl: getHighQualityXProfileImageUrl(profile.profileImageUrl),
-      profileBannerUrl: normalizeText(profile.profileBannerUrl),
-    };
-  } catch (error) {
-    if (options.throwOnError) {
-      throw error;
-    }
+    return yield* attemptSync(() => toLinkedXIdentityProfile(profile));
+  }).pipe(
+    Effect.catch((error) => {
+      if (options.throwOnError) {
+        return Effect.fail(error);
+      }
 
-    deps.services.logger.error("Failed to fetch public X profile", {
-      error,
-    });
-    return emptyXIdentityProfile({
-      twitterHandle,
-      twitterUserId,
-    });
-  }
+      deps.services.logger.error("Failed to fetch public X profile", {
+        error,
+      });
+      return Effect.succeed(
+        emptyXIdentityProfile({
+          twitterHandle,
+          twitterUserId,
+        }),
+      );
+    }),
+  );
 }
 
 function mergeXProfiles(
@@ -130,204 +159,202 @@ function mergeXProfiles(
   };
 }
 
-async function resolveTcoUrlsInXBio(
-  bio: string | null,
+function resolveTcoUrlsInXBio(
+  bio: string,
   deps: XProfileSetupDeps,
-): Promise<string | null> {
-  if (!bio) {
-    return bio;
-  }
-
+): Effect.Effect<string> {
   const urls = Array.from(new Set(bio.match(TCO_URL_PATTERN) ?? []));
-  if (urls.length === 0) {
-    return bio;
-  }
-
-  const resolvedUrls = new Map<string, string>();
-  await Promise.all(
-    urls.map(async (url) => {
-      try {
-        resolvedUrls.set(url, await deps.services.twitter.resolveTcoUrl(url));
-      } catch (error) {
-        deps.services.logger.error("Failed to resolve X bio t.co URL", {
-          error,
-        });
-        resolvedUrls.set(url, url);
-      }
+  return Effect.forEach(
+    urls,
+    (url) =>
+      deps.services.twitter.resolveTcoUrl(url).pipe(
+        Effect.catch((error) => {
+          deps.services.logger.error("Failed to resolve X bio t.co URL", {
+            error,
+          });
+          return Effect.succeed(url);
+        }),
+        Effect.map((resolvedUrl) => [url, resolvedUrl] as const),
+      ),
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.map((entries) => {
+      const resolvedUrls = new Map(entries);
+      return bio.replace(
+        TCO_URL_PATTERN,
+        (url) => resolvedUrls.get(url) ?? url,
+      );
     }),
   );
-
-  return bio.replace(TCO_URL_PATTERN, (url) => resolvedUrls.get(url) ?? url);
 }
 
-async function resolveXProfileBioUrls(
+function resolveXProfileBioUrls(
   profile: LinkedXIdentityProfile | null,
   deps: XProfileSetupDeps,
-): Promise<LinkedXIdentityProfile | null> {
+): Effect.Effect<LinkedXIdentityProfile | null> {
   if (!profile?.bio) {
-    return profile;
+    return Effect.succeed(profile);
   }
 
-  return {
-    ...profile,
-    bio: await resolveTcoUrlsInXBio(profile.bio, deps),
-  };
+  return resolveTcoUrlsInXBio(profile.bio, deps).pipe(
+    Effect.map((bio) => ({ ...profile, bio })),
+  );
 }
 
-async function resolveXProfile(
+function resolveXProfile(
   input: ApplyXProfileSetupInput,
   deps: XProfileSetupDeps,
-): Promise<LinkedXIdentityProfile | null> {
-  const providerToken = normalizeText(input.providerToken);
-  const inputTwitterHandle = normalizeTwitterHandle(input.twitterHandle);
-  const inputTwitterUserId = normalizeText(input.twitterUserId);
+): Effect.Effect<LinkedXIdentityProfile | null, unknown> {
+  return Effect.gen(function* () {
+    const providerToken = normalizeText(input.providerToken);
+    const inputTwitterHandle = normalizeTwitterHandle(input.twitterHandle);
+    const inputTwitterUserId = normalizeText(input.twitterUserId);
 
-  if (providerToken) {
-    const authenticatedProfile =
-      await deps.services.twitter.fetchAuthenticatedUserProfile({
-        accessToken: providerToken,
-      });
-    const profile: LinkedXIdentityProfile = {
-      bio: normalizeText(authenticatedProfile.description),
-      displayName: normalizeText(authenticatedProfile.name),
-      twitterHandle: normalizeTwitterHandle(authenticatedProfile.username),
-      twitterUserId: normalizeText(authenticatedProfile.id),
-      profileImageUrl: getHighQualityXProfileImageUrl(
-        authenticatedProfile.profileImageUrl,
-      ),
-      profileBannerUrl: normalizeText(authenticatedProfile.profileBannerUrl),
-    };
-
-    if (
-      profile.twitterHandle &&
-      (!profile.bio ||
-        !profile.displayName ||
-        !profile.profileImageUrl ||
-        !profile.profileBannerUrl)
-    ) {
-      const publicProfile = await fetchPublicXProfile(
-        { userId: input.userId, twitterHandle: profile.twitterHandle },
-        deps,
+    if (providerToken) {
+      const authenticatedProfile =
+        yield* deps.services.twitter.fetchAuthenticatedUserProfile({
+          accessToken: providerToken,
+        });
+      const profile = yield* attemptSync(() =>
+        toLinkedXIdentityProfile(authenticatedProfile),
       );
-      return mergeXProfiles(profile, publicProfile);
+
+      if (
+        profile.twitterHandle &&
+        (!profile.bio ||
+          !profile.displayName ||
+          !profile.profileImageUrl ||
+          !profile.profileBannerUrl)
+      ) {
+        const publicProfile = yield* fetchPublicXProfile(
+          { userId: input.userId, twitterHandle: profile.twitterHandle },
+          deps,
+        );
+        return mergeXProfiles(profile, publicProfile);
+      }
+
+      return profile;
     }
 
-    return profile;
-  }
+    if (inputTwitterHandle || inputTwitterUserId) {
+      return yield* fetchPublicXProfile(
+        {
+          userId: input.userId,
+          twitterHandle: inputTwitterHandle,
+          twitterUserId: inputTwitterUserId,
+        },
+        deps,
+        { throwOnError: input.requireFetchedProfile },
+      );
+    }
 
-  if (inputTwitterHandle || inputTwitterUserId) {
-    return fetchPublicXProfile(
+    const linkedProfile = yield* fetchLinkedXIdentityProfile(
+      input.userId,
+      deps,
+    );
+    if (!linkedProfile) {
+      return null;
+    }
+
+    const publicProfile = yield* fetchPublicXProfile(
       {
         userId: input.userId,
-        twitterHandle: inputTwitterHandle,
-        twitterUserId: inputTwitterUserId,
+        twitterHandle: linkedProfile.twitterHandle,
+        twitterUserId: linkedProfile.twitterUserId,
       },
       deps,
-      { throwOnError: input.requireFetchedProfile },
     );
-  }
 
-  const linkedProfile = await fetchLinkedXIdentityProfile(input.userId, deps);
-  if (!linkedProfile) {
-    return null;
-  }
-
-  const publicProfile = await fetchPublicXProfile(
-    {
-      userId: input.userId,
-      twitterHandle: linkedProfile.twitterHandle,
-      twitterUserId: linkedProfile.twitterUserId,
-    },
-    deps,
-  );
-
-  return mergeXProfiles(publicProfile, linkedProfile);
+    return mergeXProfiles(publicProfile, linkedProfile);
+  });
 }
 
-async function replaceUserAvatarFromXProfileImage(
+function replaceUserAvatarFromXProfileImage(
   userId: string,
   profileImageUrl: string | null,
   deps: XProfileSetupDeps,
-): Promise<void> {
+): Effect.Effect<void> {
   if (!profileImageUrl) {
-    return;
+    return Effect.void;
   }
 
+  const { users } = deps.storage;
   const path = getMemexUserAvatarAssetPath(userId);
-  try {
+  return Effect.gen(function* () {
     const { bytes, mimeType } =
-      await deps.services.users.fetchRemoteXAvatarImage(profileImageUrl);
+      yield* deps.services.users.fetchRemoteXAvatarImage(profileImageUrl);
 
-    if (await deps.storage.users.hasUserImageAsset(path)) {
+    if (yield* users.hasUserImageAsset(path)) {
       let backupIndex = 1;
-      let backupPath = `${path}_${backupIndex}`;
-      while (await deps.storage.users.hasUserImageAsset(backupPath)) {
+      while (yield* users.hasUserImageAsset(`${path}_${backupIndex}`)) {
         backupIndex += 1;
-        backupPath = `${path}_${backupIndex}`;
       }
 
-      await deps.storage.users.moveUserImageAsset(path, backupPath);
+      yield* users.moveUserImageAsset(path, `${path}_${backupIndex}`);
     }
 
-    await deps.storage.users.uploadUserImageAsset({
-      path,
-      bytes,
-      contentType: mimeType,
-    });
-  } catch (error) {
-    deps.services.logger.error(
-      "Failed to store X profile image as user avatar",
-      { error },
-    );
-  }
+    yield* users.uploadUserImageAsset({ path, bytes, contentType: mimeType });
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.services.logger.error(
+          "Failed to store X profile image as user avatar",
+          { error },
+        ),
+      ),
+    ),
+  );
 }
 
-async function resolveAvailableMemexHandle(
+function resolveAvailableMemexHandle(
   params: {
     twitterHandle: string;
     currentUserId: string;
   },
   deps: XProfileSetupDeps,
-): Promise<string | null> {
-  for (let index = 0; index < MAX_MEMEX_HANDLE_ATTEMPTS; index += 1) {
-    const candidate =
-      index === 0 ? params.twitterHandle : `${params.twitterHandle}_${index}`;
-    if (
-      await deps.storage.user.isMemexHandleAvailable({
-        handle: candidate,
-        currentUserId: params.currentUserId,
-      })
-    ) {
-      return candidate;
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    for (let index = 0; index < MAX_MEMEX_HANDLE_ATTEMPTS; index += 1) {
+      const candidate =
+        index === 0 ? params.twitterHandle : `${params.twitterHandle}_${index}`;
+      const isAvailable = yield* attempt(() =>
+        deps.storage.user.isMemexHandleAvailable({
+          handle: candidate,
+          currentUserId: params.currentUserId,
+        }),
+      );
+      if (isAvailable) {
+        return candidate;
+      }
     }
-  }
 
-  return null;
+    return null;
+  });
 }
 
-async function loadCurrentUserForMissingProfileUpdates(
+function loadCurrentUserForMissingProfileUpdates(
   input: ApplyXProfileSetupInput,
   deps: XProfileSetupDeps,
-): Promise<UserDoc | null> {
+): Effect.Effect<UserDoc | null, unknown> {
   if (!input.assignMemexHandleIfMissing && !input.assignDisplayNameIfMissing) {
-    return null;
+    return Effect.succeed(null);
   }
 
-  return deps.storage.user.getUser(input.userId);
+  return deps.storage.user.getUserEffect(input.userId);
 }
 
-async function resolveMissingMemexHandleUpdate(
+function resolveMissingMemexHandleUpdate(
   input: ApplyXProfileSetupInput,
   profile: LinkedXIdentityProfile,
   currentUser: UserDoc | null,
   deps: XProfileSetupDeps,
-): Promise<string | null> {
+): Effect.Effect<string | null, unknown> {
   if (!input.assignMemexHandleIfMissing || !profile.twitterHandle) {
-    return null;
+    return Effect.succeed(null);
   }
 
   if (normalizeText(currentUser?.memexHandle)) {
-    return null;
+    return Effect.succeed(null);
   }
 
   return resolveAvailableMemexHandle(
@@ -386,112 +413,137 @@ export class XProfileSetupLogic extends Logic<
     });
   }
 
-  async sync({
+  sync({
     input,
     userId,
   }: {
     input: SyncXProfileInput;
     userId: string | null;
-  }): Promise<SyncXProfileOutput> {
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+  }): Effect.Effect<SyncXProfileOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    const result = await this.applyProfile(
-      {
-        userId,
-        providerToken: normalizeText(input.providerToken),
-        assignMemexHandleIfMissing: true,
-        assignDisplayNameIfMissing: true,
-        requireProfileIdentifier: true,
-      },
-      this.deps.getServerTimestamp,
-    );
+      const result = yield* this.applyProfile(
+        {
+          userId,
+          providerToken: normalizeText(input.providerToken),
+          assignMemexHandleIfMissing: true,
+          assignDisplayNameIfMissing: true,
+          requireProfileIdentifier: true,
+        },
+        this.deps.getServerTimestamp,
+      );
 
-    if (!result) {
-      throw new Error("Missing linked X profile metadata");
-    }
+      if (!result) {
+        return yield* Effect.fail(new XProfileNotLinkedError());
+      }
 
-    return {
-      profile: {
-        bio: result.profile.bio,
-        twitterHandle: result.profile.twitterHandle,
-        profileImageUrl: result.profile.profileImageUrl,
-        profileBannerUrl: result.profile.profileBannerUrl,
-      },
-    };
+      return {
+        profile: {
+          bio: result.profile.bio,
+          twitterHandle: result.profile.twitterHandle,
+          profileImageUrl: result.profile.profileImageUrl,
+          profileBannerUrl: result.profile.profileBannerUrl,
+        },
+      };
+    });
   }
 
   apply(
     input: ApplyXProfileSetupInput,
-  ): Promise<ApplyXProfileSetupOutput | null> {
+  ): Effect.Effect<ApplyXProfileSetupOutput | null, unknown> {
     return this.applyProfile(input);
   }
 
-  private async applyProfile(
+  private applyProfile(
     input: ApplyXProfileSetupInput,
     getServerTimestamp?: () => number,
-  ): Promise<ApplyXProfileSetupOutput | null> {
-    const deps = this.deps;
-    const profile = await resolveXProfileBioUrls(
-      await resolveXProfile(input, deps),
-      deps,
-    );
-    if (!profile?.twitterHandle && !profile?.twitterUserId && !profile?.bio) {
-      if (input.requireProfileIdentifier) {
-        throw new Error("Missing linked X profile metadata");
+  ): Effect.Effect<ApplyXProfileSetupOutput | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const deps = this.deps;
+      const profile = yield* resolveXProfileBioUrls(
+        yield* resolveXProfile(input, deps),
+        deps,
+      );
+      if (!profile?.twitterHandle && !profile?.twitterUserId && !profile?.bio) {
+        if (input.requireProfileIdentifier) {
+          return yield* Effect.fail(new XProfileNotLinkedError());
+        }
+
+        return null;
       }
 
-      return null;
-    }
+      const currentUser = yield* loadCurrentUserForMissingProfileUpdates(
+        input,
+        deps,
+      );
+      const assignedMemexHandle = yield* resolveMissingMemexHandleUpdate(
+        input,
+        profile,
+        currentUser,
+        deps,
+      );
+      const assignedDisplayName = resolveMissingDisplayNameUpdate(
+        input,
+        profile,
+        currentUser,
+      );
+      const updates: Partial<UserDoc> = {
+        bio: profile.bio,
+        twitterHandle: profile.twitterHandle,
+        twitterUserId: profile.twitterUserId,
+        twitterProfile: buildTwitterProfileMetadata(profile),
+      };
+      if (assignedMemexHandle) {
+        updates.memexHandle = assignedMemexHandle;
+      }
+      if (assignedDisplayName) {
+        updates.name = assignedDisplayName;
+      }
 
-    const currentUser = await loadCurrentUserForMissingProfileUpdates(
-      input,
-      deps,
-    );
-    const assignedMemexHandle = await resolveMissingMemexHandleUpdate(
-      input,
-      profile,
-      currentUser,
-      deps,
-    );
-    const assignedDisplayName = resolveMissingDisplayNameUpdate(
-      input,
-      profile,
-      currentUser,
-    );
-    const updates: Partial<UserDoc> = {
-      bio: profile.bio,
-      twitterHandle: profile.twitterHandle,
-      twitterUserId: profile.twitterUserId,
-      twitterProfile: buildTwitterProfileMetadata(profile),
-    };
-    if (assignedMemexHandle) {
-      updates.memexHandle = assignedMemexHandle;
-    }
-    if (assignedDisplayName) {
-      updates.name = assignedDisplayName;
-    }
+      yield* this.storeProfile({
+        userId: input.userId,
+        profile,
+        updates,
+        getServerTimestamp,
+      }).pipe(Effect.uninterruptible);
 
-    await deps.storage.user.updateUser(input.userId, updates);
-    await replaceUserAvatarFromXProfileImage(
-      input.userId,
-      profile.profileImageUrl,
-      deps,
-    );
-    await this.replaceUserBanner({
-      userId: input.userId,
-      profileBannerUrl: profile.profileBannerUrl,
-      getServerTimestamp,
+      return {
+        profile,
+        assignedMemexHandle,
+      };
     });
-
-    return {
-      profile,
-      assignedMemexHandle,
-    };
   }
 
-  private async replaceUserBanner({
+  private storeProfile({
+    userId,
+    profile,
+    updates,
+    getServerTimestamp,
+  }: {
+    userId: string;
+    profile: LinkedXIdentityProfile;
+    updates: Partial<UserDoc>;
+    getServerTimestamp?: () => number;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* attempt(() => this.deps.storage.user.updateUser(userId, updates));
+      yield* replaceUserAvatarFromXProfileImage(
+        userId,
+        profile.profileImageUrl,
+        this.deps,
+      );
+      yield* this.replaceUserBanner({
+        userId,
+        profileBannerUrl: profile.profileBannerUrl,
+        getServerTimestamp,
+      });
+    });
+  }
+
+  private replaceUserBanner({
     userId,
     profileBannerUrl,
     getServerTimestamp,
@@ -499,29 +551,33 @@ export class XProfileSetupLogic extends Logic<
     userId: string;
     profileBannerUrl: string | null;
     getServerTimestamp?: () => number;
-  }): Promise<void> {
-    try {
-      const now = getServerTimestamp?.();
-      if (!profileBannerUrl) {
-        return;
-      }
+  }): Effect.Effect<void> {
+    if (!profileBannerUrl) {
+      return Effect.void;
+    }
 
+    return Effect.gen({ self: this }, function* () {
+      const now = getServerTimestamp?.();
       const { bytes, mimeType } =
-        await this.deps.services.users.fetchRemoteXBannerImage(
+        yield* this.deps.services.users.fetchRemoteXBannerImage(
           profileBannerUrl,
         );
-      await this.plugins.banner.upload({
+      yield* this.plugins.banner.upload({
         userId,
         bytes,
         mimeType,
         backupExisting: true,
         now,
       });
-    } catch (error) {
-      this.deps.services.logger.error(
-        "Failed to store X profile banner as user banner",
-        { error },
-      );
-    }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          this.deps.services.logger.error(
+            "Failed to store X profile banner as user banner",
+            { error },
+          ),
+        ),
+      ),
+    );
   }
 }

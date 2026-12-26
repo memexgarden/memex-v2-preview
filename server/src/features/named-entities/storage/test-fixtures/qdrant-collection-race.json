@@ -1,0 +1,298 @@
+[
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.267Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/exists",
+      "headers": {
+        "api-key": "[REDACTED]"
+      },
+      "body": null
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"exists\":false},\"status\":\"ok\",\"time\":0.00068325}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"sparse_vectors\":{\"trigrams\":{\"index\":{\"on_disk\":false}},\"lexical\":{\"modifier\":\"idf\",\"index\":{\"on_disk\":false}}}}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"status\":{\"error\":\"Wrong input: Collection `named_entity_aliases` already exists!\"},\"time\":0.509953167}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/cluster",
+      "headers": {
+        "api-key": "[REDACTED]"
+      },
+      "body": null
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"peer_id\":1568373103308230,\"shard_count\":1,\"local_shards\":[{\"shard_id\":0,\"points_count\":0,\"state\":\"Initializing\"}],\"remote_shards\":[],\"shard_transfers\":[]},\"status\":\"ok\",\"time\":0.001718042}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/cluster",
+      "headers": {
+        "api-key": "[REDACTED]"
+      },
+      "body": null
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"peer_id\":1568373103308230,\"shard_count\":1,\"local_shards\":[{\"shard_id\":0,\"points_count\":0,\"state\":\"Active\"}],\"remote_shards\":[],\"shard_transfers\":[]},\"status\":\"ok\",\"time\":0.000111208}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases",
+      "headers": {
+        "api-key": "[REDACTED]"
+      },
+      "body": null
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"status\":\"green\",\"optimizer_status\":\"ok\",\"indexed_vectors_count\":0,\"points_count\":0,\"segments_count\":6,\"config\":{\"params\":{\"vectors\":{},\"shard_number\":1,\"replication_factor\":1,\"write_consistency_factor\":1,\"on_disk_payload\":true,\"sparse_vectors\":{\"lexical\":{\"index\":{\"on_disk\":false},\"modifier\":\"idf\"},\"trigrams\":{\"index\":{\"on_disk\":false}}}},\"hnsw_config\":{\"m\":16,\"ef_construct\":100,\"full_scan_threshold\":10000,\"max_indexing_threads\":0,\"on_disk\":false},\"optimizer_config\":{\"deleted_threshold\":0.2,\"vacuum_min_vector_number\":1000,\"default_segment_number\":0,\"max_segment_size\":null,\"memmap_threshold\":null,\"indexing_threshold\":10000,\"flush_interval_sec\":5,\"max_optimization_threads\":null,\"prevent_unoptimized\":null},\"wal_config\":{\"wal_capacity_mb\":32,\"wal_segments_ahead\":0,\"wal_retain_closed\":1},\"quantization_config\":null},\"payload_schema\":{},\"update_queue\":{\"length\":1},\"created_at\":\"2026-12-23T14:31:39.055Z\"},\"status\":\"ok\",\"time\":0.000102292}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/index?wait=true",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"field_name\":\"named_entity_id\",\"field_schema\":\"uuid\"}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"operation_id\":4,\"status\":\"completed\"},\"status\":\"ok\",\"time\":0.318299125}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/index?wait=true",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"field_name\":\"normalized_alias\",\"field_schema\":\"keyword\"}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"operation_id\":8,\"status\":\"completed\"},\"status\":\"ok\",\"time\":0.330230167}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/index?wait=true",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"field_name\":\"alias_text\",\"field_schema\":{\"type\":\"text\",\"tokenizer\":\"prefix\",\"min_token_len\":1,\"lowercase\":true}}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"operation_id\":10,\"status\":\"completed\"},\"status\":\"ok\",\"time\":0.297660375}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/index?wait=true",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"field_name\":\"kind\",\"field_schema\":\"keyword\"}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"operation_id\":14,\"status\":\"completed\"},\"status\":\"ok\",\"time\":0.292581875}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/index?wait=true",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"field_name\":\"extraction_certainty\",\"field_schema\":\"keyword\"}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"operation_id\":18,\"status\":\"completed\"},\"status\":\"ok\",\"time\":0.313671792}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "PUT",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/points?wait=true",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"points\":[{\"id\":\"0b7e5c1e-6a3e-4a53-9d0b-1f0c4b1f7a01\",\"vector\":{\"lexical\":{\"text\":\"qdrant\",\"model\":\"qdrant/bm25\"},\"trigrams\":{\"indices\":[27,1013,15977,20213,33966,37509,38763],\"values\":[0.3779644730092272,0.3779644730092272,0.3779644730092272,0.3779644730092272,0.3779644730092272,0.3779644730092272,0.3779644730092272]}},\"payload\":{\"named_entity_id\":\"5d2f0c9a-2f4b-4a0e-8a53-7c0f5e0d9b02\",\"alias\":\"Qdrant\",\"normalized_alias\":\"qdrant\",\"alias_text\":\"qdrant\",\"kind\":\"organization\",\"extraction_certainty\":\"certain\",\"is_primary\":true}}]}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"operation_id\":21,\"status\":\"completed\"},\"status\":\"ok\",\"time\":0.012683458}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "Local Qdrant 1.20.2, the second of two callers that create the same collection",
+      "provider": "qdrant",
+      "capturedAt": "2026-12-23T14:31:41.272Z",
+      "redactions": ["request.headers.api-key"]
+    },
+    "request": {
+      "method": "POST",
+      "url": "http://127.0.0.1:7683/collections/named_entity_aliases/points/count",
+      "headers": {
+        "Content-Type": "application/json",
+        "api-key": "[REDACTED]"
+      },
+      "body": "{\"exact\":true}"
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"result\":{\"count\":1},\"status\":\"ok\",\"time\":0.000697875}"
+    }
+  }
+]

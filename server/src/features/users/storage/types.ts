@@ -1,9 +1,14 @@
+import type { Effect } from "effect";
+
 export interface UsersStorageInterface {
-  hasUserImageAsset(path: string): Promise<boolean>;
-  moveUserImageAsset(fromPath: string, toPath: string): Promise<void>;
+  hasUserImageAsset(path: string): Effect.Effect<boolean, unknown>;
+  moveUserImageAsset(
+    fromPath: string,
+    toPath: string,
+  ): Effect.Effect<void, unknown>;
   uploadUserImageAsset(params: {
     path: string;
     bytes: ArrayBuffer | Uint8Array;
     contentType: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }

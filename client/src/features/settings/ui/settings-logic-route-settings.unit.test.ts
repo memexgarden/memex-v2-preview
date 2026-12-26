@@ -74,9 +74,10 @@ describe("SettingsLogic route settings", () => {
       configured: false,
     });
     expect(logic.state.xSyncStatus).toEqual({ connected: false });
-    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith({
-      action: "status",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
+      { action: "status" },
+      expect.anything(),
+    );
     expect(globalLogic.refreshEntitlementsOnce).toHaveBeenCalled();
   });
 
@@ -190,9 +191,13 @@ describe("SettingsLogic route settings", () => {
     const { logic, bgModules } = createSettingsLogic();
     await logic.initialize();
     const firstSave = Promise.withResolvers<never>();
-    bgModules.settings.updateSettingsForSettingsRoute.mockImplementationOnce(
-      () => firstSave.promise,
-    );
+    const secondSave = Promise.withResolvers<void>();
+    bgModules.settings.updateSettingsForSettingsRoute
+      .mockImplementationOnce(() => firstSave.promise)
+      .mockImplementationOnce(async (settings) => {
+        await secondSave.promise;
+        return settings;
+      });
     const first = logic.setSidebarTriggerSize("large");
     const second = logic.setSidebarTriggerPosition("top");
     const third = logic.setSidebarTriggerSize("small");
@@ -208,6 +213,7 @@ describe("SettingsLogic route settings", () => {
         (item) => item.id === "sidebarTrigger",
       )?.localConfig,
     ).toMatchObject({ size: "medium", position: "top" });
+    secondSave.resolve();
     await second;
     await third;
     expect(
@@ -231,7 +237,7 @@ describe("SettingsLogic route settings", () => {
       logic.state.settingsForSettingsRoute?.highlightColors.config.colors[2],
     ).toEqual({ id: "2", label: "Green", value: "#222222" });
     expect(emitted).toEqual([{ type: "highlightColorSettingChange" }]);
-    await logic.persistSettings();
+    await logic.saveHighlightColor("2", "#222222");
     expect(
       lastRouteSave(bgModules).highlightColors.config.colors[2].value,
     ).toBe("#222222");
@@ -301,9 +307,10 @@ describe("SettingsLogic setting edits", () => {
     expect(
       lastRouteSave(bgModules).xIntegration.config.enabledSaveTypes,
     ).not.toContain("like");
-    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith({
-      action: "settings-changed",
-    });
+    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith(
+      { action: "settings-changed" },
+      expect.anything(),
+    );
     await logic.setInstagramIntegrationSaveTypeEnabled(
       INSTAGRAM_SAVE_TYPES[0],
       false,
@@ -375,9 +382,10 @@ describe("SettingsLogic setting edits", () => {
     });
     await logic.initialize();
     await logic.setXIntegrationSaveTypeEnabled("bookmark", false);
-    expect(bgModules.settings.manageXSync).toHaveBeenLastCalledWith({
-      action: "settings-changed",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenLastCalledWith(
+      { action: "settings-changed" },
+      expect.anything(),
+    );
   });
 
   it("does not tell X sync when the save type change failed", async () => {
@@ -390,8 +398,9 @@ describe("SettingsLogic setting edits", () => {
       new Error("save failed"),
     );
     await logic.setXIntegrationSaveTypeEnabled("bookmark", false);
-    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith({
-      action: "settings-changed",
-    });
+    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith(
+      { action: "settings-changed" },
+      expect.anything(),
+    );
   });
 });

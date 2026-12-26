@@ -1,9 +1,12 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import {
   invokeIndexContentAndEnsureSuccess,
   triggerAutoTagContentBestEffort,
   triggerIndexContentBestEffort,
 } from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { holdContentProcessingUntil } from "../../core/utils/content-processing-ownership";
 import type { EnrichableContentType } from "./enrichable-content-types";
 
 function getEdgeRuntimeWaitUntil():
@@ -28,6 +31,7 @@ export function scheduleIndexContentInvocation(params: {
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
+  hasSummaryInEnrichment?: boolean;
 }): ReturnType<typeof triggerIndexContentBestEffort> {
   const invocationPromise = triggerIndexContentBestEffort(
     params.deps,
@@ -37,6 +41,7 @@ export function scheduleIndexContentInvocation(params: {
       user_id: params.deps.userId ?? undefined,
       processing_request_id: params.processingRequestId,
       wait_for_indexing_fanout: false,
+      summary_in_enrichment: params.hasSummaryInEnrichment,
     },
     `enrich-content:${params.contentType}:index-content`,
   );
@@ -81,25 +86,29 @@ export function scheduleAutoTagContentInvocation(params: {
   void invocationPromise;
 }
 
-export async function invokeIndexContentFunction(params: {
+export function invokeIndexContentFunction(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
-}): Promise<void> {
+  hasSummaryInEnrichment?: boolean;
+}): Effect.Effect<void, unknown> {
   const payload = {
     entity_id: params.entityId,
     type: params.contentType,
     user_id: params.deps.userId ?? undefined,
     processing_request_id: params.processingRequestId,
     wait_for_indexing_fanout: false,
+    summary_in_enrichment: params.hasSummaryInEnrichment,
   };
 
-  await invokeIndexContentAndEnsureSuccess(params.deps, payload);
+  return attempt(() =>
+    invokeIndexContentAndEnsureSuccess(params.deps, payload),
+  ).pipe(Effect.asVoid);
 }
 
 export function scheduleEnrichmentPromise(params: {
-  deps: Pick<FunctionHandlerDeps, "backgroundTaskTracker">;
+  deps: Pick<FunctionHandlerDeps, "backgroundTaskTracker" | "services">;
   promise: Promise<unknown>;
   contentType: EnrichableContentType;
   phase: "background";
@@ -115,21 +124,26 @@ export function scheduleEnrichmentPromise(params: {
     takeId?: string;
   };
 }): void {
+  const promise = holdContentProcessingUntil({
+    deps: params.deps,
+    requestId: params.payload.processingRequestId,
+    promise: params.promise,
+  });
   const waitUntil = getEdgeRuntimeWaitUntil();
   if (waitUntil) {
-    waitUntil(params.promise);
+    waitUntil(promise);
     return;
   }
 
   if (params.deps.backgroundTaskTracker) {
     params.deps.backgroundTaskTracker.track({
       functionName: "enrich-content",
-      promise: params.promise,
+      promise,
       contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
       payload: params.payload,
     });
     return;
   }
 
-  void params.promise;
+  void promise;
 }

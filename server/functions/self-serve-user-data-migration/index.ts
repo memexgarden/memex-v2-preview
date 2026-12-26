@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect.ts";
 import { createFunctionHandler, type WrapperDeps } from "../_shared/wrapper.ts";
 
 type MigrationRunStatus =
@@ -18,6 +20,8 @@ type MigrationRunRow = {
   completed_at: string | null;
   failed_at: string | null;
   dismissed_at: string | null;
+  failure_code?: string | null;
+  failure_metadata?: Record<string, unknown>;
   support_reference: string;
   created_at: string;
   updated_at: string;
@@ -78,26 +82,122 @@ const firebasePublicKeys = createRemoteJWKSet(
 
 const MEMEX_V1_FIREBASE_PROJECT_ID = "worldbrain-1057";
 
-async function wakeMigrationWorker(): Promise<void> {
-  const origin = process.env.USER_DATA_MIGRATION_WORKER_URL?.trim();
-  if (!origin) return;
-  const token = process.env.MIGRATION_WORKER_TOKEN?.trim();
-  const url = new URL("/admin/drain-queue", origin);
-  if (!token || url.protocol !== "https:") {
-    throw new Error("Migration worker wake is misconfigured");
+const ACTIVE_RUN_STATUSES: MigrationRunStatus[] = [
+  "queued",
+  "running",
+  "finalizing",
+];
+
+class MigrationWorkerRequestError extends Error {
+  readonly name = "MigrationWorkerRequestError";
+
+  constructor(
+    message: string,
+    readonly transient: boolean,
+  ) {
+    super(message);
   }
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "x-memex-migration-worker-token": token },
-      redirect: "error",
-      signal: AbortSignal.timeout(9_000),
-    }).catch(() => null);
-    await response?.body?.cancel();
-    if (response?.status === 202) return;
-    if (response && ![502, 503, 504].includes(response.status)) break;
-  }
-  throw new Error("Migration is queued. Could not wake the worker. Try again.");
+}
+
+function requestMigrationRun(
+  runId: string,
+): Effect.Effect<void, MigrationWorkerRequestError> {
+  return Effect.gen(function* () {
+    const origin = process.env.USER_DATA_MIGRATION_WORKER_URL?.trim();
+    const token = process.env.MIGRATION_WORKER_TOKEN?.trim();
+    if (!origin || !token || !origin.startsWith("https://")) {
+      return yield* Effect.fail(
+        new MigrationWorkerRequestError(
+          "The migration worker is not configured",
+          false,
+        ),
+      );
+    }
+    const status = yield* Effect.tryPromise({
+      try: async () => {
+        const response = await fetch(new URL("/admin/run-migration", origin), {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-memex-migration-worker-token": token,
+          },
+          body: JSON.stringify({ runId }),
+          redirect: "error",
+          signal: AbortSignal.timeout(9_000),
+        });
+        await response.body?.cancel();
+        return response.status;
+      },
+      catch: () =>
+        new MigrationWorkerRequestError(
+          "The migration worker is not reachable",
+          true,
+        ),
+    });
+    if (status === 202) return;
+    return yield* Effect.fail(
+      new MigrationWorkerRequestError(
+        `The migration worker answered with status ${status}`,
+        [502, 503, 504].includes(status),
+      ),
+    );
+  });
+}
+
+/**
+ * Hands the run to the worker. A run that never reached the worker becomes
+ * failed, because nothing looks for queued runs. A run that the worker already
+ * began keeps its status.
+ */
+function startMigrationRun(
+  deps: WrapperDeps,
+  runId: string,
+): Effect.Effect<void, unknown> {
+  return requestMigrationRun(runId).pipe(
+    // The worker sleeps when idle, so the first request may only wake it.
+    Effect.retry({ while: (error) => error.transient, times: 1 }),
+    Effect.tapError((error) =>
+      Effect.tryPromise({
+        try: async () => {
+          const { error: updateError } = await getMigrationDb(deps)
+            .from("user_data_migration_runs")
+            .update({
+              status: "failed",
+              stage: "failed",
+              failed_at: new Date().toISOString(),
+              failure_code: "V1_MIGRATION_NOT_STARTED",
+              failure_metadata: { support_message: error.message },
+            })
+            .eq("id", runId)
+            .eq("status", "queued");
+          if (updateError) throw updateError;
+        },
+        catch: (cause) => cause,
+      }),
+    ),
+    Effect.mapError(
+      (cause) =>
+        new Error("Your migration could not be started. Try again.", { cause }),
+    ),
+  );
+}
+
+/** Puts a failed run back, so that the user sees it start again. */
+async function requeueFailedRun(
+  deps: WrapperDeps,
+  runId: string,
+): Promise<void> {
+  const { error } = await getMigrationDb(deps)
+    .from("user_data_migration_runs")
+    .update({
+      status: "queued",
+      stage: "queued",
+      failed_at: null,
+      failure_code: null,
+    })
+    .eq("id", runId)
+    .eq("status", "failed");
+  if (error) throw new Error(`Failed to retry migration: ${error.message}`);
 }
 
 function getMigrationDb(deps: WrapperDeps): SupabaseClient<MigrationDatabase> {
@@ -273,9 +373,12 @@ async function selfServeUserDataMigration(
   if (!run || run.id !== result.run_id) {
     throw new Error("Migration run could not be loaded after start");
   }
-  if (["queued", "running", "finalizing"].includes(run.status))
-    await wakeMigrationWorker();
-  return { status: toPublicStatus(run) };
+  if (run.status === "failed") await requeueFailedRun(deps, run.id);
+  else if (!ACTIVE_RUN_STATUSES.includes(run.status) || run.stage === "paused")
+    return { status: toPublicStatus(run) };
+  await runBoundaryEffect(startMigrationRun(deps, run.id));
+  const started = await readRunForDestination(deps, userId);
+  return { status: toPublicStatus(started ?? run) };
 }
 
 export default createFunctionHandler(

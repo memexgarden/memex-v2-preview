@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import type {
   ComponentType,
@@ -199,10 +200,10 @@ export interface ViewerBackend<
   supportedContentTypes: readonly string[];
   capabilities: ViewerAdapterCapabilities;
   isFallback?: boolean;
-  matches(params: ViewerBackendSelectionContext): boolean | Promise<boolean>;
+  matches(params: ViewerBackendSelectionContext): boolean;
   resolveDocument(
     params: ViewerBackendResolveParams<TPageInteractions, TServices>,
-  ): Promise<ViewerDocumentResolution<TEntity, TDocument>>;
+  ): Effect.Effect<ViewerDocumentResolution<TEntity, TDocument>, unknown>;
   DocumentRenderer: ComponentType<ViewerBackendRenderProps<TEntity, TDocument>>;
 }
 
@@ -231,3 +232,5 @@ export const VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT =
   "parentStateUpdate";
 export const VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD =
   "applyParentStateUpdate";
+/** Parent -> frame: the bottom safe area of the reader page in pixels. */
+export const VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT = "bottomSafeArea";

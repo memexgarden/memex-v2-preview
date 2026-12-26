@@ -25,7 +25,7 @@ describe("read a saved web page in the Memex reader", () => {
 
     await viewer.open(saved.id);
 
-    await expect(viewer.title(saved.title!)).toBeVisible();
+    await expect(browser).toHaveTitle(saved.title!);
     await expect(viewer.openOriginalLink).toHaveAttribute("href", ARTICLE_URL);
     await expect(viewer.documentText(ARTICLE_SECTION)).toBeVisible({
       timeout: 30_000,
@@ -33,7 +33,7 @@ describe("read a saved web page in the Memex reader", () => {
     await expect(viewer.noteEditor).toBeVisible();
     await expect(viewer.noNotesYet).toBeVisible();
     await browser.reload();
-    await expect(viewer.title(saved.title!)).toBeVisible();
+    await expect(browser).toHaveTitle(saved.title!);
     await expect(viewer.documentText(ARTICLE_SECTION)).toBeVisible({
       timeout: 30_000,
     });

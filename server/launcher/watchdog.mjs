@@ -5,6 +5,7 @@ import { createWriteStream } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import process from "node:process";
 import { writeJsonAtomic } from "./activator-common.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
 
 const runWatchdog = Effect.fnUntraced(function* () {
   const specPath = process.argv[2];
@@ -31,6 +32,12 @@ const runWatchdog = Effect.fnUntraced(function* () {
     { length: listenFdCount },
     (_, index) => 3 + index,
   );
+
+  const childEnv = {
+    ...process.env,
+    ...spec.env,
+    MEMEX_STOP_WINDOW_MS: String(STOP_WINDOW_MS.watchdog),
+  };
 
   let stopping = false;
   let activeChild = null;
@@ -60,6 +67,7 @@ const runWatchdog = Effect.fnUntraced(function* () {
       pid: childPid,
       supervisorPid: process.pid,
       port: spec.port ?? null,
+      stopSignal,
       command: spec.command,
       args: spec.args,
       logPath: spec.logPath,
@@ -77,7 +85,7 @@ const runWatchdog = Effect.fnUntraced(function* () {
     } catch {
       return;
     }
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + STOP_WINDOW_MS.watchdog;
     while (Date.now() < deadline && child.exitCode === null) {
       yield* Effect.sleep(100);
     }
@@ -125,13 +133,13 @@ const runWatchdog = Effect.fnUntraced(function* () {
             ],
             {
               cwd: spec.cwd,
-              env: { ...process.env, ...spec.env },
+              env: childEnv,
               stdio: ["ignore", outStream, outStream, ...listenFds],
             },
           )
         : spawn(spec.command, spec.args, {
             cwd: spec.cwd,
-            env: { ...process.env, ...spec.env },
+            env: childEnv,
             stdio: ["ignore", outStream, outStream],
           });
     activeChild = child;

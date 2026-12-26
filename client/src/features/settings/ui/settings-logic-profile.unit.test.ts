@@ -41,6 +41,12 @@ const PUBLIC_PROFILE = {
   },
 };
 
+/** What the link window sends for the account of the settings page. */
+const LINKED_SESSION = {
+  accessToken: `header.${btoa(JSON.stringify({ sub: "user-1" }))}.signature`,
+  providerToken: "linked-token",
+};
+
 /** Stubs `window` with a popup and listeners that are removed by exact handler. */
 function installLinkWindow() {
   const listeners = new Map<string, Set<(event: unknown) => void>>();
@@ -370,6 +376,7 @@ describe("SettingsLogic X profile", () => {
     await logic.beginUserProfileEdit(PROFILE_USER);
     await logic.fetchProfileFromX();
     expect(bgModules.userProfile.syncXProfile).toHaveBeenCalledWith({
+      expectedUserId: "user-1",
       providerToken: "x-token",
     });
     expect(logic.state).toMatchObject({
@@ -390,11 +397,14 @@ describe("SettingsLogic X profile", () => {
     expect(globalLogic.setCurrentUser).toHaveBeenCalled();
   });
 
-  it("links X in a popup when the account has no linked profile", async () => {
+  it.each([
+    ["error code", { errorCode: "X_PROFILE_NOT_LINKED", message: "Failed" }],
+    ["text", { message: "Missing linked X profile metadata" }],
+  ])("links X in a popup after a missing-profile %s", async (_, answer) => {
     const link = installLinkWindow();
     const { logic, bgModules } = createSettingsLogic();
     bgModules.userProfile.syncXProfile
-      .mockRejectedValueOnce(new Error("Missing linked X profile metadata"))
+      .mockRejectedValueOnce(Object.assign(new Error(), answer))
       .mockResolvedValueOnce({
         profile: { bio: null, twitterHandle: null },
         user: null,
@@ -411,13 +421,12 @@ describe("SettingsLogic X profile", () => {
     expect(link.listenerCount("message")).toBe(1);
     link.sendMessage({
       type: "MEMEX_AUTH_TOKEN",
-      session: { providerToken: "linked-token" },
+      session: LINKED_SESSION,
     });
     await fetch;
-    expect(bgModules.auth.loginWithToken).toHaveBeenCalledWith({
-      providerToken: "linked-token",
-    });
+    expect(bgModules.auth.loginWithToken).toHaveBeenCalledWith(LINKED_SESSION);
     expect(bgModules.userProfile.syncXProfile).toHaveBeenLastCalledWith({
+      expectedUserId: "user-1",
       providerToken: "linked-token",
     });
     expect(link.popup.close).toHaveBeenCalled();
@@ -444,6 +453,7 @@ describe("SettingsLogic X profile", () => {
       1,
     );
     expect(bgModules.userProfile.syncXProfile).toHaveBeenLastCalledWith({
+      expectedUserId: "user-1",
       providerToken: "relay-token",
     });
   });

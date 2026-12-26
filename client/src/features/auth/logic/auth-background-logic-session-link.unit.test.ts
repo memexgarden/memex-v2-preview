@@ -1,3 +1,5 @@
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
@@ -85,6 +87,83 @@ describe("AuthBackgroundLogic sign-in link", () => {
     ]);
   });
 
+  it("tells the extension once about a new link of the web app", async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      history: { state: { key: "route" }, replaceState },
+    });
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+      signedInAs: authUser("a"),
+      users: [userDoc("a")],
+    });
+    const release = t.hold("auth.linkExtensionSession");
+    await t.logic.initialize();
+    await settle();
+    expect(replaceState).not.toHaveBeenCalled();
+
+    release();
+    await t.logic.waitForSync();
+    expect(replaceState.mock.calls).toEqual([[{ key: "route" }, ""]]);
+
+    // The same session again, then the next page load of the web app.
+    t.authListeners.send(t.server.authUser);
+    await settle();
+    const next = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+      signedInAs: authUser("a"),
+      users: [userDoc("a")],
+      linkedSessionId: "session-1",
+    });
+    await next.logic.initialize();
+    await next.logic.waitForSync();
+    expect(replaceState).toHaveBeenCalledOnce();
+    expect(
+      [...t.trace, ...next.trace].filter(
+        (entry) => entry === "auth.linkExtensionSession",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("records one link for a sign-in that two tabs of the web app see", async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      history: { state: null, replaceState },
+    });
+    const sharedBrowser = {
+      storage: new Map<string, unknown>(),
+      locks: navigator.locks,
+    };
+    const tabs = [1, 2].map(() =>
+      createAuthBackground({
+        getActiveBackendProfile: activeProfile,
+        isWebApp: true,
+        sessionLink: true,
+        signedInAs: authUser("a"),
+        users: [userDoc("a")],
+        sharedBrowser,
+      }),
+    );
+    const releases = tabs.map((tab) => tab.hold("auth.linkExtensionSession"));
+    await Promise.all(tabs.map((tab) => tab.logic.initialize()));
+    await settle();
+    releases.forEach((release) => release());
+    await Promise.all(tabs.map((tab) => tab.logic.waitForSync()));
+
+    expect(
+      tabs
+        .flatMap((tab) => tab.trace)
+        .filter((entry) => entry === "auth.linkExtensionSession"),
+    ).toHaveLength(1);
+    expect(replaceState).toHaveBeenCalledOnce();
+  });
+
   it("does not link an anonymous session, but remembers it", async () => {
     const t = await start({
       signedInAs: authUser("anon", { isAnonymous: true }),
@@ -154,6 +233,44 @@ describe("AuthBackgroundLogic sign-in link", () => {
     expect(activeProfile).toHaveBeenCalledTimes(1);
     await next.logic.cleanup();
   });
+
+  it.each(["cleanup", "change"])(
+    "releases a pending web session read on %s",
+    async (action) => {
+      vi.stubGlobal("window", {
+        location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      });
+      const t = createAuthBackground({
+        getActiveBackendProfile: activeProfile,
+        isWebApp: true,
+        sessionLink: true,
+      });
+      const release = t.hold("auth.restoreLinkedExtensionSession");
+      const starting = t.logic.initialize();
+      await vi.waitFor(() =>
+        expect(t.trace).toContain("auth.restoreLinkedExtensionSession"),
+      );
+      try {
+        if (action === "cleanup") {
+          const cancelled = expect(starting).rejects.toBeInstanceOf(
+            InitializationCancelledError,
+          );
+          await t.logic.cleanup();
+          await cancelled;
+          expect(t.authListeners.handlers.size).toBe(0);
+        } else {
+          const account = authUser(LOCAL_LANDING_DEMO_OWNER_USER_ID);
+          t.authListeners.send(account);
+          await starting;
+          await expect(t.logic.getCurrentAuthUser()).resolves.toBe(account);
+        }
+      } finally {
+        release();
+        await settle();
+        await t.logic.cleanup();
+      }
+    },
+  );
 
   it("restores on the web app before it reports no session", async () => {
     vi.stubGlobal("window", {

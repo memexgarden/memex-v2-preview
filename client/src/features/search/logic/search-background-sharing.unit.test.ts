@@ -17,14 +17,30 @@ describe("shared links and views over RPC", () => {
     ["resolveSharedInvite", "resolve-shared-invite"],
     ["getSharedResource", "get-shared-resource"],
     ["getSharedSearchScope", "get-shared-search-scope"],
-    ["listSharedSearchLinks", "list-shared-search-links"],
-    ["listSharedLibraryEntryLinks", "list-shared-library-entry-links"],
-    ["listSharedNoteSourcesForContent", "list-shared-note-sources-for-content"],
-    ["listSharedResourceGrants", "list-shared-resource-grants"],
+    [
+      "listSharedSearchLinks",
+      "list-shared-search-links",
+      { signal: expect.any(AbortSignal) },
+    ],
+    [
+      "listSharedLibraryEntryLinks",
+      "list-shared-library-entry-links",
+      { signal: expect.any(AbortSignal) },
+    ],
+    [
+      "listSharedNoteSourcesForContent",
+      "list-shared-note-sources-for-content",
+      { signal: expect.any(AbortSignal) },
+    ],
+    [
+      "listSharedResourceGrants",
+      "list-shared-resource-grants",
+      { signal: expect.any(AbortSignal) },
+    ],
     [
       "listVisitedSharedSearchLinks",
       "list-visited-shared-search-links",
-      { captureError: true },
+      { captureError: true, signal: expect.any(AbortSignal) },
     ],
     ["deleteSharedSearchLink", "delete-shared-search-link"],
     ["deleteSharedLibraryEntryLink", "delete-shared-library-entry-link"],
@@ -84,7 +100,10 @@ describe("shared links and views over RPC", () => {
     const input = { token: "shared" } as never;
     const answer = await client.search.executeSharedSearch(input);
     expect(functionCalls).toEqual([
-      { name: "execute-shared-search", args: [input] },
+      {
+        name: "execute-shared-search",
+        args: [input, { signal: expect.any(AbortSignal) }],
+      },
     ]);
     expect(answer).toMatchObject({
       results: [{ id: first.id }],

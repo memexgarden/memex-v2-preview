@@ -9,6 +9,7 @@ import { PatchContentEntityMetadataLogic } from "~/features/page-interactions/lo
 import { PreparePdfSourceUploadLogic } from "~/features/page-interactions/logic/prepare-pdf-source-upload-logic";
 import { SaveUserLibraryEntryLogic } from "~/features/page-interactions/logic/save-user-library-entry-logic";
 import { SetAnnotationPrivateLogic } from "~/features/page-interactions/logic/set-annotation-private-logic";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { BackendLogicProps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 import type { SharingAccessWorkflow } from "../../sharing/types";
@@ -65,6 +66,12 @@ export function createContentAccessWorkflow({
   const preparePdfSourceUpload = new PreparePdfSourceUploadLogic({ storage });
   const saveUserLibraryEntry = new SaveUserLibraryEntryLogic({
     storage,
+    services,
+    isContentIdWithinSharedLibraryEntryReadScope: (params) =>
+      sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope({
+        deps: { storage },
+        ...params,
+      }),
     resolveLibrarySaveChargeMicros:
       contentBilling.resolveLibrarySaveChargeMicros.bind(contentBilling),
   });
@@ -91,7 +98,8 @@ export function createContentAccessWorkflow({
   });
 
   return {
-    deleteContentEntity: (input) => deleteContentEntityLogic.execute(input),
+    deleteContentEntity: (input) =>
+      runBoundaryEffect(deleteContentEntityLogic.execute(input)),
     fetchPdfProxy: (input) => fetchPdfProxyLogic.execute(input),
     getContentEntities: (input) => getContentEntitiesLogic.execute(input),
     getReferencesForContentId: (input) =>
@@ -101,9 +109,10 @@ export function createContentAccessWorkflow({
     getPdfSearchSnippets: (input) => getPdfSearchSnippetsLogic.execute(input),
     getPdfViewerSource: (params) => pdfViewerSource.execute(params),
     patchContentEntityMetadata: (params) =>
-      patchContentEntityMetadata.execute(params),
+      runBoundaryEffect(patchContentEntityMetadata.execute(params)),
     preparePdfSourceUpload: (params) => preparePdfSourceUpload.execute(params),
     saveUserLibraryEntry: (params) => saveUserLibraryEntry.execute(params),
-    setAnnotationPrivate: (params) => setAnnotationPrivate.execute(params),
+    setAnnotationPrivate: (params) =>
+      runBoundaryEffect(setAnnotationPrivate.execute(params)),
   };
 }

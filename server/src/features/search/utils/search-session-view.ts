@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   resolvePureContentTypeNarrowingTypes,
   resolveEligibleContentIdsFromResultTypes,
@@ -33,13 +35,13 @@ export const hasSearchSessionNarrowingFilters = (
   input.timeRange?.start != null ||
   input.timeRange?.end != null;
 
-export const prepareSearchSessionFilters = async (params: {
+export const prepareSearchSessionFilters = (params: {
   input: SearchFlowInput;
   deps: FunctionHandlerDeps;
   userId: string;
-}): Promise<PreparedSearchRequest["searchParams"]["filters"]> =>
-  (
-    await prepareSearchRequestBase(
+}): Effect.Effect<PreparedSearchRequest["searchParams"]["filters"], unknown> =>
+  readEffect(() =>
+    prepareSearchRequestBase(
       {
         userId: params.userId,
         getTagIdsByName: (resolvedUserId, tagNames) =>
@@ -49,33 +51,39 @@ export const prepareSearchSessionFilters = async (params: {
           ),
       },
       params.input,
-    )
-  ).searchParams.filters;
+    ),
+  ).pipe(Effect.map((prepared) => prepared.searchParams.filters));
 
 /**
  * The content that passes a request's filters, from the same scope
  * resolution that a fresh search of the request would use.
  */
-const loadSearchScopeContentIds = async (params: {
+const loadSearchScopeContentIds = Effect.fnUntraced(function* (params: {
   input: SearchFlowInput;
   deps: FunctionHandlerDeps;
   userId: string;
   listContentIds: string[];
-}): Promise<Set<string>> => {
-  const authContext = getDirectRpcAuthContext(params.deps);
-  let filters = await prepareSearchSessionFilters(params);
+}): Effect.fn.Return<Set<string>, unknown> {
+  const authContext = yield* Effect.try({
+    try: () => getDirectRpcAuthContext(params.deps),
+    catch: (error) => error,
+  });
+  let filters = yield* prepareSearchSessionFilters(params);
   // Only the list's own content can pass, so the filters are checked
   // against that content alone and not against the whole library.
   let contentEntityIds = params.listContentIds;
   if ((filters.namedEntityIds?.length ?? 0) > 0) {
     const namedEntityContentIds = new Set(
-      await getRequestScopedPageInteractionsStorage(
-        params.deps,
-      ).resolveNamedEntityScopedContentEntityIds({
-        user_id: params.userId,
-        filters,
-        withinContentEntityIds: params.listContentIds,
-      }),
+      yield* readEffect((signal) =>
+        getRequestScopedPageInteractionsStorage(
+          params.deps,
+          signal,
+        ).resolveNamedEntityScopedContentEntityIds({
+          user_id: params.userId,
+          filters,
+          withinContentEntityIds: params.listContentIds,
+        }),
+      ),
     );
     contentEntityIds = contentEntityIds.filter((contentId) =>
       namedEntityContentIds.has(contentId),
@@ -84,45 +92,51 @@ const loadSearchScopeContentIds = async (params: {
   if (contentEntityIds.length === 0) {
     return new Set();
   }
-  filters = await params.deps.searchWorkflow.resolveSearchFilterViewKeywords({
-    userId: params.userId,
-    filters: {
-      ...filters,
-      // contentEntityIdsOnly ignores viewIds in SQL; avoid resolving them.
-      viewIds: [],
-      contentEntityIds,
-      includeUserLibrary: false,
-    },
-  });
-  const scope = compileQdrantSearchScope(
-    await params.deps.services.search.executeSearchRpc({
-      apiUrl: getSearchRouting(params.deps).restUrl,
-      rpcName: "qdrant_search_content_scope_v1",
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      payload: {
-        p_search_params: {
-          p_user_id: params.userId,
-          ...buildSearchFilterRpcParams(filters),
-          // The scope starts from the list's content alone, so a
-          // tag filter does not collect every item of the tag.
-          p_ranking_config: {
-            siteDomains: filters.siteDomains,
-            contentEntityIdsOnly: true,
-          },
-        },
-      },
+  const scopedFilters = {
+    ...filters,
+    // contentEntityIdsOnly ignores viewIds in SQL; avoid resolving them.
+    viewIds: [],
+    contentEntityIds,
+    includeUserLibrary: false,
+  };
+  filters = yield* readEffect((signal) =>
+    params.deps.searchWorkflow.resolveSearchFilterViewKeywords({
+      userId: params.userId,
+      filters: scopedFilters,
+      signal,
     }),
   );
+  const rows = yield* params.deps.services.search.executeSearchRpc({
+    apiUrl: getSearchRouting(params.deps).restUrl,
+    rpcName: "qdrant_search_content_scope_v1",
+    apiKey: authContext.apiKey,
+    authorizationHeader: authContext.authorizationHeader,
+    payload: {
+      p_search_params: {
+        p_user_id: params.userId,
+        ...buildSearchFilterRpcParams(filters),
+        // The scope starts from the list's content alone, so a
+        // tag filter does not collect every item of the tag.
+        p_ranking_config: {
+          siteDomains: filters.siteDomains,
+          contentEntityIdsOnly: true,
+        },
+      },
+    },
+  });
+  const scope = yield* Effect.try({
+    try: () => compileQdrantSearchScope(rows),
+    catch: (error) => error,
+  });
 
   return new Set(scope.contentIds);
-};
+});
 
 /**
  * Answers a request from the ranked result list of its query, when a recent
  * search stored one that covers the request.
  */
-export async function sessionView(params: {
+export const sessionView = Effect.fnUntraced(function* (params: {
   input: SearchFlowInput;
   baseInput: SearchFlowInput;
   deps: FunctionHandlerDeps;
@@ -149,7 +163,7 @@ export async function sessionView(params: {
       });
     }
     if (eligibleContentIds == null) {
-      eligibleContentIds = await loadSearchScopeContentIds({
+      eligibleContentIds = yield* loadSearchScopeContentIds({
         input: params.input,
         deps: params.deps,
         userId: params.userId,
@@ -174,7 +188,7 @@ export async function sessionView(params: {
     params.deps.searchWorkflow.searchSessionStore.resize(session.entry);
   }
   return result;
-}
+});
 
 export const hasQueryDerivedSearchFilters = (
   searchFilters: PreparedSearchRequest["searchParams"]["filters"],

@@ -1,5 +1,6 @@
 // The video information, the captions and the channel are captured answers of
 // the YouTube provider.
+import { Effect } from "effect";
 import {
   createRecordedDeps,
   type RecordedCall,
@@ -30,21 +31,27 @@ export function createYoutubeTranscriptWorld(
   const world = createRecordedDeps({
     events,
     answers: {
-      "storage.contentBodies.hydrateBodies": (body: unknown) => body,
+      "storage.contentBodies.hydrateBodiesEffect": (body: unknown) =>
+        Effect.succeed(body),
       "storage.pageInteractions.getYoutubeTranscriptByExternalId": null,
       "storage.youtube.hasImageAsset": false,
       "storage.youtube.uploadImageAsset": undefined,
       "services.logger.error": undefined,
       "services.backendSentry.captureException": undefined,
-      "services.youtube.fetchChannelAvatar": {
+      "services.youtube.fetchChannelAvatar": Effect.succeed({
         bytes: "avatar",
         contentType: "image/jpeg",
-      },
-      "services.youtubeChannels.fetchChannelInfo": async () =>
-        loadYoutubeChannelAboutFixture().channelInfo,
-      "services.youtubeTranscripts.fetchVideoInfo": async () => videoInfo,
-      "services.youtubeTranscripts.fetchTranscript": async () => captions,
-      "services.youtubeTranscripts.fetchAudio": async () => ({
+      }),
+      "services.youtubeChannels.fetchChannelInfo": Effect.promise(
+        async () => loadYoutubeChannelAboutFixture().channelInfo,
+      ),
+      "services.youtubeTranscripts.fetchVideoInfo": Effect.promise(
+        async () => videoInfo,
+      ),
+      "services.youtubeTranscripts.fetchTranscript": Effect.promise(
+        async () => captions,
+      ),
+      "services.youtubeTranscripts.fetchAudio": Effect.succeed({
         url: "https://audio.example/stream",
         durationSeconds: 60,
       }),

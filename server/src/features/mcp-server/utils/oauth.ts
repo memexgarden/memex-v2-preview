@@ -1,4 +1,8 @@
+import { Effect } from "effect";
+import type { InstanceAuthError } from "../../auth/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { MCP_DEFAULT_SCOPES } from "./constants";
 import { constantTimeEquals, sha256 } from "./oauth-crypto";
 import {
@@ -24,6 +28,8 @@ import type { AuthResolution } from "../types";
 type WrapperDeps = FunctionHandlerDeps;
 
 type McpAuthContext = OAuthResourceContext;
+
+const USER_ID_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 export function buildApiAuthContext(request: Request): OAuthResourceContext {
   const baseContext = buildBaseAuthContext(request);
@@ -127,61 +133,123 @@ export function buildOAuthUnauthorizedResponse(
   );
 }
 
-async function resolveUserIdFromJwt(params: {
-  accessToken: string;
-  authAdmin: WrapperDeps["services"]["authAdmin"];
-  requireServerVerifiedAuth?: boolean;
-}): Promise<{ userId: string; claims: Record<string, unknown> | null } | null> {
-  if (
-    params.requireServerVerifiedAuth ||
-    typeof params.authAdmin.verifyAccessTokenClaims !== "function"
-  ) {
-    const { user, error } = await params.authAdmin
-      .getUserForAccessToken(params.accessToken)
-      .catch(() => ({ user: null, error: null }));
-    if (error || !user?.id) return null;
-    return {
-      userId: user.id,
-      claims: {
-        sub: user.id,
-        role: "authenticated",
-        ...(user.email ? { email: user.email } : {}),
-      },
-    };
-  }
+/**
+ * The credential could not be checked. This is not a refusal: a client that
+ * reads it as one signs the user out during an outage.
+ */
+class AuthenticationUnavailableError extends Error {
+  readonly httpStatus = 503;
 
-  const { userId, claims, error } = await params.authAdmin
-    .verifyAccessTokenClaims(params.accessToken)
-    .catch(() => ({ userId: null, claims: null, error: null }));
-  if (error || !userId) return null;
-  return {
-    userId,
-    claims:
-      claims && typeof claims === "object"
-        ? { ...(claims as Record<string, unknown>) }
-        : null,
-  };
+  constructor(cause: unknown) {
+    super("Authentication is temporarily unavailable", { cause });
+    this.name = "AuthenticationUnavailableError";
+  }
 }
 
-async function resolveApiKeyUserId(
+/** Only an answer of the auth service about the token itself refuses it. */
+function isSessionRefusal(error: InstanceAuthError): boolean {
+  const { status } = error;
+  return (
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 408 &&
+    status !== 429
+  );
+}
+
+/** One read that decides access. Its failure is an outage, not an answer. */
+function checkCredential<A>(params: {
+  logFailure: (error: unknown) => void;
+  read: Effect.Effect<A, unknown>;
+}): Effect.Effect<A, AuthenticationUnavailableError> {
+  return params.read.pipe(
+    Effect.tapError((error) => Effect.sync(() => params.logFailure(error))),
+    Effect.mapError((error) => new AuthenticationUnavailableError(error)),
+  );
+}
+
+export function resolveUserIdFromJwt(params: {
+  accessToken: string;
+  authAdmin: WrapperDeps["services"]["authAdmin"];
+  logger: WrapperDeps["services"]["logger"];
+  requireServerVerifiedAuth?: boolean;
+}): Effect.Effect<
+  { userId: string; claims: Record<string, unknown> | null } | null,
+  AuthenticationUnavailableError
+> {
+  const { accessToken, authAdmin, logger } = params;
+  const logFailure = (error: unknown) =>
+    logger.error("Session verification failed", { error });
+  if (
+    params.requireServerVerifiedAuth ||
+    typeof authAdmin.verifyAccessTokenClaims !== "function"
+  ) {
+    return checkCredential({
+      logFailure,
+      read: attempt(() => authAdmin.getUserForAccessToken(accessToken)).pipe(
+        Effect.flatMap((result) =>
+          result.error && !isSessionRefusal(result.error)
+            ? Effect.fail(result.error)
+            : Effect.succeed(result),
+        ),
+      ),
+    }).pipe(
+      Effect.map(({ user, error }) =>
+        error || !user?.id
+          ? null
+          : {
+              userId: user.id,
+              claims: {
+                sub: user.id,
+                role: "authenticated",
+                ...(user.email ? { email: user.email } : {}),
+              },
+            },
+      ),
+    );
+  }
+
+  return checkCredential({
+    logFailure,
+    read: attempt(async () => authAdmin.verifyAccessTokenClaims!(accessToken)),
+  }).pipe(
+    Effect.map(({ userId, claims, error }) =>
+      error || !userId
+        ? null
+        : {
+            userId,
+            claims:
+              claims && typeof claims === "object"
+                ? { ...(claims as Record<string, unknown>) }
+                : null,
+          },
+    ),
+  );
+}
+
+const resolveApiKeyUserId = Effect.fnUntraced(function* (
   storage: WrapperDeps["storage"]["user"],
   apiKey: string,
   requestedUserId: string | null,
-): Promise<string | null> {
+): Effect.fn.Return<string | null, unknown> {
   if (!requestedUserId) {
-    return storage.findUserIdByApiKey(apiKey);
+    return yield* attempt(() => storage.findUserIdByApiKey(apiKey));
   }
+  // The database fails on an ID that is not a UUID. No user can have it.
+  if (!USER_ID_PATTERN.test(requestedUserId)) return null;
 
-  const settings =
-    await storage.getUserSettingsForSettingsRoute(requestedUserId);
+  const settings = yield* attempt((signal) =>
+    storage.getUserSettingsForSettingsRoute(requestedUserId, { signal }),
+  );
   const expectedApiKey = settings?.mcpServer?.config?.apiKey;
   return typeof expectedApiKey === "string" &&
     constantTimeEquals(expectedApiKey, apiKey)
     ? requestedUserId
     : null;
-}
+});
 
-export async function resolveAuthenticatedRequestUser(params: {
+type AuthenticationParams = {
   request: Request;
   deps: WrapperDeps;
   allowApiKey?: boolean;
@@ -193,8 +261,23 @@ export async function resolveAuthenticatedRequestUser(params: {
         requiredScope: string | null;
       }
     | undefined;
-}): Promise<AuthResolution> {
+};
+
+/**
+ * Finds the user of a request. Rejects with a 503 error when a service or the
+ * database could not check the credential.
+ */
+export function resolveAuthenticatedRequestUser(
+  params: AuthenticationParams,
+): Promise<AuthResolution> {
+  return runBoundaryEffect(resolveRequestUser(params));
+}
+
+const resolveRequestUser = Effect.fnUntraced(function* (
+  params: AuthenticationParams,
+): Effect.fn.Return<AuthResolution, AuthenticationUnavailableError> {
   const storage = getStorage(params.deps);
+  const { logger } = params.deps.services;
   const url = new URL(params.request.url);
 
   const authHeader =
@@ -205,9 +288,10 @@ export async function resolveAuthenticatedRequestUser(params: {
     : null;
 
   if (bearerToken && bearerToken.split(".").length === 3) {
-    const jwtAuth = await resolveUserIdFromJwt({
+    const jwtAuth = yield* resolveUserIdFromJwt({
       accessToken: bearerToken,
       authAdmin: params.deps.services.authAdmin,
+      logger,
       requireServerVerifiedAuth: params.requireServerVerifiedAuth,
     });
 
@@ -244,14 +328,13 @@ export async function resolveAuthenticatedRequestUser(params: {
       params.oauth?.exposure === "auto" &&
       bearerToken.startsWith("memex_run_")
     ) {
-      const runtimeToken = await storage
-        .getRuntimeMcpTokenByHash(await sha256(bearerToken))
-        .catch((error) => {
-          params.deps.services.logger.error("Runtime MCP token lookup failed", {
-            error,
-          });
-          return null;
-        });
+      const runtimeToken = yield* checkCredential({
+        logFailure: (error) =>
+          logger.error("Runtime MCP token lookup failed", { error }),
+        read: attempt(() => sha256(bearerToken)).pipe(
+          Effect.flatMap((hash) => storage.getRuntimeMcpTokenByHash(hash)),
+        ),
+      });
       if (
         runtimeToken &&
         runtimeToken.revoked_at == null &&
@@ -285,14 +368,13 @@ export async function resolveAuthenticatedRequestUser(params: {
     }
 
     if (params.oauth?.exposure === "auto") {
-      const accessToken = await storage
-        .getAccessTokenByHash(await sha256(bearerToken))
-        .catch((error) => {
-          params.deps.services.logger.error("OAuth token lookup failed", {
-            error,
-          });
-          return null;
-        });
+      const accessToken = yield* checkCredential({
+        logFailure: (error) =>
+          logger.error("OAuth token lookup failed", { error }),
+        read: attempt(() => sha256(bearerToken)).pipe(
+          Effect.flatMap((hash) => storage.getAccessTokenByHash(hash)),
+        ),
+      });
       if (
         accessToken &&
         accessToken.revoked_at == null &&
@@ -308,14 +390,11 @@ export async function resolveAuthenticatedRequestUser(params: {
           };
         }
 
-        const client = await storage
-          .getClientByClientId(accessToken.client_id)
-          .catch((error) => {
-            params.deps.services.logger.error("OAuth client lookup failed", {
-              error,
-            });
-            return null;
-          });
+        const client = yield* checkCredential({
+          logFailure: (error) =>
+            logger.error("OAuth client lookup failed", { error }),
+          read: storage.getClientByClientId(accessToken.client_id),
+        });
         if (!client || client.disabled_at != null) {
           return {
             ok: false,
@@ -358,24 +437,22 @@ export async function resolveAuthenticatedRequestUser(params: {
   const trimmedApiAuthKey = apiAuthKey?.trim() ?? null;
 
   if (params.allowApiKey !== false && trimmedApiAuthKey) {
-    try {
-      const userId = await resolveApiKeyUserId(
+    const userId = yield* checkCredential({
+      logFailure: (error) =>
+        logger.error("API key authentication failed", { error }),
+      read: resolveApiKeyUserId(
         params.deps.storage.user,
         trimmedApiAuthKey,
         trimmedApiAuthUserId,
-      );
-      if (userId) {
-        return {
-          ok: true,
-          userId,
-          authType: "apiKey",
-          grantedScopes: null,
-        };
-      }
-    } catch (error) {
-      params.deps.services.logger.error("API key authentication failed", {
-        error,
-      });
+      ),
+    });
+    if (userId) {
+      return {
+        ok: true,
+        userId,
+        authType: "apiKey",
+        grantedScopes: null,
+      };
     }
 
     return {
@@ -392,7 +469,7 @@ export async function resolveAuthenticatedRequestUser(params: {
     insufficientScope: false,
     requiredScope: params.oauth?.requiredScope ?? null,
   };
-}
+});
 
 async function resolveMcpAuthenticatedUser(
   request: Request,

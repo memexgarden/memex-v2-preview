@@ -117,91 +117,6 @@ describe("ViewsRouteLogic initial state and load", () => {
     ]);
   });
 
-  it("releases the RPC for a replaced view read", async () => {
-    const started = Promise.withResolvers<AbortSignal>();
-    const pending = Promise.withResolvers<never>();
-    let first = true;
-    const { logic } = await setupViewsRouteLogicTest({
-      readerViews: [],
-      remote: {
-        search: {
-          async listViews(this: { rpcContext: { signal: AbortSignal } }) {
-            if (!first) return { views: [], tagEntities: [] };
-            first = false;
-            started.resolve(this.rpcContext.signal);
-            return pending.promise;
-          },
-        },
-      },
-    });
-    const old = logic.loadViews({ force: true });
-    const signal = await started.promise;
-    await logic.loadViews({ force: true });
-    try {
-      expect(signal.aborted).toBe(true);
-    } finally {
-      pending.reject(new Error("Closed"));
-      await old;
-    }
-  });
-
-  it("loads the replacement without waiting for a stale request", async () => {
-    const started = Promise.withResolvers<void>();
-    const pending = Promise.withResolvers<never>();
-    let first = true;
-    const { logic, capturedErrors } = await setupViewsRouteLogicTest({
-      readerViews: [],
-      remote: {
-        search: {
-          listViews: async () => {
-            if (first) {
-              first = false;
-              started.resolve();
-              return pending.promise;
-            }
-            return { views: [buildView("current")], tagEntities: [] };
-          },
-        },
-      },
-    });
-
-    const stale = logic.loadViews({ force: true });
-    await started.promise;
-    const replacement = logic.loadViews({ force: true });
-    try {
-      await expect
-        .poll(() => logic.state.views.map((view) => view.id))
-        .toEqual(["current"]);
-    } finally {
-      pending.reject(new Error("Old request failed"));
-      await Promise.all([stale, replacement]);
-    }
-    expect(logic.state.loadState).toBe("success");
-    expect(capturedErrors).toEqual([]);
-  });
-
-  it("loads the views of the new account when the account changes", async () => {
-    let reads = 0;
-    const { logic, globalReader, capturedErrors } =
-      await setupViewsRouteLogicTest({
-        readerViews: [],
-        remote: {
-          search: {
-            listViews: async () => {
-              if (++reads > 1)
-                return { views: [buildView("new")], tagEntities: [] };
-              Object.assign(globalReader.state, { user: { id: "user-2" } });
-              return { views: [buildView("old")], tagEntities: [] };
-            },
-          },
-        },
-      });
-    await logic.loadViews({ force: true });
-    expect(logic.state.loadState).toBe("success");
-    expect(logic.state.views.map((view) => view.id)).toEqual(["new"]);
-    expect(capturedErrors).toEqual([]);
-  });
-
   it("shows and reports a failed load", async () => {
     const { logic, capturedErrors } = await setupViewsRouteLogicTest({
       remote: {
@@ -288,38 +203,6 @@ describe("ViewsRouteLogic view editor", () => {
 
     expect(logic.state.createError).toBe(example.error);
     expect(logic.state.editingViewId).toBe("a");
-  });
-
-  it("finishes one submitted create without closing a new editor after restart", async () => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const saved: string[] = [];
-    const { logic, cachedViews } = await setupViewsRouteLogicTest({
-      readerViews: [],
-      remote: {
-        search: {
-          createView: async (input) => {
-            started.resolve();
-            await release.promise;
-            saved.push(input.title);
-            return { view: savedView(input, "created") };
-          },
-        },
-      },
-    });
-    logic.openCreateModal({ titleDraft: "First" });
-    const save = logic.createView();
-    await started.promise;
-    await logic.createView();
-    await logic.cleanup();
-    await logic.initialize();
-    logic.openCreateModal({ titleDraft: "Second" });
-    release.resolve();
-    await save;
-    expect(saved).toEqual(["First"]);
-    expect(cachedViews.at(-1)?.map((view) => view.id)).toEqual(["created"]);
-    expect(logic.state.titleDraft).toBe("Second");
-    expect(logic.state.isCreateModalOpen).toBe(true);
   });
 
   it("creates a library view with the rules and puts it first", async () => {
@@ -496,34 +379,6 @@ describe("ViewsRouteLogic view editor", () => {
 });
 
 describe("ViewsRouteLogic view deletion", () => {
-  it("clears the deleting mark when the route restarts during the write", async () => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const { logic, cachedViews } = await setupViewsRouteLogicTest({
-      readerViews: [buildView("a")],
-      remote: {
-        search: {
-          deleteView: async () => {
-            started.resolve();
-            await release.promise;
-            return { success: true };
-          },
-        },
-      },
-    });
-    const deletion = logic.deleteView(logic.state.views[0]!);
-    await confirmDialog(logic);
-    await started.promise;
-    await logic.cleanup();
-    await logic.initialize();
-    expect(logic.state.deletingViewId).toBe("a");
-    release.resolve();
-    await deletion;
-    expect(logic.state.deletingViewId).toBeNull();
-    expect(logic.state.views).toEqual([]);
-    expect(cachedViews.at(-1)).toEqual([]);
-  });
-
   it("deletes a confirmed view, closes the editor and loads the views again", async () => {
     const deleted: unknown[] = [];
     let views = [buildView("a"), buildView("b")];

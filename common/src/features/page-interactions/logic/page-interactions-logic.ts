@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { PageInteractionsStorage } from "../storage/page-interactions-storage";
 import {
@@ -22,7 +23,9 @@ import type {
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cleanObject } from "@app/common/features/core/utils/clean-object";
+import { ContentEntityMissingError } from "@app/common/features/core/utils/content/content-entity-missing-error";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import {
@@ -36,7 +39,7 @@ import {
   normalizePdfFingerprint,
 } from "@app/common/features/core/utils/content/content-id-policy";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
-import { preserveGeneratedMedia } from "../utils/preserve-generated-media";
+import { pickChangedMetadata } from "../utils/pick-changed-metadata";
 
 type WorkflowStorage = PageInteractionsStorage;
 
@@ -440,62 +443,56 @@ export class PageInteractionsLogic extends Logic<
     });
   };
 
-  patchContentEntityMetadata = async (params: {
+  patchContentEntityMetadata = (params: {
     contentEntityId: string;
     patch: Record<string, unknown>;
-  }): Promise<void> => {
-    const entity = await this.deps.storage.getContentEntityMetadataForPatch(
-      params.contentEntityId,
-    );
-    if (!entity) {
-      throw new Error(
-        `Content entity not found for id ${params.contentEntityId}`,
-      );
-    }
+  }): Promise<void> =>
+    runBoundaryEffect(this.patchContentEntityMetadataEffect(params));
 
-    const currentMetadata =
-      entity.metadata &&
-      typeof entity.metadata === "object" &&
-      !Array.isArray(entity.metadata)
-        ? { ...(entity.metadata as Record<string, unknown>) }
-        : {};
-    const metadataPatch: Record<string, unknown> = {};
-    for (const [key, patchValue] of Object.entries(params.patch ?? {})) {
-      if (patchValue === undefined) continue;
-      const existingValue = currentMetadata[key];
-      const nextValue =
-        key === "media"
-          ? preserveGeneratedMedia(existingValue, patchValue)
-          : patchValue;
-      if (JSON.stringify(existingValue) !== JSON.stringify(nextValue)) {
-        metadataPatch[key] = nextValue;
+  private patchContentEntityMetadataEffect({
+    contentEntityId,
+    patch,
+  }: {
+    contentEntityId: string;
+    patch: Record<string, unknown>;
+  }): Effect.Effect<void, unknown> {
+    const { storage } = this.deps;
+    return Effect.gen(function* () {
+      const entity = yield* Effect.tryPromise({
+        try: () => storage.getContentEntityMetadataForPatch(contentEntityId),
+        catch: (error) => error,
+      });
+      if (!entity) {
+        return yield* Effect.fail(
+          new ContentEntityMissingError(contentEntityId),
+        );
       }
-    }
-    if (Object.keys(metadataPatch).length === 0) return;
-    await this.deps.storage.updateContentEntityMetadataPatch({
-      contentEntityId: params.contentEntityId,
-      patch: metadataPatch,
-    });
-  };
 
-  deleteAnnotationsForPage = async (
+      const metadataPatch = pickChangedMetadata(entity.metadata, patch);
+      if (Object.keys(metadataPatch).length === 0) return;
+      yield* Effect.tryPromise({
+        try: () =>
+          storage.updateContentEntityMetadataPatch({
+            contentEntityId,
+            patch: metadataPatch,
+          }),
+        catch: (error) => error,
+      });
+    });
+  }
+
+  deleteAnnotationsForPage = (
     pageId: string,
     options: { user_id: string },
-  ): Promise<{ ids: string[] }> => {
-    const userId = await this.deps.storage.getUserId(options);
-    return deleteAnnotationsForPageWorkflow(
-      { pageId, userId },
-      this.deletionPersistence(),
+  ): Promise<{ ids: string[] }> =>
+    this.runDeletion(options, (userId, persistence) =>
+      deleteAnnotationsForPageWorkflow({ pageId, userId }, persistence),
     );
-  };
 
-  deletePageForUser = async (pageId: string, options: { user_id: string }) => {
-    const userId = await this.deps.storage.getUserId(options);
-    return deletePageForUserWorkflow(
-      { pageId, userId },
-      this.deletionPersistence(),
+  deletePageForUser = (pageId: string, options: { user_id: string }) =>
+    this.runDeletion(options, (userId, persistence) =>
+      deletePageForUserWorkflow({ pageId, userId }, persistence),
     );
-  };
 
   deletePageEntityById = async (
     pageId: string,
@@ -504,28 +501,44 @@ export class PageInteractionsLogic extends Logic<
     await this.deletePageForUser(pageId, options);
   };
 
-  deleteAnnotationByContentId = async (
+  deleteAnnotationByContentId = (
     annotationId: string,
     options: { user_id: string },
-  ): Promise<void> => {
-    const userId = await this.deps.storage.getUserId(options);
-    if (!isUuidString(annotationId)) return;
-    await deleteAnnotationWorkflow(
-      { annotationContentId: annotationId, userId },
-      this.deletionPersistence(),
+  ): Promise<void> =>
+    this.runDeletion(options, (userId, persistence) =>
+      isUuidString(annotationId)
+        ? deleteAnnotationWorkflow(
+            { annotationContentId: annotationId, userId },
+            persistence,
+          )
+        : Effect.void,
     );
-  };
 
-  deleteSelectorByContentId = async (
+  deleteSelectorByContentId = (
     selectorId: string,
     options: { user_id: string },
-  ): Promise<void> => {
-    const userId = await this.deps.storage.getUserId(options);
-    await deleteSelectorWorkflow(
-      { selectorId, userId },
-      this.deletionPersistence(),
+  ): Promise<void> =>
+    this.runDeletion(options, (userId, persistence) =>
+      deleteSelectorWorkflow({ selectorId, userId }, persistence),
     );
-  };
+
+  /** Runs a deletion for the signed-in user. The Storage callers need a Promise. */
+  private runDeletion<Result>(
+    options: { user_id: string },
+    createDeletion: (
+      userId: string,
+      persistence: PageInteractionsDeletionPersistence,
+    ) => Effect.Effect<Result>,
+  ): Promise<Result> {
+    return runBoundaryEffect(
+      Effect.suspend(() =>
+        createDeletion(
+          this.deps.storage.getUserId(options),
+          this.deletionPersistence(),
+        ),
+      ),
+    );
+  }
 
   private relationshipPersistence() {
     return {
@@ -549,25 +562,10 @@ export class PageInteractionsLogic extends Logic<
         this.deps.storage.getUserOwnedSelectorIdsForDeletedAnnotations(input),
       deleteUserLibraryLinksForContentIds: (input) =>
         this.deps.storage.deleteUserLibraryLinksForContentIds(input),
-      deleteRelationshipsForContentIds: (input) =>
-        this.deps.storage.deleteRelationshipsForContentIds(input),
       deleteUserOwnedContentEntityRows: (input) =>
         this.deps.storage.deleteUserOwnedContentEntityRows(input),
       deletePageContentAndLibraryLink: (input) =>
         this.deps.storage.deletePageContentAndLibraryLink(input),
-      getUserOwnedSelectorIdsReferencedByAnnotation: (input) =>
-        this.deps.storage.getUserOwnedSelectorIdsReferencedByAnnotation(input),
-      deleteRelationshipsBySourceId: (input) =>
-        this.deps.storage.deleteRelationshipsBySourceId(input),
-      deleteRelationshipsByTargetId: (input) =>
-        this.deps.storage.deleteRelationshipsByTargetId(input),
-      deleteUserLibraryEntry: (input) =>
-        this.deps.storage.deleteUserLibraryLinksForContentIds({
-          userId: input.userId,
-          contentIds: [input.contentId],
-        }),
-      getSelectorIdsWithNoNonAnchorReferences: (input) =>
-        this.deps.storage.getSelectorIdsWithNoNonAnchorReferences(input),
     };
   }
 }

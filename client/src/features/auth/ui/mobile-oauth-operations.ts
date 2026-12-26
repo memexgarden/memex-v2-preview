@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import { getOAuthScopesForProvider } from "@/features/auth/utils/oauth-scopes";
 import type { NativeAuthBridgeServiceInterface } from "@/features/auth/services/types";
@@ -15,7 +17,11 @@ import { resolveMobileOAuthResult } from "./mobile-oauth-result";
 /** The request that waits for the native app. The Logic owns it. */
 type PendingRequest = { current: PendingMobileOAuthRequest | null };
 
-export async function requestMobileOAuth({
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: toError });
+
+/** Asks the native app to sign in. A newer request cancels one that waits. */
+export function requestMobileOAuth({
   providerId,
   returnUrl,
   auth,
@@ -32,49 +38,58 @@ export async function requestMobileOAuth({
   nativeAuthBridge: NativeAuthBridgeServiceInterface;
   pendingRequest: PendingRequest;
   getSignal: () => AbortSignal;
-}): Promise<AuthSuccessPayload> {
-  if (
-    providerId !== "apple" &&
-    providerId !== "google" &&
-    providerId !== "twitter"
-  ) {
-    throw new Error(`Unsupported mobile OAuth provider: ${providerId}`);
-  }
-  if (pendingRequest.current) {
-    pendingRequest.current.reject(new Error("OAuth request cancelled"));
-  }
-  const currentUser = await auth.getCurrentAuthUser();
-  if (getSignal().aborted) throw new Error("Mobile sign-in was cancelled");
-  const linkSession = currentUser?.isAnonymous
-    ? await auth.refreshIdToken()
-    : undefined;
-  if (getSignal().aborted) throw new Error("Mobile sign-in was cancelled");
-  const requestId = generateUUID();
-  return new Promise<AuthSuccessPayload>((resolve, reject) => {
-    pendingRequest.current = {
-      requestId,
-      providerId,
-      resolve,
-      reject,
-    };
-    const payload = JSON.stringify({
-      type: MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
-      provider: providerId,
-      requestId,
-      returnUrl,
-      linkAccessToken: linkSession?.accessToken,
-      scopes: getOAuthScopesForProvider(providerId),
-    });
-    void nativeAuthBridge
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
-      .postMessage(payload)
-      .catch((error) => {
-        if (pendingRequest.current?.requestId !== requestId) {
-          return;
-        }
-        pendingRequest.current = null;
-        reject(toError(error));
+}): Effect.Effect<AuthSuccessPayload, Error> {
+  return Effect.gen(function* () {
+    if (
+      providerId !== "apple" &&
+      providerId !== "google" &&
+      providerId !== "twitter"
+    ) {
+      return yield* Effect.fail(
+        new Error(`Unsupported mobile OAuth provider: ${providerId}`),
+      );
+    }
+    const signal = getSignal();
+    const requireOpenPage = Effect.suspend(() =>
+      signal.aborted
+        ? Effect.fail(new Error("Mobile sign-in was cancelled"))
+        : Effect.void,
+    );
+    pendingRequest.current?.reject(new Error("OAuth request cancelled"));
+    const currentUser = yield* call(() => auth.getCurrentAuthUser());
+    yield* requireOpenPage;
+    const linkSession = currentUser?.isAnonymous
+      ? yield* call(() => auth.refreshIdToken())
+      : undefined;
+    yield* requireOpenPage;
+    const requestId = generateUUID();
+    return yield* Effect.callback<AuthSuccessPayload, Error>((resume) => {
+      const reject = (error: Error) => resume(Effect.fail(error));
+      pendingRequest.current = {
+        requestId,
+        providerId,
+        resolve: (result) => resume(Effect.succeed(result)),
+        reject,
+      };
+      const payload = JSON.stringify({
+        type: MOBILE_OAUTH_REQUEST_MESSAGE_TYPE,
+        provider: providerId,
+        requestId,
+        returnUrl,
+        linkAccessToken: linkSession?.accessToken,
+        scopes: getOAuthScopesForProvider(providerId),
       });
+      void nativeAuthBridge
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
+        .postMessage(payload)
+        .catch((error) => {
+          if (pendingRequest.current?.requestId !== requestId) {
+            return;
+          }
+          pendingRequest.current = null;
+          reject(toError(error));
+        });
+    });
   });
 }
 
@@ -94,7 +109,7 @@ export function handleMobileOAuthResult({
   >;
   pendingRequest: PendingRequest;
   getSignal: () => AbortSignal;
-  syncSession: () => Promise<void>;
+  syncSession: () => Effect.Effect<void, unknown>;
   onSuccess: (params: AuthSuccessPayload) => void;
   onResumeFailure: (cause: unknown) => void;
 }): void {
@@ -115,16 +130,18 @@ export function handleMobileOAuthResult({
       window.location.replace(url.href);
       return;
     }
-    void (async () => {
-      const result = await resolveMobileOAuthResult({
-        detail,
-        auth,
-      });
-      if (getSignal().aborted) return;
-      await syncSession();
-      if (getSignal().aborted) return;
-      onSuccess({ isNewUser: result.isNewUser });
-    })().catch(onResumeFailure);
+    const signal = getSignal();
+    void runBoundaryEffect(
+      Effect.gen(function* () {
+        const result = yield* call(() =>
+          resolveMobileOAuthResult({ detail, auth }),
+        );
+        if (signal.aborted) return;
+        yield* syncSession();
+        if (signal.aborted) return;
+        onSuccess({ isNewUser: result.isNewUser });
+      }),
+    ).catch(onResumeFailure);
     return;
   }
   const request = pendingRequest.current;
@@ -141,16 +158,17 @@ export function handleMobileOAuthResult({
     return;
   }
   pendingRequest.current = null;
-  void (async () => {
-    const result = await resolveMobileOAuthResult({
-      detail,
-      auth,
-    });
-    await syncSession();
-    request.resolve({
-      isNewUser: result.isNewUser,
-    });
-  })().catch((error) => {
-    request.reject(toError(error));
-  });
+  void runBoundaryEffect(
+    Effect.gen(function* () {
+      const result = yield* call(() =>
+        resolveMobileOAuthResult({ detail, auth }),
+      );
+      yield* syncSession();
+      request.resolve({ isNewUser: result.isNewUser });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => request.reject(toError(error))),
+      ),
+    ),
+  );
 }

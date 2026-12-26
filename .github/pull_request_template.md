@@ -1,6 +1,11 @@
+<!-- CONTRIBUTING.md says what a pull request needs. -->
+
 ## Intent
 
-<!-- Give the outcome and the reason, if known. List each outcome if the project permits several. -->
+<!--
+Give the outcome and the reason, if known. List each outcome if the project permits several.
+Example: Show saved pages without a network, because people read them on trains.
+-->
 
 ## Changes
 

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";

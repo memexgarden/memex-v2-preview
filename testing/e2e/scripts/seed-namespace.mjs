@@ -43,7 +43,6 @@ export function namespaceSeedStatus(home) {
   const env = parseEnvFile(readFileSync(envFile, "utf8"));
   const missing = [];
   if (!env.STRIPE_SECRET_KEY?.trim()) missing.push("STRIPE_SECRET_KEY");
-  if (!env.OPENROUTER_API_KEY?.trim()) missing.push("OPENROUTER_API_KEY");
   return { ready: missing.length === 0, missing };
 }
 

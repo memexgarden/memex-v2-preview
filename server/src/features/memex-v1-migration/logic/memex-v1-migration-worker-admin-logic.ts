@@ -1,6 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { timingSafeEqual } from "node:crypto";
+import { Effect } from "effect";
 
 import type {
   MigrationAdminOperation,
@@ -10,24 +11,30 @@ import type {
 import type { MigrationAdminCredentialsStorageInterface } from "../storage/migration-admin-credentials-storage";
 import type { MemexV1MigrationWorkerService } from "../utils/memex-v1-migration-worker-service";
 
+type OperationResult<
+  Name extends Exclude<keyof MemexV1MigrationWorkerService, "importRun">,
+> = Effect.Effect<
+  Effect.Success<ReturnType<MemexV1MigrationWorkerService[Name]>>,
+  unknown
+>;
+
 interface MigrationAdministrationRunner {
+  startRun(runId: string): void;
   migrateStoredPdfs(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["migrateStoredPdfContent"]>;
+  ): OperationResult<"migrateStoredPdfContent">;
   retryFailedContent(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["retryFailedContentItems"]>;
+  ): OperationResult<"retryFailedContentItems">;
   repairAnnotationImages(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["repairImportedAnnotations"]>;
+  ): OperationResult<"repairImportedAnnotations">;
   repairMissingAnnotationParents(
     payload?: unknown,
-  ): ReturnType<
-    MemexV1MigrationWorkerService["repairMissingAnnotationParents"]
-  >;
+  ): OperationResult<"repairMissingAnnotationParents">;
   runFocusedPendingContent(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["runFocusedPendingContentItems"]>;
+  ): OperationResult<"runFocusedPendingContentItems">;
 }
 
 type AuthenticationMode = "service-role" | "one-time-retry";
@@ -40,6 +47,12 @@ const OPERATION_FAILURE_MESSAGES: Record<MigrationAdminOperation, string> = {
     "missing-parent annotation repair failed:",
   "process-focused-pending-content": "focused content processing failed:",
 };
+
+function readRunId(payload: unknown): unknown {
+  return payload !== null && typeof payload === "object" && "runId" in payload
+    ? payload.runId
+    : undefined;
+}
 
 function tokensMatch(
   expectedToken: string | undefined,
@@ -78,71 +91,81 @@ export class MemexV1MigrationWorkerAdminLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async wakeQueue(
+  /** Accepts one run. The import goes on after the response. */
+  startRun(
     token: string | undefined,
-    start: () => Promise<void>,
-  ): Promise<MigrationAdminResponse> {
+    payload: unknown,
+  ): MigrationAdminResponse {
     if (
       !tokensMatch(this.deps.environment.MIGRATION_WORKER_TOKEN?.trim(), token)
     )
       return { status: 401, body: { error: "unauthorized" } };
-    await start();
+    const runId = readRunId(payload);
+    if (typeof runId !== "string" || !runId.trim())
+      return { status: 400, body: { error: "missing_run_id" } };
+    this.deps.runner.startRun(runId.trim());
     return { status: 202, body: { accepted: true } };
   }
 
-  async execute(input: MigrationAdminRequest): Promise<MigrationAdminResponse> {
-    const runId =
-      input.payload !== null &&
-      typeof input.payload === "object" &&
-      "runId" in input.payload
-        ? input.payload.runId
-        : undefined;
-    const authenticationMode = await this.getAuthenticationMode(
-      input.credentials,
-      runId,
-    );
-    if (!authenticationMode) {
-      return { status: 401, body: { error: "unauthorized" } };
-    }
-    if (this.adminOperationInProgress) {
-      return {
-        status: 409,
-        body: {
-          error:
-            input.operation === "retry-failed-content"
-              ? "retry_already_running"
-              : "admin_operation_already_running",
-        },
-      };
-    }
-    this.adminOperationInProgress = true;
-    try {
-      const result = await this.runOperation(input);
-      if (authenticationMode === "one-time-retry") {
-        this.retryTokenConsumed = true;
-      }
-      return { status: 200, body: result };
-    } catch (error) {
-      this.deps.logger.error(
-        "[user-data-migration-worker] Admin operation failed",
-        {
-          operation: input.operation,
-          failure: OPERATION_FAILURE_MESSAGES[input.operation],
-          error,
-        },
+  execute(input: MigrationAdminRequest): Effect.Effect<MigrationAdminResponse> {
+    return Effect.gen({ self: this }, function* () {
+      const authenticationMode = yield* this.getAuthenticationMode(
+        input.credentials,
+        readRunId(input.payload),
       );
-      return {
-        status: 409,
-        body: {
-          error: error instanceof Error ? error.message : String(error),
-        },
-      };
-    } finally {
-      this.adminOperationInProgress = false;
-    }
+      if (!authenticationMode) {
+        return { status: 401, body: { error: "unauthorized" } };
+      }
+      if (this.adminOperationInProgress) {
+        return {
+          status: 409,
+          body: {
+            error:
+              input.operation === "retry-failed-content"
+                ? "retry_already_running"
+                : "admin_operation_already_running",
+          },
+        };
+      }
+      this.adminOperationInProgress = true;
+      return yield* this.runOperation(input).pipe(
+        Effect.map((body) => {
+          if (authenticationMode === "one-time-retry") {
+            this.retryTokenConsumed = true;
+          }
+          return { status: 200, body };
+        }),
+        Effect.catchDefect((defect) => Effect.fail(defect)),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            this.deps.logger.error(
+              "[user-data-migration-worker] Admin operation failed",
+              {
+                operation: input.operation,
+                failure: OPERATION_FAILURE_MESSAGES[input.operation],
+                error,
+              },
+            );
+            return {
+              status: 409,
+              body: {
+                error: error instanceof Error ? error.message : String(error),
+              },
+            };
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.adminOperationInProgress = false;
+          }),
+        ),
+      );
+    });
   }
 
-  private runOperation(input: MigrationAdminRequest): Promise<unknown> {
+  private runOperation(
+    input: MigrationAdminRequest,
+  ): Effect.Effect<unknown, unknown> {
     const { runner } = this.deps;
     switch (input.operation) {
       case "migrate-stored-pdfs":
@@ -158,40 +181,47 @@ export class MemexV1MigrationWorkerAdminLogic extends Logic<
     }
   }
 
-  private async getAuthenticationMode(
+  private getAuthenticationMode(
     credentials: MigrationAdminRequest["credentials"],
     runId: unknown,
-  ): Promise<AuthenticationMode | null> {
-    const expectedToken = this.deps.environment.MEMEX_SERVICE_ROLE_KEY?.trim();
-    const exactServiceRoleMatch = tokensMatch(
-      expectedToken,
-      credentials.bearerToken,
-    );
-    if (exactServiceRoleMatch) return "service-role";
-    const verification =
-      await this.deps.credentialsStorage.verifyServiceRoleCredentials({
-        token: credentials.bearerToken,
-        apiKey: credentials.apiKey,
-        runId,
-      });
-    this.deps.logger.info(
-      "[user-data-migration-worker] admin credential verification",
-      {
-        hasBearer: Boolean(credentials.bearerToken),
-        hasApiKey: Boolean(credentials.apiKey),
-        exactServiceRoleMatch,
-        verificationStatus: verification.status,
-      },
-    );
-    if (verification.ok) return "service-role";
+  ): Effect.Effect<AuthenticationMode | null> {
+    const { credentialsStorage, environment, logger } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      const exactServiceRoleMatch = tokensMatch(
+        environment.MEMEX_SERVICE_ROLE_KEY?.trim(),
+        credentials.bearerToken,
+      );
+      if (exactServiceRoleMatch) return "service-role";
+      const verification = yield* credentialsStorage
+        .verifyServiceRoleCredentials({
+          token: credentials.bearerToken,
+          apiKey: credentials.apiKey,
+          runId,
+        })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.succeed({ ok: false, status: null, error }),
+          ),
+        );
+      logger.info(
+        "[user-data-migration-worker] admin credential verification",
+        {
+          hasBearer: Boolean(credentials.bearerToken),
+          hasApiKey: Boolean(credentials.apiKey),
+          exactServiceRoleMatch,
+          verificationStatus: verification.status,
+          ...("error" in verification ? { error: verification.error } : {}),
+        },
+      );
+      if (verification.ok) return "service-role";
 
-    const retryToken = this.deps.environment.MIGRATION_RETRY_TOKEN?.trim();
-    if (
-      !this.retryTokenConsumed &&
-      tokensMatch(retryToken, credentials.retryToken)
-    ) {
-      return "one-time-retry";
-    }
-    return null;
+      const isRetryAllowed =
+        !this.retryTokenConsumed &&
+        tokensMatch(
+          environment.MIGRATION_RETRY_TOKEN?.trim(),
+          credentials.retryToken,
+        );
+      return isRetryAllowed ? "one-time-retry" : null;
+    });
   }
 }

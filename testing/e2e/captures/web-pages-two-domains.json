@@ -1,0 +1,18 @@
+{
+  "source": {
+    "description": "Two real public pages, read from the live pages: the address, the title, the heading and the first paragraph as plain text.",
+    "capturedAt": "2026-12-24"
+  },
+  "pages": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Echidna",
+      "title": "Echidna - Wikipedia",
+      "html": "<html><head><title>Echidna - Wikipedia</title></head><body><article><h1>Echidna</h1><p>Echidnas (/ɪˈkɪdnəz/), sometimes known as spiny anteaters, are quill-covered monotremes (egg-laying mammals) belonging to the family Tachyglossidae /tækiˈɡlɒsɪdiː/, living in Australia and New Guinea. The four extant species of echidnas and the platypus are the only living mammals that lay eggs and the only surviving members of the order Monotremata. The diet of some species consists of ants and termites, but they are not closely related to the American true anteaters or to hedgehogs. Their young are called puggles.</p></article></body></html>"
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meter",
+      "title": "<meter> HTML meter element - HTML | MDN",
+      "html": "<html><head><title>&lt;meter&gt; HTML meter element - HTML | MDN</title></head><body><article><h1>&lt;meter&gt; HTML meter element</h1><p>The &lt;meter&gt; HTML element represents either a scalar value within a known range or a fractional value.</p></article></body></html>"
+    }
+  ]
+}

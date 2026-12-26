@@ -5,6 +5,9 @@ import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { Effect } from "effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { SelfHostedServerConfig } from "./config";
 
 const RESERVED_PATH_PREFIXES = [
@@ -119,60 +122,127 @@ function shouldUseSpaFallback(
   return !path.extname(pathname);
 }
 
-async function isRegularFile(filePath: string): Promise<boolean> {
-  return stat(filePath)
-    .then((metadata) => metadata.isFile())
-    .catch(() => false);
+function isRegularFile(filePath: string): Effect.Effect<boolean> {
+  return attempt(() => stat(filePath)).pipe(
+    Effect.map((metadata) => metadata.isFile()),
+    Effect.catch(() => Effect.succeed(false)),
+  );
 }
 
 // A folder path serves the folder's page, as on the hosted app
 // (`/mobile-content-script-bridge`, `/_app-entry/`, `/mobile-saved-page/`,
 // `/mobile-sidebar/`).
-async function resolveDirectoryIndex(
+function resolveDirectoryIndex(
   directoryPath: string,
-): Promise<string | null> {
-  const isDirectory = await stat(directoryPath)
-    .then((metadata) => metadata.isDirectory())
-    .catch(() => false);
-  if (!isDirectory) return null;
-  const indexPath = path.join(directoryPath, "index.html");
-  return (await isRegularFile(indexPath)) ? indexPath : null;
+): Effect.Effect<string | null> {
+  return Effect.gen(function* () {
+    const isDirectory = yield* attempt(() => stat(directoryPath)).pipe(
+      Effect.map((metadata) => metadata.isDirectory()),
+      Effect.catch(() => Effect.succeed(false)),
+    );
+    if (!isDirectory) return null;
+    const indexPath = path.join(directoryPath, "index.html");
+    return (yield* isRegularFile(indexPath)) ? indexPath : null;
+  });
 }
 
-async function sendFile(params: {
+// A file that cannot be read closes the response too, so only the error of the
+// stream tells if the client left.
+function isClientDisconnect(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === "ERR_STREAM_PREMATURE_CLOSE"
+  );
+}
+
+function sendFile(params: {
   request: IncomingMessage;
   response: ServerResponse;
   filePath: string;
   cacheControl: string;
-}): Promise<void> {
-  const metadata = await stat(params.filePath);
-  params.response.statusCode = 200;
-  params.response.setHeader(
-    "Content-Type",
-    CONTENT_TYPES[path.extname(params.filePath).toLowerCase()] ??
-      "application/octet-stream",
-  );
-  params.response.setHeader("Content-Length", metadata.size);
-  params.response.setHeader("Last-Modified", metadata.mtime.toUTCString());
-  params.response.setHeader("Cache-Control", params.cacheControl);
-  addSecurityHeaders(params.response, params.request);
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const metadata = yield* attempt(() => stat(params.filePath));
+    params.response.statusCode = 200;
+    params.response.setHeader(
+      "Content-Type",
+      CONTENT_TYPES[path.extname(params.filePath).toLowerCase()] ??
+        "application/octet-stream",
+    );
+    params.response.setHeader("Content-Length", metadata.size);
+    params.response.setHeader("Last-Modified", metadata.mtime.toUTCString());
+    params.response.setHeader("Cache-Control", params.cacheControl);
+    addSecurityHeaders(params.response, params.request);
 
-  if (params.request.method === "HEAD") {
-    params.response.end();
-    return;
-  }
-  await pipeline(createReadStream(params.filePath), params.response);
+    if (params.request.method === "HEAD") {
+      params.response.end();
+      return;
+    }
+    if (params.response.destroyed) return;
+    yield* attempt(() =>
+      pipeline(createReadStream(params.filePath), params.response),
+    ).pipe(Effect.catchIf(isClientDisconnect, () => Effect.void));
+  });
+}
+
+type ScriptEntry = {
+  scriptUrl: string;
+  chunks?: Record<string, ScriptEntry>;
+};
+
+function withPublicOriginScripts(source: string, publicOrigin: string): string {
+  const manifest = JSON.parse(source);
+  const toPublicOriginUrl = (value: string): string => {
+    const script = new URL(value, publicOrigin);
+    const scriptUrl = new URL(publicOrigin);
+    scriptUrl.pathname = script.pathname;
+    scriptUrl.search = script.search;
+    return scriptUrl.href;
+  };
+  // A stage's lazy chunks (the sidebar drawer's) move too.
+  const toPublicOriginEntry = (entry: ScriptEntry): ScriptEntry => ({
+    ...entry,
+    scriptUrl: toPublicOriginUrl(entry.scriptUrl),
+    ...(entry.chunks
+      ? {
+          chunks: Object.fromEntries(
+            Object.entries(entry.chunks).map(([chunkId, chunk]) => [
+              chunkId,
+              toPublicOriginEntry(chunk),
+            ]),
+          ),
+        }
+      : {}),
+  });
+  // The sidebar runtime lists only its mobile stages; the
+  // other runtimes have one top-level script.
+  const stages =
+    manifest.stages && typeof manifest.stages === "object"
+      ? Object.fromEntries(
+          Object.entries(manifest.stages as Record<string, ScriptEntry>).map(
+            ([name, stage]) => [name, toPublicOriginEntry(stage)],
+          ),
+        )
+      : undefined;
+  return JSON.stringify({
+    ...manifest,
+    ...(typeof manifest.scriptUrl === "string"
+      ? { scriptUrl: toPublicOriginUrl(manifest.scriptUrl) }
+      : {}),
+    ...(stages ? { stages } : {}),
+  });
 }
 
 export function createSelfHostedStaticWebRuntime(
   config: SelfHostedServerConfig,
 ) {
-  return {
-    async serve(params: {
-      request: IncomingMessage;
-      response: ServerResponse;
-      url: URL;
-    }): Promise<boolean> {
+  const serveFile = (params: {
+    request: IncomingMessage;
+    response: ServerResponse;
+    url: URL;
+  }): Effect.Effect<boolean, unknown> =>
+    Effect.gen(function* () {
       if (params.request.method !== "GET" && params.request.method !== "HEAD") {
         return false;
       }
@@ -196,7 +266,7 @@ export function createSelfHostedStaticWebRuntime(
         config.webRoot,
         params.url.pathname,
       );
-      if (requestedPath && (await isRegularFile(requestedPath))) {
+      if (requestedPath && (yield* isRegularFile(requestedPath))) {
         // Release images share bundles. Older mobile clients require an
         // absolute script URL on the same origin as their manifest.
         if (
@@ -204,52 +274,10 @@ export function createSelfHostedStaticWebRuntime(
             params.url.pathname,
           )
         ) {
-          const manifest = JSON.parse(await readFile(requestedPath, "utf8"));
-          const toPublicOriginUrl = (value: string): string => {
-            const script = new URL(value, config.discovery.publicOrigin);
-            const scriptUrl = new URL(config.discovery.publicOrigin);
-            scriptUrl.pathname = script.pathname;
-            scriptUrl.search = script.search;
-            return scriptUrl.href;
-          };
-          type ScriptEntry = {
-            scriptUrl: string;
-            chunks?: Record<string, ScriptEntry>;
-          };
-          // A stage's lazy chunks (the sidebar drawer's) move too.
-          const toPublicOriginEntry = (entry: ScriptEntry): ScriptEntry => ({
-            ...entry,
-            scriptUrl: toPublicOriginUrl(entry.scriptUrl),
-            ...(entry.chunks
-              ? {
-                  chunks: Object.fromEntries(
-                    Object.entries(entry.chunks).map(([chunkId, chunk]) => [
-                      chunkId,
-                      toPublicOriginEntry(chunk),
-                    ]),
-                  ),
-                }
-              : {}),
-          });
-          // The sidebar runtime lists only its mobile stages; the
-          // other runtimes have one top-level script.
-          const stages =
-            manifest.stages && typeof manifest.stages === "object"
-              ? Object.fromEntries(
-                  Object.entries(
-                    manifest.stages as Record<string, ScriptEntry>,
-                  ).map(([name, stage]) => [name, toPublicOriginEntry(stage)]),
-                )
-              : undefined;
-          const body = JSON.stringify({
-            ...manifest,
-            ...(typeof manifest.scriptUrl === "string"
-              ? {
-                  scriptUrl: toPublicOriginUrl(manifest.scriptUrl),
-                }
-              : {}),
-            ...(stages ? { stages } : {}),
-          });
+          const source = yield* attempt(() => readFile(requestedPath, "utf8"));
+          const body = yield* attemptSync(() =>
+            withPublicOriginScripts(source, config.discovery.publicOrigin),
+          );
           addSecurityHeaders(params.response, params.request);
           params.response.writeHead(200, {
             "Content-Type": CONTENT_TYPES[".json"],
@@ -265,7 +293,7 @@ export function createSelfHostedStaticWebRuntime(
         if (params.url.pathname.startsWith("/public/files/")) {
           params.response.setHeader("Access-Control-Allow-Origin", "*");
         }
-        await sendFile({
+        yield* sendFile({
           request: params.request,
           response: params.response,
           filePath: requestedPath,
@@ -280,10 +308,10 @@ export function createSelfHostedStaticWebRuntime(
       }
 
       const directoryIndexPath = requestedPath
-        ? await resolveDirectoryIndex(requestedPath)
+        ? yield* resolveDirectoryIndex(requestedPath)
         : null;
       if (directoryIndexPath) {
-        await sendFile({
+        yield* sendFile({
           request: params.request,
           response: params.response,
           filePath: directoryIndexPath,
@@ -301,14 +329,18 @@ export function createSelfHostedStaticWebRuntime(
           ? "dashboard-ask.html"
           : "index.html",
       );
-      if (!(await isRegularFile(indexPath))) return false;
-      await sendFile({
+      if (!(yield* isRegularFile(indexPath))) return false;
+      yield* sendFile({
         request: params.request,
         response: params.response,
         filePath: indexPath,
         cacheControl: "no-store, max-age=0",
       });
       return true;
-    },
+    });
+
+  return {
+    serve: (params: Parameters<typeof serveFile>[0]): Promise<boolean> =>
+      runBoundaryEffect(serveFile(params)),
   };
 }

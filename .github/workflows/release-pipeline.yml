@@ -1,7 +1,7 @@
 name: Release pipeline
 
-# Called by Release after each merge into main, and by Release rehearsal on
-# request. A rehearsal runs every target up to its publish step, then stops:
+# Release runs every six hours or on request. Release rehearsal runs on
+# request and takes every target up to its publish step, then stops:
 # it changes no store, repository, deployment or ledger entry.
 on:
   workflow_call:
@@ -30,7 +30,8 @@ jobs:
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       hashes: ${{ steps.plan.outputs.hashes }}
-      backend_hash: ${{ steps.plan.outputs.backend_hash }}
+      backend_targets: ${{ steps.plan.outputs.backend_targets }}
+      backend_target_ids: ${{ steps.plan.outputs.backend_target_ids }}
       backend_has_targets: ${{ steps.plan.outputs.backend_has_targets }}
       mobile_ota_targets: ${{ steps.plan.outputs.mobile_ota_targets }}
       mobile_ota_has_targets: ${{ steps.plan.outputs.mobile_ota_has_targets }}
@@ -56,16 +57,10 @@ jobs:
       - name: Require the release revision to be on main
         run: git merge-base --is-ancestor HEAD origin/main
 
-      - name: Set up pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Set up Node, pnpm, and dependencies
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          save-cache: "false"
 
       - name: Compute target hashes and release plan
         id: plan
@@ -92,7 +87,7 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
 
   backend:
-    name: Release backend via memex-ops
+    name: Release hosted targets via memex-ops
     needs: [plan]
     if: ${{ needs.plan.outputs.backend_has_targets == 'true' }}
     runs-on: ubuntu-latest
@@ -109,19 +104,70 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check whether heavy public artifacts are needed
+        id: build_plan
+        env:
+          BACKEND_TARGETS: ${{ needs.plan.outputs.backend_targets }}
+        run: |
+          set -euo pipefail
+          NEED_BUILD=$(node -e '
+            const targets = JSON.parse(process.env.BACKEND_TARGETS || "{}");
+            const buildable = ["web", "backend-functions-always-on", "backend-functions-serverless"];
+            console.log(buildable.some((id) => id in targets) ? "true" : "false");
+          ')
+          NEED_MCP_CHECK=$(node -e '
+            const targets = JSON.parse(process.env.BACKEND_TARGETS || "{}");
+            console.log("backend-functions-always-on" in targets ? "true" : "false");
+          ')
+          echo "need_build=${NEED_BUILD}" >> "$GITHUB_OUTPUT"
+          echo "need_mcp_check=${NEED_MCP_CHECK}" >> "$GITHUB_OUTPUT"
+
       - name: Set up pinned Node
+        if: ${{ steps.build_plan.outputs.need_build != 'true' }}
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
 
-      - name: Remember the last released backend revision
+      - name: Set up Node, pnpm, and dependencies
+        if: ${{ steps.build_plan.outputs.need_build == 'true' }}
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-cache: "false"
+
+      - name: Build changed public hosted artifacts
+        id: artifacts
+        if: ${{ steps.build_plan.outputs.need_build == 'true' }}
+        env:
+          BACKEND_TARGETS: ${{ needs.plan.outputs.backend_targets }}
+          PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/hosted-artifacts"
+          node scripts/deploy/release/build-hosted-artifacts.mjs \
+            --targets "$BACKEND_TARGETS" \
+            --ref "$PRODUCT_SHA" \
+            --out "$OUT_DIR" \
+            --github-output "$GITHUB_OUTPUT"
+          echo "artifact_name=hosted-release-artifacts-${PRODUCT_SHA}-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload prebuilt hosted artifacts
+        if: ${{ steps.artifacts.outputs.has_artifacts == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.artifacts.outputs.artifact_name }}
+          path: ${{ runner.temp }}/hosted-artifacts
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Remember the last released MCP functions revision
         id: previous
+        if: ${{ steps.build_plan.outputs.need_mcp_check == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          PREVIOUS_SHA=$(node scripts/deploy/release/ledger.mjs read --targets backend | jq -r '.backend.sha // empty')
+          PREVIOUS_SHA=$(node scripts/deploy/release/ledger.mjs read --targets backend-functions-always-on | jq -r '.["backend-functions-always-on"].sha // empty')
           echo "sha=${PREVIOUS_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch and watch backend release
@@ -129,6 +175,10 @@ jobs:
           GH_TOKEN: ${{ secrets.MEMEX_OPS_DISPATCH_TOKEN }}
           OPS_REPOSITORY: ${{ vars.OPS_REPOSITORY }}
           PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
+          BACKEND_TARGET_IDS: ${{ needs.plan.outputs.backend_target_ids }}
+          HAS_ARTIFACTS: ${{ steps.artifacts.outputs.has_artifacts }}
+          ARTIFACT_NAME: ${{ steps.artifacts.outputs.artifact_name }}
+          ARTIFACT_MANIFEST: ${{ steps.artifacts.outputs.artifact_manifest }}
           HASHES_JSON: ${{ needs.plan.outputs.hashes }}
           REHEARSAL: ${{ inputs.rehearsal }}
         run: |
@@ -146,15 +196,26 @@ jobs:
           MODE=release
           if [ "$REHEARSAL" = "true" ]; then MODE=rehearsal; fi
           EXPECTED_NAME="backend ${MODE} ${REQUEST_ID}"
-          echo "Dispatching ${OPS_REPOSITORY} release-backend.yml (request_id=${REQUEST_ID})"
+          echo "Dispatching ${OPS_REPOSITORY} release-backend.yml (request_id=${REQUEST_ID}, targets=${BACKEND_TARGET_IDS})"
 
-          gh workflow run release-backend.yml \
-            -R "$OPS_REPOSITORY" \
-            -f "product_repository=${GITHUB_REPOSITORY}" \
-            -f "product_sha=${PRODUCT_SHA}" \
-            -f "request_id=${REQUEST_ID}" \
-            -f "hashes=${HASHES_JSON}" \
+          DISPATCH_ARGS=(
+            -R "$OPS_REPOSITORY"
+            -f "product_repository=${GITHUB_REPOSITORY}"
+            -f "product_sha=${PRODUCT_SHA}"
+            -f "request_id=${REQUEST_ID}"
+            -f "targets=${BACKEND_TARGET_IDS}"
+            -f "hashes=${HASHES_JSON}"
             -f "rehearsal=${REHEARSAL}"
+          )
+          if [ "${HAS_ARTIFACTS:-false}" = "true" ]; then
+            DISPATCH_ARGS+=(
+              -f "product_run_id=${GITHUB_RUN_ID}"
+              -f "artifact_name=${ARTIFACT_NAME}"
+              -f "artifact_manifest=${ARTIFACT_MANIFEST}"
+            )
+          fi
+
+          gh workflow run release-backend.yml "${DISPATCH_ARGS[@]}"
 
           RUN_ID=""
           for _ in $(seq 1 30); do
@@ -181,7 +242,7 @@ jobs:
           gh run watch "$RUN_ID" -R "$OPS_REPOSITORY" --exit-status
 
       - name: Ask for a ChatGPT MCP rescan when MCP tools changed
-        if: ${{ !inputs.rehearsal }}
+        if: ${{ !inputs.rehearsal && steps.build_plan.outputs.need_mcp_check == 'true' }}
         env:
           PREVIOUS_SHA: ${{ steps.previous.outputs.sha }}
           PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
@@ -203,19 +264,27 @@ jobs:
             echo "This backend release changed the MCP tools. OpenAI has no rescan API, so open the Memex plugin at https://platform.openai.com/plugins and click **Rescan**. Without it, ChatGPT picks up the change at its next daily scan."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Record backend release in ledger
+      - name: Record released hosted targets in ledger
         if: ${{ !inputs.rehearsal }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          TARGET_HASH: ${{ needs.plan.outputs.backend_hash }}
+          BACKEND_TARGETS: ${{ needs.plan.outputs.backend_targets }}
           PRODUCT_SHA: ${{ needs.plan.outputs.sha }}
         run: |
           set -euo pipefail
-          node scripts/deploy/release/ledger.mjs record \
-            --target backend \
-            --hash "$TARGET_HASH" \
-            --sha "$PRODUCT_SHA"
+          while IFS=$'\t' read -r TARGET_ID TARGET_HASH; do
+            [ -n "$TARGET_ID" ] || continue
+            node scripts/deploy/release/ledger.mjs record \
+              --target "$TARGET_ID" \
+              --hash "$TARGET_HASH" \
+              --sha "$PRODUCT_SHA"
+          done < <(node -e '
+            const targets = JSON.parse(process.env.BACKEND_TARGETS || "{}");
+            for (const [id, hash] of Object.entries(targets)) {
+              console.log(`${id}\t${hash}`);
+            }
+          ')
 
   mobile-ota:
     name: Release mobile OTA

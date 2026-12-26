@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import type { User } from "@supabase/supabase-js";
+import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SharedInviteOperations } from "../../sharing/types";
@@ -88,7 +91,7 @@ function getSignupIpAddress(request: Request): {
 type AuthLogicDeps = {
   /** The dependencies of the request that this Logic serves. */
   requestDeps: FunctionHandlerDeps;
-  resolvePublicSharedInvite: SharedInviteOperations["resolvePublicSharedInvite"];
+  claimPublicSharedInvite: SharedInviteOperations["claimPublicSharedInvite"];
 };
 
 export class AuthLogic extends Logic<AuthLogicDeps, Record<string, never>> {
@@ -96,96 +99,115 @@ export class AuthLogic extends Logic<AuthLogicDeps, Record<string, never>> {
     super({ deps, initialState: {} });
   }
 
-  async initializeUser(
+  initializeUser(
     payload: InitializeUserPayload | undefined,
-  ): Promise<InitializeUserOutput | Response> {
+  ): Effect.Effect<InitializeUserOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { requestDeps } = this.deps;
+      const { services, userId } = requestDeps;
+      if (!userId) {
+        return yield* Effect.fail(new Error("Authentication required"));
+      }
+
+      const { user, error } = yield* Effect.tryPromise({
+        try: () => services.authAdmin.getUserById(userId),
+        catch: (cause) => cause,
+      });
+      if (error) {
+        console.error(
+          "Failed to get user by ID:",
+          JSON.stringify(error, null, 2),
+        );
+        return yield* Effect.fail(
+          new Error(
+            `Failed to get user: ${error.message || JSON.stringify(error)}`,
+          ),
+        );
+      }
+      if (!user) return yield* Effect.fail(new Error("User not found"));
+
+      const sharedInviteKey =
+        typeof payload?.sharedInviteKey === "string"
+          ? payload.sharedInviteKey.trim()
+          : "";
+
+      // Both settle before the answer, and a failed account comes first.
+      const [initialized, sharedInvite] = yield* Effect.all(
+        [
+          Effect.exit(this.createAccount({ user, userId, payload })),
+          Effect.exit(
+            sharedInviteKey
+              ? this.claimSharedInvite(sharedInviteKey)
+              : Effect.succeed(undefined),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.uninterruptible);
+      yield* initialized;
+      const claimedInvite = yield* sharedInvite;
+
+      return {
+        ok: true,
+        ...(claimedInvite ? { sharedInvite: claimedInvite } : {}),
+      };
+    });
+  }
+
+  private createAccount({
+    user,
+    userId,
+    payload,
+  }: {
+    user: User;
+    userId: string;
+    payload: InitializeUserPayload | undefined;
+  }): Effect.Effect<User, unknown> {
     const { requestDeps } = this.deps;
-    const { storage, services, userId } = requestDeps;
-    if (!userId) throw new Error("Authentication required");
-
-    const { user, error } = await services.authAdmin.getUserById(userId);
-    if (error) {
-      console.error(
-        "Failed to get user by ID:",
-        JSON.stringify(error, null, 2),
-      );
-      throw new Error(
-        `Failed to get user: ${error.message || JSON.stringify(error)}`,
-      );
-    }
-    if (!user) throw new Error("User not found");
-
-    const email = resolveAuthUserEmailForProfile(user);
     const metadata = user.user_metadata ?? {};
     const clientTimeZone =
       normalizeTimeZone(payload?.clientTimeZone) ??
       normalizeTimeZone(metadata.memex_client_time_zone);
+    const email = resolveAuthUserEmailForProfile(user);
     const signupIpAddress = getSignupIpAddress(requestDeps.request);
     const providerId = normalizeXProviderId(payload?.providerId);
     const providerToken =
       providerId === "twitter" && typeof payload?.providerToken === "string"
         ? payload.providerToken
         : null;
-    const sharedInviteKey =
-      typeof payload?.sharedInviteKey === "string"
-        ? payload.sharedInviteKey.trim()
-        : "";
 
-    const initializeUserPromise =
-      requestDeps.userInitializationWorkflow.initializeUser({
-        storage,
-        services,
-        email,
-        userId,
-        now: Date.now(),
-        name: metadata.full_name ?? metadata.name,
-        picture: metadata.avatar_url ?? metadata.picture,
-        likelyTimeZone: clientTimeZone,
-        likelyTimeZoneSource: clientTimeZone ? "browser" : null,
-        signupIpAddress: signupIpAddress.ipAddress,
-        signupIpAddressSource: signupIpAddress.source,
-        xProfileSetup: {
-          apply: (input) =>
-            requestDeps.usersWorkflow.xProfileSetup.apply(input),
-          providerId,
-          providerToken,
-        },
-        backgroundTaskTracker: requestDeps.backgroundTaskTracker,
-      });
-    const sharedInvitePromise = sharedInviteKey
-      ? (async () => {
-          const sharedInvite = await this.deps.resolvePublicSharedInvite({
-            publicToken: sharedInviteKey,
-            deps: requestDeps,
-            createGrantForRequester: true,
-          });
+    return Effect.tryPromise({
+      try: () =>
+        requestDeps.userInitializationWorkflow.initializeUser({
+          storage: requestDeps.storage,
+          services: requestDeps.services,
+          email,
+          userId,
+          now: Date.now(),
+          name: metadata.full_name ?? metadata.name,
+          picture: metadata.avatar_url ?? metadata.picture,
+          likelyTimeZone: clientTimeZone,
+          likelyTimeZoneSource: clientTimeZone ? "browser" : null,
+          signupIpAddress: signupIpAddress.ipAddress,
+          signupIpAddressSource: signupIpAddress.source,
+          xProfileSetup: {
+            apply: (input) =>
+              requestDeps.usersWorkflow.xProfileSetup.apply(input),
+            providerId,
+            providerToken,
+          },
+          backgroundTaskTracker: requestDeps.backgroundTaskTracker,
+        }),
+      catch: (error) => error,
+    });
+  }
 
-          if (!sharedInvite) {
-            throw new Error("Invalid shared invite key");
-          }
-
-          return sharedInvite;
-        })()
-      : Promise.resolve(undefined);
-
-    const [initializeResult, sharedInviteResult] = await Promise.allSettled([
-      initializeUserPromise,
-      sharedInvitePromise,
-    ]);
-
-    if (initializeResult.status === "rejected") {
-      throw initializeResult.reason;
-    }
-
-    if (sharedInviteResult.status === "rejected") {
-      throw sharedInviteResult.reason;
-    }
-
-    return {
-      ok: true,
-      ...(sharedInviteResult.value
-        ? { sharedInvite: sharedInviteResult.value }
-        : {}),
-    };
+  private claimSharedInvite(
+    publicToken: string,
+  ): Effect.Effect<ResolveSharedInviteOutput, unknown> {
+    const { claimPublicSharedInvite, requestDeps } = this.deps;
+    return Effect.tryPromise({
+      try: () => claimPublicSharedInvite({ publicToken, deps: requestDeps }),
+      catch: (error) => error,
+    });
   }
 }

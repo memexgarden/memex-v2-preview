@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   StructuredVideoChapters,
   StructuredVideoSummary,
@@ -9,6 +10,9 @@ import type {
   TwitterBotMentionWorkflows,
 } from "../logic/types";
 import type { TwitterBotMentionRow } from "../types";
+import { call } from "./bot-effects";
+import type { DetectedMentionCommand } from "./detect-mention-intent";
+import { attemptSync } from "../../core/utils/attempt";
 
 type MentionStorage = TwitterBotMentionLogicDeps["storage"];
 type TwitterBotStorageInterface = MentionStorage["twitterBot"];
@@ -107,9 +111,10 @@ export function createTestMentionWorld() {
     translate: [] as Array<Record<string, unknown>>,
   };
   const options = {
-    command: { intent: "transcript", outputLanguage: "English" } as Awaited<
-      ReturnType<TwitterBotMentionWorkflows["detectCommand"]>
-    >,
+    command: {
+      intent: "transcript",
+      outputLanguage: "English",
+    } as DetectedMentionCommand,
     existingUser: null as UserDoc | null,
     shareAccessMode: "public_link_view",
     failPostNumber: null as number | null,
@@ -135,116 +140,133 @@ export function createTestMentionWorld() {
   };
 
   const twitterBot: Partial<TwitterBotStorageInterface> = {
-    loadMention: async (tweetId) => {
-      const row = mentions.get(tweetId);
-      return row ? structuredClone(row) : null;
-    },
-    updateMention: async (mentionId, updates) => {
-      if (
-        options.failMentionStatus !== null &&
-        updates.status === options.failMentionStatus
-      ) {
-        throw new Error(`mention ${options.failMentionStatus} write failed`);
-      }
-      const row = [...mentions.values()].find((item) => item.id === mentionId);
-      if (row) {
-        Object.assign(row, updates);
-      }
-      writes.push(`mention:${String(updates.status ?? "update")}`);
-    },
-    upsertMention: async (input, upsertOptions) => {
-      const existing = mentions.get(input.tweet_id);
-      if (existing && upsertOptions?.ignoreDuplicates) {
-        return;
-      }
-      if (existing) {
-        Object.assign(existing, input);
-      } else {
-        mentions.set(input.tweet_id, {
-          id: `mention-${nextId++}`,
-          in_reply_to_tweet_id: null,
-          twitter_user_id: null,
-          twitter_handle: null,
-          target_user_library_id: null,
-          reply_user_library_id: null,
-          user_id: null,
-          intent: null,
-          status: "received",
-          reply_thread_tweet_ids: [],
-          failure_reason: null,
-          ...input,
-        } as TwitterBotMentionRow);
-      }
-      writes.push(`mention-upsert:${String(input.status ?? "")}`);
-    },
-    claimMentionForProcessing: async (tweetId) => {
-      const row = mentions.get(tweetId);
-      if (row?.status !== "received") {
-        return null;
-      }
-      row.status = "processing";
-      row.failure_reason = null;
-      writes.push("mention:claim");
-      return structuredClone(row);
-    },
-    resetMentionForProcessing: async ({ mentionId, updatedAt }) => {
-      const row = [...mentions.values()].find((item) => item.id === mentionId);
-      if (row?.status !== "processing" || row.updated_at !== updatedAt) {
-        return null;
-      }
-      row.status = "received";
-      row.failure_reason = null;
-      writes.push("mention:reset");
-      return structuredClone(row);
-    },
-    findUserLibraryEntry: async ({ userId, contentEntityId, libraryId }) => {
-      const entry = library.find(
-        (item) =>
-          item.userId === userId &&
-          (!contentEntityId || item.contentId === contentEntityId) &&
-          (!libraryId || item.id === libraryId),
-      );
-      return entry ? { id: entry.id } : null;
-    },
-    loadTweetContentEntity: async (contentEntityId) => {
-      const entity = contentEntities.get(contentEntityId);
-      return entity
-        ? {
-            id: entity.id,
-            metadata: entity.metadata as never,
-            lifecycle_status: entity.lifecycle_status as never,
-          }
-        : null;
-    },
-    findTweetContentEntityId: async (tweetId) =>
-      [...contentEntities.values()].find(
-        (entity) => entity.type === "twitter" && entity.external_id === tweetId,
-      )?.id ?? null,
-    loadYoutubeContentEntity: async (contentEntityId) => {
-      const entity = contentEntities.get(contentEntityId);
-      return entity
-        ? {
-            id: entity.id,
-            type: entity.type as never,
-            external_id: entity.external_id,
-            metadata: entity.metadata as never,
-          }
-        : null;
-    },
-    findYoutubeContentEntity: async (youtubeVideoId) => {
-      const entity = [...contentEntities.values()].find(
-        (item) =>
-          item.type === "youtube" && item.external_id === youtubeVideoId,
-      );
-      return entity
-        ? {
-            id: entity.id,
-            type: entity.type as never,
-            external_id: entity.external_id,
-            metadata: entity.metadata as never,
-          }
-        : null;
-    },
+    loadMention: (tweetId) =>
+      call(async () => {
+        const row = mentions.get(tweetId);
+        return row ? structuredClone(row) : null;
+      }),
+    updateMention: (mentionId, updates) =>
+      call(async () => {
+        if (
+          options.failMentionStatus !== null &&
+          updates.status === options.failMentionStatus
+        ) {
+          throw new Error(`mention ${options.failMentionStatus} write failed`);
+        }
+        const row = [...mentions.values()].find(
+          (item) => item.id === mentionId,
+        );
+        if (row) {
+          Object.assign(row, updates);
+        }
+        writes.push(`mention:${String(updates.status ?? "update")}`);
+      }),
+    upsertMention: (input, upsertOptions) =>
+      call(async () => {
+        const existing = mentions.get(input.tweet_id);
+        if (existing && upsertOptions?.ignoreDuplicates) {
+          return;
+        }
+        if (existing) {
+          Object.assign(existing, input);
+        } else {
+          mentions.set(input.tweet_id, {
+            id: `mention-${nextId++}`,
+            in_reply_to_tweet_id: null,
+            twitter_user_id: null,
+            twitter_handle: null,
+            target_user_library_id: null,
+            reply_user_library_id: null,
+            user_id: null,
+            intent: null,
+            status: "received",
+            reply_thread_tweet_ids: [],
+            failure_reason: null,
+            ...input,
+          } as TwitterBotMentionRow);
+        }
+        writes.push(`mention-upsert:${String(input.status ?? "")}`);
+      }),
+    claimMentionForProcessing: (tweetId) =>
+      call(async () => {
+        const row = mentions.get(tweetId);
+        if (row?.status !== "received") {
+          return null;
+        }
+        row.status = "processing";
+        row.failure_reason = null;
+        writes.push("mention:claim");
+        return structuredClone(row);
+      }),
+    resetMentionForProcessing: ({ mentionId, updatedAt }) =>
+      call(async () => {
+        const row = [...mentions.values()].find(
+          (item) => item.id === mentionId,
+        );
+        if (row?.status !== "processing" || row.updated_at !== updatedAt) {
+          return null;
+        }
+        row.status = "received";
+        row.failure_reason = null;
+        writes.push("mention:reset");
+        return structuredClone(row);
+      }),
+    findUserLibraryEntry: ({ userId, contentEntityId, libraryId }) =>
+      call(async () => {
+        const entry = library.find(
+          (item) =>
+            item.userId === userId &&
+            (!contentEntityId || item.contentId === contentEntityId) &&
+            (!libraryId || item.id === libraryId),
+        );
+        return entry ? { id: entry.id } : null;
+      }),
+    loadTweetContentEntity: (contentEntityId) =>
+      call(async () => {
+        const entity = contentEntities.get(contentEntityId);
+        return entity
+          ? {
+              id: entity.id,
+              metadata: entity.metadata as never,
+              lifecycle_status: entity.lifecycle_status as never,
+            }
+          : null;
+      }),
+    findTweetContentEntityId: (tweetId) =>
+      call(
+        async () =>
+          [...contentEntities.values()].find(
+            (entity) =>
+              entity.type === "twitter" && entity.external_id === tweetId,
+          )?.id ?? null,
+      ),
+    loadYoutubeContentEntity: (contentEntityId) =>
+      call(async () => {
+        const entity = contentEntities.get(contentEntityId);
+        return entity
+          ? {
+              id: entity.id,
+              type: entity.type as never,
+              external_id: entity.external_id,
+              metadata: entity.metadata as never,
+            }
+          : null;
+      }),
+    findYoutubeContentEntity: (youtubeVideoId) =>
+      call(async () => {
+        const entity = [...contentEntities.values()].find(
+          (item) =>
+            item.type === "youtube" && item.external_id === youtubeVideoId,
+        );
+        return entity
+          ? {
+              id: entity.id,
+              type: entity.type as never,
+              external_id: entity.external_id,
+              metadata: entity.metadata as never,
+            }
+          : null;
+      }),
   };
 
   const pageInteractions: Partial<PageInteractionsStorage> = {
@@ -344,50 +366,59 @@ export function createTestMentionWorld() {
   };
 
   const mentionWorkflows: TwitterBotMentionWorkflows = {
-    buildSummaryReplies: async (params) => {
-      workflowCalls.summary.push({ ...params });
-      const summaryData =
-        params.existingSummaryData ?? testSummaryData("generated summary");
-      return {
-        replies: [
-          [params.summaryHeader, summaryData.overview, params.footer]
-            .filter(Boolean)
-            .join("\n"),
-        ],
-        summaryData,
-        generatedSummaryData: !params.existingSummaryData,
-      };
-    },
-    buildChapterReplies: async (params) => {
-      workflowCalls.chapters.push({ ...params });
-      const chapterData =
-        params.existingChapterData ?? testChapterData("generated chapter");
-      return {
-        replies: [
-          [params.chapterHeader, chapterData.chapters[0]?.title, params.footer]
-            .filter(Boolean)
-            .join("\n"),
-        ],
-        chapterData,
-        generatedChapterData: !params.existingChapterData,
-      };
-    },
-    detectCommand: async () => options.command,
-    translateTranscriptBlockGroups: async (params) => {
-      workflowCalls.translate.push({ ...params });
-      return params.blockGroups;
-    },
-    getOrCreateUser: async (params) => {
-      const id = `user-${params.twitterUserId}`;
-      const user = { id, twitterHandle: params.twitterHandle } as UserDoc;
-      users.set(id, user);
-      writes.push(`user:${id}`);
-      return user;
-    },
-    resolveExistingUser: async (params) => {
-      resolveExistingUserInputs.push(params);
-      return options.existingUser;
-    },
+    buildSummaryReplies: (params) =>
+      call(async () => {
+        workflowCalls.summary.push({ ...params });
+        const summaryData =
+          params.existingSummaryData ?? testSummaryData("generated summary");
+        return {
+          replies: [
+            [params.summaryHeader, summaryData.overview, params.footer]
+              .filter(Boolean)
+              .join("\n"),
+          ],
+          summaryData,
+          generatedSummaryData: !params.existingSummaryData,
+        };
+      }),
+    buildChapterReplies: (params) =>
+      call(async () => {
+        workflowCalls.chapters.push({ ...params });
+        const chapterData =
+          params.existingChapterData ?? testChapterData("generated chapter");
+        return {
+          replies: [
+            [
+              params.chapterHeader,
+              chapterData.chapters[0]?.title,
+              params.footer,
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          ],
+          chapterData,
+          generatedChapterData: !params.existingChapterData,
+        };
+      }),
+    detectCommand: () => call(async () => options.command),
+    translateTranscriptBlockGroups: (params) =>
+      call(async () => {
+        workflowCalls.translate.push({ ...params });
+        return params.blockGroups;
+      }),
+    getOrCreateUser: (params) =>
+      call(async () => {
+        const id = `user-${params.twitterUserId}`;
+        const user = { id, twitterHandle: params.twitterHandle } as UserDoc;
+        users.set(id, user);
+        writes.push(`user:${id}`);
+        return user;
+      }),
+    resolveExistingUser: (params) =>
+      call(async () => {
+        resolveExistingUserInputs.push(params);
+        return options.existingUser;
+      }),
   };
 
   const deps: TwitterBotMentionLogicDeps = {
@@ -395,7 +426,8 @@ export function createTestMentionWorld() {
       twitterBot: twitterBot as TwitterBotStorageInterface,
       pageInteractions: pageInteractions as PageInteractionsStorage,
       contentBodies: {
-        hydrateBodies: async (target: object) => structuredClone(target),
+        hydrateBodiesEffect: (target: object) =>
+          Effect.succeed(structuredClone(target)),
       } as Partial<ContentBodyStorage> as ContentBodyStorage,
       user: {
         getUser: async (id: string) => users.get(id) ?? null,
@@ -403,20 +435,18 @@ export function createTestMentionWorld() {
     },
     services: {
       twitterBot: {
-        createPost: async (params: {
-          text: string;
-          inReplyToTweetId: string;
-        }) => {
-          if (options.failPostNumber === posts.length + 1) {
-            throw Object.assign(new Error("X rejected the post"), {
-              cause: { status: 403 },
-            });
-          }
-          const id = String(9000 + posts.length + 1);
-          posts.push({ id, ...params });
-          writes.push(`post:${id}`);
-          return { id };
-        },
+        createPost: (params: { text: string; inReplyToTweetId: string }) =>
+          call(async () => {
+            if (options.failPostNumber === posts.length + 1) {
+              throw Object.assign(new Error("X rejected the post"), {
+                cause: { status: 403 },
+              });
+            }
+            const id = String(9000 + posts.length + 1);
+            posts.push({ id, ...params });
+            writes.push(`post:${id}`);
+            return { id };
+          }),
       } as never,
       backendSentry: {
         captureException: (
@@ -444,12 +474,13 @@ export function createTestMentionWorld() {
     } as never,
     mentionWorkflows,
     bindContentWorkflows: () => contentWorkflows,
-    syncSearchContentUserIds: async (contentId) => {
-      if (options.failSearchSync) {
-        throw new Error("search sync failed");
-      }
-      writes.push(`search-sync:${contentId}`);
-    },
+    syncSearchContentUserIds: (contentId) =>
+      attemptSync(() => {
+        if (options.failSearchSync) {
+          throw new Error("search sync failed");
+        }
+        writes.push(`search-sync:${contentId}`);
+      }),
     mentionConfig: {
       botHandle: BOT_HANDLE,
       replyAuthorName: "Memex Garden",

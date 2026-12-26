@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { getEventListeners } from "node:events";
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { ProviderModelCatalog } from "./provider-model-catalog";
 import {
   ScriptedProcessExecutor,
@@ -34,7 +36,10 @@ function connection(
 
 function createCatalog(script: ProcessScript = {}) {
   const processes = new ScriptedProcessExecutor(script);
-  return { catalog: new ProviderModelCatalog(processes, COMMANDS), processes };
+  const catalog = new ProviderModelCatalog(processes, COMMANDS);
+  const list = (params: Parameters<typeof catalog.list>[0]) =>
+    runRuntimeEffect(catalog.list(params));
+  return { catalog: { list }, processes };
 }
 
 function stubFetch(response: { status?: number; body?: unknown }) {
@@ -184,9 +189,9 @@ describe("Codex models", () => {
         first: { data: [{ model: "model-a" }, { model: "model-b" }] },
       }),
     });
-    const onNativeHomeUpdated = vi.fn(async (home: string) => {
-      expect(existsSync(home)).toBe(true);
-    });
+    const onNativeHomeUpdated = vi.fn((home: string) =>
+      Effect.sync(() => expect(existsSync(home)).toBe(true)),
+    );
 
     const models = await catalog.list({
       connection: connection("codex", "api_key"),
@@ -434,7 +439,7 @@ describe("Kimi, Qwen, Grok and Muse models", () => {
   });
 
   it("reads the Kimi subscription models from a new session", async () => {
-    const onNativeHomeUpdated = vi.fn(async () => undefined);
+    const onNativeHomeUpdated = vi.fn(() => Effect.void);
     const { catalog, processes } = createCatalog({
       answer: (message) =>
         message.method === "initialize"

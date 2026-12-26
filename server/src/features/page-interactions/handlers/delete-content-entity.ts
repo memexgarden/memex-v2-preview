@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   DeleteContentEntityInput,
   DeleteContentEntityOutput,
@@ -7,26 +8,30 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import { attempt } from "../../core/utils/attempt";
 
-export async function deleteContentEntity(
+export function deleteContentEntity(
   input: DeleteContentEntityInput,
   deps: FunctionHandlerDeps,
-): Promise<DeleteContentEntityOutput> {
-  try {
-    return await deps.pageInteractionsRuntimeWorkflow.deleteContentEntity({
+): Effect.Effect<DeleteContentEntityOutput, unknown> {
+  return attempt(() =>
+    deps.pageInteractionsRuntimeWorkflow.deleteContentEntity({
       input,
       userId: deps.userId,
-    });
-  } catch (error: unknown) {
-    await captureBackendSentryException(error, {
-      context: "page-interactions:delete-content-entity",
-      extras: {
-        kind: input?.kind,
-        userId: deps.userId ?? undefined,
-      },
-    });
-    throw error;
-  }
+    }),
+  ).pipe(
+    Effect.tapError((error) =>
+      Effect.promise(() =>
+        captureBackendSentryException(error, {
+          context: "page-interactions:delete-content-entity",
+          extras: {
+            kind: input?.kind,
+            userId: deps.userId ?? undefined,
+          },
+        }),
+      ),
+    ),
+  );
 }
 
 export const deleteContentEntityOptions: FunctionHandlerOptions = {

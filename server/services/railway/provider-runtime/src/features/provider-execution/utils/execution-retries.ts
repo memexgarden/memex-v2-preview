@@ -28,10 +28,15 @@ export function runWithRetries(
     events: Pick<ExecutionEventSink, "append">;
     runAttempt(options: AttemptRetryOptions): Effect.Effect<void, unknown>;
   },
-  params: { execution: AiExecution; signal: AbortSignal },
+  params: {
+    execution: AiExecution;
+    signal: AbortSignal;
+    /** Ends the wait for the next attempt, which then records the outcome. */
+    stopSignal: AbortSignal;
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const { execution, signal } = params;
+    const { execution, signal, stopSignal } = params;
     const toolFree =
       !execution.request.mcpPolicy.memexGatewayEnabled &&
       execution.request.toolPolicy.deniedToolNames?.includes("*") === true;
@@ -93,13 +98,15 @@ export function runWithRetries(
       yield* Effect.tryPromise({
         try: (effectSignal) =>
           delay(delayMs, undefined, {
-            signal: combineSignals(signal, effectSignal),
+            signal: combineSignals(signal, stopSignal, effectSignal),
           }),
         catch: (reason) => reason,
       }).pipe(
         Effect.catch((reason) =>
           // Let runAttempt record the interruption before doing any work.
-          signal.aborted ? Effect.void : Effect.fail(reason),
+          signal.aborted || stopSignal.aborted
+            ? Effect.void
+            : Effect.fail(reason),
         ),
       );
     }

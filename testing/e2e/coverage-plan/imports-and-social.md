@@ -74,8 +74,8 @@ lazy loading; no behaviour churn).
 - Acceptance: visible: the overlay lists each book with its clipping count; after save the dashboard shows the book cards with their highlights as annotations; books without ISBN produce the yellow notice "Skipped because this book is missing ISBN metadata." Persisted: new `content_entities` rows `type='book'` with `source_identity='isbn'` and `isbn_13` from Open Library, linked through `user_content_entities` to the user; highlight/note annotations linked to each book (`content_entities_relationships` / `user_content_entity_references`), all created after the drop (before/after count).
 - Cases: main path + reload (books stay); a book whose title/author Open Library cannot match → skipped with the yellow notice and not persisted; re-import of the same file → no duplicate books (dedupe by ISBN); file named without "clippings" → no overlay; empty or non-Kindle `.txt` named `clippings.txt` → parse error state, nothing saved; offline during save → error shown on the book rows ("kindleImportSaveState: error"), recovery after going online and saving again.
 - Layer: black-box E2E (web). Parser edge cases (page vs location, multi-language "Added on" dates, bookmarks without text) → unit tests on `kindle-clippings/utils/kindle-clippings.ts` with real clipping lines.
-- Real data needed: a real `My Clippings.txt` from a Kindle (non-political books, ideally public-domain titles with Open Library ISBNs). Network to openlibrary.org (`server/src/features/books/services/google-books-service.ts`), no key, no credits.
-- Blockers: confirm the `@e2e-dev/web` engine can dispatch a file drop (DataTransfer) on the dashboard; real clippings file from Oliver (open question 4).
+- Real data needed: `testing/e2e/files/walden-tom-sawyer-my-clippings.txt`, a real Kindle export. Book searches are recorded in `testing/e2e/captures/kindle-clippings-open-library.json`, no network.
+- Blockers: confirm the `@e2e-dev/web` engine can dispatch a file drop (DataTransfer) on the dashboard.
 - Priority: P1
 
 ### Workflow: filter-and-export-clippings
@@ -105,48 +105,7 @@ lazy loading; no behaviour churn).
 
 ## kindle-import (client/src/features/kindle-import)
 
-Surfaces: web + extension Settings → Integrations → "Kindle" section ("Kindle highlights" sync button), only when the user has feature flag `kindleImport` (`settings/ui/pages/integrations.tsx:806`); dashboard action bar alerts and overlays ("Install Kindle importer", "Kindle import is starting", `dashboard/action-bar/integration-overlays.tsx`); extension content scripts on Amazon Kindle Notebook (`read.amazon.*/notebook`): sync button, login-complete overlay with "Sync frequency" and "Start first sync" (`kindle-import/ui/content-script/*`); background alarm `memex-kindle-import-sync` for periodic syncs.
-Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parser.ts`) which changes without notice.
-
-### Workflow: kindle-setup-without-extension
-
-- Intent: a web user who clicks Kindle setup learns they need the extension.
-- Entry point(s): `/settings` Integrations → Kindle → set-up button (`logic.syncOrSetUpKindleImport`).
-- Starting state: signed-in user with `kindleImport` flag on (fixture writes the flag into `user_profiles.settings.featureFlags`), no extension.
-- Acceptance: visible: dialog "Install Kindle importer" with the explanation; closes. Persisted: none.
-- Cases: flag off → no Kindle section.
-- Layer: black-box E2E (web). Localhost black-box: yes.
-- Real data needed: none.
-- Priority: P2
-
-### Workflow: kindle-first-sync
-
-- Intent: connect the Amazon session and import all Kindle books, highlights and notes.
-- Entry point(s): extension Settings → Kindle → set up → extension opens Kindle Notebook tab → login-complete overlay → "Sync frequency" → "Start first sync".
-- Starting state: extension installed, `kindleImport` flag, a real Amazon account with Kindle highlights.
-- Acceptance: visible: overlay progress, then books on the dashboard. Persisted: `content_entities` type `book` + annotations; `user_profiles.settings.kindleImport.config.lastSyncAt` set; alarm `memex-kindle-import-sync` exists with period `1440/syncsPerDay`.
-- Layer: not black-box on localhost. Localhost black-box: no (Amazon sign-in, 2FA, bot checks). Use: (a) unit/replay on `notebook-dom-parser.ts` with real saved Kindle Notebook HTML captured from a real account; (b) background integration for `KindleImportBackgroundLogic` (`updateSettings`, `pause`, `resume`, alarm reconcile) with `setupBackgroundTestServices`.
-- Real data needed: a captured real Kindle Notebook page (HTML) and Amazon book list response.
-- Blockers: Amazon account for capture; captures contain personal reading data (store a non-political test account's captures only).
-- Priority: P1 (feature-flagged)
-
-### Workflow: kindle-sync-frequency-and-pause
-
-- Intent: change how often Kindle syncs, pause and resume.
-- Entry point(s): login-complete overlay "Update Syncing Frequency"; Settings Kindle section.
-- Acceptance: persisted `settings.kindleImport.config.syncsPerDay` (normalized), status paused/active; alarm cleared on pause.
-- Layer: background integration (needs extension alarms; Amazon page for the overlay). Localhost black-box: no.
-- Priority: P2
-
-### Workflow: kindle-sync-needs-attention
-
-- Intent: user sees that Kindle sync needs a new Amazon sign-in.
-- Entry point(s): dashboard action bar alert (`dashboard/action-bar/logic.ts:396` `getKindleImportAttention`).
-- Starting state: fixture writes `settings.kindleImport` with `status:'error'` and an error message containing "login" (prerequisite, not the tested action).
-- Acceptance: visible message "Kindle sync needs you to sign in to Amazon again before we can continue importing highlights."; dismiss hides it and stays dismissed after reload for the same alert key. Persisted: dismissal key (check where it is stored before writing the assertion).
-- Cases: `status:'error'` without auth words → "unreachable" message; healthy status → no alert.
-- Layer: black-box E2E (web). Localhost black-box: yes.
-- Priority: P2
+See [Kindle import](kindle-import.md).
 
 ---
 
@@ -407,7 +366,7 @@ Stability: stable in code.
 
 ## user-data-migration (client/src/features/user-data-migration)
 
-Surfaces: web route `/migrate` (`touchpoints/web/app-routes.tsx:1308`): steps "Sign in to Memex V1" (Firebase, "Continue with Google"/email "Continue") → "Choose your Memex account" ("Log in or sign up for Memex", "Sign in with a different account") → "Use the linked Memex account" → "Your migration is running" ("Continue to Memex") / "Migration unavailable" ("Try again"); dashboard banner while a migration is queued/running/finalizing ("Dismiss", "Contact support", `ui/banner.tsx`). Backend `self-serve-user-data-migration` (preflight/start/status), worker `run-user-data-migration-worker`; tables `user_data_migration_runs`, `user_data_migration_state`.
+Surfaces: web route `/migrate` (`touchpoints/web/app-routes.tsx:1308`): steps "Sign in to Memex V1" (Firebase, "Continue with Google"/email "Continue") → "Choose your Memex account" ("Log in or sign up for Memex", "Sign in with a different account") → "Use the linked Memex account" → "Your migration is running" ("Continue to Memex") / "Migration unavailable" ("Try again"); dashboard banner while a migration is queued/running/finalizing ("Dismiss", "Contact support", `ui/banner.tsx`). Backend `self-serve-user-data-migration` (preflight/start/status), worker runner `user-data-migration`; tables `user_data_migration_runs`, `user_data_migration_state`.
 Stability: stable (no behaviour changes in recent history).
 
 ### Workflow: migrate-v1-account

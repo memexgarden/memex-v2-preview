@@ -9,22 +9,22 @@ Agents should fetch this page before the first Memex request in a new session an
 
 ## Surface map
 
-| Use case                      | REST                                     | MCP                   | Skill or plugin                                                                                     |
+| Use case                      | REST                                     | MCP path              | Skill or plugin                                                                                     |
 | ----------------------------- | ---------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------- |
-| Search saved content          | `POST /search`                           | `search_content`      | Compact by default; `raw=true` returns the full payload. `POST /search-content` also works.         |
-| Save content or a public URL  | `POST /save-content-entity`              | `save_content_by_url` | Use `save-content-entity` for structured saves. Use `POST /save-content-by-url` for URL-only saves. |
+| Search saved content          | `POST /search`                           | `library.search`      | Compact by default; `raw=true` returns the full payload. `POST /search-content` also works.         |
+| Save content or a public URL  | `POST /save-content-entity`              | `library.save_url`    | Use `save-content-entity` for structured saves. Use `POST /save-content-by-url` for URL-only saves. |
 | Create a saved view           | `POST /create-view`                      | -                     | Creates a reusable saved search scope for the authenticated user.                                   |
 | List accessible saved views   | `POST /list-views`                       | -                     | Returns owned views plus views shared with the authenticated user.                                  |
 | Search inside a saved view    | `POST /execute-view-search`              | -                     | Runs the raw search response shape constrained to a view ID or public view token.                   |
-| Create a public sharing link  | `POST /ensure-shared-library-entry-link` | `create_sharing_link` | Creates or updates a share link for saved content with view or collaborate access.                  |
-| List public sharing links     | `POST /list-shared-library-entry-links`  | `list_sharing_links`  | Lists existing content share links and their view or collaborate access.                            |
+| Create a public sharing link  | `POST /ensure-shared-library-entry-link` | `sharing.create_link` | Creates or updates a share link for saved content with view or collaborate access.                  |
+| List public sharing links     | `POST /list-shared-library-entry-links`  | `sharing.list_links`  | Lists existing content share links and their view or collaborate access.                            |
 | Create an account for a human | `POST /agent-create-user`                | -                     | Used by agent signup flows                                                                          |
 | Fetch current plans           | `POST /get-available-plans`              | -                     | Used by credit purchase flows                                                                       |
-| Fetch all available tag names | `POST /get-available-tag-names`          | `execute_action`      | Use action ID `tags.search` with empty input to return the authenticated user's current tags.       |
+| Fetch all available tag names | `POST /get-available-tag-names`          | `tags.search`         | Send empty input to get the authenticated user's current tags.                                      |
 | List auto-tagging rules       | `POST /list-auto-tagging-rules`          | -                     | Returns the authenticated user's auto-tagging rules                                                 |
 | Create an auto-tagging rule   | `POST /create-auto-tagging-rule`         | -                     | Creates an auto-tagging rule for existing tag IDs                                                   |
-| Buy a credit pack             | `POST /checkout`                         | `write_action`        | Use action ID `billing.checkout`. Charges a Shared Payment Token, or returns a payment link.        |
-| Get a social URL's content    | `POST /get-content`                      | `write_action`        | Use action ID `content.get`. Mode `fetch` returns it without saving at half the save price.         |
+| Buy a credit pack             | `POST /checkout`                         | `billing.checkout`    | Charges a Shared Payment Token, or returns a payment link.                                          |
+| Get a social URL's content    | `POST /get-content`                      | `library.get_content` | Mode `fetch` returns it without saving at half the save price.                                      |
 
 Preferred base URL:
 
@@ -36,7 +36,7 @@ Preferred base URL:
 
 - REST route: `POST https://memex.garden/api/search`
 - Also accepted: `POST https://memex.garden/api/search-content`
-- MCP tool: `search_content`
+- MCP: `read` with `library.search`
 - Auth: [Authentication](/general/authentication)
 - Response contract: [Response shape](/general/response-shape)
 
@@ -115,7 +115,7 @@ Search inside a view with the full response:
 
 #### Available `contentTypes` values
 
-These are the exact persisted `content_entity.type` values accepted by `POST /search`, `POST /search-content`, and the MCP `search_content` tool:
+These are the exact persisted `content_entity.type` values accepted by `POST /search`, `POST /search-content`, and the MCP action `library.search`:
 
 `web`, `pdf`, `youtube`, `twitter`, `instagram`, `tiktok`, `facebook`, `linkedin`, `pinterest`, `reddit`, `chatgpt`, `claude`, `annotation`, `image`, `transcribedMedia`, `selector`, `chatThread`, `twitterProfile`, `subreddit`, `youtubeChannel`
 
@@ -133,7 +133,7 @@ Example:
 
 - REST route: `POST https://memex.garden/api/save-content-entity`
 - URL-only REST route: `POST https://memex.garden/api/save-content-by-url`
-- MCP tool: `save_content_by_url`
+- MCP: `write` with `library.save_url`
 - Auth: [Authentication](/general/authentication)
 - Response contract: [Response shape](/general/response-shape)
 
@@ -174,7 +174,7 @@ Behavior notes:
 ### Get the content of a social URL
 
 - REST route: `POST https://memex.garden/api/get-content`
-- MCP: `write_action` with action ID `content.get`
+- MCP: `write` with `library.get_content`
 - Auth: `X-Api-Key: <apiKey>` or a session token
 
 | Field  | Type              | Required | Notes                                                                                            |
@@ -187,7 +187,7 @@ Behavior notes:
 ### Create a public sharing link
 
 - REST route: `POST https://memex.garden/api/ensure-shared-library-entry-link`
-- MCP tool: `create_sharing_link`
+- MCP: `write` with `sharing.create_link`
 - Auth: [Authentication](/general/authentication)
 - Response contract: [Response shape](/general/response-shape)
 
@@ -195,7 +195,7 @@ MCP payload:
 
 | Field       | Type                      | Required | Notes                                                                                       |
 | ----------- | ------------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `contentId` | `string`                  | Yes      | Saved content entity ID returned by `search_content`, `save_content_by_url`, or REST saves. |
+| `contentId` | `string`                  | Yes      | Saved content entity ID returned by `library.search`, `library.save_url`, or REST saves.    |
 | `access`    | `"view" \| "collaborate"` | No       | Default is `"view"`. `"collaborate"` creates or updates the link with collaborative access. |
 
 REST payload:
@@ -224,7 +224,7 @@ MCP response includes:
 ### List public sharing links
 
 - REST route: `POST https://memex.garden/api/list-shared-library-entry-links`
-- MCP tool: `list_sharing_links`
+- MCP: `read` with `sharing.list_links`
 - Auth: [Authentication](/general/authentication)
 - Response contract: [Response shape](/general/response-shape)
 
@@ -436,14 +436,7 @@ Response notes:
 - Names are deduplicated case-insensitively and sorted alphabetically.
 - Includes ordinary tags and any user-available special tags.
 
-MCP clients can use the same canonical operation through `execute_action`:
-
-```json
-{
-  "actionId": "tags.search",
-  "input": {}
-}
-```
+MCP: `read` with `tags.search` and `{}` as input.
 
 The completed action output includes both full `tags` and the compatibility
 `tagNames` list. Pass `input.query` to filter case-insensitively or
@@ -561,10 +554,13 @@ MCP requests go to:
   "id": "call-1",
   "method": "tools/call",
   "params": {
-    "name": "search_content",
+    "name": "read",
     "arguments": {
-      "query": "vector databases",
-      "limit": 5
+      "path": "library.search",
+      "input": {
+        "query": "vector databases",
+        "limit": 5
+      }
     }
   }
 }

@@ -13,9 +13,14 @@ import {
   buildActivatorServiceSpec,
   readActivatorState,
 } from "./activator.mjs";
+import {
+  resolveLocalIdleActivityFile,
+  withLocalIdleActivityEnv,
+} from "./idle-activity.mjs";
 import { assertRuntimeAccess } from "./service-access.mjs";
 import { privateWrite, readJson } from "./config.mjs";
 import { resolveServiceIdleSleepMinutes } from "./performance.mjs";
+import { serviceStopWindowMs } from "./stop-windows.mjs";
 import {
   assertPortAvailable,
   assertServicePortsAvailable,
@@ -107,7 +112,7 @@ export const spawnDetachedService = Effect.fnUntraced(
         command: service.command,
         args: service.args,
         cwd: service.cwd ?? config.repoRoot,
-        env: service.env ?? {},
+        env: withLocalIdleActivityEnv(service, config),
         logPath,
         pidFile: pidPath,
         port: service.port ?? null,
@@ -207,7 +212,10 @@ export const spawnDetachedService = Effect.fnUntraced(
 
     const child = spawn(service.command, service.args, {
       cwd: service.cwd ?? config.repoRoot,
-      env: buildChildEnv(service.env),
+      env: {
+        ...buildChildEnv(withLocalIdleActivityEnv(service, config)),
+        MEMEX_STOP_WINDOW_MS: String(serviceStopWindowMs(service)),
+      },
       detached: true,
       stdio: ["ignore", outStream, outStream],
     });
@@ -223,6 +231,7 @@ export const spawnDetachedService = Effect.fnUntraced(
       name: service.name,
       pid: child.pid,
       port: service.port ?? null,
+      stopSignal: service.stopSignal ?? "SIGTERM",
       command: service.command,
       args: service.args,
       logPath,
@@ -251,7 +260,11 @@ export const spawnDetachedService = Effect.fnUntraced(
           .catch(() => ""),
       );
       yield* Effect.ignore(
-        stopProcessTree(child.pid, service.stopSignal ?? "SIGTERM"),
+        stopProcessTree(
+          child.pid,
+          service.stopSignal ?? "SIGTERM",
+          serviceStopWindowMs(service),
+        ),
       );
       yield* Effect.ignore(io(() => rm(pidPath, { force: true })));
       return yield* Effect.fail(
@@ -333,6 +346,7 @@ export const ensureActivatorForServices = Effect.fnUntraced(
     const addedNames = specsToAdd.map((entry) => entry.name);
     let activatorRecord = null;
 
+    const activityFile = resolveLocalIdleActivityFile(config);
     if (existingActivator) {
       const currentSpec = yield* readJson(specPath, null);
       const existingSpecs = Array.isArray(currentSpec?.services)
@@ -358,6 +372,7 @@ export const ensureActivatorForServices = Effect.fnUntraced(
         pidFile: pidPath,
         logPath,
         idleSleepMinutes,
+        ...(activityFile ? { activityFile } : {}),
         services: [...mergedByName.values()],
       };
       yield* privateWrite(specPath, `${JSON.stringify(nextSpec, null, 2)}\n`);
@@ -406,6 +421,7 @@ export const ensureActivatorForServices = Effect.fnUntraced(
         pidFile: pidPath,
         logPath,
         idleSleepMinutes,
+        ...(activityFile ? { activityFile } : {}),
         services: specsToAdd,
       };
       yield* privateWrite(specPath, `${JSON.stringify(spec, null, 2)}\n`);

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   SharedLibraryEntryLinkListItem,
   SharedSearchLinkListItem,
@@ -43,7 +44,9 @@ export interface SearchShareModalProps {
     link: SharedSearchLinkListItem;
     title?: string;
     description?: string;
-  }) => Promise<void> | void;
+    /** If the window that started the save still shows its failure. */
+    isShownInline: () => boolean;
+  }) => Effect.Effect<void, unknown>;
 }
 
 export interface ChatThreadShareDropdownContentProps {

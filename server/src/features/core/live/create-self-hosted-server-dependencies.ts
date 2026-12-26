@@ -12,8 +12,9 @@ import { createConsoleLogger } from "./create-console-logger";
 export function createSelfHostedServerDependencies(
   config: SelfHostedServerConfig,
 ) {
+  const logger = createConsoleLogger();
   return {
-    logger: createConsoleLogger(),
+    logger,
 
     loadFunctionNames(): Promise<RegisteredFunctionNames> {
       return import("../../cloud-functions/utils/registry");
@@ -51,7 +52,7 @@ export function createSelfHostedServerDependencies(
           process.env.MEMEX_RUNTIME_MODE === "self-hosted"
             ? process.env.MEMEX_ENV_FILE
             : undefined,
-        database: createRoutedDatabaseClient(),
+        database: createRoutedDatabaseClient({ logger }),
         operationsDirectory: config.operationsDirectory,
       });
     },
@@ -74,7 +75,7 @@ export function createSelfHostedServerDependencies(
       return {
         credentials: new MemexServicesCredentialLogic({
           storage: new MemexServicesStorage({
-            db: createRoutedDatabaseClient(),
+            db: createRoutedDatabaseClient({ logger }),
           }),
           services: {
             crypto: new ProviderCredentialCryptoService({

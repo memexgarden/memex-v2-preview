@@ -1,4 +1,6 @@
+import type { Effect } from "effect";
 import type {
+  Tables,
   TablesInsert,
   TablesUpdate,
 } from "@app/common/features/core/database/database.types";
@@ -19,56 +21,67 @@ export interface SharingStorageInterface {
     row: TablesInsert<"shared_resources">,
   ): Promise<SharedResourceRow>;
   deleteSharedResource(id: string): Promise<void>;
-  getSharedResourceById(id: string): Promise<SharedResourceRow | null>;
+  getSharedResourceById(
+    id: string,
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getSharedResourceByPublicTokenHash(
     publicTokenHash: string,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getPublicSharedLibraryEntryResourceByLibraryEntryId(
     libraryEntryId: string,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   createSharedResourceGrants(
     rows: TablesInsert<"shared_resource_grants">[],
   ): Promise<void>;
   createSharedResourceInvite(
     row: TablesInsert<"shared_resource_invites">,
-  ): Promise<SharedResourceInviteRow>;
+  ): Effect.Effect<SharedResourceInviteRow, unknown>;
   getActiveSharedResourceInviteById(
     inviteId: string,
-  ): Promise<SharedResourceInviteRow | null>;
+  ): Effect.Effect<SharedResourceInviteRow | null, unknown>;
   listActiveSharedResourceInvitesForResource(
     sharedResourceId: string,
   ): Promise<SharedResourceInviteRow[]>;
   getActiveGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null>;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
+  listGrantedChatsReferencing(params: {
+    granteeUserId: string;
+    contentId: string;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
-  }): Promise<GrantedSharedResource[]>;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
-  }): Promise<GrantedSharedResource[]>;
+    contentTypes: SharedContentType[];
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
   listOwnedLibraryEntryResourcesForContent(params: {
     ownerUserId: string;
     contentId: string;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
-  }): Promise<SharedResourceRow[]>;
+    contentTypes: SharedContentType[];
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   listOwnedViewResources(params: {
     ownerUserId: string;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   listGrantedViewResources(params: {
     granteeUserId: string;
-  }): Promise<GrantedSharedResource[]>;
-  getContentEntityExternalId(contentId: string): Promise<string | null>;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
+  getContentEntityIdentity(
+    contentId: string,
+  ): Effect.Effect<SharedContentIdentity | null, unknown>;
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null>;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
   createSharedResourceGrantIfAbsent(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -82,61 +95,68 @@ export interface SharingStorageInterface {
   promoteActiveSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   createSharedResourceGrantIfMissing(params: {
     sharedResourceId: string;
     granteeUserId: string;
     role: TablesInsert<"shared_resource_grants">["role"];
-  }): Promise<void>;
-  markSharedResourceInviteAccepted(params: {
+  }): Effect.Effect<void, unknown>;
+  acceptSharedResourceInvite(params: {
     inviteId: string;
     acceptedByUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<boolean, unknown>;
   listSharedResources(): Promise<SharedResourceRow[]>;
   listOwnedPublicSharedResources(params: {
     ownerUserId: string;
     resourceType?: SharedResourceType;
     includeGranted?: boolean;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   getShareableContentEntityById(params: {
     ownerUserId: string;
     contentEntityId: string;
-  }): Promise<{
-    id: string;
-    content_type: string;
-    external_id: string | null;
-  } | null>;
+  }): Effect.Effect<
+    {
+      id: string;
+      content_type: string;
+      external_id: string | null;
+    } | null,
+    unknown
+  >;
   getUserLibraryEntryIdForContentId(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<string | null>;
-  getPublicAnnotationById(contentEntityId: string): Promise<{
-    id: string;
-    content_type: "annotation";
-    owner_user_id: string;
-  } | null>;
+  }): Effect.Effect<string | null, unknown>;
+  getPublicAnnotationById(contentEntityId: string): Effect.Effect<
+    {
+      id: string;
+      content_type: "annotation";
+      owner_user_id: string;
+    } | null,
+    unknown
+  >;
   getOwnedPublicSharedLibraryEntryResourceByContentId(params: {
     ownerUserId: string;
     contentEntityId: string;
-  }): Promise<SharedResourceRow | null>;
+  }): Effect.Effect<SharedResourceRow | null, unknown>;
   getContentEntityReferenceContentIds(params: {
     contentEntityId: string;
-  }): Promise<string[]>;
-  listPrivateAnnotationIds(contentEntityIds: string[]): Promise<string[]>;
-  listSharedResourcesByIds(ids: string[]): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<string[], unknown>;
+  listPrivateAnnotationIds(
+    contentEntityIds: string[],
+  ): Effect.Effect<string[], unknown>;
+  listSharedResourcesByIds(
+    ids: string[],
+  ): Effect.Effect<SharedResourceRow[], unknown>;
   listSharedResourceGrants(): Promise<SharedResourceGrantRow[]>;
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
-  ): Promise<SharedResourceGrantRow[]>;
-  listActiveWriterGrantsForResources(
-    sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   listActiveGrantsForResources(
     sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   listActiveGrantsForResource(
     sharedResourceId: string,
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   updateOwnedPublicLibraryEntryAccessMode(params: {
     sharedResourceId: string;
     ownerUserId: string;
@@ -146,7 +166,7 @@ export interface SharingStorageInterface {
     sharedResourceId: string;
     ownerUserId: string;
     granteeUserId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   getActiveGrantForLibraryEntryResource(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -162,14 +182,14 @@ export interface SharingStorageInterface {
   getSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<SharedResourceVisitRow | null>;
+  }): Effect.Effect<SharedResourceVisitRow | null, unknown>;
   recordSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   listSharedResourceVisitsForUser(
     userId: string,
-  ): Promise<SharedResourceVisitRow[]>;
+  ): Effect.Effect<SharedResourceVisitRow[], unknown>;
   deleteSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
@@ -198,8 +218,15 @@ export interface SharingStorageInterface {
   getOwnerTagEntitiesByIds(params: {
     ownerUserId: string;
     tagIds: string[];
-  }): Promise<TagEntity[]>;
+  }): Effect.Effect<TagEntity[], unknown>;
 }
+
+export type SharedContentType = Tables<"content_entities">["type"];
+
+export type SharedContentIdentity = {
+  type: SharedContentType;
+  externalId: string | null;
+};
 
 export type GrantedSharedResource = {
   grant: SharedResourceGrantRow;

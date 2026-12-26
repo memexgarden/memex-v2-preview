@@ -56,11 +56,9 @@ export class IndexedDbAdapter {
   private static transactionDone(transaction: IDBTransaction): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
+      // A failed request aborts its transaction, which then has the error.
       transaction.onabort = () => {
         reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
-      };
-      transaction.onerror = () => {
-        reject(transaction.error ?? new Error("IndexedDB transaction failed"));
       };
     });
   }
@@ -121,11 +119,17 @@ export class IndexedDbAdapter {
       };
 
       request.onsuccess = () => {
-        this.db = request.result;
-        this.db.onversionchange = () => {
+        const db = request.result;
+        this.db = db;
+        db.onversionchange = () => {
           this.close();
         };
-        resolve(this.db);
+        // The browser can close it, for example when the user clears the site
+        // data. The next request then opens a new connection.
+        db.onclose = () => {
+          if (this.db === db) this.db = null;
+        };
+        resolve(db);
       };
 
       request.onerror = () => {
@@ -185,48 +189,43 @@ export class IndexedDbAdapter {
     );
   }
 
-  async put<T>(
+  private writeStore(
     storeName: string,
-    value: T,
-    key?: IDBValidKey,
-  ): Promise<IDBValidKey> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readwrite");
-    const request = transaction.objectStore(storeName).put(value, key);
-    const [result] = await Promise.all([
-      IndexedDbAdapter.requestToPromise<IDBValidKey>(request),
-      IndexedDbAdapter.transactionDone(transaction),
-    ]);
-    return result;
+    write: (store: IDBObjectStore) => void,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const db = yield* Effect.tryPromise({
+        try: () => this.open(),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => {
+          const transaction = db.transaction(storeName, "readwrite");
+          write(transaction.objectStore(storeName));
+          return IndexedDbAdapter.transactionDone(transaction);
+        },
+        catch: (error) => error,
+      });
+    });
   }
 
-  async putMany<T>(storeName: string, values: T[]): Promise<void> {
-    if (values.length === 0) {
-      return;
-    }
-
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readwrite");
-    const store = transaction.objectStore(storeName);
-    const done = IndexedDbAdapter.transactionDone(transaction);
-    for (const value of values) {
+  put<T>(storeName: string, value: T): Effect.Effect<void, unknown> {
+    return this.writeStore(storeName, (store) => {
       store.put(value);
-    }
-    await done;
+    });
   }
 
-  async delete(storeName: string, key: IDBValidKey): Promise<void> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readwrite");
-    transaction.objectStore(storeName).delete(key);
-    await IndexedDbAdapter.transactionDone(transaction);
+  putMany<T>(storeName: string, values: T[]): Effect.Effect<void, unknown> {
+    if (values.length === 0) return Effect.void;
+    return this.writeStore(storeName, (store) => {
+      for (const value of values) store.put(value);
+    });
   }
 
-  async clear(storeName: string): Promise<void> {
-    const db = await this.open();
-    const transaction = db.transaction(storeName, "readwrite");
-    transaction.objectStore(storeName).clear();
-    await IndexedDbAdapter.transactionDone(transaction);
+  delete(storeName: string, key: IDBValidKey): Effect.Effect<void, unknown> {
+    return this.writeStore(storeName, (store) => {
+      store.delete(key);
+    });
   }
 
   count(storeName: string): Effect.Effect<number, unknown> {

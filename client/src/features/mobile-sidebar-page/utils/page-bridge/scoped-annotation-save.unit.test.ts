@@ -114,9 +114,7 @@ async function openPage(
           request: Record<string, unknown>,
         ) => {
           saves.push(request);
-          return options.save
-            ? options.save(request)
-            : { processingRequestId: "job-1" };
+          return options.save?.(request);
         },
       },
     },
@@ -170,6 +168,7 @@ describe("the note save of a page", () => {
 
     expect(page.saves).toEqual([
       {
+        expectedUserId: "user-1",
         annotationId,
         annotationMetadata: { content, private: true },
         unsavedReferences: [
@@ -184,7 +183,7 @@ describe("the note save of a page", () => {
         isUpdate: false,
       },
     ]);
-    expect(result).toEqual({ processingRequestId: "job-1" });
+    expect(result).toBeUndefined();
     await settle();
     expect(page.tracked).toEqual([
       {
@@ -267,9 +266,9 @@ describe("the note save of a page", () => {
 
   it("keeps the save when the onboarding progress fails", async () => {
     const page = await openPage({ trackingError: new Error("Offline") });
-    await expect(page.saveReference(await newHighlight())).resolves.toEqual({
-      processingRequestId: "job-1",
-    });
+    await expect(
+      page.saveReference(await newHighlight()),
+    ).resolves.toBeUndefined();
     await settle();
     expect(page.reports()).toContain(
       "mobile-sidebar:track-annotation-save: Offline",
@@ -321,7 +320,7 @@ describe("the note save of a page", () => {
     const page = await openPage({
       save: async () => {
         if (isOffline) throw new Error("Offline");
-        return { processingRequestId: "job-1" };
+        return undefined;
       },
     });
     const refusal = `${NOT_ALLOWED}a note id this page was not given`;
@@ -517,7 +516,7 @@ describe("the note save of a page", () => {
     expect(page.saves).toHaveLength(1);
     // The same document, so the app still relays the answer.
     page.app.openPage({ url: `${PAGE_URL}/2`, documentKey: "document-1" });
-    response.resolve({ processingRequestId: "job-1" });
+    response.resolve(undefined);
     await settle();
     expect(answer).toHaveBeenCalledWith(`${NOT_ALLOWED}the page changed`);
   });

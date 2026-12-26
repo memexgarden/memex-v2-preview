@@ -66,7 +66,10 @@ export const SharedResourcePage: FC<SharedResourcePageProps> = ({
   const globalVisitedSharedLinks = globalState.visitedSharedLinks;
   const { logic, state } = useLogic({
     LogicClass: SharedResourcePageLogic,
-    deps: { globalLogic: context.globalLogic },
+    deps: {
+      globalLogic: context.globalLogic,
+      errorHandling: context.bgModules.errorHandling,
+    },
     inputs: {
       search: context.bgModules.search,
       hasAuthSession,

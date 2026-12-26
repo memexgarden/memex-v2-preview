@@ -1,12 +1,15 @@
+import { Effect } from "effect";
 import type { SearchRetrievalDebug } from "@app/common/features/cloud-functions/services/types";
 import { getEmbeddingFailureReason } from "./embedding-failure";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { isAiBillingError } from "../logic/search-rerank-logic";
 import {
   readReusableQueryEmbedding,
   persistSearchQueryEmbedding,
 } from "./search-query-embedding-cache";
 import type { CompiledSearchPlan } from "./compiled-search-plan";
+import { suppressUnhandledRejection } from "./promise-tracking";
 
 export type PlannedSemanticEmbeddingResult = {
   requested: boolean;
@@ -33,76 +36,164 @@ export type SpeculativeQueryEmbeddingHandle = {
 export const normalizeSpeculativeEmbeddingQueryText = (text: string): string =>
   text.trim().replace(/\s+/g, " ");
 
-export async function generatePlannedSemanticQueryEmbedding(params: {
-  compiledSearchPlan: CompiledSearchPlan;
-  deps: FunctionHandlerDeps;
-}): Promise<PlannedSemanticEmbeddingResult> {
-  const startedAt = Date.now();
-  const semanticQueryText = params.compiledSearchPlan.semanticQueryText?.trim();
-  if (!semanticQueryText) {
-    return {
-      requested: false,
-      generated: false,
-      durationMs: Date.now() - startedAt,
-      failureReason: "missing_semantic_query",
-    };
-  }
-
-  const reusedEmbedding = await readReusableQueryEmbedding({
-    semanticQueryText,
-    deps: params.deps,
+/** Embeds texts for a search. The provider call stops with the search. */
+export const embedSearchTexts = (
+  texts: string[],
+  deps: FunctionHandlerDeps,
+): Effect.Effect<number[][], unknown> =>
+  Effect.tryPromise({
+    try: (signal) =>
+      deps.services.openRouter.generateEmbeddings(
+        texts,
+        deps.aiBillingWorkflow.getRequestUserActionBillingContext({
+          request: deps.request,
+          userId: deps.userId!,
+        }),
+        { signal },
+      ),
+    catch: (error) => error,
   });
-  if (reusedEmbedding) {
-    return {
-      requested: true,
-      generated: true,
-      durationMs: Date.now() - startedAt,
-      embedding: reusedEmbedding,
-    };
-  }
 
-  try {
-    const embedding = await params.deps.services.openRouter.generateEmbedding(
-      semanticQueryText,
-      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-        request: params.deps.request,
-        userId: params.deps.userId!,
+const generateQueryEmbedding = (
+  semanticQueryText: string,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<number[], unknown> =>
+  Effect.tryPromise({
+    try: (signal) =>
+      deps.services.openRouter.generateEmbedding(
+        semanticQueryText,
+        deps.aiBillingWorkflow.getRequestUserActionBillingContext({
+          request: deps.request,
+          userId: deps.userId!,
+        }),
+        { signal },
+      ),
+    catch: (error) => error,
+  }).pipe(
+    Effect.tap((embedding) =>
+      Effect.try({
+        try: () =>
+          persistSearchQueryEmbedding({ semanticQueryText, embedding, deps }),
+        catch: (error) => error,
       }),
-    );
-    persistSearchQueryEmbedding({
-      semanticQueryText,
-      embedding,
-      deps: params.deps,
-    });
-    return {
-      requested: true,
-      generated: true,
-      durationMs: Date.now() - startedAt,
-      embedding,
-    };
-  } catch (error) {
+    ),
+  );
+
+const fallBackToLexicalRetrieval = (params: {
+  error: unknown;
+  durationMs: number;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<PlannedSemanticEmbeddingResult, unknown> =>
+  Effect.suspend(() => {
+    const { error, durationMs, deps } = params;
     if (isAiBillingError(error)) {
-      throw error;
+      return Effect.fail(error);
     }
     const failureReason = getEmbeddingFailureReason(error);
     if (failureReason === "generation_failed") {
-      params.deps.services.logger.warn(
+      deps.services.logger.warn(
         "Failed to generate semantic query embedding; falling back to lexical retrieval",
         { error },
       );
-      params.deps.services.backendSentry.captureException(error, {
+      deps.services.backendSentry.captureException(error, {
         context: "search:semantic-query-embedding-lexical-fallback",
       });
     }
-    return {
+    return Effect.succeed({
       requested: true,
       generated: false,
-      durationMs: Date.now() - startedAt,
+      durationMs,
       failureReason,
-    };
-  }
-}
+    });
+  });
 
+export const generatePlannedSemanticQueryEmbedding = (params: {
+  compiledSearchPlan: CompiledSearchPlan;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<PlannedSemanticEmbeddingResult, unknown> =>
+  Effect.gen(function* () {
+    const { deps } = params;
+    const startedAt = Date.now();
+    const semanticQueryText =
+      params.compiledSearchPlan.semanticQueryText?.trim();
+    if (!semanticQueryText) {
+      return {
+        requested: false,
+        generated: false,
+        durationMs: Date.now() - startedAt,
+        failureReason: "missing_semantic_query" as const,
+      };
+    }
+
+    const reusedEmbedding = yield* readReusableQueryEmbedding({
+      semanticQueryText,
+      deps,
+    });
+    if (reusedEmbedding) {
+      return {
+        requested: true,
+        generated: true,
+        durationMs: Date.now() - startedAt,
+        embedding: reusedEmbedding,
+      };
+    }
+
+    return yield* generateQueryEmbedding(semanticQueryText, deps).pipe(
+      Effect.map((embedding): PlannedSemanticEmbeddingResult => ({
+        requested: true,
+        generated: true,
+        durationMs: Date.now() - startedAt,
+        embedding,
+      })),
+      Effect.catch((error) =>
+        fallBackToLexicalRetrieval({
+          error,
+          durationMs: Date.now() - startedAt,
+          deps,
+        }),
+      ),
+    );
+  });
+
+const resolveSpeculativeQueryEmbedding = (
+  semanticQueryText: string,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<SpeculativeQueryEmbeddingOutcome> => {
+  const startedAt = Date.now();
+  const succeed = (embedding: number[]): SpeculativeQueryEmbeddingOutcome => ({
+    ok: true,
+    result: {
+      requested: true,
+      generated: true,
+      durationMs: Date.now() - startedAt,
+      embedding,
+    },
+  });
+  const failAt =
+    (stage: "cache_read" | "generate") =>
+    (error: unknown): SpeculativeQueryEmbeddingOutcome => ({
+      ok: false,
+      stage,
+      error,
+      durationMs: Date.now() - startedAt,
+    });
+  return readReusableQueryEmbedding({ semanticQueryText, deps }).pipe(
+    Effect.matchEffect({
+      onFailure: (error) => Effect.succeed(failAt("cache_read")(error)),
+      onSuccess: (reusedEmbedding) =>
+        reusedEmbedding
+          ? Effect.succeed(succeed(reusedEmbedding))
+          : generateQueryEmbedding(semanticQueryText, deps).pipe(
+              Effect.match({
+                onFailure: failAt("generate"),
+                onSuccess: succeed,
+              }),
+            ),
+    }),
+  );
+};
+
+/** Starts before the search needs it, and stops when the client leaves. */
 export function startSpeculativeQueryEmbedding(params: {
   semanticQueryText: string;
   deps: FunctionHandlerDeps;
@@ -110,109 +201,35 @@ export function startSpeculativeQueryEmbedding(params: {
   const normalizedQueryText = normalizeSpeculativeEmbeddingQueryText(
     params.semanticQueryText,
   );
-  const startedAt = Date.now();
-  const promise: Promise<SpeculativeQueryEmbeddingOutcome> = (async () => {
-    let reusedEmbedding: number[] | undefined;
-    try {
-      reusedEmbedding = await readReusableQueryEmbedding({
-        semanticQueryText: normalizedQueryText,
-        deps: params.deps,
-      });
-    } catch (error) {
-      return {
-        ok: false,
-        stage: "cache_read" as const,
-        error,
-        durationMs: Date.now() - startedAt,
-      };
-    }
-    if (reusedEmbedding) {
-      return {
-        ok: true as const,
-        result: {
-          requested: true,
-          generated: true,
-          durationMs: Date.now() - startedAt,
-          embedding: reusedEmbedding,
-        },
-      };
-    }
-    if (params.deps.request?.signal?.aborted) {
-      return {
-        ok: false,
-        stage: "generate" as const,
-        error: params.deps.request.signal.reason,
-        durationMs: Date.now() - startedAt,
-      };
-    }
-    try {
-      const embedding = await params.deps.services.openRouter.generateEmbedding(
-        normalizedQueryText,
-        params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-          request: params.deps.request,
-          userId: params.deps.userId!,
-        }),
-      );
-      persistSearchQueryEmbedding({
-        semanticQueryText: normalizedQueryText,
-        embedding,
-        deps: params.deps,
-      });
-      return {
-        ok: true as const,
-        result: {
-          requested: true,
-          generated: true,
-          durationMs: Date.now() - startedAt,
-          embedding,
-        },
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        stage: "generate" as const,
-        error,
-        durationMs: Date.now() - startedAt,
-      };
-    }
-  })();
-
   return {
     normalizedQueryText,
-    promise,
+    promise: suppressUnhandledRejection(
+      runBoundaryEffect(
+        resolveSpeculativeQueryEmbedding(normalizedQueryText, params.deps),
+        { signal: params.deps.request?.signal },
+      ),
+    ),
   };
 }
 
-export async function consumeSpeculativeQueryEmbedding(params: {
+export const consumeSpeculativeQueryEmbedding = (params: {
   handle: SpeculativeQueryEmbeddingHandle;
   deps: FunctionHandlerDeps;
-}): Promise<PlannedSemanticEmbeddingResult> {
-  params.deps.request?.signal?.throwIfAborted();
-  const outcome = await params.handle.promise;
-  params.deps.request?.signal?.throwIfAborted();
-  if (outcome.ok) {
-    return outcome.result;
-  }
-  if (outcome.stage === "cache_read") {
-    throw outcome.error;
-  }
-  if (isAiBillingError(outcome.error)) {
-    throw outcome.error;
-  }
-  const failureReason = getEmbeddingFailureReason(outcome.error);
-  if (failureReason === "generation_failed") {
-    params.deps.services.logger.warn(
-      "Failed to generate semantic query embedding; falling back to lexical retrieval",
-      { error: outcome.error },
-    );
-    params.deps.services.backendSentry.captureException(outcome.error, {
-      context: "search:semantic-query-embedding-lexical-fallback",
+}): Effect.Effect<PlannedSemanticEmbeddingResult, unknown> =>
+  Effect.gen(function* () {
+    const outcome = yield* Effect.tryPromise({
+      try: () => params.handle.promise,
+      catch: (error) => error,
     });
-  }
-  return {
-    requested: true,
-    generated: false,
-    durationMs: outcome.durationMs,
-    failureReason,
-  };
-}
+    if (outcome.ok) {
+      return outcome.result;
+    }
+    if (outcome.stage === "cache_read") {
+      return yield* Effect.fail(outcome.error);
+    }
+    return yield* fallBackToLexicalRetrieval({
+      error: outcome.error,
+      durationMs: outcome.durationMs,
+      deps: params.deps,
+    });
+  });

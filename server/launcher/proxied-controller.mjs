@@ -317,6 +317,7 @@ export function createProxiedServiceController(spec, ctx) {
     const conn = { clientSocket, upstream: null };
     openConnections.add(conn);
     cancelIdleTimer();
+    ctx.recordActivity?.(spec.name);
 
     clientSocket.once("close", () => {
       openConnections.delete(conn);

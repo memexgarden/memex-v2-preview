@@ -112,8 +112,9 @@ class FakeApp {
 
   /** A native message to the sidebar view. */
   send(message: Message): void {
-    window.dispatchEvent(
-      new CustomEvent(MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT, {
+    const view = window as Window & typeof globalThis;
+    view.dispatchEvent(
+      new view.CustomEvent(MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT, {
         detail: message,
       }),
     );
@@ -234,6 +235,16 @@ export async function openMobileSidebar(
       },
     },
   });
+  return openSidebarView(harness, options.layout);
+}
+
+/** The sidebar view on an app that already runs. */
+export async function openSidebarView<
+  App extends Pick<
+    Awaited<ReturnType<typeof setupGlobalUILogicTest>>,
+    "globalLogic" | "bgModules" | "capturedErrors"
+  >,
+>(harness: App, layout: MobileSidebarLayout = "overlay") {
   const { globalLogic } = harness;
   const events: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {
@@ -248,10 +259,10 @@ export async function openMobileSidebar(
   const logic = new MobileSidebarPageLogic({
     context: {
       globalLogic,
-      bgModules: globalLogic["deps"].bgModules,
+      bgModules: harness.bgModules,
       events: globalLogic.events,
     } as unknown as OptionsContextType,
-    layout: options.layout ?? "overlay",
+    layout,
     window,
     runtime: createMobileSidebarPageRuntime(window),
   });

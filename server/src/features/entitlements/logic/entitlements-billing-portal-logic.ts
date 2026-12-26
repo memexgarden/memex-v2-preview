@@ -1,10 +1,11 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 
 type BillingPortalDeps = BackendLogicProps<never, "stripe"> & {
-  users: Pick<UsersAccountLogic, "getUser">;
+  users: Pick<UsersAccountLogic, "getUserEffect">;
   webAppOrigin: string;
 };
 
@@ -16,23 +17,29 @@ export class EntitlementsBillingPortalLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async createBillingPortalSession(
+  createBillingPortalSession(
     userId: string | null,
-  ): Promise<{ portalUrl: string }> {
-    const { users, services, webAppOrigin } = this.deps;
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+  ): Effect.Effect<{ portalUrl: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { users, services, webAppOrigin } = this.deps;
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    const user = await users.getUser(userId);
-    const subscriptionId = user?.entitlements?.lemonsqueezyId?.trim();
-    if (!subscriptionId) {
-      throw new Error("No Stripe subscription found");
-    }
+      const user = yield* users.getUserEffect(userId);
+      const subscriptionId = user?.entitlements?.lemonsqueezyId?.trim();
+      if (!subscriptionId) {
+        return yield* Effect.fail(new Error("No Stripe subscription found"));
+      }
 
-    return services.stripe.createBillingPortalSession({
-      subscriptionId,
-      returnUrl: normalizeMemexPublicOrigin(webAppOrigin),
+      const returnUrl = yield* Effect.try({
+        try: () => normalizeMemexPublicOrigin(webAppOrigin),
+        catch: (error) => error,
+      });
+      return yield* services.stripe.createBillingPortalSession({
+        subscriptionId,
+        returnUrl,
+      });
     });
   }
 }

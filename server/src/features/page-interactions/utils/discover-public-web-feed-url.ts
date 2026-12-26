@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   buildPublicWebFeedCandidateUrls,
   isRssOrAtomFeedXml,
@@ -6,16 +7,18 @@ import {
 import { fetchFeedCandidateXml } from "./fetch-feed-candidate-xml";
 import type { PageInteractionsServiceInterface } from "../services/types";
 
-export async function discoverPublicWebFeedUrl(
+export function discoverPublicWebFeedUrl(
   pageUrl: string,
   service: PageInteractionsServiceInterface,
-): Promise<string | null> {
-  for (const candidateUrl of buildPublicWebFeedCandidateUrls(pageUrl)) {
-    const xml = await fetchFeedCandidateXml(candidateUrl, service);
-    if (xml && isRssOrAtomFeedXml(xml)) {
-      return candidateUrl;
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    for (const candidateUrl of buildPublicWebFeedCandidateUrls(pageUrl)) {
+      const xml = yield* fetchFeedCandidateXml(candidateUrl, service);
+      if (xml && isRssOrAtomFeedXml(xml)) {
+        return candidateUrl;
+      }
     }
-  }
 
-  return null;
+    return null;
+  });
 }

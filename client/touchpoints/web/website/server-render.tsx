@@ -1,8 +1,8 @@
 import { createPublicWebsiteRuntime } from "./marketing-runtime";
 import { renderToString } from "react-dom/server";
 import { WebsiteSSRApp } from "./marketing-ssr-app";
-import { renderSEOHeadHtml } from "./features/page-head/ui/seo";
-import type { ResolvedSEOMeta } from "./features/page-head/ui/seo";
+import { renderSEOHeadHtml } from "@/features/core/ui/website-seo";
+import type { ResolvedSEOMeta } from "@/features/core/ui/website-seo";
 
 export interface RenderedWebsiteRoute {
   appHtml: string;

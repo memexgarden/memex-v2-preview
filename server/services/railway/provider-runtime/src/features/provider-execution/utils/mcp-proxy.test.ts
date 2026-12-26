@@ -4,6 +4,7 @@ import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
 } from "@app/common/features/ai-runtime/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { ExecutionMcpProxy } from "./mcp-proxy";
 import {
   ProviderExecutionSourceRegistry,
@@ -15,13 +16,13 @@ const SOURCE_CALL = {
   id: 1,
   method: "tools/call",
   params: {
-    name: "read_action",
-    arguments: { actionId: "library.inspect_contents", input: {} },
+    name: "read",
+    arguments: { path: "library.inspect_contents", input: {} },
   },
 };
 const ORDINARY_CALL = {
   ...SOURCE_CALL,
-  params: { name: "read_action", arguments: { actionId: "tags.search" } },
+  params: { name: "read", arguments: { path: "tags.search", input: {} } },
 };
 
 function sourceResult(overrides: {
@@ -83,16 +84,18 @@ async function startProxy(
   const registry = new ProviderExecutionSourceRegistry([]);
   const effects: RegisteredSourceDelta[] = [];
   const upstreamFetch = vi.fn(upstream);
-  const proxy = await ExecutionMcpProxy.start({
-    executionId: "execution-1",
-    upstreamMcpUrl: "https://mcp.example/mcp",
-    upstreamAuthorization: "Bearer upstream",
-    grantedScopes: ["api:read"],
-    registry,
-    onSourceEffect: async (effect) => void effects.push(effect),
-    fetch: upstreamFetch as unknown as typeof fetch,
-    ...options,
-  });
+  const proxy = await runRuntimeEffect(
+    ExecutionMcpProxy.start({
+      executionId: "execution-1",
+      upstreamMcpUrl: "https://mcp.example/mcp",
+      upstreamAuthorization: "Bearer upstream",
+      grantedScopes: ["api:read"],
+      registry,
+      onSourceEffect: async (effect) => void effects.push(effect),
+      fetch: upstreamFetch as unknown as typeof fetch,
+      ...options,
+    }),
+  );
   open.push(proxy);
   const send = (body: unknown, init: RequestInit = {}) =>
     fetch(proxy.url, {
@@ -114,7 +117,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await Promise.all(open.splice(0).map((proxy) => proxy.close()));
+  await Promise.all(
+    open.splice(0).map((proxy) => runRuntimeEffect(proxy.close)),
+  );
   vi.restoreAllMocks();
 });
 
@@ -125,14 +130,16 @@ describe("ExecutionMcpProxy access", () => {
     "https://mcp.example/mcp?token=1",
   ])("rejects the upstream %s", async (upstreamMcpUrl) => {
     await expect(
-      ExecutionMcpProxy.start({
-        executionId: "execution-1",
-        upstreamMcpUrl,
-        upstreamAuthorization: "Bearer upstream",
-        grantedScopes: [],
-        registry: new ProviderExecutionSourceRegistry([]),
-        onSourceEffect: async () => undefined,
-      }),
+      runRuntimeEffect(
+        ExecutionMcpProxy.start({
+          executionId: "execution-1",
+          upstreamMcpUrl,
+          upstreamAuthorization: "Bearer upstream",
+          grantedScopes: [],
+          registry: new ProviderExecutionSourceRegistry([]),
+          onSourceEffect: async () => undefined,
+        }),
+      ),
     ).rejects.toThrow("Provider MCP upstream must be a fixed credential-free");
   });
 
@@ -205,10 +212,7 @@ describe("ExecutionMcpProxy access", () => {
     const body = (await (await send(listTools)).json()) as {
       result: { tools: { name: string }[] };
     };
-    expect(body.result.tools.map((tool) => tool.name)).toEqual([
-      "discover_actions",
-      "read_action",
-    ]);
+    expect(body.result.tools.map((tool) => tool.name)).toEqual(["read"]);
     expect(
       (await send(listTools, { headers: { accept: "application/json" } }))
         .status,
@@ -271,6 +275,67 @@ describe("ExecutionMcpProxy forwarding", () => {
   });
 });
 
+describe("ExecutionMcpProxy client disconnects", () => {
+  /** An upstream that answers only when the test tells it to. */
+  async function disconnectDuring(call: unknown) {
+    const reached = Promise.withResolvers<AbortSignal | undefined>();
+    const answer = Promise.withResolvers<Response>();
+    const aborted = vi.fn();
+    const harness = await startProxy((_url, init) => {
+      init.signal?.addEventListener("abort", () => {
+        aborted();
+        answer.reject(init.signal?.reason);
+      });
+      reached.resolve(init.signal ?? undefined);
+      return answer.promise;
+    });
+    const client = new AbortController();
+    const request = harness.send(call, { signal: client.signal });
+    await reached.promise;
+    client.abort();
+    await expect(request).rejects.toThrow("aborted");
+    return { ...harness, answer, aborted };
+  }
+
+  it("ends an ordinary upstream call without a failure report", async () => {
+    const { proxy, aborted } = await disconnectDuring(ORDINARY_CALL);
+
+    await vi.waitFor(() => expect(aborted).toHaveBeenCalledTimes(1));
+    await runRuntimeEffect(proxy.close);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(proxy.takeTransportFailure()).toBeUndefined();
+  });
+
+  it("finishes a source action and records its sources", async () => {
+    const { answer, aborted, effects } = await disconnectDuring(SOURCE_CALL);
+
+    answer.resolve(jsonResponse(sourceResult({})));
+
+    await vi.waitFor(() =>
+      expect(effects).toEqual([
+        {
+          contentEntityIds: ["content-1"],
+          contentProcessingRequestIds: ["job-1"],
+        },
+      ]),
+    );
+    expect(aborted).not.toHaveBeenCalled();
+  });
+
+  it("reports a source action that fails after the disconnect", async () => {
+    const { answer } = await disconnectDuring(SOURCE_CALL);
+
+    answer.reject(new Error("offline"));
+
+    await vi.waitFor(() =>
+      expect(console.error).toHaveBeenCalledWith(
+        "[provider-runtime] mcp_proxy_request_failed",
+        expect.objectContaining({ error: "offline" }),
+      ),
+    );
+  });
+});
+
 describe("ExecutionMcpProxy source results", () => {
   const expectRegisteredSource = (
     value: unknown,
@@ -327,6 +392,24 @@ describe("ExecutionMcpProxy source results", () => {
     expectRegisteredSource(JSON.parse(data.slice("data: ".length)), harness);
   });
 
+  it("passes the details of a source action through, because they hold no sources", async () => {
+    const details = { jsonrpc: "2.0", id: 1, result: { content: [] } };
+    const { send, effects } = await startProxy(async () =>
+      jsonResponse(details),
+    );
+
+    const response = await send({
+      ...SOURCE_CALL,
+      params: {
+        name: "read",
+        arguments: { path: "library.inspect_contents" },
+      },
+    });
+
+    expect(await response.json()).toEqual(details);
+    expect(effects).toEqual([]);
+  });
+
   it("passes a tool error and a JSON-RPC error through", async () => {
     const toolError = sourceResult({ isError: true, meta: {} });
     const rpcError = {
@@ -363,6 +446,27 @@ describe("ExecutionMcpProxy source results", () => {
           ],
           annotations: [],
         },
+      }),
+    ],
+    [
+      "sources that name one page differently",
+      sourceResult({
+        structuredContent: {
+          sources: ["First title", "Second title"].map((title, index) => ({
+            contentEntityId: "content-1",
+            title,
+            url: "https://example.com/a",
+            chunks: [
+              {
+                contentEntityId: `chunk-${index}`,
+                text: "text",
+                url: "https://example.com/a",
+              },
+            ],
+          })),
+          annotations: [],
+        },
+        envelope: { sourceIds: ["chunk-0", "chunk-1"] },
       }),
     ],
   ])("does not give the agent a result with %s", async (_name, body) => {

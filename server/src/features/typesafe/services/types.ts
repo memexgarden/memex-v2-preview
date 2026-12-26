@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type TypeSafeJson =
   | string
   | number
@@ -54,19 +56,24 @@ export interface TypeSafeEvaluation<Q extends TypeSafeQuestions> {
   usage: { input_tokens: number; output_tokens: number };
 }
 
-export interface TypeSafeEvaluateOptions<Q extends TypeSafeQuestions> {
+export interface TypeSafeRequest<Q extends TypeSafeQuestions> {
   state: TypeSafeState;
   /** Send independent questions sharing this state together in one request. */
   questions: Q;
   model?: string;
-  signal?: AbortSignal;
   /** Total deadline, including response decoding and retry delays. */
   timeoutMs?: number;
+}
+
+export interface TypeSafeEvaluateOptions<
+  Q extends TypeSafeQuestions,
+> extends TypeSafeRequest<Q> {
+  signal?: AbortSignal;
 }
 
 export interface TypeSafeServiceInterface {
   hasApiKey(): boolean;
   evaluate<const Q extends TypeSafeQuestions>(
-    options: TypeSafeEvaluateOptions<Q>,
-  ): Promise<TypeSafeEvaluation<Q>>;
+    options: TypeSafeRequest<Q>,
+  ): Effect.Effect<TypeSafeEvaluation<Q>, unknown>;
 }

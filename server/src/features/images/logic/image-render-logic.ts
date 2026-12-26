@@ -1,14 +1,26 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
 import { createHash } from "node:crypto";
 import sharp, { type Metadata, type ResizeOptions, type Sharp } from "sharp";
-import {
-  ImageRenderSourceFetchError,
-  type ImageRenderSourceServiceInterface,
+import type {
+  ImageRenderSourceFetchResult,
+  ImageRenderSourceServiceInterface,
 } from "../services/types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { ImageRenderError } from "../types";
+import {
+  OUTPUT_FORMAT_ALIASES,
+  parseImageRenderRequest,
+  type ImageRenderRequest,
+  type NormalizedImageTransform,
+  type RequestedImageFormat,
+  type SupportedOutputFormat,
+} from "../utils/image-render-request";
 
-const IMAGE_SIZE_LIMITS = { min: 1, max: 2000 } as const;
-const IMAGE_QUALITY_LIMITS = { min: 1, max: 100 } as const;
 const DEFAULT_IMAGE_QUALITY = 80;
 const MAX_SRC_RESOLUTION_MEGAPIXELS = 16.8;
 const MAX_SRC_RESOLUTION_PIXELS = Math.floor(
@@ -18,27 +30,6 @@ const MAX_ANIMATED_TOTAL_MEGAPIXELS = 100;
 const MAX_ANIMATED_TOTAL_PIXELS = MAX_ANIMATED_TOTAL_MEGAPIXELS * 1_000_000;
 const DEFAULT_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 const DEFAULT_SOURCE_FETCH_TIMEOUT_MS = 30_000;
-
-type SupportedResizeMode = "cover" | "contain" | "fill";
-type SupportedOutputFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "tiff";
-type RequestedImageFormat = "origin" | SupportedOutputFormat;
-
-type NormalizedImageTransform = {
-  width?: number;
-  height?: number;
-  resize: SupportedResizeMode;
-  quality?: number;
-  format?: RequestedImageFormat;
-};
-
-type ImageRenderRequest = {
-  sourceUrl: string;
-  sourceETag?: string;
-  sourceLastModified?: string;
-  accept?: string;
-  ifNoneMatch?: string;
-  transform: NormalizedImageTransform;
-};
 
 export type ImageRenderResult =
   | {
@@ -56,39 +47,9 @@ export type ImageRenderResult =
       lastModified?: string;
     };
 
-const ALLOWED_REQUEST_KEYS = new Set([
-  "sourceUrl",
-  "sourceETag",
-  "sourceLastModified",
-  "accept",
-  "ifNoneMatch",
-  "transform",
-]);
-
-const ALLOWED_TRANSFORM_KEYS = new Set([
-  "width",
-  "height",
-  "resize",
-  "quality",
-  "format",
-]);
-
-const SUPPORTED_RESIZE_MODES = new Set<string>(["cover", "contain", "fill"]);
-
 const ANIMATED_INPUT_FORMATS = new Set<string>(["gif", "webp"]);
 
 const ANIMATED_OUTPUT_FORMATS = new Set<SupportedOutputFormat>(["gif", "webp"]);
-
-const OUTPUT_FORMAT_ALIASES: Record<string, SupportedOutputFormat> = {
-  jpeg: "jpeg",
-  jpg: "jpeg",
-  png: "png",
-  webp: "webp",
-  avif: "avif",
-  gif: "gif",
-  tiff: "tiff",
-  tif: "tiff",
-};
 
 const FORMAT_TO_CONTENT_TYPE: Record<SupportedOutputFormat, string> = {
   jpeg: "image/jpeg",
@@ -98,185 +59,6 @@ const FORMAT_TO_CONTENT_TYPE: Record<SupportedOutputFormat, string> = {
   gif: "image/gif",
   tiff: "image/tiff",
 };
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function parseDimension(
-  value: unknown,
-  field: "width" | "height",
-): number | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new ImageRenderError(
-      400,
-      "InvalidDimensions",
-      `Invalid image ${field}: expected a positive integer`,
-    );
-  }
-  return Math.min(
-    Math.max(value, IMAGE_SIZE_LIMITS.min),
-    IMAGE_SIZE_LIMITS.max,
-  );
-}
-
-function parseQuality(value: unknown): number | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < IMAGE_QUALITY_LIMITS.min ||
-    value > IMAGE_QUALITY_LIMITS.max
-  ) {
-    throw new ImageRenderError(
-      400,
-      "InvalidQuality",
-      `Invalid image quality: expected an integer between ${IMAGE_QUALITY_LIMITS.min} and ${IMAGE_QUALITY_LIMITS.max}`,
-    );
-  }
-  return value;
-}
-
-function parseResizeMode(value: unknown): SupportedResizeMode {
-  if (value === undefined || value === null || value === "") {
-    return "cover";
-  }
-  if (typeof value !== "string" || !SUPPORTED_RESIZE_MODES.has(value)) {
-    throw new ImageRenderError(
-      400,
-      "UnsupportedResizeMode",
-      `Unsupported resize mode: ${String(value)}`,
-    );
-  }
-  return value as SupportedResizeMode;
-}
-
-function parseFormat(value: unknown): RequestedImageFormat | undefined {
-  if (value === undefined || value === null || value === "") {
-    return undefined;
-  }
-  if (typeof value !== "string") {
-    throw new ImageRenderError(
-      400,
-      "UnsupportedImageFormat",
-      `Unsupported image format: ${String(value)}`,
-    );
-  }
-  const normalized = value.trim().toLowerCase();
-  if (normalized === "origin") {
-    return "origin";
-  }
-  const mapped = OUTPUT_FORMAT_ALIASES[normalized];
-  if (!mapped) {
-    throw new ImageRenderError(
-      400,
-      "UnsupportedImageFormat",
-      `Unsupported image format: ${value}`,
-    );
-  }
-  return mapped;
-}
-
-function parseImageRenderRequest(payload: unknown): ImageRenderRequest {
-  if (!isPlainRecord(payload)) {
-    throw new ImageRenderError(
-      400,
-      "InvalidRequest",
-      "Image render payload must be a JSON object",
-    );
-  }
-
-  const unknownRequestKeys = Object.keys(payload).filter(
-    (key) => !ALLOWED_REQUEST_KEYS.has(key),
-  );
-  if (unknownRequestKeys.length > 0) {
-    throw new ImageRenderError(
-      400,
-      "UnsupportedOption",
-      `Unsupported image render parameter(s): ${unknownRequestKeys.join(", ")}`,
-    );
-  }
-
-  const sourceUrlRaw = payload.sourceUrl;
-  if (typeof sourceUrlRaw !== "string" || !sourceUrlRaw.trim()) {
-    throw new ImageRenderError(
-      400,
-      "InvalidSourceUrl",
-      "sourceUrl is required",
-    );
-  }
-  let parsedSourceUrl: URL;
-  try {
-    parsedSourceUrl = new URL(sourceUrlRaw);
-  } catch {
-    throw new ImageRenderError(
-      400,
-      "InvalidSourceUrl",
-      "sourceUrl must be a valid URL",
-    );
-  }
-  if (
-    parsedSourceUrl.protocol !== "http:" &&
-    parsedSourceUrl.protocol !== "https:"
-  ) {
-    throw new ImageRenderError(
-      400,
-      "InvalidSourceUrl",
-      "sourceUrl must use http or https",
-    );
-  }
-
-  const rawTransform = payload.transform ?? {};
-  if (!isPlainRecord(rawTransform)) {
-    throw new ImageRenderError(
-      400,
-      "InvalidTransform",
-      "transform must be an object",
-    );
-  }
-  const unknownTransformKeys = Object.keys(rawTransform).filter(
-    (key) => !ALLOWED_TRANSFORM_KEYS.has(key),
-  );
-  if (unknownTransformKeys.length > 0) {
-    throw new ImageRenderError(
-      400,
-      "UnsupportedTransformOption",
-      `Unsupported image transform option(s): ${unknownTransformKeys.join(", ")}`,
-    );
-  }
-
-  const optionalString = (value: unknown, name: string): string | undefined => {
-    if (value === undefined || value === null) return undefined;
-    if (typeof value !== "string") {
-      throw new ImageRenderError(
-        400,
-        "InvalidRequest",
-        `${name} must be a string`,
-      );
-    }
-    const trimmed = value.trim();
-    return trimmed || undefined;
-  };
-
-  return {
-    sourceUrl: parsedSourceUrl.toString(),
-    sourceETag: optionalString(payload.sourceETag, "sourceETag"),
-    sourceLastModified: optionalString(
-      payload.sourceLastModified,
-      "sourceLastModified",
-    ),
-    accept: optionalString(payload.accept, "accept"),
-    ifNoneMatch: optionalString(payload.ifNoneMatch, "ifNoneMatch"),
-    transform: {
-      width: parseDimension(rawTransform.width, "width"),
-      height: parseDimension(rawTransform.height, "height"),
-      resize: parseResizeMode(rawTransform.resize),
-      quality: parseQuality(rawTransform.quality),
-      format: parseFormat(rawTransform.format),
-    },
-  };
-}
 
 function acceptsWebp(acceptHeader: string | undefined): boolean {
   if (!acceptHeader) return false;
@@ -526,142 +308,89 @@ export class ImageRenderLogic extends Logic<
       deps.maxAnimatedTotalPixels ?? MAX_ANIMATED_TOTAL_PIXELS;
   }
 
+  /** The image worker takes a Promise. */
   async render(
     payload: unknown,
     options: { signal?: AbortSignal } = {},
   ): Promise<ImageRenderResult> {
-    const request = parseImageRenderRequest(payload);
-    const canNegotiateWebp = request.transform.format === undefined;
-    const autoWebp = canNegotiateWebp && acceptsWebp(request.accept);
-    const vary = canNegotiateWebp ? "Accept" : undefined;
-
-    if (request.sourceETag) {
-      const precomputedETag = computeRenditionETag({
-        sourceETag: request.sourceETag,
-        transform: request.transform,
-        autoWebp,
-      });
-      if (ifNoneMatchMatches(request.ifNoneMatch, precomputedETag)) {
-        return {
-          kind: "not-modified",
-          etag: precomputedETag,
-          vary,
-          lastModified: request.sourceLastModified,
-        };
-      }
-    }
-
-    let source;
     try {
-      source = await this.deps.source.fetchSourceImage({
-        sourceUrl: request.sourceUrl,
-        maxBytes: this.maxSourceBytes,
-        timeoutMs: this.sourceFetchTimeoutMs,
-        signal: options.signal,
-      });
+      return await runBoundaryEffect(this.renderEffect(payload), options);
     } catch (error) {
-      if (error instanceof ImageRenderSourceFetchError) {
-        throw new ImageRenderError(error.httpStatus, error.code, error.message);
-      }
-      throw error;
+      if (!(error instanceof RequestCancelledError)) throw error;
+      throw new ImageRenderError(
+        499,
+        "RequestAborted",
+        "Image render request was aborted",
+      );
     }
+  }
 
-    const effectiveSourceETag = request.sourceETag ?? source.etag ?? undefined;
-    const effectiveLastModified =
-      request.sourceLastModified ?? source.lastModified ?? undefined;
+  private renderEffect(
+    payload: unknown,
+  ): Effect.Effect<ImageRenderResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const request = yield* attemptSync(() =>
+        parseImageRenderRequest(payload),
+      );
+      const canNegotiateWebp = request.transform.format === undefined;
+      const autoWebp = canNegotiateWebp && acceptsWebp(request.accept);
+      const vary = canNegotiateWebp ? "Accept" : undefined;
 
-    if (!request.sourceETag && effectiveSourceETag) {
-      const derivedETag = computeRenditionETag({
-        sourceETag: effectiveSourceETag,
-        transform: request.transform,
-        autoWebp,
-      });
-      if (ifNoneMatchMatches(request.ifNoneMatch, derivedETag)) {
-        return {
-          kind: "not-modified",
-          etag: derivedETag,
-          vary,
-          lastModified: effectiveLastModified,
-        };
-      }
-    }
-
-    try {
-      const probeImage = sharp(source.bytes, {
-        limitInputPixels: this.maxSrcResolutionPixels,
-      });
-      const metadata = await probeImage.metadata();
-      const frameDimensions = resolveFrameDimensions(metadata);
-
-      if (
-        frameDimensions.width * frameDimensions.height >
-        this.maxSrcResolutionPixels
-      ) {
-        throw new ImageRenderError(
-          422,
-          "SourceResolutionExceeded",
-          `Source image resolution exceeds ${MAX_SRC_RESOLUTION_MEGAPIXELS} MP limit`,
-        );
-      }
-
-      const outputFormat = resolveOutputFormat({
-        requestedFormat: request.transform.format,
-        autoWebp,
-        sourceFormat: metadata.format,
-        hasAlpha: Boolean(metadata.hasAlpha),
-      });
-
-      const sourceFormat = metadata.format?.toLowerCase();
-      const pageCount = metadata.pages ?? 1;
-      const isAnimatedInput =
-        pageCount > 1 &&
-        sourceFormat !== undefined &&
-        ANIMATED_INPUT_FORMATS.has(sourceFormat);
-      const preserveAnimation =
-        isAnimatedInput && ANIMATED_OUTPUT_FORMATS.has(outputFormat);
-
-      if (preserveAnimation) {
-        const totalAnimatedPixels =
-          frameDimensions.width * frameDimensions.height * pageCount;
-        if (totalAnimatedPixels > this.maxAnimatedTotalPixels) {
-          throw new ImageRenderError(
-            422,
-            "SourceResolutionExceeded",
-            `Animated image total resolution exceeds ${MAX_ANIMATED_TOTAL_MEGAPIXELS} MP limit across frames`,
-          );
+      if (request.sourceETag) {
+        const precomputedETag = computeRenditionETag({
+          sourceETag: request.sourceETag,
+          transform: request.transform,
+          autoWebp,
+        });
+        if (ifNoneMatchMatches(request.ifNoneMatch, precomputedETag)) {
+          return {
+            kind: "not-modified",
+            etag: precomputedETag,
+            vary,
+            lastModified: request.sourceLastModified,
+          };
         }
       }
 
-      // When the output preserves animation, use raw frame dimensions
-      // and skip EXIF auto-orientation. Single-frame output uses .rotate().
-      const { width: sourceWidth, height: sourceHeight } = preserveAnimation
-        ? frameDimensions
-        : resolveOrientedDimensions(metadata);
+      const source = yield* this.deps.source
+        .fetchSourceImage({
+          sourceUrl: request.sourceUrl,
+          maxBytes: this.maxSourceBytes,
+          timeoutMs: this.sourceFetchTimeoutMs,
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new ImageRenderError(error.httpStatus, error.code, error.message),
+          ),
+        );
 
-      const image = preserveAnimation
-        ? sharp(source.bytes, {
-            animated: true,
-            limitInputPixels: this.maxAnimatedTotalPixels,
-          })
-        : probeImage;
+      const effectiveSourceETag =
+        request.sourceETag ?? source.etag ?? undefined;
+      const effectiveLastModified =
+        request.sourceLastModified ?? source.lastModified ?? undefined;
 
-      let pipeline = preserveAnimation ? image : image.rotate();
-      const resizeOptions = buildSharpResizeOptions({
-        transform: request.transform,
-        sourceWidth,
-        sourceHeight,
-      });
-      if (resizeOptions) {
-        pipeline = pipeline.resize(resizeOptions);
+      if (!request.sourceETag && effectiveSourceETag) {
+        const derivedETag = computeRenditionETag({
+          sourceETag: effectiveSourceETag,
+          transform: request.transform,
+          autoWebp,
+        });
+        if (ifNoneMatchMatches(request.ifNoneMatch, derivedETag)) {
+          return {
+            kind: "not-modified",
+            etag: derivedETag,
+            vary,
+            lastModified: effectiveLastModified,
+          };
+        }
       }
 
-      pipeline = applyOutputFormat(
-        pipeline,
-        outputFormat,
-        request.transform.quality,
-      );
-
-      const bytes = await pipeline.toBuffer();
+      const { bytes, contentType } = yield* this.transformSource(
+        source,
+        request,
+        autoWebp,
+      ).pipe(Effect.mapError(classifySharpError));
       const etag = effectiveSourceETag
         ? computeRenditionETag({
             sourceETag: effectiveSourceETag,
@@ -682,13 +411,117 @@ export class ImageRenderLogic extends Logic<
       return {
         kind: "rendered",
         bytes,
-        contentType: FORMAT_TO_CONTENT_TYPE[outputFormat],
+        contentType,
         etag,
         vary,
         lastModified: effectiveLastModified,
       };
-    } catch (error) {
-      throw classifySharpError(error);
+    });
+  }
+
+  private transformSource(
+    source: ImageRenderSourceFetchResult,
+    request: ImageRenderRequest,
+    autoWebp: boolean,
+  ): Effect.Effect<{ bytes: Buffer; contentType: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const probeImage = yield* attemptSync(() =>
+        sharp(source.bytes, { limitInputPixels: this.maxSrcResolutionPixels }),
+      );
+      const metadata = yield* attempt(() => probeImage.metadata());
+      const { outputFormat, pipeline } = yield* attemptSync(() =>
+        this.planTransform({ source, request, autoWebp, probeImage, metadata }),
+      );
+      return {
+        bytes: yield* attempt(() => pipeline.toBuffer()),
+        contentType: FORMAT_TO_CONTENT_TYPE[outputFormat],
+      };
+    });
+  }
+
+  private planTransform({
+    autoWebp,
+    metadata,
+    probeImage,
+    request,
+    source,
+  }: {
+    source: ImageRenderSourceFetchResult;
+    request: ImageRenderRequest;
+    autoWebp: boolean;
+    probeImage: Sharp;
+    metadata: Metadata;
+  }): { outputFormat: SupportedOutputFormat; pipeline: Sharp } {
+    const frameDimensions = resolveFrameDimensions(metadata);
+
+    if (
+      frameDimensions.width * frameDimensions.height >
+      this.maxSrcResolutionPixels
+    ) {
+      throw new ImageRenderError(
+        422,
+        "SourceResolutionExceeded",
+        `Source image resolution exceeds ${MAX_SRC_RESOLUTION_MEGAPIXELS} MP limit`,
+      );
     }
+
+    const outputFormat = resolveOutputFormat({
+      requestedFormat: request.transform.format,
+      autoWebp,
+      sourceFormat: metadata.format,
+      hasAlpha: Boolean(metadata.hasAlpha),
+    });
+
+    const sourceFormat = metadata.format?.toLowerCase();
+    const pageCount = metadata.pages ?? 1;
+    const isAnimatedInput =
+      pageCount > 1 &&
+      sourceFormat !== undefined &&
+      ANIMATED_INPUT_FORMATS.has(sourceFormat);
+    const preserveAnimation =
+      isAnimatedInput && ANIMATED_OUTPUT_FORMATS.has(outputFormat);
+
+    if (preserveAnimation) {
+      const totalAnimatedPixels =
+        frameDimensions.width * frameDimensions.height * pageCount;
+      if (totalAnimatedPixels > this.maxAnimatedTotalPixels) {
+        throw new ImageRenderError(
+          422,
+          "SourceResolutionExceeded",
+          `Animated image total resolution exceeds ${MAX_ANIMATED_TOTAL_MEGAPIXELS} MP limit across frames`,
+        );
+      }
+    }
+
+    // When the output preserves animation, use raw frame dimensions
+    // and skip EXIF auto-orientation. Single-frame output uses .rotate().
+    const { width: sourceWidth, height: sourceHeight } = preserveAnimation
+      ? frameDimensions
+      : resolveOrientedDimensions(metadata);
+
+    const image = preserveAnimation
+      ? sharp(source.bytes, {
+          animated: true,
+          limitInputPixels: this.maxAnimatedTotalPixels,
+        })
+      : probeImage;
+
+    let pipeline = preserveAnimation ? image : image.rotate();
+    const resizeOptions = buildSharpResizeOptions({
+      transform: request.transform,
+      sourceWidth,
+      sourceHeight,
+    });
+    if (resizeOptions) {
+      pipeline = pipeline.resize(resizeOptions);
+    }
+
+    pipeline = applyOutputFormat(
+      pipeline,
+      outputFormat,
+      request.transform.quality,
+    );
+
+    return { outputFormat, pipeline };
   }
 }

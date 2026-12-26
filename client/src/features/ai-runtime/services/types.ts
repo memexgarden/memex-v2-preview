@@ -19,6 +19,11 @@ export interface AiRuntimeClientOptions {
   signal?: AbortSignal;
 }
 
+export interface AiRuntimeWriteOptions extends AiRuntimeClientOptions {
+  /** Pins the request to its account, also when another one signs in. */
+  accessToken?: string;
+}
+
 export interface CreateAiRuntimeApiKeyConnectionInput {
   provider: AiRuntimeProvider;
   apiKey: string;
@@ -64,10 +69,11 @@ export type AiRuntimeApprovalDecisionInput = Pick<
 >;
 
 export interface AiRuntimeServiceInterface {
-  resolveTaskSelection(
+  resolveTaskSelectionEffect(
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
-  ): Promise<AiRuntimeTaskSelection>;
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeTaskSelection, unknown>;
   listConnections(
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeConnection[]>;
@@ -88,7 +94,7 @@ export interface AiRuntimeServiceInterface {
   ): Promise<AiRuntimeModel[]>;
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
-    options?: AiRuntimeClientOptions,
+    options?: AiRuntimeWriteOptions,
   ): Promise<AiRuntimeConnection>;
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,
@@ -118,9 +124,10 @@ export interface AiRuntimeServiceInterface {
   ): Promise<void>;
   validateConnection(connectionId: string): Promise<AiRuntimeConnection>;
   deleteConnection(connectionId: string): Promise<void>;
-  getTaskPreference(
+  getTaskPreferenceEffect(
     taskKind: AiRuntimeTaskKind,
-  ): Promise<AiRuntimeTaskPreference | null>;
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeTaskPreference | null, unknown>;
   updateTaskPreference(
     taskKind: AiRuntimeTaskKind,
     input: UpdateAiRuntimeTaskPreferenceInput,

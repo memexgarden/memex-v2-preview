@@ -30,6 +30,7 @@ export interface ActionBarKindleImportCore {
   >;
   /** The user whose Kindle import status was read, so no user is read twice. */
   readonly statusUser: { id: string | null };
+  getSignal: () => AbortSignal;
   getStatusRequest: () => LatestRequest;
   getState: () => DashboardActionBarState;
   setState: (updates: Partial<DashboardActionBarState>) => void;
@@ -38,7 +39,7 @@ export interface ActionBarKindleImportCore {
   };
   executeTask: (
     name: TaskName<DashboardActionBarState>,
-    task: () => Promise<void>,
+    task: () => Effect.Effect<void, unknown>,
   ) => Promise<void>;
 }
 
@@ -122,10 +123,11 @@ export function listenToKindleImportStatus(
   });
 }
 
-async function refreshKindleImportStatus(
+function refreshKindleImportStatus(
   core: StatusRequestCore &
-    Pick<ActionBarKindleImportCore, "deps" | "statusUser">,
-): Promise<void> {
+    Pick<ActionBarKindleImportCore, "deps" | "statusUser" | "getSignal">,
+): void {
+  const signal = core.getSignal();
   const userId = core.deps.globalLogic.state.user?.id;
   if (!userId) {
     return;
@@ -134,52 +136,56 @@ async function refreshKindleImportStatus(
   if (requestSignal.aborted) {
     return;
   }
+  // The answer belongs to this account and to the latest read.
+  const isReplaced = () =>
+    requestSignal.aborted || core.deps.globalLogic.state.user?.id !== userId;
   core.statusUser.id = userId;
   core.setState({
     kindleImportStatusState: "running",
     kindleImportStatusError: null,
   });
 
-  const outcome = await runTask({
+  void runTask({
     name: "kindleImportStatus",
     signal: requestSignal,
     deps: core.deps,
     task: () =>
       Effect.tryPromise({
-        try: async () => {
-          const status = await core.deps.bgModules.kindleImport.getStatus();
-          if (requestSignal.aborted) return;
-          applyKindleImportStatus(core, status);
-        },
+        try: () => core.deps.bgModules.kindleImport.getStatus(),
         catch: (error) => error,
-      }),
-  });
-
-  if (requestSignal.aborted || outcome.kind === "interrupted") {
-    return;
-  }
-
-  if (outcome.kind === "success") {
-    core.setState({
-      kindleImportStatusState: "success",
-      kindleImportStatusError: null,
-    });
-    return;
-  }
-
-  const error =
-    outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-  core.deps.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "Failed to read the Kindle import status",
-      errorClass: "yellow",
-    },
-  });
-  core.setState({
-    kindleImportStatusState: "error",
-    kindleImportStatusError: outcome.message,
+      }).pipe(
+        Effect.flatMap((status) =>
+          Effect.try({
+            try: () => {
+              if (signal.aborted || isReplaced()) return;
+              applyKindleImportStatus(core, status);
+              core.setState({
+                kindleImportStatusState: "success",
+                kindleImportStatusError: null,
+              });
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted || isReplaced()) return;
+            core.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "Failed to read the Kindle import status",
+                errorClass: "yellow",
+              },
+            });
+            core.setState({
+              kindleImportStatusState: "error",
+              kindleImportStatusError:
+                error instanceof Error ? error.message : String(error),
+            });
+          }),
+        ),
+      ),
   });
 }
 
@@ -191,7 +197,10 @@ async function refreshKindleImportStatus(
  */
 export function readKindleImportStateForUser(
   core: StatusRequestCore &
-    Pick<ActionBarKindleImportCore, "deps" | "statusUser" | "getInputs">,
+    Pick<
+      ActionBarKindleImportCore,
+      "deps" | "statusUser" | "getInputs" | "getSignal"
+    >,
 ): void {
   const user = core.deps.globalLogic.state.user;
   if (user == null || user.id === core.statusUser.id) {
@@ -211,7 +220,7 @@ export function readKindleImportStateForUser(
     }),
   });
   if (isKindleImportEnabled) {
-    void refreshKindleImportStatus(core);
+    refreshKindleImportStatus(core);
   }
 }
 
@@ -222,62 +231,82 @@ export function syncKindleImportNow(
     "deps" | "getState" | "setState" | "getInputs" | "executeTask"
   >,
 ): void {
-  if (core.getState().isKindleImportSyncing) {
+  // A request of the earlier account can still run after a switch.
+  const { isKindleImportSyncing, requestKindleImportSyncState } =
+    core.getState();
+  if (isKindleImportSyncing || requestKindleImportSyncState === "running") {
     return;
   }
 
   core.setState({ isKindleImportSyncing: true });
-  void core.executeTask("requestKindleImportSync", async () => {
-    try {
-      await core.getInputs().uiCapabilities.kindleImport.forceSync({
-        bgModules: core.deps.bgModules,
-        bridgeService: core.deps.services.kindleImportBridge,
-        marketplaceDomain:
-          core.getState().kindleImportMarketplaceDomain ?? undefined,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's Kindle sync is logged also after the action bar closes.
-      core.deps.services.logger.error("Failed to sync Kindle import", {
-        error,
-      });
-      core.setState({ isKindleImportSyncing: false });
-      throw error;
-    }
-  });
+  const userId = core.deps.globalLogic.state.user?.id;
+  void core.executeTask("requestKindleImportSync", () =>
+    Effect.tryPromise({
+      try: () =>
+        core.getInputs().uiCapabilities.kindleImport.forceSync({
+          bgModules: core.deps.bgModules,
+          bridgeService: core.deps.services.kindleImportBridge,
+          marketplaceDomain:
+            core.getState().kindleImportMarketplaceDomain ?? undefined,
+        }),
+      catch: (error) => {
+        core.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "kindle-import:manual-sync",
+            errorClass: "yellow",
+          },
+        });
+        core.deps.services.logger.error("Failed to sync Kindle import", {
+          error,
+        });
+        // The flag stays set over a close, so a reopened action bar needs this too.
+        if (core.deps.globalLogic.state.user?.id === userId)
+          core.setState({ isKindleImportSyncing: false });
+        return error;
+      },
+    }).pipe(Effect.uninterruptible),
+  );
 }
 
 /**
  * Starts the Amazon login of the Kindle import in the extension. A failure
- * goes to `showStartError` and fails the `kindleImportStart` task.
+ * goes to `showStartError` and fails the `kindleImportStart` task. The
+ * capability reports it.
  */
 export function startKindleImportLoginFlow(
   core: Pick<
     ActionBarKindleImportCore,
-    "deps" | "getState" | "getInputs" | "executeTask"
+    "deps" | "getState" | "getInputs" | "getSignal" | "executeTask"
   >,
   showStartError: (message: string) => void,
 ): Promise<void> {
-  return core.executeTask("kindleImportStart", async () => {
-    const { uiCapabilities } = core.getInputs();
-    try {
-      await uiCapabilities.kindleImport.startLoginFlow({
-        bgModules: core.deps.bgModules,
-        bridgeService: core.deps.services.kindleImportBridge,
-        marketplaceDomain:
-          core.getState().kindleImportMarketplaceDomain ?? undefined,
-        syncsPerDay: uiCapabilities.kindleImport.defaultSyncsPerDay,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's Kindle login start is logged also after the action bar closes.
-      core.deps.services.logger.error("Failed to start Kindle login flow", {
-        error,
-      });
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Kindle import could not be started";
-      showStartError(message);
-      throw new Error(message, { cause: error });
-    }
-  });
+  const signal = core.getSignal();
+  const userId = core.deps.globalLogic.state.user?.id;
+  const { uiCapabilities } = core.getInputs();
+  return core.executeTask("kindleImportStart", () =>
+    Effect.tryPromise({
+      try: () =>
+        uiCapabilities.kindleImport.startLoginFlow({
+          bgModules: core.deps.bgModules,
+          bridgeService: core.deps.services.kindleImportBridge,
+          marketplaceDomain:
+            core.getState().kindleImportMarketplaceDomain ?? undefined,
+          syncsPerDay: uiCapabilities.kindleImport.defaultSyncsPerDay,
+        }),
+      catch: (error) => {
+        core.deps.services.logger.error("Failed to start Kindle login flow", {
+          error,
+        });
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Kindle import could not be started";
+        if (!signal.aborted && core.deps.globalLogic.state.user?.id === userId)
+          showStartError(message);
+        return new Error(message, { cause: error });
+      },
+    }).pipe(Effect.uninterruptible),
+  );
 }

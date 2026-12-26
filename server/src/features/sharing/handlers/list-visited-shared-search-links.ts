@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   ListVisitedSharedSearchLinksInput,
   ListVisitedSharedSearchLinksOutput,
@@ -9,6 +10,7 @@ import type {
 
 export const listVisitedSharedSearchLinksOptions: FunctionHandlerOptions = {
   requiresAuth: true,
+  cancelOnDisconnect: true,
 };
 
 export async function listVisitedSharedSearchLinks(
@@ -16,5 +18,8 @@ export async function listVisitedSharedSearchLinks(
   deps: FunctionHandlerDeps,
 ): Promise<ListVisitedSharedSearchLinksOutput> {
   const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.listVisitedSharedSearchLinks(input);
+  return runHandlerEffect(
+    sharing.listVisitedSharedSearchLinks(input),
+    deps.request,
+  );
 }

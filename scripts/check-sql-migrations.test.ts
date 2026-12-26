@@ -112,6 +112,24 @@ test("passes two new migrations that create and then alter one table", (context)
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("fails a new migration that sorts before the newest one of the base", (context) => {
+  const repo = repository(context);
+  write(repo, {
+    [`${DIR}/20200101000000_early.sql`]: "select 1;\n",
+    [`${DIR}/20261218080000_between.sql`]: "select 1;\n",
+    [`${DIR}/20261219000000_after.sql`]: "select 3;\n",
+  });
+  const result = check(repo);
+  assert.equal(result.status, 1);
+  assert.deepEqual(
+    result.stderr.split("\n").filter((line) => line.startsWith("  ")),
+    ["20200101000000_early", "20261218080000_between"].map(
+      (name) =>
+        `  ${DIR}/${name}.sql is new but sorts before 20261218090000_create_notes.sql. Give it a later timestamp.`,
+    ),
+  );
+});
+
 test("fails each deletion, move, rename and edit, also of a comment, staged or not", (context) => {
   const repo = repository(context, {
     [BASELINE]: REAL_BASELINE,

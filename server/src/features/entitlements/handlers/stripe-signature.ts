@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+
 export const DEFAULT_STRIPE_SIGNATURE_TOLERANCE_SECONDS = 300;
 
 const STRICT_INTEGER_PATTERN = /^\d+$/;
@@ -57,80 +59,92 @@ function hexToBytes(hex: string): Uint8Array<ArrayBuffer> | null {
   return bytes;
 }
 
-export async function computeStripeSignature(params: {
+function importSigningKey(
+  secret: string,
+  usage: "sign" | "verify",
+): Effect.Effect<CryptoKey, unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        [usage],
+      ),
+    catch: (error) => error,
+  });
+}
+
+export function computeStripeSignature(params: {
   secret: string;
   timestamp: string;
   rawBody: string;
-}): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(params.secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    encoder.encode(`${params.timestamp}.${params.rawBody}`),
-  );
-  return bytesToHex(new Uint8Array(signature));
+}): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const key = yield* importSigningKey(params.secret, "sign");
+    const signature = yield* Effect.tryPromise({
+      try: () =>
+        crypto.subtle.sign(
+          "HMAC",
+          key,
+          new TextEncoder().encode(`${params.timestamp}.${params.rawBody}`),
+        ),
+      catch: (error) => error,
+    });
+    return bytesToHex(new Uint8Array(signature));
+  });
 }
 
-export async function verifyStripeSignature(params: {
+export function verifyStripeSignature(params: {
   rawBody: string;
   signatureHeader: string;
   webhookSecret: string;
   toleranceSeconds?: number;
   nowSeconds?: number;
-}): Promise<boolean> {
-  const timestampRaw = getStripeSignatureTimestamp(params.signatureHeader);
-  const signatures = getStripeSignatureValues(params.signatureHeader);
-  if (!timestampRaw || signatures.length === 0) {
-    return false;
-  }
-
-  const timestampSeconds = parseStripeSignatureTimestampSeconds(timestampRaw);
-  const toleranceSeconds =
-    params.toleranceSeconds ?? DEFAULT_STRIPE_SIGNATURE_TOLERANCE_SECONDS;
-  const nowSeconds = params.nowSeconds ?? Math.floor(Date.now() / 1000);
-  if (
-    timestampSeconds === null ||
-    !Number.isFinite(toleranceSeconds) ||
-    toleranceSeconds < 0 ||
-    !Number.isFinite(nowSeconds) ||
-    Math.abs(nowSeconds - timestampSeconds) > toleranceSeconds
-  ) {
-    return false;
-  }
-
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(params.webhookSecret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["verify"],
-  );
-  const signedPayload = encoder.encode(`${timestampRaw}.${params.rawBody}`);
-
-  let matched = false;
-  for (const signature of signatures) {
-    const signatureBytes = hexToBytes(signature);
-    if (!signatureBytes) {
-      continue;
+}): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const timestampRaw = getStripeSignatureTimestamp(params.signatureHeader);
+    const signatures = getStripeSignatureValues(params.signatureHeader);
+    if (!timestampRaw || signatures.length === 0) {
+      return false;
     }
-    const valid = await crypto.subtle.verify(
-      "HMAC",
-      key,
-      signatureBytes,
-      signedPayload,
+
+    const timestampSeconds = parseStripeSignatureTimestampSeconds(timestampRaw);
+    const toleranceSeconds =
+      params.toleranceSeconds ?? DEFAULT_STRIPE_SIGNATURE_TOLERANCE_SECONDS;
+    const nowSeconds = params.nowSeconds ?? Math.floor(Date.now() / 1000);
+    if (
+      timestampSeconds === null ||
+      !Number.isFinite(toleranceSeconds) ||
+      toleranceSeconds < 0 ||
+      !Number.isFinite(nowSeconds) ||
+      Math.abs(nowSeconds - timestampSeconds) > toleranceSeconds
+    ) {
+      return false;
+    }
+
+    const key = yield* importSigningKey(params.webhookSecret, "verify");
+    const signedPayload = new TextEncoder().encode(
+      `${timestampRaw}.${params.rawBody}`,
     );
-    if (valid) {
-      matched = true;
-    }
-  }
 
-  return matched;
+    let matched = false;
+    for (const signature of signatures) {
+      const signatureBytes = hexToBytes(signature);
+      if (!signatureBytes) {
+        continue;
+      }
+      const valid = yield* Effect.tryPromise({
+        try: () =>
+          crypto.subtle.verify("HMAC", key, signatureBytes, signedPayload),
+        catch: (error) => error,
+      });
+      if (valid) {
+        matched = true;
+      }
+    }
+
+    return matched;
+  });
 }

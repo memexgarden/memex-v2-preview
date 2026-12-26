@@ -1,20 +1,26 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, onTestFinished, vi } from "vitest";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
+import { UsersStorage } from "@app/common/features/users/storage/users-storage";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
+import { InstanceAuthError } from "~/features/auth/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import type { TestBackend } from "~/features/core/tests/api";
+import { FeatureFlagsLogic } from "~/features/feature-flags/logic/feature-flags-logic";
+import type { FeatureFlagOperations } from "~/features/feature-flags/types";
 import type { SelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
 import { createPublicGatewayRuntime } from "~/features/self-hosting/runtime/public-gateway-runtime";
+import { McpServerStorage } from "../storage/mcp-server-storage";
 import { McpServerLogic } from "../utils/mcp-server";
 import { fetchPublicGatewayRequest } from "memex-edge-router/worker";
 // @ts-expect-error Cloudflare worker entrypoint is plain ESM JS without declaration files.
 import webStaticAssetsWorker from "memex-web-static-assets/worker";
-import { InMemoryMcpOAuthStorage } from "./test-oauth-linking-storage";
 
 export const HOSTED_ORIGIN = "https://memex.garden";
 export const SELF_HOSTED_ORIGIN = "https://memex.example.com";
 const FUNCTIONS_INTERNAL_ORIGIN = "http://always-on-functions.internal";
-export const TEST_USER_ID = "user-11111111-1111-4111-8111-111111111111";
 export const VALID_SESSION_TOKEN = "valid-memex-session-jwt";
 
 export function createPkcePair(
@@ -29,34 +35,41 @@ export function createPkcePair(
   return { verifier, challenge };
 }
 
-function createMcpDeps(params: {
-  request: Request;
-  storage: InMemoryMcpOAuthStorage;
-  validSessionTokens?: Map<string, string>;
-}): FunctionHandlerDeps {
-  const validSessionTokens =
-    params.validSessionTokens ??
-    new Map<string, string>([[VALID_SESSION_TOKEN, TEST_USER_ID]]);
-
+export function createMcpStorage(db: TestBackend["serviceClient"]) {
   return {
-    request: params.request,
-    storage: {
-      mcpServer: params.storage,
-      user: {
-        getUserSettings: async () => null,
-        findUserIdByApiKey: async () => null,
-      },
-    },
+    mcpServer: new McpServerStorage({ db }),
+    user: new UsersStorage({ storage: db as unknown as CommonDataClient }),
+  };
+}
+
+type HarnessOptions = {
+  /** The database of the requests. Discovery needs none. */
+  db?: TestBackend["serviceClient"];
+  /** The user of each session token that the auth service accepts. */
+  sessions?: Map<string, string>;
+};
+
+function createMcpDeps({
+  request,
+  db,
+  sessions = new Map(),
+}: HarnessOptions & { request: Request }): FunctionHandlerDeps {
+  return {
+    request,
+    storage: db ? createMcpStorage(db) : {},
     services: {
       authAdmin: {
         getUserForAccessToken: async (token: string) => {
-          const userId = validSessionTokens.get(token);
+          const userId = sessions.get(token);
           return userId
             ? { user: { id: userId }, error: null }
-            : { user: null, error: new Error("Invalid session") };
+            : {
+                user: null,
+                error: new InstanceAuthError("Invalid session", 401),
+              };
         },
         verifyAccessTokenClaims: async (token: string) => {
-          const userId = validSessionTokens.get(token);
+          const userId = sessions.get(token);
           return userId
             ? { userId, claims: { sub: userId }, error: null }
             : {
@@ -69,6 +82,11 @@ function createMcpDeps(params: {
     },
     mcpRuntimeWorkflow: {
       chargeUsageBalance: async () => undefined,
+      isFeatureEnabledForUser: ((deps, userId, flagId) =>
+        new FeatureFlagsLogic(deps).isFeatureEnabledForUser(
+          userId,
+          flagId,
+        )) satisfies FeatureFlagOperations["isFeatureEnabledForUser"],
     },
   } as unknown as FunctionHandlerDeps;
 }
@@ -152,15 +170,29 @@ function createSelfHostedGatewayConfig(
   } as unknown as SelfHostedServerConfig;
 }
 
-export function createTestHarness(
-  storage = new InMemoryMcpOAuthStorage(),
-  validSessionTokens?: Map<string, string>,
+// Clients have no user, so the removal of the test users leaves them behind.
+function deleteClientAfterTest(
+  db: TestBackend["serviceClient"],
+  clientId: string,
 ) {
+  onTestFinished(async () => {
+    const { error } = await db
+      .from("mcp_oauth_clients")
+      .delete()
+      .eq("client_id", clientId);
+    if (error) throw error;
+  });
+}
+
+export function createTestHarness(options: HarnessOptions = {}) {
   const dispatchMcpServer = async (request: Request): Promise<Response> => {
-    const logic = new McpServerLogic(
-      createMcpDeps({ request, storage, validSessionTokens }),
-    );
-    return logic.execute(undefined);
+    const logic = new McpServerLogic(createMcpDeps({ ...options, request }));
+    const response = await runHandlerEffect(logic.execute(undefined), request);
+    if (options.db && request.url.endsWith("/oauth/register") && response.ok) {
+      const { client_id } = await response.clone().json();
+      deleteClientAfterTest(options.db, client_id);
+    }
+    return response;
   };
 
   const dispatchHostedGateway = async (
@@ -286,7 +318,6 @@ export function createTestHarness(
   };
 
   return {
-    storage,
     dispatchMcpServer,
     dispatchHostedGateway,
     dispatchSelfHostedGateway,

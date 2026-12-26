@@ -8,17 +8,23 @@ import {
   summarizeRuntimeConnections,
 } from "./ai-provider-connection-summaries";
 import { joinRemoteSettings } from "./joined-settings";
+import {
+  keepNewerSave,
+  type SettingsSave,
+} from "@/features/core/utils/latest-settings-save";
 import type { Deps } from "../logic/settings-background-logic";
 
 export function loadFreshSettings({
   userId,
   deps,
   checkAccount,
+  getLatestSave,
   publish,
 }: {
   userId: string;
   deps: Pick<Deps, "services" | "storage" | "getCachedCurrentUser">;
   checkAccount: Effect.Effect<void, unknown>;
+  getLatestSave(): SettingsSave | undefined;
   publish(settings: UserSettings): Effect.Effect<void, unknown>;
 }) {
   const cached = Effect.gen(function* () {
@@ -27,14 +33,20 @@ export function loadFreshSettings({
     return user?.id === userId ? user.settings : undefined;
   });
   const apply = (
-    settings: UserSettings,
+    readSettings: UserSettings,
     runtimeConnections: AiProviderConnectionSummary[],
+    saveAtStart: SettingsSave | undefined,
   ) =>
     Effect.gen(function* () {
       const cachedSettings = yield* cached;
       yield* checkAccount;
       const merged = joinRemoteSettings({
-        settings,
+        settings: keepNewerSave({
+          userId,
+          settings: readSettings,
+          saveAtStart,
+          latestSave: getLatestSave(),
+        }),
         cachedSettings,
         runtimeConnections,
       });
@@ -44,6 +56,7 @@ export function loadFreshSettings({
     });
 
   return Effect.gen(function* () {
+    const saveAtStart = getLatestSave();
     const cachedSettings = yield* cached;
     const aiRuntime = deps.services.aiRuntime;
     if (!aiRuntime)
@@ -58,6 +71,7 @@ export function loadFreshSettings({
         yield* apply(
           sanitizeUserSettingsForProfileCache(cachedSettings),
           runtimeConnections,
+          saveAtStart,
         );
       }
       return runtimeConnections;
@@ -74,7 +88,9 @@ export function loadFreshSettings({
         ),
         Effect.result(connections),
         Effect.result(
-          cacheRead(() => deps.storage.user.getCurrentUserSettings(userId)),
+          cacheRead((signal) =>
+            deps.storage.user.getCurrentUserSettings(userId, { signal }),
+          ),
         ),
       ],
       { concurrency: "unbounded" },
@@ -102,6 +118,10 @@ export function loadFreshSettings({
       connectionsResult.success,
     );
     const hideScrollbars = account.success.hideScrollbars;
-    return yield* apply({ ...settings, hideScrollbars }, runtimeConnections);
+    return yield* apply(
+      { ...settings, hideScrollbars },
+      runtimeConnections,
+      saveAtStart,
+    );
   });
 }

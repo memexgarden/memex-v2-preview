@@ -1,9 +1,14 @@
 # Automated release pipeline
 
-Every merge into `main` runs `.github/workflows/release.yml`, which calls
-`release-pipeline.yml`. It ships only the targets whose inputs changed since
-their last successful release. The merged pull request is the approval: no
-release step waits for a person.
+GitHub schedules `.github/workflows/release.yml` every six hours at
+00:23, 06:23, 12:23 and 18:23 UTC.
+It calls `release-pipeline.yml` on the latest commit on `main` so several merges
+can share one deployment. Only targets whose inputs changed since their last
+successful release ship. Merging the pull request approves the release.
+
+For an urgent release, run `gh workflow run release.yml --ref main`.
+By default this releases the tip of `main`. Add `-f sha=<commit>` to select
+a specific merged commit.
 
 Mobile releases and the local mobile review are in
 [Mobile release pipeline](release-pipeline-mobile.md).
@@ -22,7 +27,7 @@ Mobile releases and the local mobile review are in
 2. **Ledger** (`scripts/deploy/release/ledger.mjs`). The live state of each
    target is a GitHub Deployment in environment `release/<targetId>` with the
    payload `{ "hash", "sha" }`. A target is recorded only after it ships, so a
-   failed release is retried by the next merge.
+   failed target remains eligible for the next scheduled or manual run.
 3. **Plan** (`scripts/deploy/release/plan.mjs`). Compares the hashes with the
    ledger and schedules every target whose hash changed. When
    `mobile-native-<platform>` ships, `mobile-ota-<platform>` is dropped,
@@ -111,7 +116,6 @@ Secrets go in the Actions secrets of the product repository.
 | --------------------------------------------------------------------------------- | ----------------------------- |
 | `MEMEX_OPS_DISPATCH_TOKEN`                                                        | Start and watch backend runs  |
 | `EXPO_TOKEN`                                                                      | Mobile                        |
-| `E2E_OPENROUTER_API_KEY`                                                          | Release build check           |
 | iOS and Android signing and store secrets                                         | See the mobile document       |
 | `CHROME_WEB_STORE_CLIENT_ID`, `_CLIENT_SECRET`, `_REFRESH_TOKEN`, `_EXTENSION_ID` | Extension                     |
 | `OBSIDIAN_RELEASE_REPO_PUSH_TOKEN`                                                | Obsidian                      |

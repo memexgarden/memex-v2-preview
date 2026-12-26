@@ -19,13 +19,12 @@ import {
   root,
 } from "./agent-review-constants.ts";
 import { readLocalState, type LocalState } from "./agent-review-local-state.ts";
+import { Refusal } from "./agent-review-maintainer.ts";
 import type {
   EarlierReview,
   Range,
   ReviewEvent,
 } from "./agent-review-types.ts";
-
-export class Refusal extends Error {}
 
 const WORKFLOW_FILE = ".github/workflows/agent-review.yml";
 const MODEL_VARIABLES = [

@@ -42,7 +42,6 @@ export function setupSharedServices(deps: SharedServicesDeps): SharedServices {
     },
     nativeAuthBridge: new NativeAuthBridgeService({
       getWindow: () => (typeof window === "undefined" ? undefined : window),
-      setTimeout: (callback, timeout) => window.setTimeout(callback, timeout),
     }),
     localStorage: new LocalStorageStorage({
       storage: deps.webExtAPIs.storage.local,

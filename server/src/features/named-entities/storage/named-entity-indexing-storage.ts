@@ -1,9 +1,14 @@
+import { Effect } from "effect";
 import type {
   Database,
   Json,
 } from "@app/common/features/core/database/database.types";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import {
+  READ_PAGE_SIZE,
+  readAllRowsEffect,
+} from "../../core/storage/backend-read-query";
 import type {
   ContentEntityRecord,
   SearchChunkRecord,
@@ -23,6 +28,13 @@ type StagedMentionInsert =
   Database["public"]["Tables"]["named_entity_staged_mentions"]["Insert"];
 
 const STAGED_MENTIONS_PAGE_SIZE = 1000;
+const UNFINISHED_JOBS_PAGE_SIZE = 1000;
+const UNFINISHED_JOB_STATUSES = [
+  "pending_extraction",
+  "extracting",
+  "pending_resolution",
+  "resolving",
+];
 
 export class NamedEntityIndexingStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
@@ -58,22 +70,34 @@ export class NamedEntityIndexingStorage {
     }
   }
 
-  async loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]> {
-    const { data, error } = await this.deps.db
-      .from("content_search_chunks")
-      .select("id, chunk_type, ordinal, text:chunk_text, metadata")
-      .eq("content_entity_id", entityId)
-      .order("ordinal", { ascending: true });
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      chunkType: row.chunk_type,
-      ordinal: row.ordinal,
-      text: requireSearchChunkText(row),
-      metadata: row.metadata,
-    }));
+  loadSearchChunks(
+    entityId: string,
+  ): Effect.Effect<SearchChunkRecord[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
+        this.deps.db
+          .from("content_search_chunks")
+          .select("id, chunk_type, ordinal, text:chunk_text, metadata")
+          .eq("content_entity_id", entityId)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return yield* Effect.try({
+        try: () =>
+          rows
+            .toSorted((left, right) => left.ordinal - right.ordinal)
+            .map((row) => ({
+              id: row.id,
+              chunkType: row.chunk_type,
+              ordinal: row.ordinal,
+              text: requireSearchChunkText(row),
+              metadata: row.metadata,
+            })),
+        catch: (error) => error,
+      });
+    });
   }
 
   async hasExtractionBatchJobs(parentJobId: string): Promise<boolean> {
@@ -109,17 +133,91 @@ export class NamedEntityIndexingStorage {
     }
   }
 
-  async updateIndexingJob(
+  loadUnfinishedIndexingJob(
+    jobId: string,
+  ): Effect.Effect<NamedEntityIndexingJob | null, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const { data, error } = await this.deps.db
+          .from("named_entity_indexing_jobs")
+          .select(
+            "id, entity_id, user_id, indexing_generation_id, status, attempts, max_attempts",
+          )
+          .eq("id", jobId)
+          .in("status", UNFINISHED_JOB_STATUSES)
+          .abortSignal(signal)
+          .maybeSingle();
+        if (error) {
+          throw error;
+        }
+        return data
+          ? {
+              id: data.id,
+              entityId: data.entity_id,
+              userId: data.user_id,
+              indexingGenerationId: data.indexing_generation_id,
+              status: data.status,
+              attempts: data.attempts,
+              maxAttempts: data.max_attempts,
+            }
+          : null;
+      },
+      catch: (error) => error,
+    });
+  }
+
+  listUnfinishedIndexingJobIds(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const ids: string[] = [];
+        for (;;) {
+          let query = this.deps.db
+            .from("named_entity_indexing_jobs")
+            .select("id")
+            .in("status", UNFINISHED_JOB_STATUSES)
+            .gte("updated_at", params.updatedSince)
+            .order("id", { ascending: true })
+            .limit(UNFINISHED_JOBS_PAGE_SIZE);
+          const afterId = ids.at(-1);
+          if (afterId !== undefined) {
+            query = query.gt("id", afterId);
+          }
+          const { data, error } = await query.abortSignal(signal);
+          if (error) {
+            throw error;
+          }
+          // The server can cap a page below the requested limit.
+          if (!data?.length) {
+            return ids;
+          }
+          ids.push(...data.map((row) => row.id));
+        }
+      },
+      catch: (error) => error,
+    });
+  }
+
+  updateUnfinishedIndexingJob(
     jobId: string,
     update: NamedEntityIndexingJobUpdate,
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("named_entity_indexing_jobs")
-      .update(update)
-      .eq("id", jobId);
-    if (error) {
-      throw error;
-    }
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.tryPromise({
+      try: async () => {
+        const { data, error } = await this.deps.db
+          .from("named_entity_indexing_jobs")
+          .update(update)
+          .eq("id", jobId)
+          .in("status", UNFINISHED_JOB_STATUSES)
+          .select("id");
+        if (error) {
+          throw error;
+        }
+        return (data?.length ?? 0) > 0;
+      },
+      catch: (error) => error,
+    });
   }
 
   async updateExtractionBatchJob(
@@ -167,118 +265,31 @@ export class NamedEntityIndexingStorage {
     }
   }
 
-  async loadPendingExtractionBatches(
+  loadUnfinishedExtractionBatches(
     parentJobId: string,
-  ): Promise<ExtractionBatchJob[]> {
-    const now = new Date().toISOString();
-    const { data, error } = await this.deps.db
-      .from("named_entity_extraction_batch_jobs")
-      .select("id, batch_index, units, attempts, max_attempts")
-      .eq("parent_job_id", parentJobId)
-      .eq("status", "pending")
-      .or(`next_retry_at.is.null,next_retry_at.lte.${now}`)
-      .order("batch_index", { ascending: true });
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      batchIndex: row.batch_index,
-      units: row.units,
-      attempts: row.attempts,
-      maxAttempts: row.max_attempts,
-    }));
-  }
-
-  async loadNextPendingExtractionBatchRetryAt(
-    parentJobId: string,
-    { nullsFirst = true }: { nullsFirst?: boolean } = {},
-  ): Promise<string | null> {
-    const { data, error } = await this.deps.db
-      .from("named_entity_extraction_batch_jobs")
-      .select("next_retry_at")
-      .eq("parent_job_id", parentJobId)
-      .eq("status", "pending")
-      .order("next_retry_at", { ascending: true, nullsFirst })
-      .limit(1)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data?.next_retry_at ?? null;
-  }
-
-  async resetRunningExtractionBatches(parentJobId: string): Promise<void> {
-    const { error } = await this.deps.db
-      .from("named_entity_extraction_batch_jobs")
-      .update({
-        status: "pending",
-        last_error: "Recovered stale running batch after parent reclaim",
-        next_retry_at: null,
-      })
-      .eq("parent_job_id", parentJobId)
-      .eq("status", "running");
-    if (error) {
-      throw error;
-    }
-  }
-
-  async loadExtractionBatchStatusCounts(
-    parentJobId: string,
-  ): Promise<Map<string, number>> {
-    const { data, error } = await this.deps.db
-      .from("named_entity_extraction_batch_jobs")
-      .select("status")
-      .eq("parent_job_id", parentJobId);
-    if (error) {
-      throw error;
-    }
-    const counts = new Map<string, number>();
-    for (const row of data ?? []) {
-      counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
-    }
-    return counts;
-  }
-
-  async claimExtractionJobs(limit: number): Promise<NamedEntityIndexingJob[]> {
-    const { data, error } = await this.deps.db.rpc(
-      "claim_named_entity_extraction_jobs",
-      { p_limit: limit },
-    );
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => ({
-      id: row.job_id,
-      entityId: row.entity_id,
-      userId: row.user_id,
-      indexingGenerationId: row.indexing_generation_id,
-      status: "extracting",
-      attempts: row.attempts,
-      maxAttempts: row.max_attempts,
-    }));
-  }
-
-  async claimResolutionJob(): Promise<NamedEntityIndexingJob | null> {
-    const { data, error } = await this.deps.db.rpc(
-      "claim_named_entity_resolution_job",
-      {},
-    );
-    if (error) {
-      throw error;
-    }
-    const row = data?.[0];
-    return row
-      ? {
-          id: row.job_id,
-          entityId: row.entity_id,
-          userId: row.user_id,
-          indexingGenerationId: row.indexing_generation_id,
-          status: "resolving",
+  ): Effect.Effect<ExtractionBatchJob[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
+        this.deps.db
+          .from("named_entity_extraction_batch_jobs")
+          .select("id, batch_index, units, attempts, max_attempts")
+          .eq("parent_job_id", parentJobId)
+          .neq("status", "completed")
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return rows
+        .toSorted((left, right) => left.batch_index - right.batch_index)
+        .map((row) => ({
+          id: row.id,
+          batchIndex: row.batch_index,
+          units: row.units,
           attempts: row.attempts,
           maxAttempts: row.max_attempts,
-        }
-      : null;
+        }));
+    });
   }
 
   async loadStagedMentions(
@@ -319,15 +330,23 @@ export class NamedEntityIndexingStorage {
     }
   }
 
-  async loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]> {
-    const { data, error } = await this.deps.db
-      .from("named_entity_extraction_batch_jobs")
-      .select("units")
-      .eq("parent_job_id", parentJobId)
-      .order("batch_index", { ascending: true });
-    if (error) {
-      throw error;
-    }
-    return (data ?? []).map((row) => row.units);
+  loadExtractionBatchUnits(
+    parentJobId: string,
+  ): Effect.Effect<unknown[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
+        this.deps.db
+          .from("named_entity_extraction_batch_jobs")
+          .select("id, batch_index, units")
+          .eq("parent_job_id", parentJobId)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return rows
+        .toSorted((left, right) => left.batch_index - right.batch_index)
+        .map((row) => row.units);
+    });
   }
 }

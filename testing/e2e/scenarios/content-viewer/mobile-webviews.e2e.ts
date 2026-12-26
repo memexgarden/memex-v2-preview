@@ -44,7 +44,7 @@ test(
     await expect(reader.phoneMoreButton).toBeVisible({ timeout: 30000 });
 
     const panels = {
-      Ask: reader.chat,
+      Ask: reader.chat.or(reader.connectAiMessage),
       Notes: reader.phonePanelField("Note editor"),
       Search: reader.phonePanelField("Search"),
     };
@@ -57,6 +57,9 @@ test(
       "Notes",
     ] as const) {
       const button = reader.phoneFooterButton(name);
+      // This account has no AI, so Ask opens a sheet of its own.
+      const openSheet =
+        name === "Ask" ? reader.askSheet : reader.phoneRouteSheet;
       await expect(button).toBeVisible();
       const trigger = await button.boundingBox();
       if (!trigger) throw new Error("Missing footer button");
@@ -65,10 +68,10 @@ test(
       );
       await button.click();
       await expect(panels[name]).toBeVisible({ timeout: 20000 });
-      if (name !== "Ask") await expect(reader.chat).toBeHidden();
+      if (name !== "Ask") await expect(panels.Ask).toBeHidden();
       await expect
         .poll(async () => {
-          const sheet = await reader.phoneRouteSheet.boundingBox();
+          const sheet = await openSheet.boundingBox();
           const field = await panels[name].boundingBox();
           return (
             sheet &&
@@ -82,8 +85,10 @@ test(
           );
         })
         .toBe(true);
-      await expect.poll(() => reader.extraSurfaces()).toBe(0);
-      await reader.closePhoneRouteSheet();
+      if (name !== "Ask") {
+        await expect.poll(() => reader.extraSurfaces()).toBe(0);
+      }
+      await openSheet.press("Escape");
       await expect(panels[name]).toBeHidden();
     }
   },

@@ -15,6 +15,8 @@ import {
   MOBILE_APP_BUNDLE_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
 } from "../deploy/release/mobile-inputs.mjs";
+import { mobileRoot, readShell } from "../deploy/release/mobile-closure.mjs";
+import { NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS } from "../deploy/release/mobile-fingerprint.mjs";
 
 export const SHARE_SCENARIO_PATH =
   "testing/e2e/mobile/mobile-saved-page/share-url-from-browser.e2e.ts";
@@ -123,6 +125,13 @@ export function hashPathspecs(repoRoot, pathspecs) {
  * - "full" when mobile bundle inputs or native fingerprint changed
  * - "share-only" when only share-receptor paths changed
  * - "skip" otherwise
+ *
+ * @param {{
+ *   bundleChanged: string[],
+ *   nativeChanged: boolean,
+ *   nativeChangedPlatforms?: string[],
+ *   shareReceptorChanged: string[],
+ * }} options
  */
 export function decideReviewMode({
   bundleChanged,
@@ -241,6 +250,14 @@ export function appBinaryName(platform) {
  * Finds a cached app build under `<cacheDir>/builds/<platform>/`.
  * - exactKey: return only that exact buildKey if its binary exists
  * - otherwise (share-only): return the newest cached build matching baseUrl + publishableKeyHash
+ *
+ * @param {{
+ *   cacheDir: string,
+ *   platform: string,
+ *   exactKey?: string,
+ *   baseUrl?: string,
+ *   publishableKeyHash?: string,
+ * }} options
  */
 export function findCachedBuild({
   cacheDir,
@@ -295,8 +312,8 @@ function parseRuntimeVersion(runtimeKey) {
   return [Number(match[1]), Number(match[2])];
 }
 
-/** Selects the best available iPhone simulator from `xcrun simctl list devices -j` output. */
-export function selectIosSimulator(simctlJson, preferredUdid) {
+/** iPhone simulators in order of preference: the newest iOS runtime first. */
+export function iosCandidates(simctlJson, preferredUdid) {
   const entries = [];
   for (const [runtime, devices] of Object.entries(simctlJson?.devices ?? {})) {
     if (!runtime.toLowerCase().includes("ios")) continue;
@@ -306,46 +323,85 @@ export function selectIosSimulator(simctlJson, preferredUdid) {
       entries.push({ ...device, runtime, major, minor });
     }
   }
-  if (preferredUdid) {
-    const exact = entries.find((d) => d.udid === preferredUdid);
-    return exact ?? null;
-  }
-  const iphones = entries
+  if (preferredUdid) return entries.filter((d) => d.udid === preferredUdid);
+  return entries
     .filter((d) => d.name.includes("iPhone"))
-    .sort((a, b) => {
-      const bootedDiff =
-        (b.state === "Booted" ? 1 : 0) - (a.state === "Booted" ? 1 : 0);
-      if (bootedDiff !== 0) return bootedDiff;
-      if (b.major !== a.major) return b.major - a.major;
-      return b.minor - a.minor;
-    });
-  return iphones[0] ?? null;
+    .sort((a, b) => b.major - a.major || b.minor - a.minor);
 }
 
-/** Picks an Android target (running emulator serial or AVD to boot headless). */
-export function selectAndroidTarget({
-  runningSerials = [],
-  avds = [],
-  preferredSerial,
-  preferredAvd,
-}) {
-  if (preferredSerial && runningSerials.includes(preferredSerial)) {
-    return { serial: preferredSerial, avd: null, alreadyRunning: true };
-  }
-  const firstEmulator = runningSerials.find((s) => s.startsWith("emulator-"));
-  if (firstEmulator) {
-    return { serial: firstEmulator, avd: null, alreadyRunning: true };
-  }
+// adb finds emulators on the even ports from 5554 to 5584. The first two are
+// the defaults of Android Studio and other tools.
+export function androidPortCandidates() {
+  return Array.from({ length: 14 }, (_, index) => 5558 + index * 2);
+}
+
+/**
+ * Picks the AVD to boot. One without the Play Store, because a Play image
+ * updates its apps after a cold boot. `lockedAvds` run in an emulator that
+ * does not share them (see `emulatorArgs`).
+ *
+ * @param {{ avds: string[], lockedAvds?: string[], preferredAvd?: string }} options
+ */
+export function selectAndroidAvd({ avds, lockedAvds = [], preferredAvd }) {
   if (avds.length === 0) return null;
-  const chosenAvd =
-    (preferredAvd && avds.includes(preferredAvd) ? preferredAvd : null) ??
-    avds.find((name) => !/play/i.test(name)) ??
-    avds[0];
-  return {
-    serial: preferredSerial || "emulator-5556",
-    avd: chosenAvd,
-    alreadyRunning: false,
-  };
+  const usable = avds.filter((name) => !/play/i.test(name));
+  const wanted =
+    preferredAvd && avds.includes(preferredAvd)
+      ? [preferredAvd]
+      : usable.length > 0
+        ? usable
+        : avds;
+  const avd = wanted.find((name) => !lockedAvds.includes(name));
+  if (!avd) {
+    throw new Error(
+      `Another program runs ${wanted.join(" and ")}, so this review cannot start an emulator. Stop one, or create another AVD.`,
+    );
+  }
+  return avd;
+}
+
+/** A deleted shared file counts while the app still imports it. */
+export function filesInMobileApp(files, { files: closure, missing }) {
+  const shared = new Set(closure);
+  return files.filter(
+    (file) =>
+      file.startsWith(`${mobileRoot}/`) ||
+      shared.has(file) ||
+      missing.has(file),
+  );
+}
+
+/** Pathspecs of what the app bundle reads, without unrelated shared code. */
+export function mobileBundlePathspecs(closure) {
+  return [
+    ...MOBILE_APP_BUNDLE_PATHSPECS.filter(
+      (spec) => spec.startsWith(`${mobileRoot}/`) || spec.startsWith(":("),
+    ),
+    ...closure,
+  ];
+}
+
+/**
+ * The changed files that can make the mobile review build an app and start a
+ * simulator. It computes no fingerprint, so a native input counts even when the
+ * review later finds the same fingerprint.
+ */
+export function mobileReviewInputs(repoRoot, baseCommit) {
+  if (!existsSync(path.join(repoRoot, mobileRoot))) {
+    return [];
+  }
+  const changed = (pathspecs) =>
+    listChangedFiles(repoRoot, baseCommit, pathspecs);
+  return [
+    ...new Set([
+      ...filesInMobileApp(
+        changed(MOBILE_APP_BUNDLE_PATHSPECS),
+        readShell(repoRoot),
+      ),
+      ...changed(MOBILE_SHARE_RECEPTOR_PATHSPECS),
+      ...changed(NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS),
+    ]),
+  ].sort();
 }
 
 function extractEnvValue(text, key) {
@@ -368,9 +424,6 @@ export function readNamespaceKeysStatus(namespaceHome) {
   if (!extractEnvValue(combined, "STRIPE_SECRET_KEY")) {
     missing.push("STRIPE_SECRET_KEY");
   }
-  if (!extractEnvValue(combined, "OPENROUTER_API_KEY")) {
-    missing.push("OPENROUTER_API_KEY");
-  }
   const publishableKey = extractEnvValue(combined, "MEMEX_PUBLISHABLE_KEY");
   return { missing, publishableKey };
 }
@@ -378,6 +431,20 @@ export function readNamespaceKeysStatus(namespaceHome) {
 /**
  * Validates prerequisites needed before running mobile E2E tests and returns a
  * list of human-actionable error messages (empty when everything is ready).
+ *
+ * @param {{
+ *   namespace: string,
+ *   namespaceInfo: { baseUrl: string, portOffset?: number } | null,
+ *   namespaceReachable: boolean,
+ *   namespaceKeyStatus: { missing: string[], publishableKey?: string } | null,
+ *   webBuildStale: boolean,
+ *   hasE2eBin: boolean,
+ *   hasAgentDeviceBin: boolean,
+ *   hasIosSimulator: boolean,
+ *   preferredIosUdid?: string,
+ *   isMacOs: boolean,
+ *   primaryProgramCacheHint?: string,
+ * }} options
  */
 export function validatePrerequisites({
   namespace,
@@ -387,7 +454,7 @@ export function validatePrerequisites({
   webBuildStale,
   hasE2eBin,
   hasAgentDeviceBin,
-  iosSimulator,
+  hasIosSimulator,
   preferredIosUdid,
   isMacOs,
   primaryProgramCacheHint,
@@ -402,7 +469,7 @@ export function validatePrerequisites({
     errors.push(
       "Local mobile review requires macOS with Xcode iOS Simulator support.",
     );
-  } else if (!iosSimulator) {
+  } else if (!hasIosSimulator) {
     errors.push(
       preferredIosUdid
         ? `No available iOS simulator with UDID ${preferredIosUdid}. Check \`xcrun simctl list devices available\` or unset E2E_MOBILE_DEVICE_ID.`
@@ -432,7 +499,6 @@ export function validatePrerequisites({
         `E2E namespace "${namespace}" is missing ${namespaceKeyStatus.missing.join(", ")} in .cache/e2e/${namespace}/provider-keys.env.\n` +
           `  Add test keys and restart the namespace:\n` +
           `    grep '^STRIPE_SECRET_KEY=' server/.env.local >> .cache/e2e/${namespace}/provider-keys.env\n` +
-          `    grep '^OPENROUTER_API_KEY=' server/.env.external-apis.local >> .cache/e2e/${namespace}/provider-keys.env\n` +
           `    pnpm run e2e:ns down ${namespace} && pnpm run e2e:ns up ${namespace} --port-offset ${namespaceInfo.portOffset ?? 1200}`,
       );
     }

@@ -72,14 +72,11 @@ export const escalateSemanticAnchorsEffect = (input: {
       };
 
       if (confidenceDecision.shouldEscalate) {
-        const escalatedAnchors = yield* Effect.tryPromise({
-          try: () =>
-            generateDeferredSemanticAnchorEmbeddings({
-              inputs: deferredAnchorInputs,
-              deps,
-            }),
-          catch: (error) => error,
-        });
+        const escalatedAnchors =
+          yield* generateDeferredSemanticAnchorEmbeddings({
+            inputs: deferredAnchorInputs,
+            deps,
+          });
         anchorEmbeddingResult = escalatedAnchors.result;
         const escalationEmbeddingMs = escalatedAnchors.result.debug?.durationMs;
         embeddingMs += escalationEmbeddingMs ?? 0;

@@ -6,6 +6,15 @@ import { assertKnownTargetId, RELEASE_TARGET_IDS } from "./targets.mjs";
 const DEFAULT_API_BASE_URL = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
 
+/**
+ * The part of `fetch` that this module uses.
+ *
+ * @typedef {(
+ *   url: string,
+ *   init: RequestInit,
+ * ) => Promise<Pick<Response, "ok" | "status" | "headers" | "text">>} FetchImpl
+ */
+
 export function deploymentEnvironmentName(targetId) {
   assertKnownTargetId(targetId);
   return `release/${targetId}`;
@@ -113,6 +122,18 @@ export function buildCreateDeploymentRequest({
   };
 }
 
+/**
+ * @param {{
+ *   apiBaseUrl?: string,
+ *   owner: string,
+ *   repo: string,
+ *   deploymentId: number,
+ *   targetId: string,
+ *   hash: string,
+ *   token: string,
+ *   logUrl?: string | null,
+ * }} options
+ */
 export function buildCreateDeploymentStatusRequest({
   apiBaseUrl = DEFAULT_API_BASE_URL,
   owner,
@@ -243,6 +264,15 @@ export async function readTargetLiveState({
   return null;
 }
 
+/**
+ * @param {{
+ *   apiBaseUrl?: string,
+ *   repository?: string,
+ *   token?: string,
+ *   targets?: string[],
+ *   fetchImpl?: FetchImpl,
+ * }} [options]
+ */
 export async function readLedger({
   apiBaseUrl = DEFAULT_API_BASE_URL,
   repository = process.env.GITHUB_REPOSITORY,
@@ -275,6 +305,18 @@ export async function readLedger({
   return ledger;
 }
 
+/**
+ * @param {{
+ *   apiBaseUrl?: string,
+ *   repository?: string,
+ *   token?: string,
+ *   targetId: string,
+ *   hash: string,
+ *   sha: string,
+ *   logUrl?: string | null,
+ *   fetchImpl?: FetchImpl,
+ * }} options
+ */
 export async function recordDeployment({
   apiBaseUrl = DEFAULT_API_BASE_URL,
   repository = process.env.GITHUB_REPOSITORY,

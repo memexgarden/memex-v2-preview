@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { EntitlementsFunctionWorkflowDeps } from "./entitlements-workflow-types";
 import type {
   ContentBillingWorkflow as ContentBillingMethods,
@@ -91,7 +92,6 @@ import type {
 } from "../../ai-billing/types";
 import type { AIModelCatalogLogicInterface } from "../../ai-model-catalog/types";
 import type { AnnotationEnrichmentLogicInterface } from "../../annotations/types";
-import type { BlogLogicInterface } from "../../blog/types";
 import type { MemexServicesLogicInterface } from "../../memex-services/types";
 import type { SaveContentOperations } from "../../page-interactions/logic/types";
 import type {
@@ -159,14 +159,14 @@ export type YoutubeSaveEnrichmentWorkflow = {
   getYoutubeChannelData: (
     channelId: string,
     deps: FunctionHandlerDeps,
-  ) => Promise<YoutubeChannelContentEntity>;
+  ) => Effect.Effect<YoutubeChannelContentEntity, unknown>;
   getYoutubeMetadataAndTranscriptForSave: (params: {
     deps: FunctionHandlerDeps;
     youtubeId: string;
     contentEntityId: string;
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
     language?: string;
-  }) => Promise<Partial<YoutubeContentEntity>>;
+  }) => Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
 };
 
 export type EnrichYoutubeContentPorts = {
@@ -235,7 +235,7 @@ export type LinkedInTranscribeMedia = (
   params: Omit<
     MediaCandidateTranscriptionParams<LinkedInTranscript>,
     "deps" | "transcriptionWorkflow"
-  >,
+  > & { signal?: AbortSignal },
 ) => Promise<MediaCandidateTranscriptionResult<LinkedInTranscript>>;
 
 export type LinkedInWorkflow = {
@@ -247,7 +247,7 @@ export type LinkedInWorkflow = {
 };
 
 export type OnboardingWorkflow = {
-  complete(userId: string): Promise<CompleteOnboardingOutput>;
+  complete(userId: string): Effect.Effect<CompleteOnboardingOutput, unknown>;
 };
 
 export interface NonStreamingChatRequest extends AIChatNonStreamingOptions {
@@ -273,10 +273,9 @@ export type AiChatWorkflow = {
     input: NonStreamingChatRequest;
     userId: string;
     modelSelection: AIModelSelection;
-  }) => Promise<string>;
-  fetchOpenRouterModels: (
-    signal: AbortSignal,
-  ) => Promise<OpenRouterModelSummary[]>;
+    signal: AbortSignal;
+  }) => Effect.Effect<string, unknown>;
+  fetchOpenRouterModels: () => Effect.Effect<OpenRouterModelSummary[], unknown>;
 };
 
 export type ContentProcessingTriggerWorkflow = {
@@ -284,10 +283,9 @@ export type ContentProcessingTriggerWorkflow = {
     requestId: string;
     stage: "auto_tagging" | "indexing";
     error: unknown;
-  }) => Promise<void>;
+  }) => Effect.Effect<void, unknown>;
 };
 
-// The function bundler finds each workflow by its property in this type.
 export type FunctionHandlerDeps = {
   aiChatWorkflow: AiChatWorkflow;
   contentProcessingTriggerWorkflow: ContentProcessingTriggerWorkflow;
@@ -342,16 +340,12 @@ export type FunctionHandlerDeps = {
   aiProviderGatewayWorkflow: Pick<AiProviderGatewayLogicInterface, "dispatch">;
   aiModelCatalogWorkflow: Pick<
     AIModelCatalogLogicInterface,
-    "refreshOpenRouterModelCatalog"
+    "requestRefresh" | "refreshCatalogs" | "requestClassRefresh"
   >;
   annotationEnrichmentWorkflow: Pick<
     AnnotationEnrichmentLogicInterface,
     "enrich"
   >;
-  blogWebhookWorkflow: {
-    logic: Pick<BlogLogicInterface, "publishArticles">;
-    key: string;
-  };
   xSyncWorkflow: ReturnType<
     typeof import("../live/workflows").createXSyncWorkflow
   >;
@@ -397,6 +391,7 @@ export type FunctionHandlerDeps = {
   autoTaggingRulesWorkflow: RequestLogicWorkflows["autoTaggingRulesWorkflow"];
   autoTaggingWorkflow: RequestLogicWorkflows["autoTaggingWorkflow"];
   contentEnrichmentRequestWorkflow: RequestLogicWorkflows["contentEnrichmentRequestWorkflow"];
+  contentProcessingRecoveryWorkflow: RequestLogicWorkflows["contentProcessingRecoveryWorkflow"];
   contentNoteWorkflow: RequestLogicWorkflows["contentNoteWorkflow"];
   currentUserSettingsWorkflow: RequestLogicWorkflows["currentUserSettingsWorkflow"];
   emojiDataWorkflow: RequestLogicWorkflows["emojiDataWorkflow"];
@@ -405,6 +400,7 @@ export type FunctionHandlerDeps = {
   namedEntityFilterOptionsWorkflow: RequestLogicWorkflows["namedEntityFilterOptionsWorkflow"];
   offscreenOAuthWorkflow: RequestLogicWorkflows["offscreenOAuthWorkflow"];
   publicImageWorkflow: RequestLogicWorkflows["publicImageWorkflow"];
+  savedContentByUrlWorkflow: RequestLogicWorkflows["savedContentByUrlWorkflow"];
   sharedInviteClaimWorkflow: RequestLogicWorkflows["sharedInviteClaimWorkflow"];
   sharingWorkflow: RequestLogicWorkflows["sharingWorkflow"];
   fixtureBundleId?: string | null;
@@ -417,6 +413,8 @@ export type FunctionHandlerDeps = {
     input: Record<string, unknown>,
     options?: {
       userId?: string | null;
+      /** Releases a nested read. Accepted writes and workers ignore it. */
+      signal?: AbortSignal;
     },
   ) => Promise<unknown>;
   backgroundTaskTracker?: BackgroundFunctionTaskTracker;

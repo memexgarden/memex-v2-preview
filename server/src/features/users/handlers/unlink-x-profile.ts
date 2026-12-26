@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   UnlinkXProfileInput,
   UnlinkXProfileOutput,
@@ -12,10 +13,10 @@ export const unlinkXProfileOptions: FunctionHandlerOptions = {
   requireServerVerifiedAuth: true,
 };
 
-export async function unlinkXProfile(
+export function unlinkXProfile(
   _input: UnlinkXProfileInput,
   deps: FunctionHandlerDeps,
-): Promise<UnlinkXProfileOutput> {
+): Effect.Effect<UnlinkXProfileOutput, unknown> {
   return deps.usersWorkflow.unlinkXProfile.execute({
     userId: deps.userId,
     request: deps.request,

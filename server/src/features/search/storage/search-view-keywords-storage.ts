@@ -1,6 +1,9 @@
+import { Effect } from "effect";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
-import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
+import { DEFAULT_IN_FILTER_BATCH_SIZE } from "@app/common/features/core/utils/in-filter";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import type { ViewExpressionLookupRow } from "./types";
 
 const PAGE_SIZE = 1_000;
@@ -15,6 +18,18 @@ function normalizeIds(ids: readonly string[]): string[] {
   return [...new Set(ids.map((id) => id.trim()).filter((id) => id.length > 0))];
 }
 
+const readAllPages = <Row>(
+  readPage: (from: number, to: number) => Effect.Effect<Row[], unknown>,
+): Effect.Effect<Row[], unknown> =>
+  Effect.gen(function* () {
+    const rows: Row[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const page = yield* readPage(from, from + PAGE_SIZE - 1);
+      rows.push(...page);
+      if (page.length < PAGE_SIZE) return rows;
+    }
+  });
+
 /**
  * Persistence helpers for resolving saved views that contain keyword (`query`)
  * rules via Qdrant before handing scope filters to PostgreSQL search RPCs.
@@ -22,191 +37,186 @@ function normalizeIds(ids: readonly string[]): string[] {
 export class SearchViewKeywordsStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async listViewsByIds(viewIds: string[]): Promise<ViewExpressionLookupRow[]> {
+  listViewsByIds(
+    viewIds: string[],
+  ): Effect.Effect<ViewExpressionLookupRow[], unknown> {
     const ids = normalizeIds(viewIds);
-    if (ids.length === 0) return [];
-    const { data, error } = await this.deps.db
-      .from("views")
-      .select("id, user_id, scope")
-      .in("id", ids);
-    if (error) throw error;
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      userId: row.user_id,
-      expression: toRecord(row.scope).expression,
-    }));
+    return readByIdsEffect(ids, (batch, signal) =>
+      this.deps.db
+        .from("views")
+        .select("id, user_id, scope")
+        .in("id", batch)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          id: row.id,
+          userId: row.user_id,
+          expression: toRecord(row.scope).expression,
+        })),
+      ),
+    );
   }
 
-  async listAccessibleSharedViewIds(params: {
+  listAccessibleSharedViewIds(params: {
     userId: string;
     viewIds: string[];
-  }): Promise<Set<string>> {
-    const ids = normalizeIds(params.viewIds);
-    if (ids.length === 0) return new Set();
+  }): Effect.Effect<Set<string>, unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const accessible = new Set<string>();
+      const ids = normalizeIds(params.viewIds);
 
-    const { data: resources, error: resourceError } = await this.deps.db
-      .from("shared_resources")
-      .select("id, view_id")
-      .eq("resource_type", "view")
-      .in("view_id", ids);
-    if (resourceError) throw resourceError;
-
-    const viewIdByResourceId = new Map<string, string>();
-    for (const row of resources ?? []) {
-      if (row.id && row.view_id) {
-        viewIdByResourceId.set(row.id, row.view_id);
-      }
-    }
-    const resourceIds = [...viewIdByResourceId.keys()];
-    if (resourceIds.length === 0) return new Set();
-
-    const { data: grants, error: grantError } = await this.deps.db
-      .from("shared_resource_grants")
-      .select("shared_resource_id")
-      .in("shared_resource_id", resourceIds)
-      .eq("grantee_user_id", params.userId)
-      .is("revoked_at", null);
-    if (grantError) throw grantError;
-
-    const accessible = new Set<string>();
-    for (const grant of grants ?? []) {
-      const viewId = viewIdByResourceId.get(grant.shared_resource_id);
-      if (viewId) accessible.add(viewId);
-    }
-    return accessible;
-  }
-
-  async listViewWriterUserIds(viewId: string): Promise<string[]> {
-    const { data: resources, error: resourceError } = await this.deps.db
-      .from("shared_resources")
-      .select("id")
-      .eq("resource_type", "view")
-      .eq("view_id", viewId);
-    if (resourceError) throw resourceError;
-
-    const resourceIds = (resources ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string");
-    if (resourceIds.length === 0) return [];
-
-    const { data: grants, error: grantError } = await this.deps.db
-      .from("shared_resource_grants")
-      .select("grantee_user_id")
-      .in("shared_resource_id", resourceIds)
-      .eq("role", "writer")
-      .is("revoked_at", null);
-    if (grantError) throw grantError;
-
-    return normalizeIds(
-      (grants ?? [])
-        .map((row) => row.grantee_user_id)
-        .filter((id): id is string => typeof id === "string"),
-    );
-  }
-
-  async listUserLibraryContentIds(userId: string): Promise<string[]> {
-    const ids: string[] = [];
-    let offset = 0;
-    while (true) {
-      const { data, error } = await this.deps.db
-        .from("user_content_entities")
-        .select("content_id")
-        .eq("user_id", userId)
-        .order("id", { ascending: true })
-        .range(offset, offset + PAGE_SIZE - 1);
-      if (error) throw error;
-      const rows = data ?? [];
-      for (const row of rows) {
-        if (typeof row.content_id === "string") {
-          ids.push(row.content_id);
+      const resources = yield* readByIdsEffect(ids, (batch, signal) =>
+        db
+          .from("shared_resources")
+          .select("id, view_id")
+          .eq("resource_type", "view")
+          .in("view_id", batch)
+          .abortSignal(signal),
+      );
+      const viewIdByResourceId = new Map<string, string>();
+      for (const row of resources) {
+        if (row.id && row.view_id) {
+          viewIdByResourceId.set(row.id, row.view_id);
         }
       }
-      if (rows.length < PAGE_SIZE) break;
-      offset += PAGE_SIZE;
-    }
-    return normalizeIds(ids);
-  }
+      const resourceIds = [...viewIdByResourceId.keys()];
 
-  async listContentIdsByPositiveTagIds(tagIds: string[]): Promise<string[]> {
-    const ids = normalizeIds(tagIds);
-    if (ids.length === 0) return [];
-    const rows = await fetchWithInFilter({
-      ids,
-      fetchByIds: async (batch) => {
-        const matches: Array<{ content_entity_id: string }> = [];
-        for (let offset = 0; ; offset += PAGE_SIZE) {
-          const { data, error } = await this.deps.db
-            .from("user_content_entity_tags")
-            .select("content_entity_id")
-            .in("tag_id", batch)
-            .order("id", { ascending: true })
-            .range(offset, offset + PAGE_SIZE - 1);
-          if (error) throw error;
-          const page = data ?? [];
-          matches.push(...page);
-          if (page.length < PAGE_SIZE) break;
-        }
-        return matches;
-      },
+      const grants = yield* readByIdsEffect(resourceIds, (batch, signal) =>
+        db
+          .from("shared_resource_grants")
+          .select("shared_resource_id")
+          .in("shared_resource_id", batch)
+          .eq("grantee_user_id", params.userId)
+          .is("revoked_at", null)
+          .abortSignal(signal),
+      );
+      for (const grant of grants) {
+        const viewId = viewIdByResourceId.get(grant.shared_resource_id);
+        if (viewId) accessible.add(viewId);
+      }
+      return accessible;
     });
-    return normalizeIds(
-      rows
-        .map((row) => row.content_entity_id)
-        .filter((id): id is string => typeof id === "string"),
+  }
+
+  listViewWriterUserIds(viewId: string): Effect.Effect<string[], unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const resources = yield* readPostgrestEffect((signal) =>
+        db
+          .from("shared_resources")
+          .select("id")
+          .eq("resource_type", "view")
+          .eq("view_id", viewId)
+          .abortSignal(signal),
+      );
+      const resourceIds = resources.map((row) => row.id);
+
+      const grants = yield* readByIdsEffect(resourceIds, (batch, signal) =>
+        db
+          .from("shared_resource_grants")
+          .select("grantee_user_id")
+          .in("shared_resource_id", batch)
+          .eq("role", "writer")
+          .is("revoked_at", null)
+          .abortSignal(signal),
+      );
+      return normalizeIds(grants.map((row) => row.grantee_user_id));
+    });
+  }
+
+  listUserLibraryContentIds(userId: string): Effect.Effect<string[], unknown> {
+    return readAllPages((from, to) =>
+      readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("user_content_entities")
+          .select("content_id")
+          .eq("user_id", userId)
+          .order("id", { ascending: true })
+          .range(from, to)
+          .abortSignal(signal),
+      ),
+    ).pipe(
+      Effect.map((rows) => normalizeIds(rows.map((row) => row.content_id))),
     );
   }
 
-  async isContentEntityInLibrary(params: {
+  listContentIdsByPositiveTagIds(
+    tagIds: string[],
+  ): Effect.Effect<string[], unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const ids = normalizeIds(tagIds);
+      const contentIds: string[] = [];
+      for (let i = 0; i < ids.length; i += DEFAULT_IN_FILTER_BATCH_SIZE) {
+        const batch = ids.slice(i, i + DEFAULT_IN_FILTER_BATCH_SIZE);
+        const rows = yield* readAllPages((from, to) =>
+          readPostgrestEffect((signal) =>
+            db
+              .from("user_content_entity_tags")
+              .select("content_entity_id")
+              .in("tag_id", batch)
+              .order("id", { ascending: true })
+              .range(from, to)
+              .abortSignal(signal),
+          ),
+        );
+        contentIds.push(...rows.map((row) => row.content_entity_id));
+      }
+      return normalizeIds(contentIds);
+    });
+  }
+
+  isContentEntityInLibrary(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<boolean> {
-    const { data: libraryRow, error: libraryError } = await this.deps.db
-      .from("user_content_entities")
-      .select("content_id")
-      .eq("user_id", params.userId)
-      .eq("content_id", params.contentEntityId)
-      .maybeSingle();
-    if (libraryError) throw libraryError;
-    return Boolean(libraryRow?.content_id);
+  }): Effect.Effect<boolean, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("user_content_entities")
+        .select("content_id")
+        .eq("user_id", params.userId)
+        .eq("content_id", params.contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.map((row) => Boolean(row?.content_id)));
   }
 
-  async hasAnyContentEntityTag(params: {
+  hasAnyContentEntityTag(params: {
     contentEntityId: string;
     tagIds: string[];
-  }): Promise<boolean> {
+  }): Effect.Effect<boolean, unknown> {
     const tagIds = normalizeIds(params.tagIds);
-    if (tagIds.length === 0) return false;
-    const { data: tagRows, error: tagError } = await this.deps.db
-      .from("user_content_entity_tags")
-      .select("content_entity_id")
-      .eq("content_entity_id", params.contentEntityId)
-      .in("tag_id", tagIds)
-      .limit(1);
-    if (tagError) throw tagError;
-    return (tagRows ?? []).length > 0;
+    return readByIdsEffect(tagIds, (batch, signal) =>
+      this.deps.db
+        .from("user_content_entity_tags")
+        .select("content_entity_id")
+        .eq("content_entity_id", params.contentEntityId)
+        .in("tag_id", batch)
+        .limit(1)
+        .abortSignal(signal),
+    ).pipe(Effect.map((rows) => rows.length > 0));
   }
 
-  async evaluateViewExpressionContentIds(params: {
+  evaluateViewExpressionContentIds(params: {
     expression: unknown;
     viewOwnerId: string;
     tagUserIds: string[];
     universeContentIds: string[];
-  }): Promise<string[]> {
-    if (params.universeContentIds.length === 0) return [];
-    const { data, error } = await this.deps.db.rpc(
-      "memex_search_view_expression_content_ids",
-      {
-        p_expression: params.expression as CommonJson,
-        p_view_owner_id: params.viewOwnerId,
-        p_tag_user_ids: normalizeIds(params.tagUserIds),
-        p_universe_content_ids: params.universeContentIds,
-      },
-    );
-    if (error) throw error;
-    return normalizeIds(
-      (data ?? [])
-        .map((row) => row.content_id)
-        .filter((id): id is string => typeof id === "string"),
+  }): Effect.Effect<string[], unknown> {
+    if (params.universeContentIds.length === 0) return Effect.succeed([]);
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .rpc("memex_search_view_expression_content_ids", {
+          p_expression: params.expression as CommonJson,
+          p_view_owner_id: params.viewOwnerId,
+          p_tag_user_ids: normalizeIds(params.tagUserIds),
+          p_universe_content_ids: params.universeContentIds,
+        })
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) => normalizeIds(rows.map((row) => row.content_id))),
     );
   }
 }

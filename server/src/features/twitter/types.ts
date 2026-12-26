@@ -17,59 +17,29 @@ import type {
 } from "./logic/twitter-video-transcript-logic";
 import type { TwitterContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
+/** A stop of an Effect also stops its request. */
 export interface TwitterServiceInterface {
-  fetchBroadcast(broadcastId: string): Promise<TwitterBroadcast>;
+  fetchBroadcast(broadcastId: string): Effect.Effect<TwitterBroadcast, unknown>;
   fetchTweet(
     tweetId: string,
     params?: {
       bearerToken?: string;
       provider?: SaveContentProvider;
     },
-  ): Promise<unknown>;
-  fetchUserProfileByUsername(
-    username: string,
-    params?: { provider?: SaveContentProvider },
-  ): Promise<unknown>;
-  resolveTcoUrl(url: string): Promise<string>;
+  ): Effect.Effect<unknown, unknown>;
+  resolveTcoUrl(url: string): Effect.Effect<string, unknown>;
   fetchPublicXUserProfileByUsername(
     username: string,
     params?: { bearerToken?: string; provider?: SaveContentProvider },
-  ): Promise<TwitterAuthenticatedUserProfile>;
+  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
   fetchPublicXUserProfileByUserId(
     userId: string,
     params?: { bearerToken?: string },
-  ): Promise<TwitterAuthenticatedUserProfile>;
+  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
   fetchAuthenticatedUserProfile(params: {
     accessToken: string;
-  }): Promise<TwitterAuthenticatedUserProfile>;
-  fetchRemoteImageAsset(sourceUrl: string): Promise<TwitterRemoteImageAsset>;
-  fetchBroadcastEffect?(
-    broadcastId: string,
-  ): Effect.Effect<TwitterBroadcast, unknown>;
-  fetchTweetEffect?(
-    tweetId: string,
-    params?: {
-      bearerToken?: string;
-      provider?: SaveContentProvider;
-    },
-  ): Effect.Effect<unknown, unknown>;
-  fetchUserProfileByUsernameEffect?(
-    username: string,
-    params?: { provider?: SaveContentProvider },
-  ): Effect.Effect<unknown, unknown>;
-  resolveTcoUrlEffect?(url: string): Effect.Effect<string, unknown>;
-  fetchPublicXUserProfileByUsernameEffect?(
-    username: string,
-    params?: { bearerToken?: string; provider?: SaveContentProvider },
-  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
-  fetchPublicXUserProfileByUserIdEffect?(
-    userId: string,
-    params?: { bearerToken?: string },
-  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
-  fetchAuthenticatedUserProfileEffect?(params: {
-    accessToken: string;
   }): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
-  fetchRemoteImageAssetEffect?(
+  fetchRemoteImageAsset(
     sourceUrl: string,
   ): Effect.Effect<TwitterRemoteImageAsset, unknown>;
 }
@@ -117,13 +87,30 @@ export type UserXApiAccess =
   { source: "memex" } | { source: "own_keys"; keys: XOwnKeys };
 
 export class XOwnKeysUnavailableError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The status of X's answer, when X was asked. */
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "XOwnKeysUnavailableError";
   }
 }
 
 export interface XOwnKeysServiceInterface {
+  requestAppBearerTokenEffect(params: {
+    apiKey: string;
+    apiKeySecret: string;
+    fetch: typeof globalThis.fetch;
+  }): Effect.Effect<string, unknown>;
+  getAuthenticatedAccountEffect(params: {
+    oauth1: NonNullable<XOwnKeys["oauth1"]>;
+    fetch: typeof globalThis.fetch;
+  }): Effect.Effect<{ xUserId: string; username: string }, unknown>;
+}
+
+/** The requests of `XOwnKeysServiceInterface` as Promises, for X work that is not an Effect. */
+export interface XOwnKeysRequests {
   requestAppBearerToken(params: {
     apiKey: string;
     apiKeySecret: string;

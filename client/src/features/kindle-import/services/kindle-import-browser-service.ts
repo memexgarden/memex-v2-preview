@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { listenForMessages } from "@/features/web-extension-api/utils/wake-event";
+import type { WakeEvents } from "@/features/core/live/background-worker/wake-events";
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
@@ -5,16 +8,23 @@ import {
 import type {
   KindleImportBrowserServiceInterface,
   NotebookDomRequest,
-  RuntimeMessageListener,
+  KindleMessageListener,
 } from "./types";
+import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
 
 const POPUP_LOAD_TIMEOUT_MS = 45000;
 
 export class KindleImportBrowserService implements KindleImportBrowserServiceInterface {
-  constructor(private readonly deps: { webExtAPIs: typeof chrome }) {}
+  constructor(
+    private readonly deps: {
+      webExtAPIs: typeof chrome;
+      wakeEvents?: Partial<Pick<WakeEvents, "alarm" | "messages">>;
+    },
+  ) {}
 
   onAlarm(name: string, listener: () => void): () => void {
-    const event = this.deps.webExtAPIs.alarms?.onAlarm;
+    const event =
+      this.deps.wakeEvents?.alarm ?? this.deps.webExtAPIs.alarms?.onAlarm;
     const onAlarm = (alarm: chrome.alarms.Alarm) => {
       if (alarm.name === name) {
         listener();
@@ -24,10 +34,12 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     return () => event?.removeListener(onAlarm);
   }
 
-  onRuntimeMessage(listener: RuntimeMessageListener): () => void {
-    const event = this.deps.webExtAPIs.runtime.onMessage;
-    event?.addListener(listener);
-    return () => event?.removeListener(listener);
+  onRuntimeMessage(listener: KindleMessageListener): () => void {
+    return listenForMessages({
+      ...listener,
+      runtime: this.deps.webExtAPIs.runtime,
+      held: this.deps.wakeEvents?.messages,
+    });
   }
 
   getRuntimeId(): string {
@@ -231,89 +243,40 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     });
   }
 
-  private async getTab(tabId: number): Promise<chrome.tabs.Tab> {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const finish = (tab?: chrome.tabs.Tab) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        const lastError = this.deps.webExtAPIs.runtime.lastError;
-        if (lastError) {
-          reject(new Error(lastError.message));
-          return;
-        }
-        if (!tab) {
-          reject(new Error("Kindle sync tab could not be found"));
-          return;
-        }
-        resolve(tab);
-      };
-      const maybePromise = this.deps.webExtAPIs.tabs!.get(tabId, finish) as
-        Promise<chrome.tabs.Tab> | undefined;
-      void maybePromise?.then(finish, reject);
-    });
+  waitForTabComplete(tabId: number): Effect.Effect<void, unknown> {
+    return waitForTabLoad({ tabs: this.deps.webExtAPIs.tabs, tabId }).pipe(
+      Effect.timeoutOrElse({
+        duration: POPUP_LOAD_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(new Error("Kindle sync popup timed out while loading")),
+      }),
+    );
   }
 
-  async waitForTabComplete(tabId: number): Promise<void> {
-    const currentTab = await this.getTab(tabId);
-    if (currentTab.status === "complete") {
-      return;
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error("Kindle sync popup timed out while loading"));
-      }, POPUP_LOAD_TIMEOUT_MS);
-      const cleanup = () => {
-        clearTimeout(timeout);
-        this.deps.webExtAPIs.tabs!.onUpdated?.removeListener(listener);
-      };
-      const listener = (
-        updatedTabId: number,
-        changeInfo: { status?: string },
-      ) => {
-        if (updatedTabId !== tabId || changeInfo.status !== "complete") {
-          return;
-        }
-        cleanup();
-        resolve();
-      };
-      this.deps.webExtAPIs.tabs!.onUpdated?.addListener(listener);
-    });
-  }
-
-  async navigateSyncPopupTab({
+  navigateSyncPopupTab({
     tabId,
     url,
   }: {
     tabId: number;
     url: string;
-  }): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
+  }): Effect.Effect<void, unknown> {
+    const navigate = Effect.callback<void, unknown>((resume) => {
       const finish = () => {
-        if (settled) {
-          return;
-        }
-        settled = true;
         const lastError = this.deps.webExtAPIs.runtime.lastError;
-        if (lastError) {
-          reject(new Error(lastError.message));
-          return;
-        }
-        resolve();
+        resume(
+          lastError ? Effect.fail(new Error(lastError.message)) : Effect.void,
+        );
       };
       const maybePromise = this.deps.webExtAPIs.tabs!.update(
         tabId,
         { url, active: false },
         finish,
       ) as Promise<chrome.tabs.Tab> | undefined;
-      void maybePromise?.then(() => finish(), reject);
+      void maybePromise?.then(finish, (error: unknown) =>
+        resume(Effect.fail(error)),
+      );
     });
-    await this.waitForTabComplete(tabId);
+    return navigate.pipe(Effect.andThen(this.waitForTabComplete(tabId)));
   }
 
   sendNotebookDomRequest(

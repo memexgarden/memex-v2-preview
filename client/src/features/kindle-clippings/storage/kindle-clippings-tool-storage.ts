@@ -4,13 +4,16 @@ import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import {
   LAST_IMPORT_STATE_ID,
+  type LastManualImport,
   type StoredKindleClippingsImportState,
 } from "./types";
 
 const LAST_SUCCESSFUL_PARSE_STORAGE_KEY =
   "kindle-clippings-viewer:last-successful-parse-at";
 
-const LAST_MANUAL_IMPORT_STARTED_AT_ID = "last-manual-import-started-at";
+/** Each account has its own row. Rows without an account are not read. */
+const getManualImportStartedAtId = (userId: string) =>
+  `last-manual-import-started-at:${userId}`;
 
 export interface KindleClippingsToolStorageInterface {
   getLastSuccessfulParseTime(): Effect.Effect<number | null, unknown>;
@@ -18,10 +21,12 @@ export interface KindleClippingsToolStorageInterface {
   getLastImportState(): Effect.Effect<StoredKindleClippingsImportState | null>;
   saveLastImportState(
     state: Omit<StoredKindleClippingsImportState, "id">,
-  ): Promise<void>;
-  deleteLastImportState(): Promise<void>;
-  getLastManualImportStartedAt(): Effect.Effect<number | null>;
-  saveLastManualImportStartedAt(startedAt: number): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  deleteLastImportState(): Effect.Effect<void, unknown>;
+  getLastManualImport(userId: string): Effect.Effect<LastManualImport | null>;
+  saveLastManualImport(
+    params: LastManualImport & { userId: string },
+  ): Effect.Effect<void>;
 }
 
 export class KindleClippingsToolStorage implements KindleClippingsToolStorageInterface {
@@ -85,94 +90,75 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     );
   }
 
-  async saveLastImportState(
+  /** A started write finishes. A failed one logs the error and fails. */
+  private write(
+    logFailure: (error: unknown) => void,
+    write: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return write.pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) logFailure(error);
+        }),
+      ),
+      Effect.uninterruptible,
+    );
+  }
+
+  saveLastImportState(
     state: Omit<StoredKindleClippingsImportState, "id">,
-  ): Promise<void> {
-    try {
-      const db = await this.db.open();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        store.put({ ...state, id: LAST_IMPORT_STATE_ID });
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () =>
-          reject(
-            transaction.error ??
-              new Error("Kindle import state save was aborted"),
-          );
-      });
-    } catch (error) {
-      if (!this.db.isUnavailableError(error)) {
+  ): Effect.Effect<void, unknown> {
+    return this.write(
+      (error) =>
         this.deps.logger.error("Failed to save Kindle clipping import state", {
           error,
-        });
-      }
-      throw error;
-    }
+        }),
+      this.db.put(this.storeName, { ...state, id: LAST_IMPORT_STATE_ID }),
+    );
   }
 
-  async deleteLastImportState(): Promise<void> {
-    try {
-      const db = await this.db.open();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        transaction.objectStore(this.storeName).delete(LAST_IMPORT_STATE_ID);
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () =>
-          reject(
-            transaction.error ??
-              new Error("Kindle import state deletion was aborted"),
-          );
-      });
-    } catch (error) {
-      if (!this.db.isUnavailableError(error)) {
+  deleteLastImportState(): Effect.Effect<void, unknown> {
+    return this.write(
+      (error) =>
         this.deps.logger.error(
           "Failed to delete Kindle clipping import state",
-          {
-            error,
-          },
-        );
-      }
-      throw error;
-    }
+          { error },
+        ),
+      this.db.delete(this.storeName, LAST_IMPORT_STATE_ID),
+    );
   }
 
-  getLastManualImportStartedAt(): Effect.Effect<number | null> {
-    return this.readImport<{ startedAt?: unknown }>(
-      LAST_MANUAL_IMPORT_STARTED_AT_ID,
+  getLastManualImport(userId: string): Effect.Effect<LastManualImport | null> {
+    return this.readImport<LastManualImport>(
+      getManualImportStartedAtId(userId),
     ).pipe(
-      Effect.map((row) =>
-        typeof row?.startedAt === "number" ? row.startedAt : null,
+      Effect.map(
+        (row) =>
+          row && {
+            startedAt: row.startedAt,
+            skippedBookKeys: row.skippedBookKeys,
+          },
       ),
     );
   }
 
-  async saveLastManualImportStartedAt(startedAt: number): Promise<void> {
-    try {
-      const db = await this.db.open();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        store.put({
-          id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
-          startedAt,
-        });
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = () => {
-          reject(transaction.error);
-        };
-      });
-    } catch (error) {
-      if (!this.db.isUnavailableError(error)) {
+  /** The import itself is saved at this point, so a failure is only logged. */
+  saveLastManualImport({
+    userId,
+    startedAt,
+    skippedBookKeys,
+  }: LastManualImport & { userId: string }): Effect.Effect<void> {
+    return this.write(
+      (error) =>
         this.deps.logger.error(
           "Failed to save Kindle clipping manual import watermark",
           { error },
-        );
-      }
-    }
+        ),
+      this.db.put(this.storeName, {
+        id: getManualImportStartedAtId(userId),
+        startedAt,
+        skippedBookKeys,
+      }),
+    ).pipe(Effect.ignore);
   }
 }
