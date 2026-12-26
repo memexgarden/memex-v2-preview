@@ -74,17 +74,18 @@ export class ViewShareDialogPageObject {
   }
 
   /**
-   * Opens the share dialog of a view after a page load, when the views list is
-   * closed. The toggle of the list appears when the views have loaded. Before
-   * that, the list ignores a click.
+   * Opens the share dialog of a view after a page load. The toggle of the views
+   * list appears when the views have loaded. Only then do the rows show whether
+   * the list is open, and only then does the list react to a click.
    */
   async shareView(title: string): Promise<void> {
-    if (!(await this.viewRow(title).isVisible())) {
-      await this.viewsTreeItem.hover();
-      await this.#screen
-        .getByRole("button", { name: "Toggle Views", exact: true })
-        .click();
-    }
+    const toggle = this.#screen.getByRole("button", {
+      name: "Toggle Views",
+      exact: true,
+    });
+    await this.viewsTreeItem.hover();
+    await toggle.waitFor({ state: "visible" });
+    if (!(await this.viewRow(title).isVisible())) await toggle.click();
     await this.#chooseShare(title);
   }
 
