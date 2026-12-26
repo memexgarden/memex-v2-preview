@@ -127,3 +127,24 @@ it("shows the current confirmation failure and retries it", async () => {
   expect(frame.state.frameUrl).toBe("");
   expect(onConnected).toHaveBeenCalledTimes(1);
 });
+
+it("reports a failed confirmation without showing it after restart", async () => {
+  const { frame, open, first, second, report, onConnected } = await setupTest();
+  await open();
+  const leaving = frame.leave();
+  await frame.cleanup();
+  await frame.initialize();
+  const failure = new Error("offline");
+  first.reject(failure);
+  await leaving;
+  await vi.waitFor(() =>
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "captureError", error: failure }),
+    ),
+  );
+  expect(frame.state.error).toBeNull();
+  expect(onConnected).not.toHaveBeenCalled();
+  second.resolve(account);
+  await frame.leave();
+  expect(onConnected).toHaveBeenCalledTimes(1);
+});

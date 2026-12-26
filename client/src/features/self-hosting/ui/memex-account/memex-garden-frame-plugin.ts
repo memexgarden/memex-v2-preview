@@ -124,6 +124,7 @@ export class MemexGardenFramePlugin extends LogicPlugin<
   }
 
   private saveConnectionEffect(session: Session): Effect.Effect<void, unknown> {
+    const signal = this.signal;
     // Rule W: saving the approved memex.garden connection finishes after unmount.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
@@ -140,17 +141,10 @@ export class MemexGardenFramePlugin extends LogicPlugin<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            // oxlint-disable-next-line architecture/logic-signal -- A failure is reported also when the page has closed.
-            this.deps.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "self-hosting:memex-account-save-connection",
-                errorClass: "yellow",
-              },
-            });
+            this.reportConnectionFailure(error);
             if (this.session !== session) return;
             this.connection = null;
+            if (signal.aborted) return;
             this.setState({
               error: error instanceof Error ? error.message : String(error),
             });
@@ -158,6 +152,17 @@ export class MemexGardenFramePlugin extends LogicPlugin<
         ),
       ),
     );
+  }
+
+  private reportConnectionFailure(error: unknown): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "self-hosting:memex-account-save-connection",
+        errorClass: "yellow",
+      },
+    });
   }
 
   leave = (): Promise<void> =>

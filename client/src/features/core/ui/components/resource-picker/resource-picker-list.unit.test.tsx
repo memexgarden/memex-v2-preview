@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "react";
+import { toastManager } from "@/features/core/ui/coss/toast";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
@@ -9,9 +10,11 @@ import {
   type ResourcePickerRow,
 } from ".";
 
+const report = vi.hoisted(() => vi.fn());
+
 vi.mock("@/features/core/live/ui/context-provider", () => {
   const context = {
-    bgModules: { errorHandling: { events: { emitDetached: () => undefined } } },
+    bgModules: { errorHandling: { events: { emitDetached: report } } },
     services: { runtimeConfig: { mediaBaseUrl: "https://media.test" } },
   };
   return { useUIContext: () => context };
@@ -41,6 +44,7 @@ async function render(props: Partial<ResourcePickerListProps>) {
   });
   document.body.append(container);
   const root = createRoot(container);
+  const close = () => act(async () => root.render(null));
   onTestFinished(async () => {
     await act(async () => root.unmount());
     container.remove();
@@ -70,7 +74,7 @@ async function render(props: Partial<ResourcePickerListProps>) {
       container.querySelectorAll<HTMLElement>("[data-resource-picker-row-id]"),
       (element) => element.dataset.resourcePickerRowId,
     );
-  return { container, update, rowElement, rowIds };
+  return { container, update, rowElement, rowIds, close };
 }
 
 function row(
@@ -89,6 +93,38 @@ const button = (element: HTMLElement, label: string) => {
 };
 
 describe("ResourcePickerList", () => {
+  it.each([false, true])(
+    "reports a selection failure once (closed: %s)",
+    async (closed) => {
+      report.mockClear();
+      const toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+      onTestFinished(() => toast.mockRestore());
+      const pending = Promise.withResolvers<void>();
+      const { rowElement, close } = await render({
+        rows: [row("tag")],
+        onSelectRow: () => pending.promise,
+      });
+      await act(async () => rowElement("tag").click());
+      if (closed) await close();
+      const failure = new Error("Write failed");
+      await act(async () => pending.reject(failure));
+      expect(report).toHaveBeenCalledExactlyOnceWith({
+        type: "captureError",
+        error: failure,
+        options: {
+          context: "resource-picker:select-row",
+          errorClass: "yellow",
+        },
+      });
+      if (closed) expect(toast).not.toHaveBeenCalled();
+      else
+        expect(toast).toHaveBeenCalledExactlyOnceWith({
+          type: "error",
+          title: "Could not select this item",
+        });
+    },
+  );
+
   it("renders the rows on screen and keeps pinned rows mounted", async () => {
     const rows = Array.from({ length: 200 }, (_, index) =>
       row(`r${index}`, { active: index === 150 }),

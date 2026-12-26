@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type { ExtDependencies } from "@/features/core/live/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
@@ -252,28 +253,30 @@ export class ResourcePickerListLogic extends Logic<
   // callbacks alone leave the rows' props the same and render no row.
   selectRow: RowCallback<"onSelectRow"> = async (row, event) => {
     const signal = this.signal;
-    await this.executeTask("selectRow", async () => {
-      try {
-        await this.currentInputs.onSelectRow?.(row, event);
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the selection is a write of the user that can close this list, so its failure is reported after cleanup.
-        this.deps.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "resource-picker:select-row",
-            errorClass: "yellow",
-          },
-        });
-        if (!signal.aborted) {
-          toastManager.add({
-            type: "error",
-            title: "Could not select this item",
+    await this.executeTask("selectRow", () =>
+      Effect.tryPromise({
+        try: async () => {
+          await this.currentInputs.onSelectRow?.(row, event);
+        },
+        catch: (error) => {
+          this.deps.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "resource-picker:select-row",
+              errorClass: "yellow",
+            },
           });
-        }
-        throw error;
-      }
-    });
+          if (!signal.aborted) {
+            toastManager.add({
+              type: "error",
+              title: "Could not select this item",
+            });
+          }
+          return error;
+        },
+      }).pipe(Effect.uninterruptible),
+    );
   };
   runMenuAction: RowCallback<"onMenuAction"> = (row, second) =>
     this.currentInputs.onMenuAction?.(row, second);

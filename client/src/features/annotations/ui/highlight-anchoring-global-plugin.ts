@@ -127,17 +127,17 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
   clearRenderedHighlights() {
     this.pageHighlights.clear();
     this.cancelUnanchoredHighlightRetries();
-    const { renderedHighlights } = this.state;
-    if (renderedHighlights.size > 0) {
-      const { annotations } = this.deps;
-      for (const highlights of renderedHighlights.values()) {
-        if (highlights.length > 0) {
-          annotations.removeHighlights(highlights);
-        }
-      }
-    }
-
+    this.removeRenderedHighlights(this.state.renderedHighlights);
     this.setState({ renderedHighlights: new Map() });
+  }
+
+  private removeRenderedHighlights(
+    rendered: HighlightAnchoringGlobalLogicPluginState["renderedHighlights"],
+  ): void {
+    for (const highlights of rendered.values()) {
+      if (highlights.length > 0)
+        this.deps.annotations.removeHighlights(highlights);
+    }
   }
 
   private getRenderableSelectorsForCurrentViewer(
@@ -340,10 +340,8 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
       const newlyRenderedHighlights =
         yield* annotations.renderHighlights(inputs);
       if (signal.aborted) {
-        for (const highlights of newlyRenderedHighlights.values()) {
-          // oxlint-disable-next-line architecture/logic-signal -- Cleanup after abort: remove highlights rendered before the plugin stopped.
-          annotations.removeHighlights(highlights);
-        }
+        // A render may finish after cleanup. Remove only its own nodes.
+        this.removeRenderedHighlights(newlyRenderedHighlights);
         return;
       }
       for (const [selectorId, highlights] of newlyRenderedHighlights) {
