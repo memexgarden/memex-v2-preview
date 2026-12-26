@@ -23,8 +23,10 @@ function openRelay(sidebarView: Window, pageUrl: string) {
   const websiteView = new TestWindow({ url: pageUrl }) as unknown as Window;
   onTestFinished(() => (websiteView as unknown as TestWindow).happyDOM.close());
   let heldForPage: (() => void)[] | null = null;
+  let observePage: (() => void) | undefined;
   const connect = (from: Window, to: Window, isToPage: boolean) => {
     const postMessage = (message: string) => {
+      if (!isToPage) observePage?.();
       const deliver = () => {
         const view = to as Window & typeof globalThis;
         view.dispatchEvent(
@@ -42,6 +44,15 @@ function openRelay(sidebarView: Window, pageUrl: string) {
   connect(websiteView, sidebarView, false);
   return {
     websiteView,
+    /** Reads the page as it hands the next message to the native WebView. */
+    atNextMessageToApp<T>(read: () => T): Promise<T> {
+      return new Promise((resolve) => {
+        observePage = () => {
+          observePage = undefined;
+          resolve(read());
+        };
+      });
+    },
     /** Holds the messages to the page until the returned function runs. */
     holdMessagesToPage() {
       const held: (() => void)[] = [];

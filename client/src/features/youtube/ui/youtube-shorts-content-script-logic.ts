@@ -9,6 +9,7 @@ import {
   isYoutubeShortsUrl,
 } from "@app/common/features/social-media/utils/youtube-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
+import { sleep } from "@/features/core/utils/sleep";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
@@ -65,6 +66,7 @@ export class YoutubeShortsContentScriptLogic extends Logic<
     if (hostname === "youtube.com" || hostname.endsWith(".youtube.com")) {
       this.deps.document.addEventListener("click", this.handleClick, {
         capture: true,
+        passive: true,
         signal: this.signal,
       });
     }
@@ -162,6 +164,9 @@ export class YoutubeShortsContentScriptLogic extends Logic<
       yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
           const account = yield* this.deps.readSaveAccount();
+          // Pin the account at click time. The mobile bridge can otherwise
+          // start the settings request before YouTube handles the button.
+          yield* Effect.promise(() => sleep(0));
           const storedSettings = yield* Effect.tryPromise({
             try: () =>
               this.deps.bgModules.settings.getSettingsForSettingsRoute(),

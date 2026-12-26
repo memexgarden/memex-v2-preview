@@ -67,7 +67,7 @@ export class InstagramContentScriptLogic extends Logic<
     this.deps.document.addEventListener(
       "click",
       (event) => this.handleClick(event),
-      { capture: true, signal: this.signal },
+      { capture: true, passive: true, signal: this.signal },
     );
   }
 
