@@ -190,40 +190,46 @@ export async function filterContentIdsByTags(
   return (data ?? []).map((row) => row.content_id);
 }
 
-export async function getContentEntitiesByIds(
+export function getContentEntitiesByIds(
   db: CommonDataClient,
   contentIds: string[],
   options: {
     user_id: string;
     includeHtml?: boolean;
     includeSelectors?: boolean;
+    signal?: AbortSignal;
   },
 ): Promise<ContentEntity[]> {
-  const userId = await getUserId(options);
-  if (contentIds.length === 0) {
-    return [];
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = getUserId(options);
+      if (contentIds.length === 0) {
+        return [];
+      }
 
-  const entities = await getContentEntitiesByRpc(
-    db,
-    userId,
-    contentIds,
-    undefined,
-    options?.includeSelectors,
-    {
-      includeHtml: options?.includeHtml,
-      includeSelectors: options?.includeSelectors,
-    },
+      const entities = yield* getContentEntitiesByRpcEffect(
+        db,
+        userId,
+        contentIds,
+        undefined,
+        options?.includeSelectors,
+        {
+          includeHtml: options?.includeHtml,
+          includeSelectors: options?.includeSelectors,
+        },
+      );
+
+      // Maintain original order
+      const entityMap = new Map<string, ContentEntity>();
+      for (const entity of entities) {
+        entityMap.set(entity.id, entity);
+      }
+      return contentIds
+        .map((id) => entityMap.get(id))
+        .filter((entity): entity is ContentEntity => entity != null);
+    }),
+    options,
   );
-
-  // Maintain original order
-  const entityMap = new Map<string, ContentEntity>();
-  for (const entity of entities) {
-    entityMap.set(entity.id, entity);
-  }
-  return contentIds
-    .map((id) => entityMap.get(id))
-    .filter((entity): entity is ContentEntity => entity != null);
 }
 
 export async function getDirectContentEntitiesByIds(

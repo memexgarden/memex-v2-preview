@@ -203,42 +203,48 @@ export async function getTagIdsByName(
   return data || [];
 }
 
-export async function getAllTagsSortedByLastUsed(
+export function getAllTagsSortedByLastUsed(
   db: CommonDataClient,
   params: {
     recentlyUsedTagIds: string[];
   },
-  options: { user_id: string },
+  options: { user_id: string; signal?: AbortSignal },
 ): Promise<TagEntity[]> {
-  const userId = await getUserId(options);
-  const { data, error } = await db
-    .from("user_tags")
-    .select("*")
-    .or(`user_id.eq.${userId},user_id.is.null`)
-    .is("tag_type", null)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  const tags = (data ?? []).map((row) => mapTagRowToEntity(row));
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = getUserId(options);
+      const data = yield* readDatabase(() =>
+        db
+          .from("user_tags")
+          .select("*")
+          .or(`user_id.eq.${userId},user_id.is.null`)
+          .is("tag_type", null)
+          .order("created_at", { ascending: false }),
+      );
+      const tags = (data ?? []).map((row) => mapTagRowToEntity(row));
 
-  const lastUsedTags = params.recentlyUsedTagIds;
-  if (lastUsedTags.length === 0) {
-    return tags;
-  }
+      const lastUsedTags = params.recentlyUsedTagIds;
+      if (lastUsedTags.length === 0) {
+        return tags;
+      }
 
-  const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
-  const prioritizedTags: TagEntity[] = [];
+      const tagMap = new Map(tags.map((tag) => [tag.id, tag]));
+      const prioritizedTags: TagEntity[] = [];
 
-  for (const tagId of lastUsedTags) {
-    const tag = tagMap.get(tagId);
-    if (tag) {
-      prioritizedTags.push(tag);
-      tagMap.delete(tagId);
-    }
-  }
+      for (const tagId of lastUsedTags) {
+        const tag = tagMap.get(tagId);
+        if (tag) {
+          prioritizedTags.push(tag);
+          tagMap.delete(tagId);
+        }
+      }
 
-  const remainingTags = tags.filter((tag) => tagMap.has(tag.id));
+      const remainingTags = tags.filter((tag) => tagMap.has(tag.id));
 
-  return [...prioritizedTags, ...remainingTags];
+      return [...prioritizedTags, ...remainingTags];
+    }),
+    options,
+  );
 }
 
 export function getAllTagEntities(

@@ -44,9 +44,10 @@ export class SavedPageBackgroundLogic extends Logic<
         const storage = yield* Effect.promise(() => this.storage(context));
         const deadline = Date.now() + 30_000;
         while (Date.now() < deadline) {
-          const request = yield* Effect.promise(() =>
+          const request = yield* Effect.promise((stepSignal) =>
             storage.processingRequests.getProcessingRequest(
               processingRequestId,
+              { signal: stepSignal },
             ),
           );
           if (request.fetch_status === "failed") {
@@ -56,9 +57,10 @@ export class SavedPageBackgroundLogic extends Logic<
           }
           const contentId = request.content_entity_id;
           if (contentId && request.fetch_status === "completed") {
-            const [entity] = yield* Effect.promise(() =>
+            const [entity] = yield* Effect.promise((stepSignal) =>
               storage.pageInteractions.getContentEntitiesByIds([contentId], {
                 user_id: context.userId,
+                signal: stepSignal,
               }),
             );
             if (!entity)
@@ -81,10 +83,10 @@ export class SavedPageBackgroundLogic extends Logic<
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const storage = yield* Effect.promise(() => this.storage(context));
-        return yield* Effect.promise(() =>
+        return yield* Effect.promise((stepSignal) =>
           storage.pageInteractions.getAllTagsSortedByLastUsed(
             { recentlyUsedTagIds: [] },
-            { user_id: context.userId },
+            { user_id: context.userId, signal: stepSignal },
           ),
         );
       }),
