@@ -142,6 +142,11 @@ function processTwitterMention(
           deps.mentionConfig.staleProcessingMentionThresholdMs,
         )
       ) {
+        if (mentionRow.intent) {
+          return yield* Effect.fail(
+            new Error("The bot stopped while it posted its reply"),
+          );
+        }
         mentionRow =
           (yield* resetStaleProcessingMention({ deps, mentionRow })) ??
           mentionRow;
@@ -377,6 +382,7 @@ function replyToClaimedMention(params: {
     const { replyTweetIds, firstReplyText } =
       yield* buildAndPostTranscriptSourceThreads({
         deps,
+        mentionId: mentionRow.id,
         mentionTweetId: mentionRow.tweet_id,
         intent,
         targetContentEntityId: savedTargetTweet.contentEntityId,
