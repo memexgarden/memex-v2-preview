@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import {
   toRecord,
@@ -16,6 +17,9 @@ import type {
   AutoTaggingContentEntityRow,
   AutoTaggingContentChunkRow,
 } from "./types";
+
+const LIBRARY_CONTENT =
+  "id, content_id, content_entities!user_content_entities_content_id_fkey!inner(id, type, metadata)";
 
 export async function getContentType(
   db: BackendDatabaseClient,
@@ -56,9 +60,7 @@ export function listSavedBackfillRows(
         const data = yield* readPostgrestEffect((signal) =>
           db
             .from("user_content_entities")
-            .select(
-              "id, content_id, content_entities!inner(id, type, metadata)",
-            )
+            .select(LIBRARY_CONTENT)
             .eq("user_id", params.userId)
             .order("id")
             .range(offset, offset + BACKFILL_PAGE_SIZE - 1)
@@ -79,9 +81,7 @@ export function listSavedBackfillRows(
         const data = yield* readPostgrestEffect((signal) =>
           db
             .from("user_content_entities")
-            .select(
-              "id, content_id, content_entities!inner(id, type, metadata)",
-            )
+            .select(LIBRARY_CONTENT)
             .eq("user_id", params.userId)
             .in("content_id", chunk)
             .abortSignal(signal),
@@ -399,47 +399,33 @@ export function listSelectorIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
 ): Effect.Effect<string[], unknown> {
-  return Effect.gen(function* () {
-    const ids = normalizeStringIds(contentEntityIds);
-    if (ids.length === 0) {
-      return [];
-    }
-    const data = yield* readPostgrestEffect((signal) =>
+  return readByIdsEffect(
+    normalizeStringIds(contentEntityIds),
+    (batch, signal) =>
       db
         .from("content_entities")
         .select("id")
         .eq("type", "selector")
-        .in("id", ids)
+        .in("id", batch)
         .abortSignal(signal),
-    );
-    return (data ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string");
-  });
+  ).pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
 export function listRelationshipTargetIds(
   db: BackendDatabaseClient,
   sourceIds: string[],
 ): Effect.Effect<string[], unknown> {
-  return Effect.gen(function* () {
-    const ids = normalizeStringIds(sourceIds);
-    if (ids.length === 0) {
-      return [];
-    }
-    const data = yield* readPostgrestEffect((signal) =>
-      db
-        .from("content_entities_relationships")
-        .select("target_id")
-        .in("source_id", ids)
-        .abortSignal(signal),
-    );
-    return normalizeStringIds(
-      (data ?? [])
-        .map((row) => row.target_id)
-        .filter((id): id is string => typeof id === "string"),
-    );
-  });
+  return readByIdsEffect(normalizeStringIds(sourceIds), (batch, signal) =>
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .in("source_id", batch)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      normalizeStringIds(rows.flatMap((row) => row.target_id ?? [])),
+    ),
+  );
 }
 
 export function listPdfPageTexts(

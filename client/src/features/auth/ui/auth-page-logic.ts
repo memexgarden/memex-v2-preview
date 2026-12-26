@@ -3,8 +3,10 @@ import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effe
 import type { AuthPageProps as CommonAuthPageProps } from "@/features/auth/ui";
 import type {
   AuthMethod,
+  AuthUser,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
+import { readTokenUserId } from "./email-form-operations";
 import {
   type AuthPageRuntimeConfig,
   getAuthPageRuntimeConfig,
@@ -207,6 +209,10 @@ export class AuthPageLogic extends Logic<
               }
               await this.deps.bgModules.auth.waitForSync();
             },
+            // The web app checks its session when it starts.
+            checkStoredSession: this.deps.services.authPageBuildConfig.isWebApp
+              ? undefined
+              : () => this.deps.bgModules.auth.checkStoredSession(),
             subscribeMigrationState: (cb) =>
               this.deps.bgModules.auth.events.listen((event) => {
                 if (event.type === "migrationStateChanged") {
@@ -257,8 +263,8 @@ export class AuthPageLogic extends Logic<
         ),
       sendPasswordResetEmail: (email) =>
         this.deps.bgModules.auth.sendPasswordResetEmail(email),
-      updatePassword: (password) =>
-        this.deps.bgModules.auth.updatePassword(password),
+      updatePassword: (password, params) =>
+        this.deps.bgModules.auth.updatePassword(password, params),
       fetchSignInMethodsForEmail: (email) =>
         this.deps.bgModules.auth.fetchSignInMethodsForEmail(email),
       signInWithOAuth: (providerId) =>
@@ -266,6 +272,7 @@ export class AuthPageLogic extends Logic<
       getSubscriptionLoginUrl: (providerId) =>
         this.getSubscriptionLoginUrl(providerId, runtimeConfig),
       getCurrentUser: () => this.deps.bgModules.auth.getCurrentAuthUser(),
+      readSessionUserId: () => readTokenUserId(this.deps.bgModules.auth),
     };
   }
   /** Rule W: a submitted sign-in and its failure report finish also when the page closes. */
@@ -315,11 +322,11 @@ export class AuthPageLogic extends Logic<
   }
   private startOAuth({
     providerId,
-    isAnonymous,
+    user,
     skipBrowserRedirect,
   }: {
     providerId: OAuthProviderId;
-    isAnonymous: boolean | undefined;
+    user: AuthUser | null;
     skipBrowserRedirect?: true;
   }) {
     const { auth } = this.deps.bgModules;
@@ -335,8 +342,12 @@ export class AuthPageLogic extends Logic<
       };
       // The person can need minutes. The offscreen page limits the wait.
       const noLimit = { timeoutMs: 0 };
-      return isAnonymous
-        ? auth.linkOAuthIdentity(providerId, options, noLimit)
+      return user?.isAnonymous
+        ? auth.linkOAuthIdentity(
+            providerId,
+            { ...options, userId: user.uid },
+            noLimit,
+          )
         : auth.requestOAuth(providerId, options, noLimit);
     });
   }
@@ -361,7 +372,7 @@ export class AuthPageLogic extends Logic<
         const user = yield* this.readUserForSignIn();
         const result = yield* this.startOAuth({
           providerId,
-          isAnonymous: user?.isAnonymous,
+          user,
           skipBrowserRedirect: true,
         });
         return (
@@ -389,7 +400,7 @@ export class AuthPageLogic extends Logic<
               isExtensionPage: runtimeConfig.isExtensionPage,
               pendingPopup: this.pendingHostedOAuthPopup,
             })
-          : this.startOAuth({ providerId, isAnonymous: user?.isAnonymous });
+          : this.startOAuth({ providerId, user });
         return result && "isNewUser" in result
           ? { isNewUser: result.isNewUser }
           : undefined;

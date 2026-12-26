@@ -137,17 +137,19 @@ export function executeTagAndViewAction({
 }): Effect.Effect<unknown, unknown> {
   switch (actionId) {
     case "tags.create":
-      return attempt(() =>
-        deps.storage.pageInteractions.createTagEntity(
-          {
-            // A stored tag with this ID would go to the caller, so the caller
-            // does not choose it.
-            id: crypto.randomUUID(),
-            name: typeof input.name === "string" ? input.name : "",
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          },
-          requireUserId(deps),
+      return attemptSync(() => requireUserId(deps)).pipe(
+        Effect.flatMap((userId) =>
+          deps.storage.pageInteractions.createTagEntity(
+            {
+              // A stored tag with this ID would go to the caller, so the caller
+              // does not choose it.
+              id: crypto.randomUUID(),
+              name: typeof input.name === "string" ? input.name : "",
+              created_at: Date.now(),
+              updated_at: Date.now(),
+            },
+            userId,
+          ),
         ),
       );
     case "tags.update": {

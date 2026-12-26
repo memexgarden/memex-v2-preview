@@ -317,7 +317,7 @@ export interface AIChatStorageInterface {
     userId: string,
     ids: string[],
   ): Effect.Effect<ContentEntity[]>;
-  resolveContentEntityId(id: string): Promise<string | null>;
+  resolveContentEntityId(id: string): Effect.Effect<string | null>;
   getThreads(
     query: string,
     options?: ChatThreadQueryOptions | null,
@@ -327,16 +327,15 @@ export interface AIChatStorageInterface {
   getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: { signal?: AbortSignal },
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   getThreadEntityForUser(
     userId: string,
     threadId: string,
-  ): Promise<ChatThreadEntity | null>;
+  ): Effect.Effect<ChatThreadEntity | null, unknown>;
   getThreadReferencesForUser(params: {
     userId: string;
     threadId: string;
-  }): Promise<ContentEntity[]>;
+  }): Effect.Effect<ContentEntity[], unknown>;
   getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;

@@ -1,91 +1,34 @@
-import { execFile } from "node:child_process";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { Effect } from "effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
+import {
+  copyName,
+  createInstallation as createEmptyInstallation,
+  execute,
+  RUNNER_TEST_TIMEOUT_MS as TEST_TIMEOUT_MS,
+  selfHosting,
+  WAITING,
+  waitsForTurn,
+} from "./test-backup-installation";
 import { readOperations } from "./diagnostics-runtime";
 
-const runner = fileURLToPath(
-  new URL(
-    "../../../../../client/touchpoints/self-hosting/ops/runner.mjs",
-    import.meta.url,
-  ),
-);
-const TEST_TIMEOUT_MS = 30_000;
-const copyName = (backupId: string) => `${backupId}.tar.gz.enc`;
 const oldBackupId = (day: number) => `2026-01-0${day}_00-00-00-000Z`;
 
-/** An installation that saves its backups in a folder and keeps two of them. */
 async function createInstallation() {
-  const root = await mkdtemp(path.join(tmpdir(), "memex-backup-runner-"));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const state = path.join(root, "state");
-  const backups = path.join(state, "backups");
-  const operations = path.join(state, "operations");
-  const copies = path.join(root, "copies");
-  const programs = path.join(root, "programs");
-  await Promise.all(
-    [backups, operations, copies, programs].map((folder) =>
-      mkdir(folder, { recursive: true }),
-    ),
-  );
-  // The database program is outside this test.
-  await writeFile(
-    path.join(programs, "pg_dump"),
-    `#!/bin/sh
-while [ "$1" != "--file" ]; do shift; done
-echo dump > "$2"
-`,
-    { mode: 0o755 },
-  );
-  await writeFile(
-    path.join(state, "backup-settings.json"),
-    JSON.stringify({ mode: "folder", folder: copies }),
-  );
-  await writeFile(path.join(state, "backup-recovery-key"), "recovery\n");
-
-  const list = async (folder: string) => (await readdir(folder)).toSorted();
+  const app = await createEmptyInstallation();
   return {
-    state,
-    backups,
-    operations,
-    copies,
-    list,
+    ...app,
+    readCleanupFailure: async () =>
+      (await Effect.runPromise(readOperations(app.state))).backupCleanupFailure,
     addBackup: async (backupId: string) => {
-      await writeFile(path.join(copies, copyName(backupId)), "archive");
-      await mkdir(path.join(backups, backupId));
+      await writeFile(path.join(app.copies, copyName(backupId)), "archive");
+      await mkdir(path.join(app.backups, backupId));
       await writeFile(
-        path.join(backups, backupId, "metadata.json"),
-        JSON.stringify({ backupId, location: `folder:${copies}` }),
+        path.join(app.backups, backupId, "metadata.json"),
+        JSON.stringify({ backupId, location: `folder:${app.copies}` }),
       );
     },
-    run: (command: string) =>
-      promisify(execFile)(process.execPath, [runner, command], {
-        env: {
-          PATH: `${programs}:${process.env.PATH}`,
-          MEMEX_MANAGED_DEPLOYMENT: "true",
-          MEMEX_BACKUP_RETENTION_COUNT: "2",
-          MEMEX_OPERATION_HISTORY_RETENTION_COUNT: "20",
-          MEMEX_INSTALL_DIR: root,
-          MEMEX_HOME: root,
-          MEMEX_STATE_ROOT: state,
-        },
-        timeout: 15_000,
-      }),
-    readCleanupFailure: async () =>
-      (await Effect.runPromise(readOperations(state))).backupCleanupFailure,
-    readLastBackup: async (): Promise<{ backupId: string; reason: string }> =>
-      JSON.parse(await readFile(path.join(state, "last-backup.json"), "utf8")),
   };
 }
 
@@ -255,6 +198,126 @@ it(
       second.backupId,
     ]);
     expect(await app.readCleanupFailure()).toBeNull();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "finishes a command line backup while the server wants to make one",
+  async () => {
+    const app = await createInstallation();
+    const request = path.join(app.operations, "backup-request-1.json");
+    await writeFile(request, JSON.stringify({ reason: "scheduled" }));
+    const dump = await app.hold("pg_dump");
+    const backup = app.run("backup");
+    await dump.started();
+    const [unfinished] = await app.list(app.backups);
+
+    await app.run("process-backup-requests");
+    const during = await app.list(app.backups);
+    await dump.release();
+    await backup;
+
+    expect(during).toEqual([unfinished]);
+    expect(await app.readLastBackup()).toMatchObject({
+      backupId: unfinished,
+      reason: "cli",
+    });
+    // The request stays, and the next run of the server makes its backup.
+    await app.run("process-backup-requests");
+    const last = await app.readLastBackup();
+    expect(last.reason).toBe("scheduled");
+    expect(await app.list(app.backups)).toEqual([unfinished, last.backupId]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "lets a command line backup wait for a backup of the server",
+  async () => {
+    const app = await createInstallation();
+    await writeFile(
+      path.join(app.operations, "backup-request-1.json"),
+      JSON.stringify({ reason: "scheduled" }),
+    );
+    const dump = await app.hold("pg_dump");
+    const scheduled = app.run("process-backup-requests");
+    await dump.started();
+    const [unfinished] = await app.list(app.backups);
+
+    const backup = app.run("backup");
+    await waitsForTurn(backup);
+    const during = await app.list(app.backups);
+    await dump.release();
+    await Promise.all([scheduled, backup]);
+
+    expect(during).toEqual([unfinished]);
+    const last = await app.readLastBackup();
+    expect(last.reason).toBe("cli");
+    expect(await app.list(app.backups)).toEqual([unfinished, last.backupId]);
+    expect(await app.list(app.state)).not.toContain("operations.lock");
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "starts a waiting backup after the operation before it was killed",
+  async () => {
+    const app = await createInstallation();
+    const lock = path.join(app.state, "operations.lock");
+    await writeFile(lock, "{}");
+    // A lock expires 30 seconds after its last update.
+    const updatedAt = new Date(Date.now() - 27_000);
+    await utimes(lock, updatedAt, updatedAt);
+
+    const { stdout } = await app.run("backup");
+
+    expect(stdout).toContain(WAITING);
+    expect((await app.readLastBackup()).reason).toBe("cli");
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "puts the last backup and the last update in the support bundle without the secrets of an address",
+  async () => {
+    const app = await createInstallation();
+    await app.run("backup");
+    await writeFile(
+      path.join(app.state, "last-update.json"),
+      JSON.stringify({
+        state: "failed",
+        error:
+          "Failed to download https://releases.example/memex.tar.gz?X-Amz-Credential=person&X-Amz-Signature=signed: HTTP 403",
+      }),
+    );
+    const bundle = path.join(app.root, "support.tar.gz");
+
+    await execute(
+      "sh",
+      [path.join(selfHosting, "bin/memex"), "diagnostics", bundle],
+      {
+        env: {
+          PATH: process.env.PATH,
+          MEMEX_NODE_BIN: process.execPath,
+          MEMEX_INSTALL_DIR: app.root,
+          MEMEX_HOME: app.root,
+          MEMEX_ENV_FILE: path.join(app.root, "memex.env"),
+        },
+      },
+    );
+
+    await execute("tar", ["-xzf", bundle, "-C", app.root]);
+    const readRecord = async (name: string) =>
+      JSON.parse(await readFile(path.join(app.root, name), "utf8"));
+    expect(await readRecord("last-backup.json")).toEqual(
+      await app.readLastBackup(),
+    );
+    expect(await readRecord("last-update.json")).toEqual({
+      state: "failed",
+      error:
+        "Failed to download https://releases.example/memex.tar.gz?[REDACTED] HTTP 403",
+    });
   },
   TEST_TIMEOUT_MS,
 );

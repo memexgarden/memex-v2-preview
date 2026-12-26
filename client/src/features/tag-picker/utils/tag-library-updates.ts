@@ -12,7 +12,7 @@ import {
 
 type TagFolders = TagsGlobalLogicPluginState["tagFolders"];
 type TagEntities = TagsGlobalLogicPluginState["tagEntities"];
-type TagLibrary = Pick<
+export type TagLibrary = Pick<
   TagsGlobalLogicPluginState,
   "tagFolders" | "tagEntities"
 >;
@@ -332,5 +332,81 @@ export function removeFromTagFolder(
       members: folder.members.filter((m) => m.id !== params.memberId),
       updated_at: Date.now(),
     },
+  };
+}
+
+export interface ShownChange<Value> {
+  before: Value;
+  shown: Value;
+}
+
+/** Undoes the fields that still have the value of the change. */
+function undoFields<Entry extends object>(
+  current: Entry,
+  { before, shown }: ShownChange<Entry>,
+): Entry {
+  const entry = { ...current };
+  for (const key of Object.keys(before) as Array<keyof Entry>)
+    if (before[key] !== shown[key] && current[key] === shown[key])
+      entry[key] = before[key];
+  return entry;
+}
+
+/** Undoes the change of a folder that changed again after it. */
+function undoFolder(
+  current: TagFolder,
+  { before, shown }: ShownChange<TagFolder>,
+): TagFolder {
+  const byId = ({ members }: TagFolder) =>
+    Object.fromEntries(members.map((member) => [member.id, member]));
+  return {
+    ...undoFields(current, { before, shown }),
+    members: Object.values(
+      undoEntries(
+        byId(current),
+        { before: byId(before), shown: byId(shown) },
+        undoFields,
+      ),
+    ).sort((a, b) => a.position - b.position),
+  };
+}
+
+function undoEntries<Entry>(
+  current: Record<string, Entry>,
+  { before, shown }: ShownChange<Record<string, Entry>>,
+  undoEntry: (current: Entry, change: ShownChange<Entry>) => Entry,
+): Record<string, Entry> {
+  const entries = { ...current };
+  for (const id of Object.keys({ ...before, ...shown })) {
+    if (before[id] === shown[id]) continue;
+    if (current[id] === shown[id]) {
+      if (id in before) entries[id] = before[id];
+      else delete entries[id];
+    } else if (before[id] && shown[id] && current[id]) {
+      entries[id] = undoEntry(current[id], {
+        before: before[id],
+        shown: shown[id],
+      });
+    }
+  }
+  return entries;
+}
+
+/** Takes a shown change back. Later changes stay. */
+export function undoInTagLibrary(
+  current: TagLibrary,
+  { before, shown }: ShownChange<TagLibrary>,
+): TagLibrary {
+  return {
+    tagFolders: undoEntries(
+      current.tagFolders,
+      { before: before.tagFolders, shown: shown.tagFolders },
+      undoFolder,
+    ),
+    tagEntities: undoEntries(
+      current.tagEntities,
+      { before: before.tagEntities, shown: shown.tagEntities },
+      undoFields,
+    ),
   };
 }

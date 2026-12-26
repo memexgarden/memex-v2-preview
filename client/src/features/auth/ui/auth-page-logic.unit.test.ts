@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://app.example.com/" }
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deferred } from "./test-auth-form-logic";
@@ -129,14 +130,14 @@ describe("auth page provider sign-in", () => {
       { timeoutMs: 0 },
     );
 
-    auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
+    auth.getCurrentAuthUser.mockResolvedValue({ uid: "1", isAnonymous: true });
     auth.linkOAuthIdentity.mockResolvedValue({ isNewUser: true, uid: "1" });
     expect(await authService.signInWithOAuth("github")).toEqual({
       isNewUser: true,
     });
     expect(auth.linkOAuthIdentity).toHaveBeenCalledExactlyOnceWith(
       "github",
-      options,
+      { ...options, userId: "1" },
       { timeoutMs: 0 },
     );
   });
@@ -267,15 +268,13 @@ describe("auth page admin setup", () => {
 
   it("reads the setup state and creates the account of this instance", async () => {
     setup.instance = { publicOrigin: instanceOrigin, capabilities: {} };
-    setup.setupState.mockResolvedValue({ needsAdmin: true });
+    setup.setupState.mockReturnValue(Effect.succeed({ needsAdmin: true }));
+    setup.createSetupAdmin.mockReturnValue(Effect.void);
     const { logic } = createAuthPageLogic({ adminUpdate: setup });
     const { instanceAdminSetup } = logic.getAuthPageProps();
 
     expect(await instanceAdminSetup!.needsAdmin()).toBe(true);
-    expect(setup.setupState).toHaveBeenCalledExactlyOnceWith({
-      publicOrigin: instanceOrigin,
-      signal: expect.any(AbortSignal),
-    });
+    expect(setup.setupState).toHaveBeenCalledExactlyOnceWith(instanceOrigin);
     await instanceAdminSetup!.createAdmin("a@b.c", "secret");
     expect(setup.createSetupAdmin).toHaveBeenCalledExactlyOnceWith({
       publicOrigin: instanceOrigin,
@@ -286,8 +285,8 @@ describe("auth page admin setup", () => {
 
   it("reports failures, but not a setup read that the closed page stopped", async () => {
     setup.instance = { publicOrigin: instanceOrigin, capabilities: {} };
-    setup.setupState.mockRejectedValue(new Error("Offline"));
-    setup.createSetupAdmin.mockRejectedValue("Refused");
+    setup.setupState.mockReturnValue(Effect.fail(new Error("Offline")));
+    setup.createSetupAdmin.mockReturnValue(Effect.fail("Refused"));
     const { logic, captureError } = createAuthPageLogic({
       adminUpdate: setup,
     });
@@ -299,7 +298,9 @@ describe("auth page admin setup", () => {
       "Refused",
     );
     await logic.cleanup();
-    await expect(instanceAdminSetup!.needsAdmin()).rejects.toThrow("Offline");
+    await expect(instanceAdminSetup!.needsAdmin()).rejects.toMatchObject({
+      name: "AbortError",
+    });
 
     expect(captureError.mock.calls.map(([event]) => event)).toEqual([
       {

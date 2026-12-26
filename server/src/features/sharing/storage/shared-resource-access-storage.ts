@@ -7,7 +7,7 @@ import type {
   SharedResourceType,
 } from "@app/common/features/sharing/types";
 import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
-import type { GrantedSharedResource } from "./types";
+import type { GrantedSharedResource, SharedContentType } from "./types";
 
 export function listGrantedLibraryEntryResourcesForContent(
   db: BackendDatabaseClient,
@@ -54,15 +54,17 @@ export function listGrantedLibraryEntryResourcesForExternalId(
   params: {
     granteeUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   },
 ): Effect.Effect<GrantedSharedResource[], unknown> {
   return Effect.gen(function* () {
     const data = yield* readPostgrestEffect((signal) =>
       db
         .from("shared_resources")
-        .select("*, shared_resource_grants!inner(*)")
+        .select("*, content_entities!inner(), shared_resource_grants!inner(*)")
         .eq("resource_type", "library_entry")
         .eq("external_id", params.externalId)
+        .in("content_entities.type", params.contentTypes)
         .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
         .is("shared_resource_grants.revoked_at", null)
         .in("shared_resource_grants.role", ["viewer", "writer"])
@@ -125,15 +127,17 @@ export function listOwnedLibraryEntryResourcesForExternalId(
   params: {
     ownerUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   },
 ): Effect.Effect<SharedResourceRow[], unknown> {
   return readPostgrestEffect((signal) =>
     db
       .from("shared_resources")
-      .select("*")
+      .select("*, content_entities!inner()")
       .eq("owner_user_id", params.ownerUserId)
       .eq("resource_type", "library_entry")
       .eq("external_id", params.externalId)
+      .in("content_entities.type", params.contentTypes)
       .order("created_at", { ascending: false })
       .abortSignal(signal),
   ).pipe(Effect.map((rows) => rows ?? []));

@@ -217,7 +217,7 @@ export function performOAuthSignIn({
       const result = yield* call(() =>
         mobileOAuthBridge.requestOAuth(providerId),
       );
-      setSuccessAndClose(result ?? undefined);
+      yield* call(async () => setSuccessAndClose(result ?? undefined));
       return;
     }
 
@@ -231,7 +231,7 @@ export function performOAuthSignIn({
       setState({ isLoading: true });
       return;
     }
-    setSuccessAndClose(result);
+    yield* call(async () => setSuccessAndClose(result));
   }).pipe(
     // The person is still the guest, who can sign up to keep the notes.
     Effect.tapError(() =>

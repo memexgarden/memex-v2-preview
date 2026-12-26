@@ -16,9 +16,11 @@ async function authUsersWithEmail(backend: TestBackend, email: string) {
   return rows[0]!.count;
 }
 
-async function sessionCount(backend: TestBackend) {
+/** Other test files start sessions on the same backend at the same time. */
+async function sessionsOfUserAgent(backend: TestBackend, userAgent: string) {
   const { rows } = await backend.db.query<{ count: number }>(
-    "select count(*)::int as count from memex_auth.session",
+    'select count(*)::int as count from memex_auth.session where "userAgent" = $1',
+    [userAgent],
   );
   return rows[0]!.count;
 }
@@ -98,11 +100,12 @@ describe("Memex Auth guards", () => {
   it("the provider callback and the code exchange refuse requests without a started sign-in", async () => {
     const backend = await createTestBackend();
     onTestFinished(() => backend.close());
-    const sessionsBefore = await sessionCount(backend);
+    const user = await backend.createUser();
+    const userAgent = `backend-crafted-${randomBytes(6).toString("hex")}`;
 
     const callback = await fetch(
       `${backend.stack.authApiUrl}/callback?state=${randomBytes(24).toString("base64url")}&code=${randomBytes(24).toString("base64url")}`,
-      { redirect: "manual" },
+      { redirect: "manual", headers: { "user-agent": userAgent } },
     );
     expect(callback.status).toBeGreaterThanOrEqual(400);
     expect(callback.headers.get("set-cookie") ?? "").not.toMatch(/session/i);
@@ -114,6 +117,7 @@ describe("Memex Auth guards", () => {
         headers: {
           "x-memex-key": backend.stack.publishableKey,
           "content-type": "application/json",
+          "user-agent": userAgent,
         },
         body: JSON.stringify({
           auth_code: randomBytes(32).toString("base64url"),
@@ -125,6 +129,22 @@ describe("Memex Auth guards", () => {
     const body = (await exchange.json()) as Record<string, unknown>;
     expect(body).not.toHaveProperty("access_token");
 
-    expect(await sessionCount(backend)).toBe(sessionsBefore);
+    expect(await sessionsOfUserAgent(backend, userAgent)).toBe(0);
+
+    // A real sign-in shows that the count above finds a started session.
+    const signIn = await fetch(
+      `${backend.stack.authApiUrl}/token?grant_type=password`,
+      {
+        method: "POST",
+        headers: {
+          "x-memex-key": backend.stack.publishableKey,
+          "content-type": "application/json",
+          "user-agent": userAgent,
+        },
+        body: JSON.stringify({ email: user.email, password: user.password }),
+      },
+    );
+    expect(signIn.status).toBe(200);
+    expect(await sessionsOfUserAgent(backend, userAgent)).toBe(1);
   });
 });

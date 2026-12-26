@@ -6,6 +6,7 @@ import type {
   StoredQuotedEntity,
 } from "../types";
 import type {
+  TagEntity,
   TweetContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
@@ -43,7 +44,6 @@ export type CommonPageOperations = Pick<
   | "deleteSelectorByContentId"
   | "saveContentEntity"
   | "patchContentEntityMetadata"
-  | "findOrdinaryTagsByNames"
   | "getUserLibraryEntryIdForContentId"
   | "setUserSelectorColor"
   | "updateContentEntity"
@@ -58,7 +58,6 @@ export type CommonPageOperations = Pick<
   | "getSearchChunkMatchContexts"
   | "getPdfSearchSnippets"
   | "findContentInUserLibraryByExternalId"
-  | "createTagEntity"
   | "upsertExternalTagEntity"
   | "deleteTagEntity"
   | "updateTagEntity"
@@ -110,13 +109,21 @@ export type SegmentPages = { segmentId: string; pageIds: string[] };
 /** The operations that the backend Storage offers as Effects. */
 export type CommonPageLookups = Pick<
   CommonPageInteractionsStorage,
-  "lookupContentEntityIdForSave"
+  "createTagEntity" | "lookupContentEntityIdForSave"
 >;
 
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
   lookupContentEntityIdForSave(
     ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
   ): Effect.Effect<string | null, unknown>;
+  findOrdinaryTagsByNames(
+    userId: string,
+    names: string[],
+  ): Effect.Effect<Map<string, TagEntity>, unknown>;
+  createTagEntity(
+    tag: TagEntity,
+    userId: string,
+  ): Effect.Effect<{ id: string }, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];

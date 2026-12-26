@@ -2,6 +2,7 @@
 // @vitest-environment-options { "url": "chrome-extension://jafcdndekgfbdajgmkiogbjackacckdp/options.html#auth" }
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { createClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import {
   afterAll,
   afterEach,
@@ -139,8 +140,8 @@ async function openSignInPage({ isGuest = false } = {}) {
     isWebApp: false,
     authModule: auth,
     adminUpdate: {
-      setupState: async () => ({ needsAdmin: false }) as never,
-      createSetupAdmin: async () => undefined as never,
+      setupState: () => Effect.succeed({ needsAdmin: false } as never),
+      createSetupAdmin: () => Effect.void,
     },
   });
   const { mobileOAuthBridge: _, ...props } = page.logic.getAuthPageProps();
@@ -461,3 +462,32 @@ it("offers a guest the sign-up again after a window that closed", async () => {
   expect(heading(KEEP_NOTES)).not.toBeNull();
   expect(page.server.authUser?.uid).toBe(page.guest!.uid);
 });
+
+it.each([{ isGuest: false }, { isGuest: true }])(
+  "offers the sign-in again when the session ends, opened by a guest: $isGuest",
+  async ({ isGuest }) => {
+    const page = await openSignInPage({ isGuest });
+    page.server.signInAs = page.account;
+    await page.click(/Google/);
+    if (isGuest) await page.click(/^Continue$/);
+    await page.answer();
+    await act(() =>
+      vi.waitFor(() => expect(heading("Login successful")).not.toBeNull()),
+    );
+
+    await act(async () => page.authListeners.send(page.account));
+
+    page.server.authUser = null;
+    await act(async () => page.authListeners.send(null));
+    await wait(0);
+    expect(heading("Login successful")).toBeNull();
+    expect(heading("Welcome to Memex")).not.toBeNull();
+
+    await page.click(/Google/);
+    await page.answer();
+    await act(() =>
+      vi.waitFor(() => expect(page.onSuccess).toHaveBeenCalledTimes(2)),
+    );
+    expect(heading("Login successful")).not.toBeNull();
+  },
+);

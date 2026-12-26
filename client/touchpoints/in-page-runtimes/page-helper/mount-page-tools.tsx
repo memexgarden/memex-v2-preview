@@ -82,6 +82,8 @@ function setupPageTools(options: PageToolsOptions) {
   const mockChrome = setupMockChrome({
     tabId: options.tabId,
     baseUrl: options.baseUrl,
+    // A website's content policy can block files of the Memex origin.
+    resolveRuntimeUrl: (path) => options.inlineIcons?.[path] ?? null,
   });
   globalThis.chrome = mockChrome;
   const bgModules = createPageHelperBackground({
@@ -90,24 +92,54 @@ function setupPageTools(options: PageToolsOptions) {
     window,
   });
   // The site scripts start before the page state exists.
-  const pageState: { globalLogic?: ContentScriptGlobalUILogic } = {};
-  const services = setupContentScriptServicesWithLazySiteLogic({
-    window,
-    webExtAPIs: mockChrome,
-    document,
-    bgModules,
-    runtimeConfig: createAppRuntimeConfig(),
-    inlineIcons: options.inlineIcons,
-    readSaveAccount: createPageStateAccountReader(
-      () => pageState.globalLogic?.state.user,
-    ),
-  });
-  return { bgModules, services, pageState };
+  const pageState: {
+    globalLogic?: ContentScriptGlobalUILogic;
+    errorListener?: AbortSignal;
+  } = {};
+  const attachSiteEvents = () => {
+    const { globalLogic, errorListener } = pageState;
+    if (!globalLogic) return;
+    const { events } = globalLogic;
+    services.facebook.attachEvents(events);
+    services.youtubeShorts.attachEvents(events);
+    services.tiktok?.attachEvents(events);
+    services.linkedin?.attachEvents(events);
+    services.xVideoSummary?.attachEvents(events, {
+      getUserId: () => globalLogic.state.user?.id,
+      getHighlightColor: () =>
+        globalLogic.plugins.settings.state.settings?.highlightColors
+          ?.localConfig?.defaultColor,
+      cacheEntities: (entities) =>
+        globalLogic.addContentEntitiesToCache(entities),
+    });
+    if (errorListener)
+      services.xVideoSummary?.onErrorListenerReady(errorListener);
+  };
+  const services = setupContentScriptServicesWithLazySiteLogic(
+    {
+      window,
+      webExtAPIs: mockChrome,
+      document,
+      bgModules,
+      runtimeConfig: createAppRuntimeConfig(),
+      inlineIcons: options.inlineIcons,
+      readSaveAccount: createPageStateAccountReader(
+        () => pageState.globalLogic?.state.user,
+      ),
+    },
+    attachSiteEvents,
+  );
+  return { bgModules, services, pageState, attachSiteEvents };
 }
 
 function mountPageTools(
   options: PageToolsOptions,
-  { bgModules, services, pageState }: ReturnType<typeof setupPageTools>,
+  {
+    bgModules,
+    services,
+    pageState,
+    attachSiteEvents,
+  }: ReturnType<typeof setupPageTools>,
 ) {
   // Without UI capabilities, shared highlights show static avatars instead
   // of profile cards, which need the user's account.
@@ -122,7 +154,7 @@ function mountPageTools(
     },
   });
   pageState.globalLogic = globalLogic;
-  services.youtubeShorts.attachEvents(globalLogic.events);
+  attachSiteEvents();
   const mount = options.createMount();
   globalLogic.attachShadowRoot(mount.shadow);
   const reportRuntimeError = (error: unknown) =>
@@ -147,6 +179,10 @@ function mountPageTools(
           renderMode={options.renderMode}
           renderLinkedInPostTagPickerBridge={options.linkedInBridge}
           mobilePageHelper={options.sidebar}
+          onErrorListenerReady={(signal) => {
+            pageState.errorListener = signal;
+            services.xVideoSummary?.onErrorListenerReady(signal);
+          }}
         />
       </UIFrontendAppProvider>
     </PageToolsErrorBoundary>,

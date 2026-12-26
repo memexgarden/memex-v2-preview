@@ -179,7 +179,7 @@ describe("content indexing work", () => {
         return [
           jobs,
           await storage.getPdfEmbeddingJob("job"),
-          await storage.getPdfDocumentPages("pdf"),
+          await Effect.runPromise(storage.getPdfDocumentPages("pdf")),
         ];
       },
     );
@@ -274,7 +274,9 @@ describe("content entities for indexing", () => {
       },
       async (storage) => [
         await storage.getRelationshipSources("page"),
-        await storage.getRelationshipsInvolvingContentEntity("page"),
+        await Effect.runPromise(
+          storage.getRelationshipsInvolvingContentEntity("page"),
+        ),
         await storage.getFirstRelationshipTarget("note"),
         await storage.getSavedSocialTargetIds("library"),
       ],
@@ -319,7 +321,9 @@ describe("content entities for indexing", () => {
           await Effect.runPromise(
             storage.getContentEntityMetadataByIds(["page"]),
           ),
-          await storage.getContentEntitiesForSourceContext(["page"]),
+          await Effect.runPromise(
+            storage.getContentEntitiesForSourceContext(["page"]),
+          ),
           await storage.getSelectorRows(["page"]),
           await storage.getSelectorMetadataRows(["page"]),
         ];
@@ -400,10 +404,16 @@ test("a failed database request rejects each kind of call", async () => {
     ["content_entities", (s) => s.getContentEntityId("page")],
     ["content_entities", (s) => s.listUserSearchIndexTargets("user-1")],
     ["content_entities_relationships", (s) => s.getRelationshipSources("a")],
-    ["content_search_chunks", (s) => s.getSearchChunkTexts(["a"])],
+    [
+      "content_search_chunks",
+      (s) => Effect.runPromise(s.getSearchChunkTexts(["a"])),
+    ],
     ["content_search_chunks", (s) => s.deleteSearchChunks(["a"])],
     ["pdf_embedding_jobs", (s) => s.deletePdfEmbeddingJobs("a")],
-    ["pdf_document_pages", (s) => s.getPdfDocumentPages("a")],
+    [
+      "pdf_document_pages",
+      (s) => Effect.runPromise(s.getPdfDocumentPages("a")),
+    ],
     ["chat_thread_messages", (s) => s.getChatThreadMessages("a")],
     ["user_library_versions", (s) => s.getUserLibraryChangeMarker("a")],
     [

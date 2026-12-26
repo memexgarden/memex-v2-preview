@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
@@ -264,15 +265,25 @@ export async function getCurrentUserContentIdForLibraryEntryId(
   });
 }
 
-export async function updateSelector(
+export function updateSelector(
   ctx: OperationContext,
-  params: { selector: SelectorEntity },
+  params: { selector: SelectorEntity; expectedUserId?: string },
 ): Promise<void> {
-  const userId = await requireCurrentUserId(ctx.deps);
-  await ctx.deps.storage.pageInteractions.updateSelector({
-    userId,
-    selector: params.selector,
-  });
+  const request = <A>(run: () => Promise<A>) =>
+    Effect.tryPromise({ try: run, catch: (error) => error });
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* request(() =>
+        requireCurrentUserId(ctx.deps, params.expectedUserId),
+      );
+      yield* request(() =>
+        ctx.deps.storage.pageInteractions.updateSelector({
+          userId,
+          selector: params.selector,
+        }),
+      );
+    }),
+  );
 }
 
 export async function getSelectorsByEntityIds(
