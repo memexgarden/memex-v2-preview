@@ -42,6 +42,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
 > {
   private readonly initialStateRequest = new LatestRequest(() => this.signal);
   private readonly runtimeStateRequest = new LatestRequest(() => this.signal);
+  private readonly authSessionRequest = new LatestRequest(() => this.signal);
   readonly embedUrl = getObsidianSidebarEmbedUrl(
     this.deps.runtime.sidebarBaseUrl,
   );
@@ -120,6 +121,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
 
   private async runInitialHostState(): Promise<boolean> {
     this.runtimeStateRequest.cancel();
+    this.authSessionRequest.cancel();
     const signal = this.initialStateRequest.start();
     if (signal.aborted) {
       return false;
@@ -176,8 +178,9 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         authFingerprint: undefined,
       };
 
-      const session = yield* this.deps.runtime.getAuthSessionEffect(signal);
-      if (signal.aborted) return;
+      const authSignal = this.authSessionRequest.start();
+      const session = yield* this.readAuthSessionEffect(authSignal);
+      if (signal.aborted || authSignal.aborted) return;
       const current = this.deps.runtime.getStateSnapshot();
       if (
         current.user?.id !== user?.id ||
@@ -193,6 +196,25 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
             : null,
       });
     });
+  }
+
+  private readAuthSessionEffect(
+    authSignal: AbortSignal,
+  ): Effect.Effect<AuthSessionPayload | null | undefined, unknown> {
+    if (authSignal.aborted) {
+      return Effect.succeed(undefined);
+    }
+    const superseded = Effect.callback<undefined>((resume) => {
+      const onAbort = () => resume(Effect.succeed(undefined));
+      authSignal.addEventListener("abort", onAbort, { once: true });
+      return Effect.sync(() => {
+        authSignal.removeEventListener("abort", onAbort);
+      });
+    });
+    return Effect.raceFirst(
+      this.deps.runtime.getAuthSessionEffect(authSignal),
+      superseded,
+    );
   }
 
   /**
@@ -293,10 +315,19 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         : null;
       if (authFingerprint === previousState.authFingerprint) return;
 
-      const session = runtimeState.hasAuthSession
-        ? yield* this.deps.runtime.getAuthSessionEffect(signal)
-        : null;
-      if (signal.aborted) return;
+      if (!runtimeState.hasAuthSession) {
+        this.authSessionRequest.cancel();
+        this.sendAuthSession({
+          session: null,
+          accountId: runtimeState.user?.id ?? null,
+          authFingerprint,
+        });
+        return;
+      }
+
+      const authSignal = this.authSessionRequest.start();
+      const session = yield* this.readAuthSessionEffect(authSignal);
+      if (signal.aborted || authSignal.aborted) return;
       this.sendAuthSession({
         session,
         accountId: runtimeState.user?.id ?? null,
@@ -308,6 +339,7 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
   private cancelDisplayRequests(): void {
     this.initialStateRequest.cancel();
     this.runtimeStateRequest.cancel();
+    this.authSessionRequest.cancel();
   }
 
   handleIframeLoad = () => {

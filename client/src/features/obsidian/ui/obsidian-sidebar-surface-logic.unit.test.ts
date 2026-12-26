@@ -293,4 +293,154 @@ describe("ObsidianSidebarSurfaceLogic", () => {
     expect(pane.logic.state.initializeHostState).toBe("pristine");
     await pane.logic.cleanup();
   });
+
+  it("supersedes a pending initial session read on runtime sync without blocking bridge readiness", async () => {
+    const app = await setupSurface();
+    const session = (await app.readSession())!;
+    const initGate = createDeferred<AuthSessionPayload>();
+    const syncGate = createDeferred<AuthSessionPayload>();
+    app.readSession.mockClear();
+    app.readSession
+      .mockReturnValueOnce(initGate.promise)
+      .mockReturnValueOnce(syncGate.promise);
+
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(1));
+
+    // A theme update during initial auth lookup starts a newer runtime sync read.
+    app.globalLogic.applyHostColorTheme("light");
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(2));
+
+    // Handshake completes even before the superseded initial read settles.
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledOnce());
+    const [sendHostMessage] = pane.onReady.mock.calls[0];
+    sendHostMessage({
+      type: "memex:host:event",
+      bridgeVersion: 1,
+      event: {
+        type: "openSearchNotes",
+        contentEntityId: "page-1",
+        title: "Saved note",
+      },
+    });
+
+    syncGate.resolve(withToken(session, "fresh-sync"));
+    await vi.waitFor(() => expect(pane.logic.state.syncState).toBe("success"));
+    expect(pane.tokens()).toEqual(["fresh-sync"]);
+
+    initGate.resolve(withToken(session, "stale-init"));
+    await Promise.resolve();
+    expect(pane.tokens()).toEqual(["fresh-sync"]);
+    expect(pane.posted).toContainEqual(
+      expect.objectContaining({
+        event: {
+          type: "openSearchNotes",
+          contentEntityId: "page-1",
+          title: "Saved note",
+        },
+      }),
+    );
+    await pane.logic.cleanup();
+  });
+
+  it("drops a stale initial session read after switching accounts away and back", async () => {
+    const app = await setupSurface();
+    const session = (await app.readSession())!;
+    const initialAGate = createDeferred<AuthSessionPayload>();
+    const accountBGate = createDeferred<AuthSessionPayload>();
+    const returnedAGate = createDeferred<AuthSessionPayload>();
+    app.readSession.mockClear();
+    app.readSession
+      .mockReturnValueOnce(initialAGate.promise)
+      .mockReturnValueOnce(accountBGate.promise)
+      .mockReturnValueOnce(returnedAGate.promise);
+
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(1));
+
+    await app.switchAccount();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(2));
+    accountBGate.resolve(withToken(session, "account-b"));
+    await vi.waitFor(() => expect(pane.tokens()).toEqual(["account-b"]));
+
+    await app.switchTo(app.first);
+    app.globalLogic.acceptAuthenticatedUser(app.firstUser);
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(3));
+    returnedAGate.resolve(withToken(session, "fresh-account-a"));
+    await vi.waitFor(() =>
+      expect(pane.tokens()).toEqual(["account-b", "fresh-account-a"]),
+    );
+
+    initialAGate.resolve(withToken(session, "stale-account-a"));
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledOnce());
+    expect(pane.tokens()).toEqual(["account-b", "fresh-account-a"]);
+    await pane.logic.cleanup();
+  });
+
+  it("preserves bridge readiness when a superseding runtime sync fails and recovers on the next change", async () => {
+    const app = await setupSurface();
+    const initGate = createDeferred<AuthSessionPayload>();
+    const failedSyncGate = createDeferred<AuthSessionPayload>();
+    app.readSession.mockClear();
+    app.readSession
+      .mockReturnValueOnce(initGate.promise)
+      .mockReturnValueOnce(failedSyncGate.promise);
+
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(1));
+
+    app.globalLogic.applyHostColorTheme("light");
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledOnce());
+
+    failedSyncGate.reject(readError);
+    await vi.waitFor(() => expect(pane.logic.state.syncState).toBe("success"));
+    expect(app.report).toHaveBeenCalledOnce();
+    expect(pane.tokens()).toEqual([]);
+
+    // Late rejection from the superseded initial read does not report again.
+    initGate.reject(readError);
+    await Promise.resolve();
+    expect(app.report).toHaveBeenCalledOnce();
+
+    app.restoreReads();
+    app.globalLogic.applyHostColorTheme("dark");
+    await vi.waitFor(() =>
+      expect(pane.tokens()).toEqual([app.first.access_token]),
+    );
+    await pane.logic.cleanup();
+  });
+
+  it("suppresses a pending initial session read across teardown, account change, and reconnect", async () => {
+    const app = await setupSurface();
+    const session = (await app.readSession())!;
+    const beforeTeardownGate = createDeferred<AuthSessionPayload>();
+    const afterReopenGate = createDeferred<AuthSessionPayload>();
+    app.readSession.mockClear();
+    app.readSession
+      .mockReturnValueOnce(beforeTeardownGate.promise)
+      .mockReturnValueOnce(afterReopenGate.promise);
+
+    const pane = await app.openPane();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(1));
+
+    await pane.logic.cleanup();
+    expect(pane.onClosed).toHaveBeenCalledOnce();
+
+    await app.switchAccount();
+    await pane.logic.initialize();
+    pane.sendReady();
+    await vi.waitFor(() => expect(app.readSession).toHaveBeenCalledTimes(2));
+
+    beforeTeardownGate.resolve(withToken(session, "stale-before-teardown"));
+    afterReopenGate.resolve(withToken(session, "fresh-after-reopen"));
+    await vi.waitFor(() => expect(pane.onReady).toHaveBeenCalledOnce());
+
+    expect(pane.tokens()).toEqual(["fresh-after-reopen"]);
+    await pane.logic.cleanup();
+  });
 });
