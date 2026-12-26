@@ -168,6 +168,24 @@ it("answers a call of the background with the UI that the call loads", async () 
   expect(openSidebar).toHaveBeenCalledExactlyOnceWith("notes");
 });
 
+it("ignores a late UI handoff from before the standby restarted", async () => {
+  const { logic, starts, showUi, received } = await setupStandby();
+  await isUnsavedShown(logic);
+  logic.prepareUi();
+  await logic.cleanup();
+  await logic.initialize();
+  logic.openActions();
+  expect(starts).toHaveLength(2);
+
+  showUi(starts[0]);
+  expect(logic.state.isUiReady).toBe(false);
+  expect(received).toEqual([]);
+
+  showUi(starts[1]);
+  expect(logic.state.isUiReady).toBe(true);
+  expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
+});
+
 it("keeps the first action through a failed load, and runs it after the retry", async () => {
   const { logic, received, showUi, starts } = await setupStandby();
   await isUnsavedShown(logic);
