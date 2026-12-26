@@ -8,8 +8,10 @@ import { persistSelectorChunks } from "../../src/features/search/indexing/shared
 import type { FunctionHandlerDeps } from "../../src/features/core/handlers/types";
 import { setupDatabaseDeps } from "../../src/features/core/live/setup-deps";
 
-async function setupLocalDeps(): Promise<FunctionHandlerDeps> {
-  const env: Record<string, string> = await localDevelopmentEnvironment();
+const setupLocalDeps = Effect.fnUntraced(function* () {
+  const env: Record<string, string> = yield* attempt(
+    localDevelopmentEnvironment,
+  );
   for (const url of [
     env.MEMEX_API_URL,
     env.MEMEX_INTERNAL_REST_URL,
@@ -17,7 +19,9 @@ async function setupLocalDeps(): Promise<FunctionHandlerDeps> {
     env.QDRANT_URL,
   ]) {
     if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname)) {
-      throw new Error("Demo search seeding requires a local backend");
+      return yield* Effect.fail(
+        new Error("Demo search seeding requires a local backend"),
+      );
     }
   }
   Object.assign(process.env, env, {
@@ -26,21 +30,23 @@ async function setupLocalDeps(): Promise<FunctionHandlerDeps> {
     MEMEX_PUBLIC_API_URL: env.MEMEX_API_URL,
     MEMEX_INTERNAL_URL: env.MEMEX_API_URL,
   });
-  return {
+  const deps: FunctionHandlerDeps = {
     ...setupDatabaseDeps(),
     userId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
     getApiUrl: () => env.MEMEX_API_URL,
     request: new Request(env.MEMEX_API_URL),
   };
-}
+  return deps;
+});
 
-/** With `items: false`, it only makes the empty search collection. */
+// The collection is made also without the items, because a write to a missing
+// collection fails with HTTP 404.
 const seedDemoSearch = Effect.fnUntraced(function* ({
   items,
 }: {
   items: boolean;
 }) {
-  const deps = yield* attempt(setupLocalDeps);
+  const deps = yield* setupLocalDeps();
   const { db, storage } = deps;
   const userId = LOCAL_LANDING_DEMO_OWNER_USER_ID;
   const qdrant = storage.searchQdrant;
