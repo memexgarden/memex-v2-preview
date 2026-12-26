@@ -107,10 +107,10 @@ extension locations.
   shards, and `record-test-weights.mjs` refreshes it. A local `pnpm run test:app`
   still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
-  four parallel browser shards (`test:browser --shard=1/4` through `4/4`,
+  three parallel browser shards (`test:browser --shard=1/3` through `3/3`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
   `test:live-start` in parallel against clean backends. The **Browser tests and
-  live start** gate job (`browser`) waits for all five, fails if any fails,
+  live start** gate job (`browser`) waits for all four, fails if any fails,
   saves pass markers only on full success, and keeps the head commit job name
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists

@@ -3,7 +3,7 @@
 // local ship step call the same package scripts, so both run the same tests.
 //
 //   node scripts/ci/run-tests.mjs hooks
-//   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/4
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/3
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
 //   node scripts/ci/run-tests.mjs app [--shard=client-N/8|server-unit-N/3|mobile-provider|backend-N/5|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
@@ -268,22 +268,22 @@ async function runAppTests(shard) {
 // Relative durations (seconds at 2 workers) from CI runs so browser shards
 // finish together even though the e2e runner visits files alphabetically.
 const BROWSER_SCENARIO_WEIGHTS = {
-  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
-  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 65,
-  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 60,
-  "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts": 46,
-  "testing/e2e/scenarios/settings/appearance.e2e.ts": 30,
-  "testing/e2e/scenarios/help/account-menu.e2e.ts": 24,
-  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 22,
-  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 18,
+  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 41,
+  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 36,
+  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 31,
+  "testing/e2e/scenarios/settings/appearance.e2e.ts": 17,
   "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts": 16,
-  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 13,
-  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 10,
-  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 9,
-  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 9,
-  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 8,
-  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 8,
-  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 5,
+  "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts": 15,
+  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 14,
+  "testing/e2e/scenarios/help/account-menu.e2e.ts": 13,
+  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 12,
+  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 11,
+  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 10,
+  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 6,
+  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 6,
+  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 6,
+  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 5,
+  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 3,
 };
 
 function estimateAlphabeticalMakespan(items, workers = 2) {
@@ -418,8 +418,8 @@ async function runLiveStart() {
 const APP_SHARD =
   /^(?:client-[1-8]\/8|server-unit(?:-[1-3]\/3)?|mobile-provider|backend-(?:[1-4]\/4|[1-5]\/5)|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
-// Hosted browser jobs use N/4. Keep the original N/2 split for local runs.
-const BROWSER_SHARD = /^(?:[12]\/2|[1-4]\/4)$/;
+// Hosted browser jobs use N/3. Keep the original N/2 split for local runs.
+const BROWSER_SHARD = /^(?:[12]\/2|[1-3]\/3)$/;
 
 const [job, ...options] = process.argv.slice(2);
 const shardOptions = options.filter((option) => option.startsWith("--shard="));

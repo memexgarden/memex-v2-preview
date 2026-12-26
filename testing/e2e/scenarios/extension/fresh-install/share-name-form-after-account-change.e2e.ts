@@ -60,7 +60,7 @@ async function openNameForm({
   await new FilterSidebarPageObject(app, inPage).openFilters();
   const sharing = new ViewShareDialogPageObject(app, inPage);
   const form = new ShareDisplayNameGatePageObject(app, inPage);
-  await sharing.openShareDialog(VIEW_TITLE);
+  await sharing.shareView(VIEW_TITLE);
   await sharing.createLinkButton.click();
   await expect(form.dialog).toBeVisible();
   const [websiteTab] = browser.tabs();

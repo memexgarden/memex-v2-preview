@@ -37,7 +37,7 @@ async function openNameForm({
   const sharing = new ViewShareDialogPageObject(app, screen);
   const form = new ShareDisplayNameGatePageObject(app, screen);
   await new LibraryPageObject(app, screen).goto();
-  await sharing.openShareDialog(VIEW_TITLE);
+  await sharing.shareView(VIEW_TITLE);
   await sharing.createLinkButton.click();
   await expect(form.dialog).toBeVisible();
   return form;
