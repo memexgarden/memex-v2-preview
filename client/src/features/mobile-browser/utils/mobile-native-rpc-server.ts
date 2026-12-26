@@ -1,5 +1,6 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { serializeRpcError } from "@/features/core/utils/rpc-error-serialization";
 import type {
   RegisteredModule,
@@ -17,7 +18,7 @@ export interface ActiveMobileRpcRequest {
   documentKey: string | null;
 }
 
-export function runMobileNativeRpcRequest(params: {
+export async function runMobileNativeRpcRequest(params: {
   request: RpcRequest;
   documentKey: string | null;
   module?: RegisteredModule;
@@ -44,15 +45,15 @@ export function runMobileNativeRpcRequest(params: {
         ),
       ),
     });
-    return Promise.resolve();
+    return;
   }
-  if (activeRequests.has(request.id)) return Promise.resolve();
+  if (activeRequests.has(request.id)) return;
   const controller = new AbortController();
   const defaultSignal = isAbortSignal(defaultContext?.signal)
     ? defaultContext.signal
     : undefined;
   if (defaultSignal?.aborted) {
-    return Promise.resolve();
+    return;
   }
   const signal = defaultSignal
     ? combineSignals(defaultSignal, controller.signal)
@@ -106,19 +107,17 @@ export function runMobileNativeRpcRequest(params: {
   });
 
   // Interrupt the wait. A submitted write that does not use the signal keeps running.
-  return Effect.runPromiseExit(respond, { signal }).then((exit) => {
-    try {
-      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-        send(serializeRpcError(Cause.squash(exit.cause)));
-      }
-    } finally {
-      if (activeRequests.get(request.id) === entry)
-        activeRequests.delete(request.id);
-      if (defaultSignal) controller.abort();
-      if (iterator?.return) {
-        const close = iterator.return.bind(iterator);
-        void Effect.runPromiseExit(waitFor(() => close()));
-      }
+  try {
+    await runBoundaryEffect(respond, { signal });
+  } catch (error) {
+    if (!signal.aborted) send(serializeRpcError(error));
+  } finally {
+    if (activeRequests.get(request.id) === entry)
+      activeRequests.delete(request.id);
+    if (defaultSignal) controller.abort();
+    if (iterator?.return) {
+      const close = iterator.return.bind(iterator);
+      void runBoundaryEffect(Effect.exit(waitFor(() => close())));
     }
-  });
+  }
 }

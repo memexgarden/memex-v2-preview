@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { getRpcAbortError } from "@/features/web-extension-rpc/utils/web-extension-rpc";
@@ -45,7 +46,7 @@ export function watchMobileRpcAbort(
 export function waitForMobileRpcResponse() {
   // Register before posting because a bridge can answer synchronously.
   let resume!: (result: Effect.Effect<unknown, unknown>) => void;
-  const initialPromise = Effect.runPromise(
+  const initialPromise = runBoundaryEffect(
     Effect.callback<unknown, unknown>((complete) => {
       resume = complete;
     }),
