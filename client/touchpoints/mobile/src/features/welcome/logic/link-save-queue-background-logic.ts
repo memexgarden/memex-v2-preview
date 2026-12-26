@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { Services } from "~/features/core/types";
@@ -208,7 +209,7 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
   resume() {
     // A session change can hide or reveal items without a disk mutation.
     this.notifyIfChanged();
-    void Effect.runPromise(this.drainEffect()).catch(() => {
+    void runBoundaryEffect(this.drainEffect()).catch(() => {
       // update() exposes storage failures without dropping queued items.
     });
   }
@@ -221,7 +222,7 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
           : item,
       ),
     ).pipe(Effect.andThen(Effect.sync(() => this.resume())));
-    void Effect.runPromise(retryFailed).catch(() => {
+    void runBoundaryEffect(retryFailed).catch(() => {
       // update() exposes storage failures without dropping queued items.
     });
   }

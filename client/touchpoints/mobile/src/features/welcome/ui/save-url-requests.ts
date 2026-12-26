@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { getJwtSubject } from "~/features/core/utils/jwt";
 import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
@@ -243,7 +243,7 @@ export async function refreshNativeSaveSession(
 ) {
   const apiUrl = getNativeApiUrl(deps);
   const userId = getJwtSubject(previous.accessToken);
-  const refreshed = await Effect.runPromise(
+  const refreshed = await runBoundaryEffect(
     deps.services.nativeOAuth.refreshAuthSession(previous),
   );
   const current = getEffectiveNativeAuthSession(deps);
