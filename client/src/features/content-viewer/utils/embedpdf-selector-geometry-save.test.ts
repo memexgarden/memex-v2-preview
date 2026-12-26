@@ -268,7 +268,6 @@ it.each(["rectangle", "ink"] as const)(
       ]);
     }
 
-    // Update geometry with an explicit color patch.
     await saveEmbedPdfPaintedAnnotationSelector({
       annotation: recoloredAnnotation,
       render: kind === "rectangle" ? initialRender : null,
