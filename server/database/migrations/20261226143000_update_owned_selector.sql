@@ -40,7 +40,8 @@ begin
         end if;
     end if;
 
-    if p_metadata <> '{}'::jsonb then
+    -- A move changes the highlight too, so readers of updated_at must see it.
+    if p_move or p_metadata <> '{}'::jsonb then
         perform public.memex_write_content_entity_metadata(
             p_selector_id, '{}'::jsonb, p_metadata,
             array(select jsonb_object_keys(p_metadata)), now()
@@ -54,20 +55,21 @@ begin
     link_kind := case when selector_kind in (
         'transcript_chunk', 'text_chunk', 'title', 'description', 'summary', 'image_description'
     ) then 'chunks' else 'selector' end;
-    -- Legacy anchors used the selector kind implicitly. The replacement
-    -- helper only removes typed links, so retire the old form here too.
-    delete from public.content_entities_relationships
-    where source_id = p_selector_id and relationship_type is null;
-
-    if p_target_id is null then
-        delete from public.content_entities_relationships
-        where source_id = p_selector_id
-          and relationship_type = link_kind::public.content_entity_relationship_type;
-    else
+    if p_target_id is not null then
         perform public.memex_replace_content_relationship_target(
             p_selector_id, p_target_id, link_kind
         );
     end if;
+    -- Older page links have no type, and the save of a note gives a description
+    -- the type 'selector'. The replacement removes only links of its own type.
+    delete from public.content_entities_relationships
+    where source_id = p_selector_id
+      and (relationship_type is null or relationship_type in ('selector', 'chunks'))
+      and (
+          p_target_id is null
+          or relationship_type is distinct from
+              link_kind::public.content_entity_relationship_type
+      );
 end;
 $$;
 

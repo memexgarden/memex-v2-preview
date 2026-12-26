@@ -277,7 +277,7 @@ describe("content entities for indexing", () => {
         await Effect.runPromise(
           storage.getRelationshipsInvolvingContentEntity("page"),
         ),
-        await storage.getFirstRelationshipTarget("note"),
+        await Effect.runPromise(storage.getFirstRelationshipTarget("note")),
         await storage.getSavedSocialTargetIds("library"),
       ],
     );
@@ -290,7 +290,7 @@ describe("content entities for indexing", () => {
           "request": "GET content_entities_relationships?select=source_id,target_id&or=(source_id.eq.page,target_id.eq.page)",
         },
         {
-          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note&limit=1",
+          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note&or=(relationship_type.in.(selector,chunks),relationship_type.is.null)&order=created_at.asc&limit=1",
         },
         {
           "request": "GET user_content_entity_references?select=target:user_content_entities!user_content_entity_references_target_owned_fk(content_id)&source_library_id=eq.library&social_reference_id=not.is.null",
@@ -389,7 +389,9 @@ describe("content entities for indexing", () => {
     const { storage } = createTestSearchDatabase();
     await expect(storage.getContentEntityUserId("page")).resolves.toBeNull();
     await expect(storage.getContentEntityId("page")).resolves.toBeNull();
-    await expect(storage.getFirstRelationshipTarget("a")).resolves.toBeNull();
+    await expect(
+      Effect.runPromise(storage.getFirstRelationshipTarget("a")),
+    ).resolves.toBeNull();
     await expect(storage.hasUserProfile("user-1")).resolves.toBe(false);
   });
 });
