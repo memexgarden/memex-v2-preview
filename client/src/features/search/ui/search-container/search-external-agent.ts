@@ -314,7 +314,6 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     Effect.gen(function* () {
       const { chatgptComposer } = ctx.deps.bgModules;
       const { globalLogic } = ctx.deps;
-      const signal = ctx.getSignal();
       const userId = globalLogic.state.user?.id;
       const searchScope = getMemexAskSearchScope();
       const query = ctx.getState().draftQuery.trim();
@@ -332,10 +331,10 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
         try: () => chatgptComposer.hasHostConnection(),
         catch: (error) => error,
       });
-      if (signal.aborted || !hasHost || globalLogic.state.user?.id !== userId)
-        return false;
+      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
       yield* Effect.tryPromise({
         try: () =>
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: user-started host-chat handoff finishes after unmount for the same account.
           chatgptComposer.addReference({
             kind: "search",
             id: `search:${JSON.stringify(searchScope)}`,

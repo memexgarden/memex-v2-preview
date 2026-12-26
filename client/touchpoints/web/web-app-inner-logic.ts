@@ -4,6 +4,7 @@ import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popu
 import { readXLinkRequest } from "@/features/auth/utils/x-link-request";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
@@ -15,6 +16,7 @@ import { takeTwitterClaimNoticeEffect } from "@/features/auth/utils/take-twitter
 import { openPricingLinkEffect } from "@/features/entitlements/utils/open-pricing-link";
 import { runReportedTask } from "./run-reported-task";
 import { startXLink } from "./start-x-link";
+import { resolveTwitterBotDashboardViewerEffect } from "./resolve-twitter-bot-dashboard-viewer";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
@@ -88,7 +90,9 @@ export class WebAppInnerLogic extends Logic<
   private readonly authRelay = new LatestRequest(() => this.signal);
   private readonly mobileSessionRequest = new LatestRequest(() => this.signal);
   private mobileSessionSync: { userId: string } | null = null;
-  private twitterBotViewerRunId = 0;
+  private readonly twitterBotViewerRequest = new LatestRequest(
+    () => this.signal,
+  );
   private twitterBotViewerInFlightTid: string | null = null;
   private twitterBotViewerSettledTid: string | null = null;
   private readonly recoveryRequest = new LatestRequest(() => this.signal);
@@ -128,6 +132,8 @@ export class WebAppInnerLogic extends Logic<
         MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME,
         handleMobileDashboardNavigation,
       );
+      this.twitterBotViewerRequest.cancel();
+      this.twitterBotViewerInFlightTid = null;
     });
     this.syncTwitterBotDashboardViewer();
     this.recoverMissingDashboardUser();
@@ -275,7 +281,7 @@ export class WebAppInnerLogic extends Logic<
       !isDashboardRootTarget(pathname) ||
       twitterBotDashboardTid == null
     ) {
-      this.twitterBotViewerRunId += 1;
+      this.twitterBotViewerRequest.cancel();
       this.twitterBotViewerInFlightTid = null;
       this.twitterBotViewerSettledTid = null;
       if (twitterBotDashboardViewer.status !== "inactive") {
@@ -309,14 +315,8 @@ export class WebAppInnerLogic extends Logic<
     ) {
       return;
     }
-    this.twitterBotViewerRunId += 1;
-    const runId = this.twitterBotViewerRunId;
     this.twitterBotViewerInFlightTid = twitterBotDashboardTid;
     this.twitterBotViewerSettledTid = null;
-    const settle = () => {
-      this.twitterBotViewerInFlightTid = null;
-      this.twitterBotViewerSettledTid = twitterBotDashboardTid;
-    };
     if (
       currentViewerState.status !== "loading" ||
       currentViewerState.requestedTid !== twitterBotDashboardTid
@@ -328,38 +328,21 @@ export class WebAppInnerLogic extends Logic<
         isReadOnly: true as const,
       });
     }
-    const signal = this.signal;
-    void auth
-      .resolveTwitterBotDashboardViewer({
-        tid: twitterBotDashboardTid,
-      })
-      .then((viewerState) => {
-        if (runId !== this.twitterBotViewerRunId || signal.aborted) {
-          return;
-        }
-        settle();
-        globalLogic.setTwitterBotDashboardViewer({
-          ...viewerState,
-          requestedTid: twitterBotDashboardTid,
-        });
-      })
-      .catch((error: unknown) => {
-        if (runId !== this.twitterBotViewerRunId || signal.aborted) {
-          return;
-        }
-        settle();
-        console.error("Failed to resolve twitter bot dashboard viewer", error);
-        globalLogic.setTwitterBotDashboardViewer({
-          status: "error",
-          requestedTid: twitterBotDashboardTid,
-          twitterHandle: twitterBotDashboardTid,
-          isReadOnly: true,
-          message:
-            error instanceof Error
-              ? error.message
-              : "Unknown twitter bot dashboard viewer error",
-        });
-      });
+    void runTask({
+      deps: this.deps,
+      name: "resolveTwitterBotDashboardViewer",
+      signal: this.twitterBotViewerRequest.start(),
+      task: () =>
+        resolveTwitterBotDashboardViewerEffect({
+          auth,
+          globalLogic,
+          tid: twitterBotDashboardTid,
+          onSettled: () => {
+            this.twitterBotViewerInFlightTid = null;
+            this.twitterBotViewerSettledTid = twitterBotDashboardTid;
+          },
+        }),
+    });
   }
 
   /** Signs out a session whose user profile never appears, so boot cannot hang. */
