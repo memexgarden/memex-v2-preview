@@ -1,7 +1,6 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AnnotationEntity,
@@ -307,17 +306,26 @@ export class SavedPageLogic extends Logic<
     name: "back" | "annotate",
     open: () => Promise<void>,
   ): Promise<void> {
-    const operation = runTask({
-      name,
-      deps: this.deps,
-      task: () => this.leaveEffect(open),
-    }).then((outcome) => {
-      if (outcome.kind === "error" || outcome.kind === "defect") {
-        throw outcome.error;
-      }
-    });
-    await this.executeTask(name, () => operation);
-    await operation;
+    if (this.state[`${name}State`] === "running") {
+      this.setState(
+        name === "back"
+          ? { backState: "pristine" }
+          : { annotateState: "pristine" },
+      );
+    }
+    let failure: { error: unknown } | undefined;
+    await this.executeTask(name, () =>
+      this.leaveEffect(open).pipe(
+        Effect.tapCause((cause) =>
+          Effect.sync(() => {
+            if (Cause.hasInterruptsOnly(cause)) return;
+            failure = { error: Cause.squash(cause) };
+            this.report(failure.error, `mobile-saved-page:${name}`);
+          }),
+        ),
+      ),
+    );
+    if (failure) throw failure.error;
   }
 
   private leaveEffect(open: () => Promise<void>): Effect.Effect<void, unknown> {
