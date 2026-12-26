@@ -183,7 +183,6 @@ describe("model catalog refresh worker recovery", () => {
         lock.runExclusive({ ...lockParams, job: Effect.succeed("free") }),
       );
 
-    // Seed last-good v1 catalog at T1 through the real logic and storage.
     await Effect.runPromise(
       logic.refreshCatalogs({ userId: randomUUID(), refreshedAt: T1 }),
     );
@@ -304,7 +303,6 @@ describe("model catalog refresh worker recovery", () => {
     );
     expect(errors).toEqual([]);
 
-    // Last-good v1 rows remain intact and usable in Postgres.
     expect(await storage.aiModelCatalog.hasModelCatalogs()).toBe(true);
     expect(await readAiIqRefreshedAt()).toBe(T1);
     expect(await readTestModels()).toEqual(
@@ -317,7 +315,6 @@ describe("model catalog refresh worker recovery", () => {
         .sort((left, right) => left.id.localeCompare(right.id)),
     );
 
-    // A restarted worker acquires the freed Postgres advisory lock and publishes v2.
     setScript({
       openRouter: async () => v2Models,
       aiIq: async () => CAPTURED_AI_IQ_CATALOG,
@@ -418,7 +415,6 @@ describe("model catalog refresh worker recovery", () => {
         ].sort((left, right) => left.id.localeCompare(right.id)),
       );
 
-      // A restarted worker acquires the freed lock and publishes v3 cleanly.
       setOnPostgrestResponse(undefined);
       setScript({
         openRouter: async () => v3Models,
