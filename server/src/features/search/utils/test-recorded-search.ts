@@ -71,7 +71,6 @@ export async function createRecordedSearch(
   const requests: string[] = [];
   const held: Array<AbortSignal | null | undefined> = [];
   const released = Promise.withResolvers<void>();
-  const chunkReadOrAbort = Promise.withResolvers<void>();
   const responseReady = Promise.withResolvers<void>();
   const control: {
     hold?: string;
@@ -85,21 +84,14 @@ export async function createRecordedSearch(
       ? "transcript"
       : url.pathname.split("/").at(-1)!;
     requests.push(target);
-    if (
-      control.holdResponse &&
-      held.length &&
-      (target === "content_search_chunks" || target === "content_entities")
-    ) {
-      chunkReadOrAbort.resolve();
-    }
     if (target === control.holdResponse) {
       await control.beforeHeldRead?.();
       const response = await fetch(input, { ...init, signal: null });
+      const body = await response.arrayBuffer();
       held.push(init?.signal);
-      init?.signal?.addEventListener("abort", () => chunkReadOrAbort.resolve());
       responseReady.resolve();
       await released.promise;
-      return response;
+      return new Response(body, response);
     }
     if (target === control.hold) {
       held.push(init?.signal);
@@ -203,12 +195,11 @@ export async function createRecordedSearch(
     library,
     saveCopy: () => saveItem(recordedItems[0]),
     responseReady: responseReady.promise,
-    chunkReadOrAbort: chunkReadOrAbort.promise,
     release: released.resolve,
     reported,
     requests,
-    stream: (input = {}) => {
-      const request = depsOf();
+    stream: (input = {}, authClaims?: FunctionHandlerDeps["authClaims"]) => {
+      const request = { ...depsOf(), authClaims };
       return runBoundaryEffect(
         new StreamSearchLogic(request).execute(
           { query, limit: 1, enableRerank: false, ...input },

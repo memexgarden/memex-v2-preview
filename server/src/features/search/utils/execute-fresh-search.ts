@@ -108,10 +108,7 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
   const pageOffsetInBlock = requestedOffset - candidateBlockStart;
   const followsBlock = candidateBlockStart > 0;
   // A retained page can still need its texts after the first reader leaves.
-  const deferredSignal =
-    input.persistSearchSession === false
-      ? effectiveDeps.request?.signal
-      : undefined;
+  const deferredSignal = writer ? undefined : effectiveDeps.request?.signal;
   const page = yield* rankAndHydrateSearchPage({
     deferredSignal,
     context,
