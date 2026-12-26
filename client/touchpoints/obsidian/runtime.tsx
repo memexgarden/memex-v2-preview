@@ -44,12 +44,12 @@ export interface ObsidianRuntimeOptions {
   sidebarBridge: ObsidianSidebarBridgeServiceInterface;
   resolveRuntimeUrl?: (path: string) => string | null;
   initialTheme?: UITheme;
+  logger?: LoggerServiceInterface;
+  createContext?: () => Promise<OptionsContextType>;
 }
 
 export class ObsidianRuntime {
-  readonly logger: LoggerServiceInterface = new ConsoleLoggerService({
-    minLevel: "debug",
-  });
+  readonly logger: LoggerServiceInterface;
   private contextPromise: Promise<OptionsContextType> | null = null;
   private context: OptionsContextType | null = null;
   private contextValue: ObsidianRuntimeContextValue | null = null;
@@ -59,6 +59,11 @@ export class ObsidianRuntime {
   readonly externalUrls: ObsidianExternalUrlServiceInterface;
 
   constructor(private readonly options: ObsidianRuntimeOptions) {
+    this.logger =
+      options.logger ??
+      new ConsoleLoggerService({
+        minLevel: "debug",
+      });
     this.externalUrls = options.externalUrls;
     this.hostTheme = options.initialTheme ?? "dark";
   }
@@ -90,15 +95,17 @@ export class ObsidianRuntime {
   }
 
   private async createContext(): Promise<OptionsContextType> {
-    const context = await setupWebPlatformContext({
-      disableExtensionAuthSync: true,
-      disableSystemThemeDetection: true,
-      disablePersistedThemeBootstrap: true,
-      disableDocumentThemeBootstrap: true,
-      initialTheme: this.hostTheme,
-      resolveRuntimeUrl: this.options.resolveRuntimeUrl,
-      inlineIcons: OBSIDIAN_INLINE_RESULT_CARD_ICONS,
-    });
+    const context = this.options.createContext
+      ? await this.options.createContext()
+      : await setupWebPlatformContext({
+          disableExtensionAuthSync: true,
+          disableSystemThemeDetection: true,
+          disablePersistedThemeBootstrap: true,
+          disableDocumentThemeBootstrap: true,
+          initialTheme: this.hostTheme,
+          resolveRuntimeUrl: this.options.resolveRuntimeUrl,
+          inlineIcons: OBSIDIAN_INLINE_RESULT_CARD_ICONS,
+        });
 
     try {
       await context.globalLogic.initialize();
