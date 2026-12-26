@@ -324,6 +324,26 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
     expect(await readQueue()).toBe("[]");
   });
 
+  it("reports a rejected support link after the browser request outlives the screen", async () => {
+    t = await setupWelcomeScreenTest();
+    const link = Promise.withResolvers<void>();
+    const open = vi
+      .spyOn(t.app.services.nativeLinking, "openUrl")
+      .mockReturnValueOnce(link.promise);
+    const capture = vi.spyOn(t.app.services.errorHandling, "captureError");
+    t.viewModel().handleSaveFeedbackOpenSupport();
+    await settle(t);
+    expect(open).toHaveBeenCalledOnce();
+    await t.logic.cleanup();
+    const error = new Error("No browser");
+    link.reject(error);
+    await settle(t);
+    expect(capture).toHaveBeenCalledWith(error, {
+      context: "Failed to open mobile save URL support link",
+      errorClass: "yellow",
+    });
+  });
+
   it("reports an offer rejection after teardown", async () => {
     await setupOutOfCreditsFailure();
     const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();

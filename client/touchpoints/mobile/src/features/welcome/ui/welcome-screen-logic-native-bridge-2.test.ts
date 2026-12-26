@@ -604,6 +604,7 @@ describe("WelcomeScreenLogic return to default instance", () => {
     pending.reject(new Error("late failure"));
     await task;
 
+    expect(t.capturedErrors()).toEqual([new Error("late failure")]);
     expect(t.logic.state.returnToDefaultInstanceError).toBeNull();
     expect(t.logic.state.returnToDefaultInstanceState).not.toBe("error");
   });

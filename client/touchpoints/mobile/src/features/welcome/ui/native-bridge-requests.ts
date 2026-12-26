@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getJwtSubject } from "~/features/core/utils/jwt";
 import type {
   MobileUpgradeBridgeResult,
@@ -164,6 +166,46 @@ const dispatchInstanceSelectionFailure = (
     ),
   );
 };
+
+// The switch can fail after its screen closes.
+function reportSwitchFailure(
+  errorHandling: WelcomeScreenContext["services"]["errorHandling"],
+  error: unknown,
+  context: string,
+) {
+  errorHandling.captureError(error, { context, errorClass: "red" });
+}
+
+function selectInstance({
+  deps,
+  origin,
+  context,
+}: {
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs">;
+  origin: string | null;
+  context: string;
+}) {
+  return Effect.tryPromise({
+    try: () => {
+      const mobileInstance = deps.getInputs().background.mobileInstance;
+      if (!mobileInstance) {
+        throw new Error("This app cannot switch Memex servers");
+      }
+      return mobileInstance.selectInstance(
+        origin === null ? null : normalizeMemexInstanceOriginInput(origin),
+      );
+    },
+    catch: (error) => error,
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        reportSwitchFailure(deps.services.errorHandling, error, context),
+      ),
+    ),
+    Effect.uninterruptible,
+  );
+}
+
 /** A successful switch reloads the app, so only a failure is reported back to the page. */
 export const runInstanceSelection = async (
   deps: Pick<
@@ -185,20 +227,14 @@ export const runInstanceSelection = async (
   const signal = deps.getSignal();
   deps.nativeBridge.isInstanceSelectionInFlight = true;
   try {
-    const mobileInstance = deps.getInputs().background.mobileInstance;
-    if (!mobileInstance) {
-      throw new Error("This app cannot switch Memex servers");
-    }
-    await mobileInstance.selectInstance(
-      request.origin === null
-        ? null
-        : normalizeMemexInstanceOriginInput(request.origin),
+    await runBoundaryEffect(
+      selectInstance({
+        deps,
+        origin: request.origin,
+        context: "Switch the mobile app to another Memex instance",
+      }),
     );
   } catch (error) {
-    deps.services.errorHandling.captureError(error, {
-      context: "Switch the mobile app to another Memex instance",
-      errorClass: "red",
-    });
     if (signal.aborted) return;
     dispatchInstanceSelectionFailure(
       deps,
@@ -213,21 +249,12 @@ export const runInstanceSelection = async (
   }
 };
 /** Return to the default deployment from the main web view failure screen. */
-export const switchToDefaultInstance = async (
+export const switchToDefaultInstance = (
   deps: Pick<WelcomeScreenContext, "services" | "getInputs">,
-) => {
-  try {
-    const mobileInstance = deps.getInputs().background.mobileInstance;
-    if (!mobileInstance) {
-      throw new Error("This app cannot switch Memex servers");
-    }
-    await mobileInstance.selectInstance(null);
-  } catch (error) {
-    deps.services.errorHandling.captureError(error, {
-      context:
-        "Return the mobile app to the default deployment after a load failure",
-      errorClass: "red",
-    });
-    throw error;
-  }
-};
+) =>
+  selectInstance({
+    deps,
+    origin: null,
+    context:
+      "Return the mobile app to the default deployment after a load failure",
+  });

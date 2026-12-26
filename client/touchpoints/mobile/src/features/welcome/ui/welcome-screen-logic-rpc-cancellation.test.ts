@@ -54,6 +54,19 @@ const openChildAndReadySidebar = async (t: Test, url = PAGE_URL) => {
   await t.flush();
 };
 
+const openChildWithRuntime = async (t: Test) => {
+  const { cache, server } = openCache();
+  const runtime = publishRuntime(server, "v1");
+  await cache.refreshIfStale("manual");
+  t.logic.receiveInputs(
+    t.nextInputs({
+      background: { ...t.app.background, mobileContentScriptCache: cache },
+    }),
+  );
+  await openChildAndReadySidebar(t);
+  return { cache, server, runtime };
+};
+
 const latestDocumentKey = (t: Test): string => {
   const contexts = sidebarMessages(t).filter((m) => m.type === PAGE_CONTEXT);
   const last = contexts.at(-1)?.context as { documentKey: string } | undefined;
@@ -221,17 +234,35 @@ describe("WelcomeScreenLogic mobile native RPC cancellation and isolation", () =
     expect(t.webViewCalls).toHaveLength(calls);
   });
 
+  it("drops a failed chunk request when the same URL reloads", async () => {
+    const t = await setupWelcomeScreenTest();
+    const { cache, server, runtime } = await openChildWithRuntime(t);
+    const chunk = "assets/notes.js";
+    const url = runtime.urls.chunk(chunk);
+    const release = server.hold(url);
+    sendFromChild(t, {
+      type: MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
+      requestId: "before-reload",
+      runtimeVersion: runtime.version,
+      chunkIds: [chunk],
+    });
+    await vi.waitFor(() => expect(server.requestsFor(url)).toBe(1));
+    const pending = cache.getDrawerChunksSource([chunk], runtime.version);
+    t.viewModel().handleChildWebViewLoadStart(navEvent(PAGE_URL));
+    await t.flush();
+    server.remove(url);
+    release();
+    await expect(pending).rejects.toThrow("404");
+    await t.flush();
+    expect(server.requestsFor(url)).toBe(1);
+    expect(t.scriptsFor("child").join("")).not.toContain("before-reload");
+    expect(t.capturedErrors()).toEqual([]);
+    await t.logic.cleanup();
+  });
+
   it("keeps submitted sidebar saves, downloads and shares separate from the replacement page", async () => {
     const t = await setupWelcomeScreenTest();
-    const { cache, server } = openCache();
-    const runtime = publishRuntime(server, "v1");
-    await cache.refreshIfStale("manual");
-    t.logic.receiveInputs(
-      t.nextInputs({
-        background: { ...t.app.background, mobileContentScriptCache: cache },
-      }),
-    );
-    await openChildAndReadySidebar(t);
+    const { cache, server, runtime } = await openChildWithRuntime(t);
     signIn(t);
     await t.flush();
 

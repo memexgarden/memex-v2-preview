@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   MobileBrowserNavigationStateMessage,
   MobileSidebarChunksRequestMessage,
@@ -34,23 +36,21 @@ export const injectSidebarChunksIntoChildWebView = (
   >,
   message: MobileSidebarChunksRequestMessage,
 ): void => {
-  if (deps.getSignal().aborted || !deps.getState().childWebViewState) return;
   const signal = deps.getSignal();
+  if (signal.aborted || !deps.getState().childWebViewState) return;
   // The website can post chunk requests too: a document gets a few at
   // a time, and each reads every chunk once (see the cache).
   const documentKey = deps.child.childDocumentKey;
   const webView = deps.getInputs().childWebViewRef.current;
   const isCurrentDocument = () =>
-    !signal.aborted &&
     deps.getState().childWebViewState != null &&
     deps.child.childDocumentKey === documentKey &&
     deps.getInputs().childWebViewRef.current === webView;
   if (deps.child.childChunkRequests.documentKey !== documentKey) {
     deps.child.childChunkRequests = { documentKey, inFlight: 0 };
   }
-  if (
-    deps.child.childChunkRequests.inFlight >= CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX
-  ) {
+  const requests = deps.child.childChunkRequests;
+  if (requests.inFlight >= CHILD_CHUNK_REQUESTS_IN_FLIGHT_MAX) {
     deps.getInputs().childWebViewRef.current?.injectJavaScript(
       buildMobileSidebarChunksFailureScript({
         requestId: message.requestId,
@@ -59,19 +59,23 @@ export const injectSidebarChunksIntoChildWebView = (
     );
     return;
   }
-  deps.child.childChunkRequests.inFlight += 1;
+  requests.inFlight += 1;
   // A development source has no cached version; use the ready one.
   const runtimeVersion = message.runtimeVersion?.startsWith("dev-source:")
     ? undefined
     : message.runtimeVersion;
-  void (async () => {
-    const chunksSource = await deps
-      .getInputs()
-      .background.mobileContentScriptCache.getDrawerChunksSource(
-        message.chunkIds,
-        runtimeVersion,
-      );
-    if (!isCurrentDocument()) return;
+  const inject = Effect.gen(function* () {
+    const chunksSource = yield* Effect.tryPromise({
+      try: () =>
+        deps
+          .getInputs()
+          .background.mobileContentScriptCache.getDrawerChunksSource(
+            message.chunkIds,
+            runtimeVersion,
+          ),
+      catch: (error) => error,
+    });
+    if (signal.aborted || !isCurrentDocument()) return;
     webView?.injectJavaScript(
       buildMobileSidebarChunksInjectionScript({
         chunksSource,
@@ -79,9 +83,10 @@ export const injectSidebarChunksIntoChildWebView = (
         runtimeVersion: message.runtimeVersion,
       }),
     );
-  })()
+  });
+  void runBoundaryEffect(inject, { signal })
     .catch((error: unknown) => {
-      if (!isCurrentDocument()) return;
+      if (signal.aborted || !isCurrentDocument()) return;
       if (allowChildErrorReport(deps)) {
         deps.services.errorHandling.captureError(error, {
           context: "child-webview:sidebar-runtime-chunks-load",
@@ -96,9 +101,7 @@ export const injectSidebarChunksIntoChildWebView = (
       );
     })
     .finally(() => {
-      if (deps.child.childChunkRequests.documentKey === documentKey) {
-        deps.child.childChunkRequests.inFlight -= 1;
-      }
+      requests.inFlight -= 1;
     });
 };
 export const injectChildContentScriptWhenReady = (
