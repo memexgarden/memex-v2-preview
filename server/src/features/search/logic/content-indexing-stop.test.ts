@@ -534,13 +534,14 @@ it.each([
       expect(next.embedded).toEqual([]);
       expect((await chat.readChunks()).every(({ done }) => done)).toBe(true);
     }
-    if (state === "changed twice") {
-      await backend.db.query(
-        "select public.enqueue_qdrant_search_content($1)",
-        [chat.contentId],
-      );
-      await stop(pending);
-    }
+    if (state === "changed twice")
+      await killWriter({
+        processingRequestId,
+        userId: chat.userId,
+        contentId: "",
+        inputs: pending,
+        changeRevision: chat.contentId,
+      });
     const retry = await changePendingVectors({
       backend,
       state,

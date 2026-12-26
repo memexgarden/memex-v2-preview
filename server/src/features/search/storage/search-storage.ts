@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { writePostgrestEffect } from "../../core/utils/postgrest-write";
-import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { createDirectSearchQueries } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
@@ -177,22 +177,53 @@ export class SearchStorage {
     if (error) throw error;
   }
 
-  saveEmbeddingDigest(params: {
-    id: string;
+  saveEmbeddingDigests(params: {
     contentId: string;
-    updatedAt: string;
-    metadata: CommonJson;
+    digests: Map<string, string>;
   }) {
-    // A concurrent edit owns its new metadata. Its vector needs a new digest.
-    return writePostgrestEffect(() =>
-      this.deps.db
-        .from("content_search_chunks")
-        .update({ metadata: params.metadata })
-        .eq("id", params.id)
-        .eq("content_entity_id", params.contentId)
-        .eq("updated_at", params.updatedAt)
-        .is("model_version", null),
-    ).pipe(Effect.asVoid);
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      // Metadata can change while the provider computes the vectors.
+      const rows = yield* readByIdsEffect(
+        params.digests.keys(),
+        (ids, signal) =>
+          db
+            .from("content_search_chunks")
+            .select("id, metadata, updated_at")
+            .eq("content_entity_id", params.contentId)
+            .in("id", ids)
+            .is("model_version", null)
+            .abortSignal(signal),
+      );
+      yield* Effect.forEach(
+        rows,
+        ({ id, metadata, updated_at }) => {
+          if (
+            !metadata ||
+            typeof metadata !== "object" ||
+            Array.isArray(metadata)
+          )
+            return Effect.fail(new Error("Invalid chat chunk metadata"));
+          return writePostgrestEffect(() =>
+            db
+              .from("content_search_chunks")
+              .update({
+                metadata: {
+                  ...metadata,
+                  embeddingDigest: params.digests.get(id)!,
+                },
+              })
+              .eq("id", id)
+              .eq("content_entity_id", params.contentId)
+              .eq("updated_at", updated_at)
+              .is("model_version", null)
+              .select("id")
+              .single(),
+          );
+        },
+        { concurrency: 4, discard: true },
+      );
+    });
   }
 
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {

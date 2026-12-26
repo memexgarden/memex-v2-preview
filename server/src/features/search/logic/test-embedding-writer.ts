@@ -8,7 +8,8 @@ import { createTestBackendServices } from "../../core/tests/test-services";
 import { resumeContentIndexing } from "../utils/resume-content-indexing";
 
 async function run() {
-  const [processingRequestId, userId, contentId] = process.argv.slice(2);
+  const [processingRequestId, userId, contentId, changeRevision] =
+    process.argv.slice(2);
   if (!process.send || !processingRequestId || !userId)
     throw new Error("Expected a forked embedding writer");
   const backend = await createTestBackend();
@@ -25,10 +26,31 @@ async function run() {
       url.includes("/rpc/write_missing_search_chunk_embedding") &&
       ++writes === 2,
   );
+  let reads = 0;
   const deps = {
     ...setupDatabaseDeps({
       services: createTestBackendServices({ openRouter }),
-      fetch: second.fetch,
+      fetch: async (input, init) => {
+        const response = await second.fetch(input, init);
+        if (
+          changeRevision &&
+          response.url.includes("/qdrant_search_sync_queue?") &&
+          response.ok
+        ) {
+          // The first read verifies the old point. The second prepares the new revision.
+          if (++reads === 1)
+            await backend.db.query(
+              "select public.enqueue_qdrant_search_content($1)",
+              [changeRevision],
+            );
+          if (reads === 2)
+            await backend.db.query(
+              "update public.content_search_chunks set metadata = metadata - 'embeddingDigest' where content_entity_id = $1",
+              [changeRevision],
+            );
+        }
+        return response;
+      },
     }),
     userId,
     isServiceRequest: true,

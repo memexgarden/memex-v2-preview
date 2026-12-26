@@ -61,7 +61,9 @@ export async function killWriter({
   userId,
   contentId,
   inputs,
+  changeRevision = "",
 }: {
+  changeRevision?: string;
   processingRequestId: string;
   userId: string;
   contentId: string;
@@ -69,7 +71,7 @@ export async function killWriter({
 }) {
   const writer = fork(
     new URL("./test-embedding-writer.ts", import.meta.url),
-    [processingRequestId, userId, contentId],
+    [processingRequestId, userId, contentId, changeRevision],
     { execArgv: ["--import", "tsx"], timeout: 30_000 },
   );
   const exit = once(writer, "exit");

@@ -31,12 +31,12 @@ export function embeddingCheckpoints({
         sha256Hex([userId, entityId, revision, EMBED_MODEL, id, text, vector]),
       );
     const pending = new Map(
-      chunks.flatMap(({ id, text, updated_at, metadata, model_version }) =>
+      chunks.flatMap(({ id, text, metadata, model_version }) =>
         model_version === null &&
         metadata &&
         typeof metadata === "object" &&
         !Array.isArray(metadata)
-          ? [[id, { text, updated_at, metadata }] as const]
+          ? [[id, { text, metadata }] as const]
           : [],
       ),
     );
@@ -69,34 +69,28 @@ export function embeddingCheckpoints({
       recovered,
       revision,
       save: (rows: ResolvedEmbedding[], preparedRevision: number) =>
-        Effect.forEach(
-          rows,
-          (item) =>
-            Effect.gen(function* () {
-              const id = item.searchChunkId;
-              if (!id || recovered.has(id)) return;
-              const chunk = pending.get(id);
-              if (!chunk || chunk.text !== item.sourceText) return;
-              // Qdrant stores cosine vectors as unit-length float32 values.
-              const norm = Math.hypot(...item.embedding);
-              item.embedding = item.embedding.map((value) =>
-                Math.fround(value / norm),
-              );
-              const embeddingDigest = yield* digest(
-                preparedRevision,
-                id,
-                chunk.text,
-                item.embedding,
-              );
-              yield* storage.search.saveEmbeddingDigest({
-                id,
-                contentId: entityId,
-                updatedAt: chunk.updated_at,
-                metadata: { ...chunk.metadata, embeddingDigest },
-              });
-            }),
-          { concurrency: 4, discard: true },
-        ),
+        Effect.gen(function* () {
+          const digests = new Map<string, string>();
+          for (const item of rows) {
+            const id = item.searchChunkId;
+            if (!id || recovered.has(id)) continue;
+            const chunk = pending.get(id);
+            if (!chunk || chunk.text !== item.sourceText) continue;
+            // Qdrant stores cosine vectors as unit-length float32 values.
+            const norm = Math.hypot(...item.embedding);
+            item.embedding = item.embedding.map((value) =>
+              Math.fround(value / norm),
+            );
+            digests.set(
+              id,
+              yield* digest(preparedRevision, id, chunk.text, item.embedding),
+            );
+          }
+          yield* storage.search.saveEmbeddingDigests({
+            contentId: entityId,
+            digests,
+          });
+        }),
     };
   });
 }
