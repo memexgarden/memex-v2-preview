@@ -58,18 +58,12 @@ export class ViewShareDialogPageObject {
     if (expanded !== "true") await this.viewsTreeItem.click();
   }
 
-  /** Opens the share dialog of a view from the sidebar views list. */
-  async openShareDialog(title: string): Promise<void> {
-    await this.viewsTreeItem.waitFor({ state: "visible" });
-    // The list remembers whether it was expanded and renders its rows
-    // shortly after the header; a click on an expanded list closes it.
-    const shown = await this.viewRow(title)
-      .waitFor({ state: "visible", timeout: 8_000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    if (!shown) await this.viewsTreeItem.click();
+  /**
+   * Shares a view from the sidebar views list. The header says whether the list
+   * is open, because its rows can render later than the header.
+   */
+  async shareView(title: string): Promise<void> {
+    await this.showViews();
     await this.viewRow(title).waitFor({ state: "visible" });
     // The row shows its actions button on hover; the list can re-render
     // right after it expands and hide it again, so hover and click again.
