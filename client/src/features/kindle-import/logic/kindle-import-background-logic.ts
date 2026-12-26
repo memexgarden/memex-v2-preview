@@ -366,7 +366,10 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
       const fingerprints = yield* fingerprintKindleHighlights(
         payload.annotations,
       );
+      const readContent = (ids: string[]) =>
+        storage.aiChat.getContentEntitiesByAnyIds(userId, ids);
       const { matched, unmatched } = yield* this.savePayload({
+        readContent,
         payload,
         userId,
         selectHighlights: (highlights) =>
@@ -376,8 +379,7 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
                 highlights,
                 fingerprints,
                 held,
-                readContent: (ids) =>
-                  storage.aiChat.getContentEntitiesByAnyIds(userId, ids),
+                readContent,
               }),
       });
       const nextHeld = getNextHeldHighlights({
