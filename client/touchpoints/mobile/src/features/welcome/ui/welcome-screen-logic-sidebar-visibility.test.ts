@@ -27,6 +27,33 @@ const start = async (
   return t;
 };
 
+const SIDEBAR_KEY = "memex-mobile-action-sidebar-visible-v1";
+
+const choose = (t: WelcomeTest, isVisible: boolean) =>
+  t.sendFromDashboard({
+    type: MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
+    isVisible,
+    reason: "user-preference",
+  });
+
+/** Holds the next save in the storage of the phone. A rejected release fails it. */
+function holdNextSave(t: WelcomeTest) {
+  const { asyncStorage } = t.app.storage;
+  const reached = Promise.withResolvers<string>();
+  const release = Promise.withResolvers<void>();
+  const setItem = asyncStorage.setItem.bind(asyncStorage);
+  const write = vi
+    .spyOn(asyncStorage, "setItem")
+    .mockImplementation(async (key, value) => {
+      if (key !== SIDEBAR_KEY) return setItem(key, value);
+      write.mockRestore();
+      reached.resolve(value);
+      await release.promise;
+      return setItem(key, value);
+    });
+  return { reached: reached.promise, release };
+}
+
 const sidebarMessage = (isVisible: boolean, reason?: "user-preference") =>
   webViewMessage(MAIN_URL, {
     type: MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
@@ -291,60 +318,61 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     "stores the latest preference made during a save that ends in %s",
     async (outcome) => {
       const t = await start();
-      const { welcome } = t.app.background;
-      const first = Promise.withResolvers<void>();
-      const write = vi
-        .spyOn(welcome, "setMobileActionSidebarVisibility")
-        .mockReturnValueOnce(first.promise);
-      for (const isVisible of [false, true, false]) {
-        t.sendFromDashboard({
-          type: MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
-          isVisible,
-          reason: "user-preference",
-        });
-      }
+      const { asyncStorage } = t.app.storage;
+      const { reached, release } = holdNextSave(t);
+      choose(t, false);
+      expect(await reached).toBe("false");
+      choose(t, true);
       await t.flush();
-      expect(write.mock.calls).toEqual([[false]]);
       expect(t.logic.state.saveSidebarVisibilityState).toBe("running");
 
       const failure = new Error("disk full");
-      if (outcome === "success") first.resolve();
-      else first.reject(failure);
-      await t.flush();
-      expect(await welcome.getMobileActionSidebarVisibility()).toBe(false);
-      expect(write).toHaveBeenCalledTimes(2);
-      expect(t.logic.state.saveSidebarVisibilityState).toBe("success");
+      if (outcome === "success") release.resolve();
+      else release.reject(failure);
+      await vi.waitFor(() =>
+        expect(t.logic.state.saveSidebarVisibilityState).toBe("success"),
+      );
+      expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("true");
       expect(t.capturedErrors()).toEqual(
         outcome === "success" ? [] : [failure],
       );
     },
   );
 
+  it("shows the latest preference after a restart during its save", async () => {
+    const t = await start();
+    const { asyncStorage } = t.app.storage;
+    await asyncStorage.setItem(SIDEBAR_KEY, "false");
+    const { reached, release } = holdNextSave(t);
+    choose(t, false);
+    await reached;
+    choose(t, true);
+    await t.logic.cleanup();
+    await t.logic.initialize();
+    await t.flush();
+    expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("false");
+    expect(t.logic.state.mobileActionSidebarVisible).toBe(true);
+
+    release.resolve();
+    await vi.waitFor(async () =>
+      expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("true"),
+    );
+    expect(t.logic.state.mobileActionSidebarVisible).toBe(true);
+  });
+
   it.each(["success", "failure"])(
     "finishes an accepted sidebar preference save's %s after teardown and restart",
     async (outcome) => {
       const t = await start();
       const { asyncStorage } = t.app.storage;
-      const sidebarKey = "memex-mobile-action-sidebar-visible-v1";
-      const reached = Promise.withResolvers<string>();
-      const release = Promise.withResolvers<void>();
-      const setItem = asyncStorage.setItem.bind(asyncStorage);
-      const write = vi
-        .spyOn(asyncStorage, "setItem")
-        .mockImplementation(async (key, value) => {
-          if (key !== sidebarKey) return setItem(key, value);
-          write.mockRestore();
-          reached.resolve(value);
-          await release.promise;
-          return setItem(key, value);
-        });
+      const { reached, release } = holdNextSave(t);
 
       t.sendFromDashboard({
         type: MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
         isVisible: false,
         reason: "user-preference",
       });
-      expect(await reached.promise).toBe("false");
+      expect(await reached).toBe("false");
       await t.logic.cleanup();
 
       const failure = new Error("disk full");
@@ -353,14 +381,14 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
       await t.flush();
 
       if (outcome === "success") {
-        expect(await asyncStorage.getItem(sidebarKey)).toBe("false");
+        expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("false");
         expect(t.capturedErrors()).toEqual([]);
         await t.logic.initialize();
         await t.flush();
         expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
         expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
       } else {
-        expect(await asyncStorage.getItem(sidebarKey)).toBeNull();
+        expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBeNull();
         expect(t.capturedErrors()).toEqual([failure]);
         await t.logic.initialize();
         await t.flush();

@@ -87,7 +87,7 @@ export interface WelcomeScreenSessions {
   /** The sidebar view: its page, readiness and held messages. */
   sidebar: {
     sidebarVisibilityRequest: LatestRequest;
-    /** The latest choice that no save has taken yet. */
+    /** The latest choice, until its save ends. */
     unsavedVisibility: boolean | null;
     /** The sidebar view's top-level URL, from native events only. */
     sidebarViewNavigationUrl: string | null;

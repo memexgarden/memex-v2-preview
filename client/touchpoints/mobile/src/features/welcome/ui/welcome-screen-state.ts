@@ -68,10 +68,6 @@ export interface WelcomeScreenStateAccess {
   setState: (updates: Partial<WelcomeScreenState>) => void;
 }
 
-/**
- * What every operation that `WelcomeScreenLogic` calls may read. The Logic
- * gives accessors: inputs and the signal change while it runs.
- */
 /** The task runner of the Logic, for the operations that record their progress in state. */
 type WelcomeScreenTaskRunner = (
   name:
@@ -82,6 +78,10 @@ type WelcomeScreenTaskRunner = (
   task: () => Promise<void> | Effect.Effect<void, unknown>,
 ) => Promise<void>;
 
+/**
+ * What every operation that `WelcomeScreenLogic` calls may read. The Logic
+ * gives accessors: inputs and the signal change while it runs.
+ */
 export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
   services: WelcomeScreenLogicDeps["services"];
   globalLogic: WelcomeScreenLogicDeps["globalLogic"];

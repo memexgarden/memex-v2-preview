@@ -11,6 +11,8 @@ export const loadMobileActionSidebarVisibility = (
 ): (() => void) => {
   const signal = deps.getSignal();
   const requestSignal = deps.sidebar.sidebarVisibilityRequest.start();
+  // Storage can still have the choice before this one.
+  const unsaved = deps.sidebar.unsavedVisibility;
   const { welcome } = deps.getInputs().background;
   deps.setState({
     loadSidebarVisibilityState: "running",
@@ -22,13 +24,14 @@ export const loadMobileActionSidebarVisibility = (
     deps,
     task: () =>
       Effect.gen(function* () {
-        const isVisible = yield* Effect.tryPromise({
+        const stored = yield* Effect.tryPromise({
           try: () => welcome.getMobileActionSidebarVisibility(),
           catch: (error) => error,
         });
         if (signal.aborted || requestSignal.aborted) {
           return;
         }
+        const isVisible = deps.sidebar.unsavedVisibility ?? unsaved ?? stored;
         if (isVisible != null) {
           setMobileActionSidebarVisible(deps, isVisible);
         }
@@ -78,7 +81,6 @@ const saveLatestVisibility = (
   Effect.suspend(() => {
     const isVisible = deps.sidebar.unsavedVisibility;
     if (isVisible === null) return Effect.void;
-    deps.sidebar.unsavedVisibility = null;
     return Effect.tryPromise({
       try: () =>
         deps
@@ -95,10 +97,12 @@ const saveLatestVisibility = (
         ),
       ),
       Effect.exit,
-      Effect.flatMap((saved) =>
-        deps.sidebar.unsavedVisibility === null
-          ? saved
-          : saveLatestVisibility(deps),
-      ),
+      Effect.flatMap((saved) => {
+        if (deps.sidebar.unsavedVisibility !== isVisible) {
+          return saveLatestVisibility(deps);
+        }
+        deps.sidebar.unsavedVisibility = null;
+        return saved;
+      }),
     );
   });
