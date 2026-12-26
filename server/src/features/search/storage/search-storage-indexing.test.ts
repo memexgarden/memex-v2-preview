@@ -277,7 +277,6 @@ describe("content entities for indexing", () => {
         await Effect.runPromise(
           storage.getRelationshipsInvolvingContentEntity("page"),
         ),
-        await Effect.runPromise(storage.getFirstRelationshipTarget("note")),
         await storage.getSavedSocialTargetIds("library"),
       ],
     );
@@ -290,9 +289,6 @@ describe("content entities for indexing", () => {
           "request": "GET content_entities_relationships?select=source_id,target_id&or=(source_id.eq.page,target_id.eq.page)",
         },
         {
-          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note&or=(relationship_type.in.(selector,chunks),relationship_type.is.null)&order=created_at.asc&limit=1",
-        },
-        {
           "request": "GET user_content_entity_references?select=target:user_content_entities!user_content_entity_references_target_owned_fk(content_id)&source_library_id=eq.library&social_reference_id=not.is.null",
         },
       ]
@@ -300,7 +296,6 @@ describe("content entities for indexing", () => {
     expect(result).toEqual([
       ["note"],
       [{ source_id: "note", target_id: "page" }],
-      "page",
       ["post"],
     ]);
   });

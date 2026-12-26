@@ -52,16 +52,21 @@ begin
         return;
     end if;
 
+    -- The save of a note gives a description the type 'selector'. The library
+    -- reads only that type, so a move keeps it.
     link_kind := case when selector_kind in (
         'transcript_chunk', 'text_chunk', 'title', 'description', 'summary', 'image_description'
+    ) and not exists (
+        select 1 from public.content_entities_relationships
+        where source_id = p_selector_id and relationship_type = 'selector'
     ) then 'chunks' else 'selector' end;
     if p_target_id is not null then
         perform public.memex_replace_content_relationship_target(
             p_selector_id, p_target_id, link_kind
         );
     end if;
-    -- Older page links have no type, and the save of a note gives a description
-    -- the type 'selector'. The replacement removes only links of its own type.
+    -- Older page links have no type, and a highlight can have a link of each
+    -- type. The replacement removes only links of its own type.
     delete from public.content_entities_relationships
     where source_id = p_selector_id
       and (relationship_type is null or relationship_type in ('selector', 'chunks'))

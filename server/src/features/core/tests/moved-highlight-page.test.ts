@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
-import { createTestBackend } from "../../core/tests/api";
+import { createTestBackend } from "./api";
 import { getFirstRelationshipTarget } from "../../search/storage/content-entity-indexing-storage";
 import {
   addNote,
@@ -17,19 +17,19 @@ import {
   owner,
   quote,
   useDeleteBackend,
-} from "./test-delete-backend";
+} from "../../page-interactions/logic/test-delete-backend";
 
 useDeleteBackend(createTestBackend);
 
 async function addHighlight(selectorType: string) {
   const [page, id] = [await addPage(), randomUUID()];
-  await addNote({
+  const note = await addNote({
     user: owner,
     highlights: [{ id, metadata: { selector_type: selectorType, quote } }],
     pageId: page,
     references: [],
   });
-  return { id, page };
+  return { id, note, page };
 }
 
 async function moveTo(highlight: string, page?: string) {
@@ -158,10 +158,33 @@ it.each(["move", "clear"])(
     const destination = action === "move" ? await addPage() : undefined;
     await moveTo(id, destination);
     expect(await readLinks(id)).toEqual(
-      destination ? [`chunks:${destination}`] : [],
+      destination ? [`selector:${destination}`] : [],
     );
   },
 );
+
+it("the library card of the note shows the page of its description after a move", async () => {
+  const { id, note, page } = await addHighlight("description");
+  const readCard = async () => {
+    const { data, error } = await createDb().rpc(
+      "memex_library_browse_references",
+      { p_user_id: owner.id, p_page_ids: [note], p_include_notes: true },
+    );
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    const payloads = data![0]!.referenced_entity_payloads as Payload[];
+    return payloads.find((payload) => payload.id === id)?.target_id;
+  };
+  expect(await readCard()).toBe(page);
+
+  // A retry sends the same page again.
+  await moveTo(id, page);
+  expect(await readCard()).toBe(page);
+
+  const destination = await addPage();
+  await moveTo(id, destination);
+  expect(await readCard()).toBe(destination);
+});
 
 it.each(["move", "clear"])(
   "a %s without another edit advances the change time and keeps the content",
