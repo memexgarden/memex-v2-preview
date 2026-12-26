@@ -14,6 +14,7 @@ import { ContentBodyCleanupLogic } from "../../../content-bodies/logic/content-b
 import { ContentBodyMaintenanceStorage } from "../../../content-bodies/storage/content-body-maintenance-storage";
 import { ContentBodyStorage } from "../../../content-bodies/storage/content-body-storage";
 import type { ContentBodyStorageInterface } from "../../../content-bodies/types";
+import { TestBackendSentryService } from "../../../error-handling/services/test-backend-sentry-service";
 import { createGate } from "../test-background-workers-runtime";
 import { createContentBodyCleanupRunner } from "./content-body-cleanup";
 
@@ -60,23 +61,19 @@ async function setup() {
   const createdEntityIds: string[] = [];
   const createdPaths = new Set<string>();
   const runners: Array<ReturnType<typeof createContentBodyCleanupRunner>> = [];
-  const reports: unknown[] = [];
-  const sentry = {
-    captureException: (error: unknown) => {
-      reports.push(error);
-    },
-  };
+  const sentry = new TestBackendSentryService();
 
   onTestFinished(async () => {
     try {
       await Promise.allSettled(runners.map((runner) => runner.stop()));
       if (createdEntityIds.length > 0) {
         await backend.db.query(
-          "delete from public.content_body_object_deletions where content_entity_id = any($1::uuid[])",
+          "delete from public.content_entities where id = any($1::uuid[])",
           [createdEntityIds],
         );
+        // Deleting an entity queues its last body too.
         await backend.db.query(
-          "delete from public.content_entities where id = any($1::uuid[])",
+          "delete from public.content_body_object_deletions where content_entity_id = any($1::uuid[])",
           [createdEntityIds],
         );
       }
@@ -237,7 +234,7 @@ async function setup() {
 
   return {
     backend,
-    reports,
+    reports: sentry.reports,
     seedEntityWithReReferencedLiveBody,
     seedEntityWithReplacedBody,
     setQueueAgeDays,
