@@ -280,7 +280,7 @@ jobs:
   # under the exact job name expected by scripts/pr-ready-evidence.ts and
   # scripts/ci/browser-skip-blocked.sh.
   browser-tests:
-    name: Browser tests ${{ matrix.shard }} of 4
+    name: Browser tests ${{ matrix.shard }} of 3
     needs: plan
     if: ${{ needs.plan.outputs.browser-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -288,7 +288,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -322,7 +322,7 @@ jobs:
       - name: Run browser tests
         env:
           E2E_WORKERS: "2"
-        run: pnpm run test:browser --forbid-only --shard=${{ matrix.shard }}/4
+        run: pnpm run test:browser --forbid-only --shard=${{ matrix.shard }}/3
 
   live-start:
     name: Live start

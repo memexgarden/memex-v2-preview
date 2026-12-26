@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
@@ -26,7 +27,24 @@ async function setupViewReads() {
   return { ...app, search, cloudSignal, cloudStarted: started.promise };
 }
 
-it("ends only the selected read and stops its cloud request", async () => {
+it("starts the list query only when the storage Effect runs", async () => {
+  const { storage, first, db } = await setupViewReads();
+  const rpc = vi.spyOn(db, "rpc");
+  const read = storage.views.listViews(first.user.id);
+  expect(rpc).not.toHaveBeenCalled();
+  await Effect.runPromise(read);
+  expect(rpc).toHaveBeenCalledWith(LIST, { p_scope: { type: "currentUser" } });
+});
+
+it("lists the views of a new account", async () => {
+  const { search } = await setupViewReads();
+  await expect(search.listViews({})).resolves.toEqual({
+    views: [],
+    tagEntities: [],
+  });
+});
+
+it("stops only the selected database or cloud request", async () => {
   const { search, holdNext, cloudSignal, cloudStarted } =
     await setupViewReads();
   const gate = holdNext(LIST);
@@ -34,13 +52,27 @@ it("ends only the selected read and stops its cloud request", async () => {
   const get = new AbortController();
   const listing = search({ signal: list.signal }).listViews({});
   const reading = search({ signal: get.signal }).getView({ token: "shared" });
-  await Promise.all([gate.reached, cloudStarted]);
+  const [query] = await Promise.all([gate.reached, cloudStarted]);
+  expect(query.signal.aborted).toBe(false);
   list.abort();
   await expect(listing).rejects.toBe(list.signal.reason);
+  expect(query.signal.aborted).toBe(true);
   expect(cloudSignal()?.aborted).toBe(false);
   get.abort();
   await expect(reading).rejects.toBe(get.signal.reason);
   expect(cloudSignal()?.aborted).toBe(true);
+});
+
+it("stops the pending list query when the search module closes", async () => {
+  const { search, modules, holdNext } = await setupViewReads();
+  const gate = holdNext(LIST);
+  const rejection = expect(search.listViews({})).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  const query = await gate.reached;
+  await modules.search.cleanup();
+  await rejection;
+  expect(query.signal.aborted).toBe(true);
 });
 
 it("stops a pending shared view on sign-out and removes its listener", async () => {
