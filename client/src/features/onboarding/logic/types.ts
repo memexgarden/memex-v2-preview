@@ -23,6 +23,7 @@ export interface OnboardingBackgroundRemoteInterface extends BackgroundModuleRem
   ) => Promise<OnboardingPathDoc>;
   completeSubsteps: (params: {
     substepIds: OnboardingSubstepId[];
+    expectedUserId?: string;
   }) => Promise<OnboardingPathDoc | null>;
   trackAction: (params: {
     action: OnboardingActionEvent["kind"];
@@ -30,8 +31,11 @@ export interface OnboardingBackgroundRemoteInterface extends BackgroundModuleRem
   }) => Promise<OnboardingPathDoc | null>;
   trackContentSaved: (params: {
     contentType: OnboardingContentType;
+    expectedUserId?: string;
   }) => Promise<OnboardingPathDoc | null>;
-  startExtensionTutorial: () => Promise<OnboardingPathDoc | null>;
+  startExtensionTutorial: (
+    expectedUserId?: string,
+  ) => Promise<OnboardingPathDoc | null>;
   trackAnnotationSave: (params: {
     newSelectors: Array<{
       id: string;

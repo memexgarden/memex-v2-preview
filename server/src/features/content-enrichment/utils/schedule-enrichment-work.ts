@@ -129,21 +129,12 @@ export function scheduleEnrichmentPromise(params: {
     requestId: params.payload.processingRequestId,
     promise: params.promise,
   });
-  const waitUntil = getEdgeRuntimeWaitUntil();
-  if (waitUntil) {
-    waitUntil(promise);
-    return;
-  }
-
-  if (params.deps.backgroundTaskTracker) {
-    params.deps.backgroundTaskTracker.track({
-      functionName: "enrich-content",
-      promise,
-      contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
-      payload: params.payload,
-    });
-    return;
-  }
-
-  void promise;
+  // The process waits for shutdown and recovery waits for this stage.
+  getEdgeRuntimeWaitUntil()?.(promise);
+  params.deps.backgroundTaskTracker?.track({
+    functionName: "enrich-content",
+    promise,
+    contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
+    payload: params.payload,
+  });
 }

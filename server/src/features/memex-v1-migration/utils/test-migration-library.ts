@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Clock, Duration, Effect } from "effect";
+import { Duration, Effect } from "effect";
 import { Client } from "pg";
 import { onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -7,6 +7,7 @@ import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-mi
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import type { TestBackend } from "../../core/tests/api";
 import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
+import { withSleeps } from "../../core/tests/with-sleeps";
 import { createTestMigration } from "./test-migration-worker";
 
 const EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings";
@@ -18,19 +19,7 @@ const CREATED_AT = 1_700_000_000_000;
  * the pipeline together and end at almost the same time. A slow machine that
  * needs more than the few seconds of a real stop would finish none of them.
  */
-function withLongLimits<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
-  return Effect.clockWith((clock) =>
-    Effect.provideService(work, Clock.Clock, {
-      currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
-      currentTimeMillis: clock.currentTimeMillis,
-      currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
-      currentTimeNanos: clock.currentTimeNanos,
-      monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
-      monotonicTimeNanos: clock.monotonicTimeNanos,
-      sleep: (duration) => clock.sleep(Duration.times(duration, 20)),
-    }),
-  );
-}
+const withLongLimits = withSleeps((duration) => Duration.times(duration, 20));
 
 /** Each start of the worker is a new process with a lock session of its own. */
 function createLockSessions(connectionString: string) {

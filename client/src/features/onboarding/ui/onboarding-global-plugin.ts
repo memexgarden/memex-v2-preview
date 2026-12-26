@@ -125,8 +125,11 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           const contentType = event.entity.type;
           void this.submit({
             key: contentType,
-            write: () =>
-              this.deps.onboarding.trackContentSaved({ contentType }),
+            write: (expectedUserId) =>
+              this.deps.onboarding.trackContentSaved({
+                contentType,
+                expectedUserId,
+              }),
             message: "Failed to track saved onboarding content",
             contentType,
           });
@@ -175,7 +178,8 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
 
     return this.submit({
       key: substepIds.join(","),
-      write: () => this.deps.onboarding.completeSubsteps({ substepIds }),
+      write: (expectedUserId) =>
+        this.deps.onboarding.completeSubsteps({ substepIds, expectedUserId }),
       message: "Failed to complete onboarding substeps",
     });
   }
@@ -187,7 +191,9 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     contentType,
   }: {
     key: string;
-    write: () => Promise<OnboardingPathDoc | null>;
+    write: (
+      expectedUserId: string | undefined,
+    ) => Promise<OnboardingPathDoc | null>;
     message: string;
     contentType?: OnboardingContentType;
   }) {
@@ -217,7 +223,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before submitting an uninterruptible onboarding write.
       if (userId !== getCurrentUserId()) return null;
       const path = yield* Effect.tryPromise({
-        try: write,
+        try: () => write(userId),
         catch: (error) => error,
       });
       if (path && current()) this.applyPath(path);

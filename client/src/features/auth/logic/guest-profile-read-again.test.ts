@@ -9,6 +9,8 @@ it("reads the profile of a guest again when the sign-in found none", async () =>
   );
   expect(rows).toHaveLength(1);
   expect(await logic.ensureAnonymousUser()).toBeNull();
+  // The new session starts a profile load of its own, which can end later.
+  expect(await logic.getCachedCurrentUser()).toBeNull();
 
   await sql.query(
     `insert into public.user_profiles

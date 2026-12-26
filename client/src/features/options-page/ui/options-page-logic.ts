@@ -227,8 +227,10 @@ export class OptionsPageLogic extends Logic<
   private requestPermissionAccess(): Promise<void> {
     const { bgModules, logger } = this.deps;
     const { signal } = this;
-    const showFailedAttempt = () =>
+    const showFailedAttempt = () => {
+      if (signal.aborted) return;
       this.setState({ isPermissionProcessing: false, autoAttemptFailed: true });
+    };
     return runCacheRead(
       Effect.gen(function* () {
         // Chrome needs the click, so nothing can wait before this request.
