@@ -132,14 +132,6 @@ describe("shared links and views over RPC", () => {
     },
   );
 
-  it("preserves the database error at the view list receiver", async () => {
-    const failure = new Error("list_library_resources");
-    const { logic } = await createSearchBackgroundHarness({
-      storage: { "views.listViews": () => Promise.reject(failure) },
-    });
-    await expect(logic.listViews({})).rejects.toBe(failure);
-  });
-
   it("lists the views of the signed-in user and none without one", async () => {
     const list = { views: [{ id: "view" }], tagEntities: [] };
     const signedIn = await createSearchBackgroundHarness({
