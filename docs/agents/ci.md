@@ -90,7 +90,7 @@ extension locations.
   caches and those of `main`. The same job saves the native programs of the
   backend when `main` has no cache of them, and the React Compiler results of
   the web build. Pull requests, distribution builds, staging artifacts and the
-  rendering benchmark restore those results, so their web builds compile only
+  rendering benchmark (when enabled) restore those results, so they compile only
   changed files. When the build job failed, its re-run builds from clean. Before
   the save, the job fails when the hashes in the build are not the ones in the
   key. The steps are in the local action `.github/actions/test-build`, and a
@@ -120,13 +120,10 @@ extension locations.
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
   the scenarios and why each runs without a provider key.
-- **Rendering benchmark** runs the dashboard benchmark on a pull request
-  that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
-  Playwright of the benchmark cannot install its Chromium on newer images. An
-  invalid run, a layout error or an incompatible baseline fails it. Its
-  `REVIEW` flags are notes. The baseline comes from Linux, where unchanged
-  inputs give no flag. A Mac can give one or two flags for style
-  recalculations after the return to the dashboard. The job keeps the evidence as an artifact.
+- **Rendering benchmark** checks the project settings on pull requests.
+  During the Effect migration, it skips dependency and browser installation
+  and does not measure the dashboard. The job still reports its result for
+  draft reuse. See [manual checks and settings](testing.md#rendering-benchmark).
 - **CI passed** fails unless each job passed, or was skipped for files that
   already passed.
 
@@ -135,7 +132,7 @@ reuse **Checks**, **Lint** and **Rendering benchmark** together. The latest CI
 run for that PR and head must be a successful draft run. Those jobs and
 **CI passed** must have passed on the same merge commit. A change to the base or
 head, a missing result, a fork or a manual rerun makes them run again.
-The benchmark evidence stays with the draft run. The ready run still
+When the benchmark runs, its evidence stays with the draft run. The ready run
 reports **CI passed**.
 
 Each job except "Checks", "Lint" and "Rendering benchmark" has a hash of the
@@ -160,7 +157,7 @@ job that did not apply.
 
 The command runs on macOS and Linux, also for a change of the mobile app. The
 fast checks have the types and lint of the app, and `test:app` has its unit
-tests. From `ci:local:project` it runs the rendering benchmark, the
+tests. From `ci:local:project` it runs the rendering benchmark when enabled, the
 customization checks of an instance and the import check of the share receptor.
 After those it builds the affected distributions, as the hosted job does.
 It does not run the [local mobile review](release-pipeline-mobile.md#local-mobile-review),
