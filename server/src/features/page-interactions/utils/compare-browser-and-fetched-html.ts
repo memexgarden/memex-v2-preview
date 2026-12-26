@@ -8,6 +8,8 @@ import {
   tokenizeWords,
 } from "./measure-word-containment";
 
+/** From this score on, the fetched page has the content of the browser copy. */
+export const CONTENT_MATCH_MIN_SCORE = 0.7;
 const PROSE_BASIS_MIN_WORDS = 40;
 const DIFF_SAMPLE_MAX_CHARACTERS = 600;
 const CONTAINED_CHUNK_MIN_SCORE = 0.5;
