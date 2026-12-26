@@ -1,3 +1,4 @@
+import { attempt } from "../../core/utils/attempt";
 import { Effect } from "effect";
 import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
@@ -178,11 +179,12 @@ export class SearchStorage {
   }
 
   saveEmbeddingDigests(params: {
+    revision: number;
     contentId: string;
     digests: Map<string, string>;
   }) {
     const { db } = this.deps;
-    return Effect.gen(function* () {
+    return Effect.gen({ self: this }, function* () {
       // Metadata can change while the provider computes the vectors.
       const rows = yield* readByIdsEffect(
         params.digests.keys(),
@@ -195,6 +197,23 @@ export class SearchStorage {
             .is("model_version", null)
             .abortSignal(signal),
       );
+      // A slower worker must not replace evidence left by a newer revision.
+      if (
+        rows.some(
+          ({ metadata }) =>
+            metadata &&
+            typeof metadata === "object" &&
+            "embeddingDigest" in metadata,
+        )
+      ) {
+        const current = yield* attempt(() =>
+          this.getQdrantContentRevision(params.contentId),
+        );
+        if (current !== params.revision)
+          return yield* Effect.fail(
+            new Error("Chat embedding revision changed"),
+          );
+      }
       yield* Effect.forEach(
         rows,
         ({ id, metadata, updated_at }) => {

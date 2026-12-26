@@ -22,9 +22,14 @@ export async function changePendingVectors({
   qdrant: QdrantSearchStorageInterface;
 }) {
   if (
-    ["intact", "requestless", "twice", "changed twice", "unreachable"].includes(
-      state,
-    )
+    [
+      "intact",
+      "slow",
+      "requestless",
+      "twice",
+      "changed twice",
+      "unreachable",
+    ].includes(state)
   )
     return [];
   if (state === "ambiguous") {
@@ -117,4 +122,57 @@ export async function failVectorRead(chat: {
   } finally {
     intercept.mockRestore();
   }
+}
+
+export async function readStateOfRequest(
+  backend: TestBackend,
+  processingRequestId: string,
+) {
+  const state = await backend.db.query(
+    `select r.indexing_status, r.overall_status, e.lifecycle_status,
+              r.result_payload->'indexingCheckpoint' is not null as checkpoint
+       from public.content_processing_requests r
+       join public.content_entities e on e.id = r.content_entity_id
+       where r.id = $1`,
+    [processingRequestId],
+  );
+  return state.rows[0];
+}
+
+export async function stopWithSlowWriter({
+  backend,
+  chat,
+  stop,
+}: {
+  backend: TestBackend;
+  chat: {
+    contentId: string;
+    startProcess: (answer: () => Promise<void>) => {
+      deps: FunctionHandlerDeps;
+    };
+  };
+  stop: () => Promise<void>;
+}) {
+  const asked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const slow = chat.startProcess(() => {
+    asked.resolve();
+    return release.promise;
+  });
+  const run = runBoundaryEffect(
+    indexContentEffect(
+      { content_entity_id: chat.contentId, force: true },
+      slow.deps,
+    ),
+  );
+  try {
+    await asked.promise;
+    await backend.db.query("select public.enqueue_qdrant_search_content($1)", [
+      chat.contentId,
+    ]);
+    await stop();
+  } finally {
+    release.resolve();
+  }
+  await expect(run).rejects.toThrow("Chat embedding revision changed");
 }

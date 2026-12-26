@@ -87,6 +87,7 @@ export function embeddingCheckpoints({
             );
           }
           yield* storage.search.saveEmbeddingDigests({
+            revision: preparedRevision,
             contentId: entityId,
             digests,
           });

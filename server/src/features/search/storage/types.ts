@@ -92,6 +92,7 @@ export interface SearchStorageInterface {
     revision: number;
   }): Promise<void>;
   saveEmbeddingDigests(params: {
+    revision: number;
     contentId: string;
     digests: Map<string, string>;
   }): Effect.Effect<void, unknown>;

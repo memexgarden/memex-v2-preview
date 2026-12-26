@@ -4,8 +4,13 @@
  * Storage, the database and the search index are real. The only double is the
  * model that makes the embeddings, because each embedding costs credits.
  */
-import { changePendingVectors } from "./test-pending-vectors";
-import { killWriter, failVectorRead } from "./test-pending-vectors";
+import {
+  readStateOfRequest,
+  changePendingVectors,
+  stopWithSlowWriter,
+  killWriter,
+  failVectorRead,
+} from "./test-pending-vectors";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { Client } from "pg";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
@@ -439,6 +444,7 @@ it.each([
 
 it.each([
   "intact",
+  "slow",
   "missing",
   "replaced",
   "stale",
@@ -471,17 +477,7 @@ it.each([
         [processingRequestId],
       );
     });
-    const readState = async () => {
-      const state = await backend.db.query(
-        `select r.indexing_status, r.overall_status, e.lifecycle_status,
-              r.result_payload->'indexingCheckpoint' is not null as checkpoint
-       from public.content_processing_requests r
-       join public.content_entities e on e.id = r.content_entity_id
-       where r.id = $1`,
-        [processingRequestId],
-      );
-      return state.rows[0];
-    };
+    const readState = () => readStateOfRequest(backend, processingRequestId);
     const countVectors = () =>
       runBoundaryEffect(
         next.deps.storage.searchQdrant!.countPoints({
@@ -500,7 +496,9 @@ it.each([
         inputs: expected,
       });
     const direct = state === "requestless";
-    await stop(inputs, direct ? chat.contentId : "");
+    if (state === "slow")
+      await stopWithSlowWriter({ backend, chat, stop: () => stop(inputs) });
+    else await stop(inputs, direct ? chat.contentId : "");
 
     const interrupted = await readState();
     expect(interrupted).toMatchObject({
