@@ -10,9 +10,15 @@ import {
 } from "@app/common/features/mobile-browser/types";
 import { MOBILE_SIDEBAR_READY_MESSAGE_TYPE } from "@app/common/features/mobile-browser/utils/page-bridge-protocol";
 import { MOBILE_SHARE_REQUEST_MESSAGE_TYPE } from "@app/common/features/mobile-share/types";
+import {
+  openCache,
+  publishRuntime,
+} from "~/features/mobile-content-script-cache/logic/test-fixtures/content-script-cache-harness";
+import { WelcomeStorage } from "../storage/welcome-storage";
 import { buildDocumentGuardedScript } from "../utils/web-view-injected-scripts";
 import { buildMobileNativeBridgeDispatchScript } from "../utils/native-dispatch-scripts";
 import {
+  emptyShareIntent,
   setupWelcomeScreenTest,
   webViewMessage,
 } from "./test-welcome-screen-setup";
@@ -56,6 +62,34 @@ const latestDocumentKey = (t: Test): string => {
     throw new Error("Expected a sidebar page context with a documentKey");
   }
   return last.documentKey;
+};
+
+const signIn = (t: Test) => {
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  t.app.globalLogic.plugins.auth.setNativeAuthSession({
+    accessToken: `${encode({ alg: "none" })}.${encode({ iss: "http://127.0.0.1:54321/api/v1/auth", sub: "user-1" })}.signature`,
+    refreshToken: "refresh-token",
+    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    tokenType: "bearer",
+    providerToken: null,
+    providerRefreshToken: null,
+  });
+};
+
+const holdCloudSave = (t: Test) => {
+  const receipt = Promise.withResolvers<{
+    ok: true;
+    processingRequestId: string;
+  }>();
+  const save = vi
+    .spyOn(t.app.services.welcomeCloud, "saveContentEntity")
+    .mockReturnValue(receipt.promise);
+  return {
+    save,
+    finish: () =>
+      receipt.resolve({ ok: true, processingRequestId: crypto.randomUUID() }),
+  };
 };
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -151,60 +185,66 @@ describe("WelcomeScreenLogic mobile native RPC cancellation and isolation", () =
     await t.logic.cleanup();
   });
 
-  it("lets submitted saves, downloads and shares continue after navigation or unmount (Rule W)", async () => {
-    const t = await setupWelcomeScreenTest();
-    await openChildAndReadySidebar(t);
-    const encode = (value: object) =>
-      Buffer.from(JSON.stringify(value)).toString("base64url");
-    t.app.globalLogic.plugins.auth.setNativeAuthSession({
-      accessToken: `${encode({ alg: "none" })}.${encode({ iss: "http://127.0.0.1:54321", sub: "user-1" })}.signature`,
-      refreshToken: "refresh-token",
-      expiresAt: null,
-      tokenType: "bearer",
-      providerToken: null,
-      providerRefreshToken: null,
+  it("removes a submitted share from storage when its receipt arrives after teardown", async () => {
+    const t = await setupWelcomeScreenTest({
+      inputs: {
+        hasShareIntent: true,
+        shareIntent: { ...emptyShareIntent, webUrl: PAGE_URL },
+      },
     });
+    const storage = new WelcomeStorage(t.app.storage);
+    const { save, finish } = holdCloudSave(t);
+    signIn(t);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const requestId = t.logic.state.sharedSavePage?.requestId;
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ url: PAGE_URL }),
+    );
+    expect(await storage.readLinkSaveQueue()).toMatchObject([
+      { id: requestId, url: PAGE_URL, status: "sending" },
+    ]);
+
+    await t.logic.cleanup();
+    const calls = t.webViewCalls.length;
+    expect(await storage.readLinkSaveQueue()).toHaveLength(1);
+    finish();
+    await vi.waitFor(async () =>
+      expect(await storage.readLinkSaveQueue()).toEqual([]),
+    );
+    expect(t.webViewCalls).toHaveLength(calls);
+  });
+
+  it("keeps submitted sidebar saves, downloads and shares separate from the replacement page", async () => {
+    const t = await setupWelcomeScreenTest();
+    const { cache, server } = openCache();
+    const runtime = publishRuntime(server, "v1");
+    await cache.refreshIfStale("manual");
+    t.logic.receiveInputs(
+      t.nextInputs({
+        background: { ...t.app.background, mobileContentScriptCache: cache },
+      }),
+    );
+    await openChildAndReadySidebar(t);
+    signIn(t);
     await t.flush();
 
-    let finishDownload!: (source: string) => void;
-    const download = new Promise<string>((resolve) => {
-      finishDownload = resolve;
-    });
-    const chunks = vi
-      .spyOn(t.app.background.mobileContentScriptCache, "getDrawerChunksSource")
-      .mockReturnValue(download);
+    const chunk = "assets/notes.js";
+    const url = runtime.urls.chunk(chunk);
+    const finishDownload = server.hold(url);
     sendFromChild(t, {
       type: MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
       requestId: "chunk-request",
-      runtimeVersion: "runtime-1",
-      chunkIds: ["chunk-a"],
+      runtimeVersion: runtime.version,
+      chunkIds: [chunk],
     });
-    expect(chunks).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(server.requestsFor(url)).toBe(1));
     const childScripts = t.scriptsFor("child").length;
 
-    let resolveSave!: () => void;
-    let saveFinished = false;
-    vi.spyOn(t.app.background.welcome, "saveSidebarPage").mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveSave = () => {
-            saveFinished = true;
-            resolve();
-          };
-        }),
-    );
-
-    let resolveShare!: () => void;
-    let shareFinished = false;
-    vi.spyOn(t.app.services.nativeShare, "share").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveShare = () => {
-            shareFinished = true;
-            resolve({ status: "shared" });
-          };
-        }),
-    );
+    const { save, finish } = holdCloudSave(t);
+    const share = Promise.withResolvers<{ status: "shared" }>();
+    const nativeShare = vi
+      .spyOn(t.app.services.nativeShare, "share")
+      .mockReturnValue(share.promise);
 
     sendFromSidebar(t, {
       type: MOBILE_SAVE_URL_REQUEST_MESSAGE_TYPE,
@@ -219,19 +259,27 @@ describe("WelcomeScreenLogic mobile native RPC cancellation and isolation", () =
     });
     await t.flush();
 
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ url: PAGE_URL }),
+    );
+    expect(nativeShare).toHaveBeenCalledWith(
+      expect.objectContaining({ url: PAGE_URL }),
+    );
+    expect(t.scriptsFor("sidebar").join("")).not.toContain("save-rule-w");
     t.viewModel().handleChildWebViewLoadStart(navEvent(`${PAGE_URL}/next`));
     await t.flush();
     const sidebarScriptCountBeforeUnmount = t.scriptsFor("sidebar").length;
     await t.logic.cleanup();
 
-    finishDownload("chunkA();");
-    await expect(chunks.mock.results[0]?.value).resolves.toBe("chunkA();");
-    expect(t.scriptsFor("child")).toHaveLength(childScripts);
-    resolveSave();
-    resolveShare();
+    finishDownload();
+    finish();
+    share.resolve({ status: "shared" });
+    await expect(
+      cache.getDrawerChunksSource([chunk], runtime.version),
+    ).resolves.toBe(runtime.chunks[chunk]);
+    expect(server.requestsFor(url)).toBe(1);
     await t.flush();
-    expect(saveFinished).toBe(true);
-    expect(shareFinished).toBe(true);
+    expect(t.scriptsFor("child")).toHaveLength(childScripts);
     expect(t.scriptsFor("sidebar")).toHaveLength(
       sidebarScriptCountBeforeUnmount,
     );
