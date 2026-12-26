@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
+import { Editor } from "@tiptap/react";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { MemexEditorLogic } from "@/features/editor/ui/memex-editor-logic";
+import { setupGlobalUILogicTest } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { MemexEditorRef } from "@/features/editor/types";
 import { SearchContentResultCardViewLogic } from "./search-content-result-card-view-logic";
@@ -40,26 +44,62 @@ describe("SearchContentResultCardViewLogic", () => {
   it.each(["current", "replaced"] as const)(
     "focuses only the current editor after readiness (%s)",
     async (target) => {
-      const { logic, editor } = await mount();
-      const ready = Promise.withResolvers<void>();
-      const focused: boolean[] = [];
-      const pending = editor();
-      pending.waitUntilReady = () => ready.promise;
-      pending.focusEndWithoutHostScroll = (force) =>
-        focused.push(force === true);
-      const editorRef = { current: pending };
+      const { globalLogic, services, bgModules } =
+        await setupGlobalUILogicTest();
+      const { logic } = await mount();
+      const createEditor = (editorId: string) =>
+        new MemexEditorLogic({
+          services,
+          globalLogic,
+          bgModules,
+          initialInputs: {
+            events: globalLogic.events,
+            commandActions: globalLogic,
+            editorId,
+            content,
+            editable: true,
+            context: "notes",
+            onConfirm: () => {},
+            onCancel: () => {},
+          },
+        });
+      const pending = createEditor("pending");
+      await pending.initialize();
+      const ref = pending.getEditorRef();
+      const editorRef = { current: ref };
       logic.startEditingAnnotation();
-      logic.setAnnotationEditorRef({ editor: pending, editorRef });
-      expect(focused).toEqual([]);
+      logic.setAnnotationEditorRef({ editor: ref, editorRef });
+      expect(ref.isReady()).toBe(false);
       if (target === "replaced") {
-        logic.setAnnotationEditorRef({ editor: editor(), editorRef });
+        const replacement = createEditor("replacement");
+        onTestFinished(() => replacement.cleanup());
+        logic.setAnnotationEditorRef({
+          editor: replacement.getEditorRef(),
+          editorRef,
+        });
       }
-      ready.resolve();
-      await vi.waitFor(() =>
-        expect(logic.state.focusAnnotationEditorState).toBe("success"),
-      );
-      expect(focused).toEqual(target === "current" ? [true] : []);
-      await logic.cleanup();
+      const wrapper = document.createElement("div");
+      document.body.append(wrapper);
+      pending.setEditorWrapper(wrapper);
+      const editor = new Editor({
+        ...pending.getEditorOptions(),
+        element: wrapper,
+      });
+      onTestFinished(async () => {
+        await logic.cleanup();
+        await pending.cleanup();
+        editor.destroy();
+        wrapper.remove();
+      });
+      await expect
+        .poll(() => logic.state.focusAnnotationEditorState)
+        .toBe("success");
+      expect(ref.isFocused()).toBe(target === "current");
+      if (target === "current") {
+        expect(editor.state.selection.from).toBe(
+          editor.state.doc.content.size - 1,
+        );
+      }
     },
   );
 
