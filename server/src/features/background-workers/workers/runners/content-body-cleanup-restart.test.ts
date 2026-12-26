@@ -289,7 +289,7 @@ it("finishes the active batch on stop, preserves live bodies, and drains remaini
     RequestCancelledError,
   );
 
-  await batchStarted.opened;
+  await Promise.race([batchStarted.opened, activeRun]);
   const stopped = runner.stop();
   releaseBatch.open();
   await stopped;
@@ -341,7 +341,9 @@ it("rolls back an uncommitted batch when the database session drops and drains i
 
   const runner = createRunner({
     applicationName: appName,
-    removeBodies: async () => {
+    removeBodies: async (paths, removeReal) => {
+      await removeReal(paths);
+      // Object storage has committed, but the queue claim is still open.
       batchStarted.open();
       await releaseBatch.opened;
     },
@@ -350,16 +352,18 @@ it("rolls back an uncommitted batch when the database session drops and drains i
   const activeRun = runner.run({ batchSize: 10 });
   const failure = expect(activeRun).rejects.toThrow();
 
-  await batchStarted.opened;
-  const terminated = await backend.db.query<{ terminated: boolean }>(
-    `select pg_terminate_backend(pid) as terminated
+  await Promise.race([batchStarted.opened, activeRun]);
+  try {
+    const terminated = await backend.db.query<{ terminated: boolean }>(
+      `select pg_terminate_backend(pid) as terminated
      from pg_stat_activity
      where application_name = $1`,
-    [appName],
-  );
-  expect(terminated.rows.some((row) => row.terminated)).toBe(true);
-
-  releaseBatch.open();
+      [appName],
+    );
+    expect(terminated.rows.some((row) => row.terminated)).toBe(true);
+  } finally {
+    releaseBatch.open();
+  }
   await failure;
   await runner.stop();
 
@@ -367,7 +371,7 @@ it("rolls back an uncommitted batch when the database session drops and drains i
     entity.replacedRef.path,
     entity.liveRef.path,
   ]);
-  expect(await readStoredBody(entity.replacedRef.path)).toBe(htmlReplacement);
+  expect(await readStoredBody(entity.replacedRef.path)).toBeNull();
   expect(await readStoredBody(entity.liveRef.path)).toBe(htmlPrimary);
 
   const reportsBeforeRestart = reports.length;
