@@ -9,8 +9,8 @@ import type { FunctionHandlerDeps } from "../../src/features/core/handlers/types
 import { setupDatabaseDeps } from "../../src/features/core/live/setup-deps";
 
 const setupLocalDeps = Effect.fnUntraced(function* () {
-  const env: Record<string, string> = yield* attempt(
-    localDevelopmentEnvironment,
+  const env = yield* attempt((): Promise<Record<string, string>> =>
+    localDevelopmentEnvironment(),
   );
   for (const url of [
     env.MEMEX_API_URL,
