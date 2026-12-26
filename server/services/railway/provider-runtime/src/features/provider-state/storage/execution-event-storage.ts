@@ -130,6 +130,22 @@ export function decideApproval(
   });
 }
 
+export function cancelPendingApprovals(
+  db: SupabaseClient,
+  userId: string,
+  executionId: string,
+): Effect.Effect<void, unknown> {
+  return attempt(async () => {
+    const { error } = await db
+      .from("ai_runtime_approvals")
+      .update({ status: "cancelled", decided_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("execution_id", executionId)
+      .eq("status", "pending");
+    if (error) throw new Error(error.message);
+  });
+}
+
 export function createArtifact(
   db: SupabaseClient,
   params: CreateArtifactParams,
