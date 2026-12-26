@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { renderMarkdownTemplate } from "@/features/obsidian/utils/render-markdown-template";
 import type { TAbstractFile, TFile } from "obsidian";
@@ -104,10 +103,6 @@ export class ObsidianPullImportLogic {
 
   initializeEffect(): Effect.Effect<void, unknown> {
     return this.ensureDefaultTemplatesEffect();
-  }
-
-  initialize(): Promise<void> {
-    return runBoundaryEffect(this.initializeEffect());
   }
 
   getVaultFolderPaths(): string[] {
@@ -215,10 +210,6 @@ export class ObsidianPullImportLogic {
     });
   }
 
-  runOnce(): Promise<PullImportRunResult> {
-    return runBoundaryEffect(this.runOnceEffect());
-  }
-
   handleVaultRenameEffect(
     file: Pick<TAbstractFile, "path">,
     oldPath: string,
@@ -279,13 +270,6 @@ export class ObsidianPullImportLogic {
     });
   }
 
-  handleVaultRename(
-    file: Pick<TAbstractFile, "path">,
-    oldPath: string,
-  ): Promise<boolean> {
-    return runBoundaryEffect(this.handleVaultRenameEffect(file, oldPath));
-  }
-
   ensureDefaultTemplatesEffect(): Effect.Effect<void, unknown> {
     // Rule W: accepted vault folder and template writes complete cleanly.
     return Effect.uninterruptible(
@@ -320,10 +304,6 @@ export class ObsidianPullImportLogic {
         }
       }),
     );
-  }
-
-  ensureDefaultTemplates(): Promise<void> {
-    return runBoundaryEffect(this.ensureDefaultTemplatesEffect());
   }
 
   private updateSettingsEffect(

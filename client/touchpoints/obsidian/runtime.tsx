@@ -349,10 +349,6 @@ export class ObsidianRuntime {
     });
   }
 
-  getAuthSession(): Promise<AuthSessionPayload | null | undefined> {
-    return runObsidianEffect(this.getAuthSessionEffect());
-  }
-
   disposeEffect(): Effect.Effect<void> {
     return Effect.suspend(() => {
       const scope = this.runtimeScope;

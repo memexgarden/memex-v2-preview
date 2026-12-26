@@ -49,10 +49,6 @@ export class ObsidianAuthSessionLogic {
     });
   }
 
-  restoreSession(): Promise<void> {
-    return runBoundaryEffect(this.restoreSessionEffect());
-  }
-
   startSync(): () => void {
     return this.authService.onSessionChanged((session) => {
       this.persistSession(session);
