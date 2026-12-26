@@ -2,7 +2,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { timingSafeEqual } from "node:crypto";
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
 
 import type {
   MigrationAdminOperation,
@@ -14,7 +13,10 @@ import type { MemexV1MigrationWorkerService } from "../utils/memex-v1-migration-
 
 type OperationResult<
   Name extends Exclude<keyof MemexV1MigrationWorkerService, "importRun">,
-> = Promise<Effect.Success<ReturnType<MemexV1MigrationWorkerService[Name]>>>;
+> = Effect.Effect<
+  Effect.Success<ReturnType<MemexV1MigrationWorkerService[Name]>>,
+  unknown
+>;
 
 interface MigrationAdministrationRunner {
   startRun(runId: string): void;
@@ -126,13 +128,14 @@ export class MemexV1MigrationWorkerAdminLogic extends Logic<
         };
       }
       this.adminOperationInProgress = true;
-      return yield* attempt(() => this.runOperation(input)).pipe(
+      return yield* this.runOperation(input).pipe(
         Effect.map((body) => {
           if (authenticationMode === "one-time-retry") {
             this.retryTokenConsumed = true;
           }
           return { status: 200, body };
         }),
+        Effect.catchDefect((defect) => Effect.fail(defect)),
         Effect.catch((error) =>
           Effect.sync(() => {
             this.deps.logger.error(
@@ -160,7 +163,9 @@ export class MemexV1MigrationWorkerAdminLogic extends Logic<
     });
   }
 
-  private runOperation(input: MigrationAdminRequest): Promise<unknown> {
+  private runOperation(
+    input: MigrationAdminRequest,
+  ): Effect.Effect<unknown, unknown> {
     const { runner } = this.deps;
     switch (input.operation) {
       case "migrate-stored-pdfs":
