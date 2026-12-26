@@ -5,6 +5,7 @@ import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   routeDashboardEventCommands,
   type DashboardEventRouterHandlers,
+  type EditorCommandRequest,
 } from "../utils/event-router";
 import type { DashboardInnerProps } from "../types";
 import { withDefaultInstantExecutePrompt } from "../utils/dashboard-instant-execute-prompt";
@@ -17,7 +18,10 @@ export interface DashboardEventRoutingInputs {
   openRoute: DashboardEventRouterHandlers["openRoute"];
   showNotes: DashboardEventRouterHandlers["showNotes"];
   addMention: DashboardEventRouterHandlers["addMention"];
-  executeEditorCommand: DashboardEventRouterHandlers["executeEditorCommand"];
+  executeEditorCommand: (
+    request: EditorCommandRequest,
+    options?: { navigationSignal: AbortSignal },
+  ) => void | Promise<void>;
   viewNote: DashboardEventRouterHandlers["viewNote"];
   openSearchRoute: () => void;
   handleNotesRouteBack: (params: { openSearch: () => void }) => void;
@@ -85,7 +89,7 @@ export class DashboardEventRoutingLogic extends Logic<
   ): Promise<void> {
     const { promptTemplates, services } = this.deps;
     const signal = this.signal;
-    const handlers = this.getHandlers();
+    const handlers = this.getHandlers(signal);
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const eventWithDefaultPrompt = yield* Effect.tryPromise({
@@ -116,7 +120,9 @@ export class DashboardEventRoutingLogic extends Logic<
     );
   }
 
-  private getHandlers(): DashboardEventRouterHandlers {
+  private getHandlers(
+    navigationSignal: AbortSignal,
+  ): DashboardEventRouterHandlers {
     const inputs = this.currentInputs;
     return {
       openRoute: inputs.openRoute,
@@ -130,7 +136,8 @@ export class DashboardEventRoutingLogic extends Logic<
         });
       },
       addMention: inputs.addMention,
-      executeEditorCommand: inputs.executeEditorCommand,
+      executeEditorCommand: (request) =>
+        inputs.executeEditorCommand(request, { navigationSignal }),
       viewNote: inputs.viewNote,
       deleteNotesForSelector: inputs.deleteNotesForSelector,
     };

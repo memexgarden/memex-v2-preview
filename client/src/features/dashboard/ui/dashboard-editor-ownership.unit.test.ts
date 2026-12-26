@@ -109,6 +109,29 @@ it.each(["restart", "replacement"])(
   },
 );
 
+it.each(["live", "unmounted", "new-draft"])(
+  "keeps the %s command without reopening chat after a router restart",
+  async (mode) => {
+    const { dashboard, routing, events, mount } = await setup();
+    const current = mode === "unmounted" ? undefined : await mount();
+    const text = video.url;
+    const pending = events.emit({
+      type: "editorCommandRequested",
+      request: {
+        target: "agent-chat",
+        routing: mode === "new-draft" ? "new-draft" : "explicit",
+        operations: [{ type: "appendHtml", html: `<p>${text}</p>` }],
+      },
+    });
+    const closing = routing.cleanup();
+    await routing.initialize();
+    await Promise.all([closing, pending]);
+    const destination = mode === "live" ? current : await mount();
+    expect(destination?.editor.getText()).toBe(text);
+    expect(dashboard.state.activeRoute).toBe("search");
+  },
+);
+
 it("ignores old navigation and handles new requests after a restart", async () => {
   const { dashboard, routing, events } = await setup();
   const pending = events.emit({
