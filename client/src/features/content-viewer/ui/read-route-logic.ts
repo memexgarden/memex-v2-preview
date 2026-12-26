@@ -7,9 +7,12 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { buildReaderEntryPath } from "../utils/reader-entry-path";
+import { needsStoredHtml } from "../utils/stored-html";
 import {
   resolveReadRouteTarget,
+  type ReadRouteOpening,
   type ReadRouteResolution,
 } from "./read-route-resolution";
 
@@ -66,6 +69,8 @@ export class ReadRouteLogic extends Logic<
   private hadAccount = this.currentInputs.currentUserId !== undefined;
   /** Open while the route shows the target that it last resolved. */
   private targetSignal: AbortSignal | undefined;
+  private openedEntity: ContentEntity | undefined;
+  private ownEntryId: string | undefined;
 
   constructor(deps: ReadRouteDeps) {
     const inputs = deps.initialInputs;
@@ -121,6 +126,7 @@ export class ReadRouteLogic extends Logic<
       this.importExternalUrl();
     }
     if (targetChanged) {
+      if (!accountChanged && this.isOwnEntryRoute(previous)) return;
       this.resolveTarget();
       return;
     }
@@ -132,14 +138,46 @@ export class ReadRouteLogic extends Logic<
     }
   }
 
+  /** Only the first load gets the item: a later load needs the current one. */
+  takeOpenedEntity = (contentId: string): ContentEntity | null => {
+    const entity = this.openedEntity;
+    this.openedEntity = undefined;
+    return entity?.id === contentId ? entity : null;
+  };
+
   /** Called by the reader after it saves the route's content. */
   handleSavedContentEntityId = (contentId: string): void => {
     const signal = this.targetSignal;
     if (!signal || this.shouldPreservePublicLibraryEntryRoute()) {
       return;
     }
-    this.openOwnLibraryEntry({ contentId, signal });
+    this.openOwnLibraryEntry({
+      contentId,
+      signal,
+      onFound: (entryId) => this.replaceReaderRouteContentId(entryId),
+    });
   };
+
+  /**
+   * The user's entry of the shown content needs no new resolution. After a
+   * public note it does, because the entry shows the user's own notes.
+   */
+  private isOwnEntryRoute(previous: ReadRouteLogicInputs): boolean {
+    const inputs = this.currentInputs;
+    const { resolution } = this.state;
+    return (
+      this.ownEntryId !== undefined &&
+      resolution?.kind === "reader" &&
+      resolution.publicNoteId === undefined &&
+      inputs.targetKind === "content" &&
+      inputs.targetContentId === this.ownEntryId &&
+      inputs.targetMode === resolution.mode &&
+      inputs.targetInviteToken === resolution.inviteToken &&
+      inputs.targetSharedResourceId === resolution.sharedResourceId &&
+      inputs.pageInteractions === previous.pageInteractions &&
+      inputs.search === previous.search
+    );
+  }
 
   retry = (): void => {
     if (this.state.isRetrying) return;
@@ -151,11 +189,13 @@ export class ReadRouteLogic extends Logic<
     this.targetSignal = signal;
     const inputs = this.currentInputs;
     if (inputs.targetKind === "externalUrl") {
-      this.applyResolution({
-        kind: "reader",
-        url: inputs.targetUrl ?? "",
-        mode: inputs.targetMode,
-        inviteToken: inputs.targetInviteToken,
+      this.applyOpening({
+        resolution: {
+          kind: "reader",
+          url: inputs.targetUrl ?? "",
+          mode: inputs.targetMode,
+          inviteToken: inputs.targetInviteToken,
+        },
       });
       return;
     }
@@ -170,7 +210,7 @@ export class ReadRouteLogic extends Logic<
     if (isRetry) {
       this.setState({ isRetrying: true });
     } else {
-      this.applyResolution(null);
+      this.applyOpening({ resolution: null });
     }
     void runTask({
       name: "resolveTarget",
@@ -180,13 +220,16 @@ export class ReadRouteLogic extends Logic<
         resolveReadRouteTarget({
           pageInteractions: inputs.pageInteractions,
           search: inputs.search,
+          includeHtml: needsStoredHtml(
+            new URLSearchParams(inputs.locationSearch).get("demo")?.trim(),
+          ),
           target,
           reportFailure: (error) =>
             this.captureFailure(error, "Resolve reader link"),
         }).pipe(
-          Effect.map((resolution) => {
+          Effect.map((opening) => {
             if (signal.aborted) return;
-            this.applyResolution(resolution);
+            this.applyOpening(opening);
           }),
           Effect.tapCause((cause) =>
             Effect.sync(() => {
@@ -199,7 +242,15 @@ export class ReadRouteLogic extends Logic<
     });
   }
 
-  private applyResolution(resolution: ReadRouteResolution | null): void {
+  private applyOpening({
+    resolution,
+    contentEntity,
+    ownEntryId,
+  }:
+    | ReadRouteOpening
+    | { resolution: null; contentEntity?: never; ownEntryId?: never }): void {
+    this.openedEntity = contentEntity;
+    this.ownEntryId = ownEntryId;
     this.setState({ resolution, hasFailed: false, isRetrying: false });
     this.lookUpLibraryEntry();
   }
@@ -208,9 +259,11 @@ export class ReadRouteLogic extends Logic<
   private lookUpLibraryEntry(): void {
     const signal = this.lookupRequest.start();
     const { resolution } = this.state;
+    const { targetContentId } = this.currentInputs;
     if (
       resolution?.kind !== "reader" ||
       !resolution.contentId ||
+      (this.ownEntryId !== undefined && this.ownEntryId === targetContentId) ||
       this.shouldPreservePublicLibraryEntryRoute()
     ) {
       return;
@@ -219,19 +272,23 @@ export class ReadRouteLogic extends Logic<
     this.openOwnLibraryEntry({
       contentId: resolution.contentId,
       signal,
-      shownId: this.currentInputs.targetContentId,
+      onFound: (entryId) => {
+        this.ownEntryId = entryId;
+        if (entryId !== targetContentId) {
+          this.replaceReaderRouteContentId(entryId);
+        }
+      },
     });
   }
 
   private openOwnLibraryEntry({
     contentId,
     signal,
-    shownId,
+    onFound,
   }: {
     contentId: string;
     signal: AbortSignal;
-    /** The entry that the route shows already, so it needs no navigation. */
-    shownId?: string;
+    onFound: (libraryEntryId: string) => void;
   }): void {
     const { pageInteractions } = this.currentInputs;
     void runTask({
@@ -248,8 +305,7 @@ export class ReadRouteLogic extends Logic<
         }).pipe(
           Effect.map((libraryEntryId) => {
             if (signal.aborted) return;
-            if (!libraryEntryId || libraryEntryId === shownId) return;
-            this.replaceReaderRouteContentId(libraryEntryId);
+            if (libraryEntryId) onFound(libraryEntryId);
           }),
           Effect.tapCause((cause) =>
             Effect.sync(() => {
