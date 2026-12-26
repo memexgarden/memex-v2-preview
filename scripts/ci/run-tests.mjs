@@ -127,12 +127,14 @@ function selectScriptTests(files, shard) {
 }
 
 async function runScriptTests(shard) {
-  const files = selectScriptTests(scriptTestFiles(), shard);
+  const { files: included, titles } = leaveOut("scripts", scriptTestFiles());
+  const files = selectScriptTests(included, shard);
   if (files.length === 0) return;
   const localWorkers = resolveLocalWorkers();
   await run(process.execPath, [
     "--test",
     ...(localWorkers ? [`--test-concurrency=${localWorkers}`] : []),
+    ...titles.map((title) => `--test-skip-pattern=/^${escapePattern(title)}$/`),
     ...files,
   ]);
 }
@@ -480,10 +482,10 @@ const slotPool =
       : null;
 
 if (slotPool) {
-  await withDevSlot(
-    { pool: slotPool, command: `run-tests ${job}`, cwd: repoRoot },
-    () => jobs[job](),
-  );
+  await withDevSlot(slotPool, () => jobs[job](), {
+    command: `run-tests ${job}`,
+    cwd: repoRoot,
+  });
 } else {
   await jobs[job]();
 }
