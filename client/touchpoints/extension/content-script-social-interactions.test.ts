@@ -52,6 +52,7 @@ async function openXPage() {
   });
   await asked.promise;
   return {
+    twitter: services.twitter,
     savedUrls,
     failNextSave: (error: Error) => {
       saveFailure = error;
@@ -162,3 +163,50 @@ it.each([
   },
   30_000,
 );
+
+// Recorded X post from site-script-saves.unit.test.ts.
+const POST = "https://x.com/BecomingCritter/status/2042103586167955910";
+
+async function repostAndClose({ openMenu = false } = {}) {
+  const page = await openXPage();
+  await page.twitter.initialize();
+  const article = document.createElement("article");
+  article.innerHTML = `<a href="${POST}"><time></time></a><button data-testid="retweet"></button>`;
+  document.body.append(article);
+  article.querySelector("button")!.click();
+  if (openMenu) {
+    const menu = document.createElement("button");
+    menu.dataset.testid = "retweetConfirm";
+    article.append(menu);
+    page.like();
+  }
+  const closing = page.close();
+  await page.twitter.cleanup();
+  article.remove();
+  await closing;
+  return page;
+}
+
+it("saves a one-click repost even when its listener leaves before the menu check", async () => {
+  const page = await repostAndClose();
+  page.answerSyncStatus({ connected: false, enabled: false });
+  await vi.waitFor(() => expect(page.savedUrls).toEqual([POST]));
+}, 30_000);
+
+it("saves only the like when the page closes with a repost menu open", async () => {
+  const page = await repostAndClose({ openMenu: true });
+  page.answerSyncStatus({ connected: false, enabled: false });
+  await vi.waitFor(() => expect(page.savedUrls).toEqual([TWEET_URL]));
+}, 30_000);
+
+it("never saves a pending repost for the next account", async () => {
+  const page = await repostAndClose();
+  await page.signInSecondAccount();
+  page.answerSyncStatus({ connected: false, enabled: false });
+  await vi.waitFor(() =>
+    expect(page.getReports()).toEqual([
+      "save-tweet-via-interaction: Your account changed. Check which account is signed in, then try again.",
+    ]),
+  );
+  expect(page.savedUrls).toEqual([]);
+}, 30_000);

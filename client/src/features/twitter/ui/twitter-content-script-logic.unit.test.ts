@@ -153,9 +153,10 @@ async function openRetweet() {
   const logic = createLogic();
   await logic.initialize();
   const saved: string[] = [];
-  const listen = () =>
-    logic.events.listen(({ interaction }) => {
-      saved.push(interaction.url);
+  const listen = (urls = saved) =>
+    logic.events.listen(async ({ interaction, isOneClickRepost }) => {
+      if (isOneClickRepost && !(await isOneClickRepost)) return;
+      urls.push(interaction.url);
     });
   listen();
   const retweet = document.querySelector("button")!;
@@ -165,27 +166,34 @@ async function openRetweet() {
   return { logic, listen, saved, retweet, confirm };
 }
 
-it("does not check a replacement page or send a pending retweet to its listener", async () => {
-  const { logic, listen, saved, retweet, confirm } = await openRetweet();
-  await logic.cleanup();
-  expect(vi.getTimerCount()).toBe(0);
-  await logic.initialize();
-  listen();
-  document.body.replaceChildren();
-  const reads = vi.spyOn(document, "querySelector");
-  await vi.runAllTimersAsync();
-  expect(saved).toEqual([]);
-  expect(reads).not.toHaveBeenCalled();
+it.each([true, false])(
+  "settles the original listener before restart with menu visible: %s",
+  async (menuVisible) => {
+    const { logic, listen, saved, retweet, confirm } = await openRetweet();
+    if (menuVisible) document.body.append(confirm);
+    const cleanup = logic.cleanup();
+    document.body.replaceChildren();
+    const reads = vi.spyOn(document, "querySelector");
+    await cleanup;
+    expect(vi.getTimerCount()).toBe(0);
+    await logic.initialize();
+    const next: string[] = [];
+    listen(next);
+    await vi.runAllTimersAsync();
+    expect(saved).toEqual(menuVisible ? [] : [POST]);
+    expect(next).toEqual([]);
+    expect(reads).not.toHaveBeenCalled();
 
-  document.body.append(retweet.closest("article")!, confirm);
-  retweet.click();
-  await vi.runAllTimersAsync();
-  expect(saved).toEqual([]);
-  confirm.click();
-  await vi.runAllTimersAsync();
-  expect(saved).toEqual([POST]);
-  await logic.cleanup();
-});
+    document.body.append(retweet.closest("article")!, confirm);
+    retweet.click();
+    await vi.runAllTimersAsync();
+    expect(next).toEqual([]);
+    confirm.click();
+    await vi.runAllTimersAsync();
+    expect(next).toEqual([POST]);
+    await logic.cleanup();
+  },
+);
 
 it("forgets the open menu's post when the page restarts", async () => {
   const { logic, listen, saved, confirm } = await openRetweet();

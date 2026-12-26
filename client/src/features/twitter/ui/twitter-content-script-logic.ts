@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
 import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
@@ -18,6 +18,8 @@ import {
 
 export interface TwitterContentScriptInteractionEvent {
   type: "interaction";
+  /** A retweet button can open a menu instead of submitting the repost. */
+  isOneClickRepost?: Promise<boolean>;
   interaction: {
     url: string;
     saveType: TwitterSaveType;
@@ -29,11 +31,6 @@ const RETWEET_CONFIRMATION_SELECTOR = [
   '[data-testid="retweetConfirmConfirmButton"]',
   '[data-testid="repostDropdownRepostBtn"]',
 ].join(", ");
-// X installs the confirmation menu after the capture listener returns.
-const waitForRetweetMenu = Effect.callback<void>((resume) => {
-  const timer = setTimeout(() => resume(Effect.void), 0);
-  return Effect.sync(() => clearTimeout(timer));
-});
 
 const INTERACTION_TEST_IDS = [
   "like",
@@ -202,10 +199,30 @@ export class TwitterContentScriptLogic extends Logic<
     return null;
   }
 
-  private hasRetweetConfirmationStep(): boolean {
-    return (
-      this.deps.document.querySelector(RETWEET_CONFIRMATION_SELECTOR) != null
-    );
+  private checkRetweetMenu(tweetUrl: string | null): Effect.Effect<boolean> {
+    return Effect.callback<boolean>((resume) => {
+      const { signal } = this;
+      const pending = { tweetUrl, confirmed: false };
+      this.pendingRetweet = pending;
+      const stop = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", decide);
+      };
+      const decide = () => {
+        stop();
+        const submitted =
+          !pending.confirmed &&
+          !this.deps.document.querySelector(RETWEET_CONFIRMATION_SELECTOR);
+        if (submitted && this.pendingRetweet === pending)
+          this.pendingRetweet = null;
+        resume(Effect.succeed(submitted));
+      };
+      // X opens the menu after capture. On teardown this is the last chance
+      // to check the original page before another run replaces it.
+      const timer = setTimeout(decide, 0);
+      signal.addEventListener("abort", decide, { once: true });
+      return Effect.sync(stop);
+    });
   }
 
   protected override async onInitialize(): Promise<void> {
@@ -235,24 +252,10 @@ export class TwitterContentScriptLogic extends Logic<
         }
 
         const tweetUrl = interaction.tweetUrl;
-        if (interaction.checkMenu) {
-          const pending = { tweetUrl, confirmed: false };
-          this.pendingRetweet = pending;
-          const exit = await Effect.runPromiseExit(waitForRetweetMenu, {
-            signal,
-          });
-          if (Exit.isFailure(exit)) {
-            if (Cause.hasInterruptsOnly(exit.cause)) return;
-            throw Cause.squash(exit.cause);
-          }
-          if (
-            signal.aborted ||
-            pending.confirmed ||
-            this.hasRetweetConfirmationStep()
-          )
-            return;
-          if (this.pendingRetweet === pending) this.pendingRetweet = null;
-        } else {
+        const isOneClickRepost = interaction.checkMenu
+          ? Effect.runPromise(this.checkRetweetMenu(tweetUrl))
+          : undefined;
+        if (!isOneClickRepost) {
           if (interaction.saveType === "retweet" && this.pendingRetweet) {
             this.pendingRetweet.confirmed = true;
           }
@@ -260,11 +263,13 @@ export class TwitterContentScriptLogic extends Logic<
         }
 
         if (!tweetUrl) {
+          if (isOneClickRepost && !(await isOneClickRepost)) return;
           throw new Error("Could not find tweet url");
         }
 
         this.events.emitDetached({
           type: "interaction",
+          isOneClickRepost,
           interaction: {
             url: tweetUrl,
             saveType: interaction.saveType,
