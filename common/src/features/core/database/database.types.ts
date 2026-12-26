@@ -7668,6 +7668,14 @@ export type Database = {
         Args: { p_user_id: string };
         Returns: undefined;
       };
+      replace_chat_thread_relationships: {
+        Args: {
+          p_reference_ids: string[];
+          p_selector_id?: string;
+          p_thread_id: string;
+        };
+        Returns: undefined;
+      };
       replace_user_prompt_templates: {
         Args: {
           p_collection_id: string;

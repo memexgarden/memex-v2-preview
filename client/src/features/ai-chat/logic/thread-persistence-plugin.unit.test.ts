@@ -23,14 +23,49 @@ describe("ThreadPersistencePlugin after cleanup", () => {
     expect(saved.id).toBe(test.threadToSave.id);
     expect(test.operations).toEqual([
       "save-chat-thread",
-      "clearThreadRelationships",
       "upsertSummarySelector",
       "upsertUserContentEntityLink",
-      "upsertRelationships",
     ]);
-    expect(
-      test.relationships.map((row) => row.relationship_type).toSorted(),
-    ).toEqual(["chunks", "reference", "selector"]);
+    expect(saved.selectorContentId).toBeTruthy();
+    expect(test.replacements).toEqual([
+      {
+        p_thread_id: saved.id,
+        p_reference_ids: test.threadToSave.referenceContentIds,
+        p_selector_id: saved.selectorContentId,
+      },
+    ]);
+  });
+
+  it("replaces an empty set without a separate delete", async () => {
+    const test = createRecordingThreadPersistence();
+    test.persistStateGate.resolve();
+    await test.plugin.saveThread(
+      {
+        ...test.threadToSave,
+        messages: [],
+        referenceContentIds: [],
+      },
+      true,
+    );
+    expect(test.operations).toEqual(["save-chat-thread"]);
+    expect(test.replacements).toEqual([
+      {
+        p_thread_id: test.threadToSave.id,
+        p_reference_ids: [],
+      },
+    ]);
+  });
+
+  it("reports a refused replacement without clearing previous links", async () => {
+    const test = createRecordingThreadPersistence(true);
+    test.persistStateGate.resolve();
+    await expect(
+      test.plugin.saveThread(test.threadToSave, true),
+    ).rejects.toMatchObject({
+      code: "42501",
+    });
+    expect(test.operations).toEqual(["save-chat-thread"]);
+    expect(test.replacements).toHaveLength(1);
   });
 
   it("sends a chat deletion and reports its failure after the cleanup", async () => {

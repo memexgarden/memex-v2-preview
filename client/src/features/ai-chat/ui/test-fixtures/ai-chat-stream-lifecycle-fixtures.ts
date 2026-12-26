@@ -13,7 +13,6 @@ import type {
 import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import {
   createChatThreadAgentState,
-  type AIChatRelationshipRow,
   type AIChatThreadSaveInput,
   CHAT_THREAD_MESSAGE_SCHEMA_VERSION,
 } from "@app/common/features/ai-chat/types";
@@ -346,7 +345,6 @@ export function buildPersistedSteveJobsThread(): ChatThreadEntity {
 
 class RecordingAIChatStorage extends AIChatStorage {
   readonly operations: string[] = [];
-  readonly relationships: AIChatRelationshipRow[] = [];
   readonly persistStateEntered = Promise.withResolvers<void>();
   readonly persistStateGate = Promise.withResolvers<void>();
 
@@ -371,15 +369,10 @@ class RecordingAIChatStorage extends AIChatStorage {
   override async upsertUserContentEntityLink(): Promise<void> {
     this.operations.push("upsertUserContentEntityLink");
   }
-  override async upsertRelationships(
-    rows: AIChatRelationshipRow[],
-  ): Promise<void> {
-    this.relationships.push(...rows);
-    this.operations.push("upsertRelationships");
-  }
 }
 
-export function createRecordingThreadPersistence() {
+export function createRecordingThreadPersistence(denied = false) {
+  const replacements: unknown[] = [];
   const db: CommonDatabaseClient = createClient<CommonDatabase>(
     LOCAL_TEST_API_URL,
     "local-anon-key",
@@ -391,7 +384,18 @@ export function createRecordingThreadPersistence() {
         storageKey: `chat-persistence-${++persistenceClientSeq}`,
       },
       global: {
-        fetch: () => Promise.reject(new Error("Unexpected network request")),
+        fetch: async (url, init) => {
+          if (!String(url).endsWith("/rpc/replace_chat_thread_relationships")) {
+            throw new Error("Unexpected network request");
+          }
+          replacements.push(JSON.parse(String(init?.body)));
+          return denied
+            ? Response.json(
+                { code: "42501", message: "Target content is not accessible" },
+                { status: 403 },
+              )
+            : new Response(null, { status: 204 });
+        },
       },
     },
   );
@@ -417,6 +421,6 @@ export function createRecordingThreadPersistence() {
     persistStateEntered: storage.persistStateEntered,
     persistStateGate: storage.persistStateGate,
     operations: storage.operations,
-    relationships: storage.relationships,
+    replacements,
   };
 }

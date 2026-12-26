@@ -77,28 +77,23 @@ describe("a sent message during its preparation", () => {
       id: STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
     });
     expect(saved.selectorContentId).toBeUndefined();
-    expect(persistence.operations).toEqual([
-      "save-chat-thread",
-      "clearThreadRelationships",
-      "upsertRelationships",
+    expect(persistence.operations).toEqual(["save-chat-thread"]);
+    expect(persistence.replacements).toEqual([
+      {
+        p_thread_id: STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
+        p_reference_ids: [
+          steveJobsDConferenceLocalhostYoutubeEntity.id,
+          "c800081d-1aad-5503-aad2-4b5f82bcd7a9",
+          "8aef5012-ce21-5ce7-855b-d361345b5657",
+          "40b0655a-e112-57fd-9b13-cbd4b7032cdd",
+          "f9b12e4c-298f-5fb6-983f-a97a8a6807ed",
+          "eaae1137-c2a7-53c4-af41-b412772c7a92",
+          "8df6def7-cce4-5de6-8401-9b1554a66b7a",
+          "461d95aa-8ac0-52a6-8cd3-e30fa3ac1d42",
+          "58c755e9-3910-5676-97e2-95c31be1ecbc",
+        ],
+      },
     ]);
-    expect(persistence.relationships).toEqual(
-      [
-        steveJobsDConferenceLocalhostYoutubeEntity.id,
-        "c800081d-1aad-5503-aad2-4b5f82bcd7a9",
-        "8aef5012-ce21-5ce7-855b-d361345b5657",
-        "40b0655a-e112-57fd-9b13-cbd4b7032cdd",
-        "f9b12e4c-298f-5fb6-983f-a97a8a6807ed",
-        "eaae1137-c2a7-53c4-af41-b412772c7a92",
-        "8df6def7-cce4-5de6-8401-9b1554a66b7a",
-        "461d95aa-8ac0-52a6-8cd3-e30fa3ac1d42",
-        "58c755e9-3910-5676-97e2-95c31be1ecbc",
-      ].map((targetId) => ({
-        source_id: STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
-        target_id: targetId,
-        relationship_type: "reference",
-      })),
-    );
     expect(ctx.capturedErrors).toEqual([]);
   });
 });

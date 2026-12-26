@@ -6,7 +6,6 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import {
-  type AIChatRelationshipRow,
   type AIChatStorageInterface,
   type AIChatThreadSaveInput,
   getChatMessageEditorContent,
@@ -103,10 +102,9 @@ function step<A>(call: () => Promise<A>): Effect.Effect<A, unknown> {
 interface ThreadPersistenceDeps {
   storage: Pick<
     AIChatStorageInterface,
-    | "clearThreadRelationships"
     | "getContentEntitiesByAnyIds"
     | "resolveContentEntityId"
-    | "upsertRelationships"
+    | "replaceThreadRelationships"
     | "upsertSummarySelector"
     | "upsertUserContentEntityLink"
   >;
@@ -225,8 +223,6 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         }),
       );
 
-      yield* step(() => storage.clearThreadRelationships(data.id));
-
       if (selectorContentId != null && summaryExternalId != null) {
         yield* step(() =>
           storage.upsertSummarySelector({
@@ -247,40 +243,17 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         );
       }
 
-      const relationshipRows: AIChatRelationshipRow[] = [
-        ...normalizedReferenceContentIds.map((targetId) => ({
-          source_id: data.id,
-          target_id: targetId,
-          relationship_type: "reference" as const,
-        })),
-        ...(selectorContentId != null
-          ? [
-              {
-                source_id: data.id,
-                target_id: selectorContentId,
-                relationship_type: "selector" as const,
-              },
-            ]
-          : []),
-        ...(selectorContentId != null &&
-        normalizedReferenceContentIds.length === 1
-          ? [
-              {
-                source_id: selectorContentId,
-                target_id: normalizedReferenceContentIds[0],
-                relationship_type: "chunks" as const,
-              },
-            ]
-          : []),
-      ];
-      if (relationshipRows.length > 0) {
-        yield* step(() => storage.upsertRelationships(relationshipRows));
-      }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: finish linking the saved thread even after cleanup.
+      yield* storage.replaceThreadRelationships({
+        threadId: data.id,
+        referenceIds: normalizedReferenceContentIds,
+        selectorId: selectorContentId ?? undefined,
+      });
 
       return selectorContentId != null
         ? { id: data.id, selectorContentId }
         : { id: data.id };
-    });
+    }).pipe(Effect.uninterruptible);
   }
 
   // Rule W: the deletion of the chat must finish also after cleanup, so it

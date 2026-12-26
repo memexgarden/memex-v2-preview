@@ -100,6 +100,25 @@ export class AIChatStorage implements AIChatStorageInterface {
     }
   }
 
+  replaceThreadRelationships(params: {
+    threadId: string;
+    referenceIds: string[];
+    selectorId?: string;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { error } = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.storage.rpc("replace_chat_thread_relationships", {
+            p_thread_id: params.threadId,
+            p_reference_ids: params.referenceIds,
+            p_selector_id: params.selectorId,
+          }),
+        catch: (cause) => cause,
+      });
+      if (error) return yield* Effect.fail(error);
+    });
+  }
+
   async upsertSummarySelector(params: {
     id: string;
     userId: string;
