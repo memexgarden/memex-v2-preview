@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { Editor } from "@tiptap/react";
 import { expect, it, onTestFinished } from "vitest";
+import { jsonContentHasMemexReferenceId } from "@app/common/features/core/utils/content/reference-content-ids";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { DEFAULT_AGENT_CHAT_EDITOR_ID as editorId } from "@/features/core/ui/components/shared-composer/types";
 import { MemexEditorLogic } from "@/features/editor/ui/memex-editor-logic";
+import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import video from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
 import { setupDashboardLogicTest } from "./test-dashboard-logic";
 import { setupCommandRouting } from "./test-dashboard-command-routing";
@@ -168,3 +170,37 @@ it("reports a command that times out after the router closes", async () => {
     }),
   );
 });
+
+it.each(["event", "direct command"])(
+  "keeps a pending mention from a closed route in the editor via %s",
+  async (source) => {
+    const { dashboard, routing, events, commands, mount } = await setup();
+    const { ref } = await mount();
+    const page = buildPageEntity(crypto.randomUUID(), {
+      url: video.url,
+      title: video.videoInfo.title,
+    });
+    const request = {
+      target: "agent-chat",
+      contentEntityId: page.id,
+      contentEntity: page,
+    } as const;
+    if (source === "event") {
+      const pending = events.emit({
+        type: "dashboardMentionRequested",
+        ...request,
+      });
+      const closing = routing.cleanup();
+      await routing.initialize();
+      await Promise.all([closing, pending]);
+    } else {
+      await commands.addMentionToDashboardEditor(request, {
+        navigationSignal: AbortSignal.abort(),
+      });
+    }
+    expect(
+      jsonContentHasMemexReferenceId(ref.getEditorJSONState(), page.id),
+    ).toBe(true);
+    expect(dashboard.state.activeRoute).toBe("search");
+  },
+);

@@ -187,9 +187,11 @@ export class DashboardEditorCommandsLogic extends Logic<
 
   addMentionToDashboardEditor = (
     request: DashboardMentionRequest,
+    options?: { navigationSignal: AbortSignal },
   ): Promise<void> =>
     this.executeDashboardEditorCommand(
       buildEditorCommandFromMentionRequest(request),
+      options,
     );
 
   /** Opens the AI chat; a non-empty query fills its composer when the composer is empty. */

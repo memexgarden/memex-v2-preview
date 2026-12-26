@@ -5,11 +5,17 @@ import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   routeDashboardEventCommands,
   type DashboardEventRouterHandlers,
+  type DashboardMentionRequest,
   type EditorCommandRequest,
 } from "../utils/event-router";
 import type { DashboardInnerProps } from "../types";
 import { withDefaultInstantExecutePrompt } from "../utils/dashboard-instant-execute-prompt";
 import { normalizeDashboardEventWithDiagnostics } from "./dashboard-event-diagnostics";
+
+type RoutedEditorHandler<Request> = (
+  request: Request,
+  options: { navigationSignal: AbortSignal },
+) => void | Promise<void>;
 
 export interface DashboardEventRoutingInputs {
   dashboardContext: DashboardDisplayContext;
@@ -17,11 +23,8 @@ export interface DashboardEventRoutingInputs {
   canConsumeDashboardBack: boolean;
   openRoute: DashboardEventRouterHandlers["openRoute"];
   showNotes: DashboardEventRouterHandlers["showNotes"];
-  addMention: DashboardEventRouterHandlers["addMention"];
-  executeEditorCommand: (
-    request: EditorCommandRequest,
-    options?: { navigationSignal: AbortSignal },
-  ) => void | Promise<void>;
+  addMention: RoutedEditorHandler<DashboardMentionRequest>;
+  executeEditorCommand: RoutedEditorHandler<EditorCommandRequest>;
   viewNote: DashboardEventRouterHandlers["viewNote"];
   openSearchRoute: () => void;
   handleNotesRouteBack: (params: { openSearch: () => void }) => void;
@@ -135,7 +138,7 @@ export class DashboardEventRoutingLogic extends Logic<
           openSearch: this.currentInputs.openSearchRoute,
         });
       },
-      addMention: inputs.addMention,
+      addMention: (request) => inputs.addMention(request, { navigationSignal }),
       executeEditorCommand: (request) =>
         inputs.executeEditorCommand(request, { navigationSignal }),
       viewNote: inputs.viewNote,
