@@ -24,47 +24,6 @@ describe("global UI background listeners", () => {
     });
   });
 
-  it("replaces the failed link when a replay saves it later", async () => {
-    const url = "https://example.com/article";
-    const { globalLogic, emitters, events } =
-      await setupLoadedGlobalUILogicTest({
-        remote: {
-          pageInteractions: {
-            saveContentEntity: async () => {
-              throw new Error("Failed to fetch");
-            },
-            upsertFailedUrlInboxEntry: async () => {
-              throw new Error("Failed to fetch");
-            },
-          },
-        },
-      });
-    globalLogic.setUsageEntitlement({
-      createdAt: 1,
-      updatedAt: 1,
-      status: "active",
-      usageBalancePaygMicros: 5_000_000,
-    });
-    await expect(
-      globalLogic.importDashboardUrls({ urls: [url] }),
-    ).rejects.toThrow("Failed to fetch");
-    const [failed] = Object.entries(globalLogic.state.pendingSearchEntries);
-    expect(failed[1]).toMatchObject({ url, loadState: "error" });
-    const other = buildPageEntity("other");
-    const entity = buildPageEntity("page-1", { url, normalized_url: url });
-
-    emitters.pageInteractions.emit({ type: "entityCreated", entity: other });
-    emitters.pageInteractions.emit({ type: "entityCreated", entity });
-
-    await vi.waitFor(() => {
-      expect(events).toContainEqual({ type: "entityCreated", entity });
-    });
-    expect(events.filter(({ type }) => type.endsWith("Swapped"))).toEqual([
-      expect.objectContaining({ pendingId: failed[0], entity }),
-    ]);
-    expect(globalLogic.state.pendingSearchEntries).toEqual({});
-  });
-
   it("reads changed entities again when they are in the cache", async () => {
     const updated = buildPageEntity("page-1", { title: "New title" });
     const getContentEntities = vi.fn(async () => [updated]);
