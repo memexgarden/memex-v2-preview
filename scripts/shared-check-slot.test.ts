@@ -52,6 +52,23 @@ test("preserves isolated MEMEX_HEAVY_CHECK_SLOT_ROOT layout and override", () =>
   assert.equal(config.slotDirName(0), "0");
 });
 
+test("honors DEV_SLOT_BYPASS when using the shared dev-slots pool", () => {
+  const shared = resolveSharedCheckSlotConfig(
+    { DEV_SLOT_BYPASS: "1" },
+    { totalMemBytes: 36 * GIB, platform: "darwin" },
+  );
+  assert.equal(shared.isHeldByParent, true);
+
+  const isolated = resolveSharedCheckSlotConfig(
+    {
+      DEV_SLOT_BYPASS: "1",
+      MEMEX_HEAVY_CHECK_SLOT_ROOT: "/tmp/custom-memex-slots",
+    },
+    { totalMemBytes: 36 * GIB, platform: "darwin" },
+  );
+  assert.equal(isolated.isHeldByParent, false);
+});
+
 test("buildSlotOwner produces a dev-slot compatible owner record", () => {
   const owner = buildSlotOwner({
     pid: 1234,

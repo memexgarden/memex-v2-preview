@@ -48,7 +48,7 @@ export function resolveSharedCheckSlotConfig(
   const held = parseHeldPools(env);
   const isHeldByParent =
     Boolean(env.MEMEX_SHARED_CHECK_RUN) ||
-    (sharedWithDevSlot && held.has("heavy"));
+    (sharedWithDevSlot && (env.DEV_SLOT_BYPASS === "1" || held.has("heavy")));
   const nextHeld = new Set(held);
   if (sharedWithDevSlot) nextHeld.add("heavy");
   return {
