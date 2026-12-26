@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Effect } from "effect";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { readEffect } from "~/features/core/utils/read-effect.ts";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect.ts";
 import { createFunctionHandler, type WrapperDeps } from "../_shared/wrapper.ts";
 
@@ -255,25 +256,27 @@ function toPublicStatus(row: MigrationRunRow): SelfServeMigrationStatus {
   };
 }
 
-async function readRunForDestination(
+const readRunForDestination = Effect.fnUntraced(function* (
   deps: WrapperDeps,
   userId: string,
-  signal?: AbortSignal,
-): Promise<MigrationRunRow | null> {
-  const query = getMigrationDb(deps)
-    .from("user_data_migration_runs")
-    .select(
-      "id,legacy_firebase_uid,destination_user_id,status,stage,initial_cutoff_at,final_delta_cutoff_at,queued_at,started_at,completed_at,failed_at,dismissed_at,support_reference,created_at,updated_at",
-    )
-    .eq("destination_user_id", userId);
-  if (signal) query.abortSignal(signal);
-  const { data, error } = await query.maybeSingle();
-
+): Effect.fn.Return<MigrationRunRow | null, unknown> {
+  const { data, error } = yield* readEffect((signal) =>
+    getMigrationDb(deps)
+      .from("user_data_migration_runs")
+      .select(
+        "id,legacy_firebase_uid,destination_user_id,status,stage,initial_cutoff_at,final_delta_cutoff_at,queued_at,started_at,completed_at,failed_at,dismissed_at,support_reference,created_at,updated_at",
+      )
+      .eq("destination_user_id", userId)
+      .abortSignal(signal)
+      .maybeSingle(),
+  );
   if (error) {
-    throw new Error(`Failed to read migration status: ${error.message}`);
+    return yield* Effect.fail(
+      new Error(`Failed to read migration status: ${error.message}`),
+    );
   }
   return data;
-}
+});
 
 async function selfServeUserDataMigration(
   input: MigrationInput,
@@ -321,13 +324,9 @@ async function selfServeUserDataMigration(
   }
 
   if (input.action === "status") {
-    const run = await runBoundaryEffect(
-      Effect.tryPromise({
-        try: (signal) => readRunForDestination(deps, userId, signal),
-        catch: (error) => error,
-      }),
-      { signal: deps.request.signal },
-    );
+    const run = await runBoundaryEffect(readRunForDestination(deps, userId), {
+      signal: deps.request.signal,
+    });
     return { status: run ? toPublicStatus(run) : null };
   }
 
@@ -377,7 +376,7 @@ async function selfServeUserDataMigration(
     throw new Error("Migration start did not return a run");
   }
 
-  const run = await readRunForDestination(deps, userId);
+  const run = await runBoundaryEffect(readRunForDestination(deps, userId));
   if (!run || run.id !== result.run_id) {
     throw new Error("Migration run could not be loaded after start");
   }
@@ -385,7 +384,7 @@ async function selfServeUserDataMigration(
   else if (!ACTIVE_RUN_STATUSES.includes(run.status) || run.stage === "paused")
     return { status: toPublicStatus(run) };
   await runBoundaryEffect(startMigrationRun(deps, run.id));
-  const started = await readRunForDestination(deps, userId);
+  const started = await runBoundaryEffect(readRunForDestination(deps, userId));
   return { status: toPublicStatus(started ?? run) };
 }
 

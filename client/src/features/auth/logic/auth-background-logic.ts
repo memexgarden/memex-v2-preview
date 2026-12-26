@@ -161,7 +161,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return startSelfServeMigration(this.deps.services, params);
   }
   getSelfServeMigrationStatus() {
-    return this.withRpcReadSignal((signal) =>
+    return this.withRpcReadEffect((signal) =>
       getSelfServeMigrationStatus(this.deps.services, signal),
     );
   }

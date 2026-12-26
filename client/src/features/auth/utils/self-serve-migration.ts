@@ -1,3 +1,4 @@
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { AuthOperationContext } from "./operation-context";
 
 type MigrationContext = Pick<AuthOperationContext, "cloudFunctions">;
@@ -32,10 +33,12 @@ export function getSelfServeMigrationStatus(
   { cloudFunctions }: MigrationContext,
   signal: AbortSignal,
 ) {
-  return cloudFunctions.callFunction(
-    "self-serve-user-data-migration",
-    { action: "status" },
-    { signal },
+  return cacheRead(() =>
+    cloudFunctions.callFunction(
+      "self-serve-user-data-migration",
+      { action: "status" },
+      { signal },
+    ),
   );
 }
 
