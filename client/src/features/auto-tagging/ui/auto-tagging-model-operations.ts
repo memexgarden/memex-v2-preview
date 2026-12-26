@@ -121,14 +121,7 @@ export function loadAutoTaggingModelPreference(
     Effect.tapError((error) =>
       Effect.sync(() => {
         if (signal.aborted) return;
-        deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Auto-tagging model preference load failed",
-            errorClass: "red",
-          },
-        });
+        reportPreferenceFailure(deps.bgModules.errorHandling, "load", error);
         applyPatch({
           modelPreferenceError: `Could not load the auto-tagging model: ${normalizeErrorMessage(error)}`,
         });
@@ -178,15 +171,7 @@ export function saveAutoTaggingModel(
       applyPatch({ autoTaggingModelPreference: preference });
     }).pipe(
       Effect.catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W requires reporting a submitted preference failure after cleanup.
-        deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Auto-tagging model preference update failed",
-            errorClass: "red",
-          },
-        });
+        reportPreferenceFailure(deps.bgModules.errorHandling, "update", error);
         if (!signal.aborted) {
           applyPatch({ autoTaggingModelPreference: previous });
         }
@@ -199,4 +184,19 @@ export function saveAutoTaggingModel(
       }),
     ),
   );
+}
+
+function reportPreferenceFailure(
+  errorHandling: BgModules["errorHandling"],
+  operation: "load" | "update",
+  error: unknown,
+): void {
+  errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: `Auto-tagging model preference ${operation} failed`,
+      errorClass: "red",
+    },
+  });
 }

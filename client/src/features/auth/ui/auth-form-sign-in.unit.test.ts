@@ -498,3 +498,24 @@ describe("auth form help", () => {
     );
   });
 });
+
+it("logs a late support failure without changing the restarted form", async () => {
+  const chat = deferred();
+  const { logic, logger } = createAuthFormLogic({
+    onHelpClick: () => chat.promise,
+  });
+  await logic.initialize();
+  logic.handleHelpClick({ currentTarget: document.createElement("button") });
+  await logic.cleanup();
+  await logic.initialize();
+  const failure = new Error("Chat blocked");
+  chat.reject(failure);
+  await vi.waitFor(() =>
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      "Failed to open support chat",
+      { error: failure },
+    ),
+  );
+  expect(logic.state.helpError).toBeNull();
+  await logic.cleanup();
+});

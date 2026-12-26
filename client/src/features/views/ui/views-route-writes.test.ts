@@ -470,3 +470,30 @@ it("keeps the replacement draft when the previous discard prompt is confirmed", 
   expect(logic.state.isCreateModalOpen).toBe(true);
   expect(logic.state.titleDraft).toBe("Second");
 });
+
+it("reports a failed save after cleanup without notifying the next account", async () => {
+  const page = await setupViewsPage();
+  const messages: string[] = [];
+  onTestFinished(
+    page.globalLogic.events.listen((event) => {
+      if (event.type === "showError") messages.push(event.message);
+    }),
+  );
+  const gate = page.holdNext("create_view_with_ai");
+  page.logic.openCreateModal({ titleDraft: "First account" });
+  const save = page.logic.createView();
+  await gate.reached;
+  await page.logic.cleanup();
+  await page.signInSecondAccount();
+  gate.fail(new Error("Connection closed"));
+  await save;
+
+  await expect
+    .poll(() =>
+      page.capturedErrors.flatMap((event) =>
+        event.type === "captureError" ? [event.options?.context] : [],
+      ),
+    )
+    .toEqual(["View save failed"]);
+  expect(messages).toEqual([]);
+});
