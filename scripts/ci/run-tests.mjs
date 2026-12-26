@@ -5,7 +5,7 @@
 //   node scripts/ci/run-tests.mjs hooks
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
 //   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit|mobile-provider|backend-N/4|N/2]
-//   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/4|N/2]
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
 //   node scripts/ci/run-tests.mjs live-start
 //
 // Hosted jobs split client files across client-1/6..client-6/6, run server unit
@@ -401,6 +401,7 @@ async function runLiveStart() {
 const APP_SHARD =
   /^(?:client-[1-6]\/6|server-unit|mobile-provider|backend-[1-4]\/4|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
+// Hosted browser jobs use N/4. Keep the original N/2 split for local runs.
 const BROWSER_SHARD = /^(?:[12]\/2|[1-4]\/4)$/;
 
 const [job, ...options] = process.argv.slice(2);
