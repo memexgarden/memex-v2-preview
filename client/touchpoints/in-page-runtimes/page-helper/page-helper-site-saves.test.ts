@@ -155,6 +155,39 @@ async function mountTools(page: Awaited<ReturnType<typeof openSite>>) {
   return tools!;
 }
 
+it.each(["like", "bookmark"])(
+  "shows the pressed Shorts %s button before the page contacts the phone and after the save",
+  async (action) => {
+    const site = FEED_SITES.find(({ script }) => script === "youtubeShorts")!;
+    const page = await openSite(site);
+    await page.start();
+    const button = document.querySelector<HTMLButtonElement>(
+      `#shorts-${action}-btn`,
+    )!;
+    const pressed = () => button.getAttribute("aria-pressed");
+    expect(pressed()).toBe("false");
+    button.addEventListener("click", (event) => {
+      if (!event.defaultPrevented) {
+        button.setAttribute("aria-pressed", String(pressed() !== "true"));
+      }
+      event.stopPropagation();
+    });
+    const pressedAtHandoff = page.relay.atNextMessageToApp(pressed);
+
+    button.click();
+
+    expect(await pressedAtHandoff).toBe("true");
+    await vi.waitFor(
+      async () =>
+        expect(await page.server.saved(page.app.first.user.id)).toHaveLength(1),
+      { timeout: 15_000 },
+    );
+    expect(pressed()).toBe("true");
+    expect(page.failures).toEqual([]);
+  },
+  40_000,
+);
+
 it("gives the site scripts the account that the mounted page tools show", async () => {
   const site = FEED_SITES.find(({ script }) => script === "youtubeShorts")!;
   const page = await openSite(site);

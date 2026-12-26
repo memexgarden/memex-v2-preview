@@ -5,7 +5,6 @@ import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-
 import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
 import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { renderCapturedShortsDom } from "@/features/youtube/ui/test-captured-shorts-dom";
 import { TIKTOK_FEED, TIKTOK_VIDEO } from "./test-site-pages";
 
@@ -14,8 +13,7 @@ const POST = "https://www.instagram.com/p/DaOJhJIklSi/";
 const TWEET = "https://x.com/BecomingCritter/status/2042103586167955910";
 
 async function openPage(url: string) {
-  const rpcTransport = new DirectRpcTransport();
-  const app = await setupSharedReadApp({ rpcTransport });
+  const app = await setupSharedReadApp();
   const page = window as unknown as TestWindow;
   page.happyDOM.setURL(url);
   for (const name of [
@@ -46,8 +44,7 @@ async function openPage(url: string) {
   });
   await services.siteLogics.initialize();
   onTestFinished(() => services.siteLogics.cleanup());
-  const rpc = vi.spyOn(rpcTransport, "call");
-  return { services, saves, rpc, page };
+  return { services, saves, page };
 }
 
 // A site can handle the icon click at the button or delegate it to an
@@ -77,12 +74,11 @@ function clickAction(selector: string) {
 }
 
 it.each(["like", "bookmark"])(
-  "lets Shorts handle the first %s before the page bridge starts saving",
+  "keeps the first YouTube Shorts %s click intact and saves the video",
   async (action) => {
-    const { saves, rpc } = await openPage(SHORT);
+    const { saves } = await openPage(SHORT);
     renderCapturedShortsDom();
     const button = clickAction(`#shorts-${action}-btn`);
-    expect(rpc.mock.calls.map(([module]) => module)).not.toContain("settings");
     await vi.waitFor(() =>
       expect(saves).toMatchObject([{ data: { url: SHORT } }]),
     );
