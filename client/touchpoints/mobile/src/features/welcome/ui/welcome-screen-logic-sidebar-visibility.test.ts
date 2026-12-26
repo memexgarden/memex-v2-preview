@@ -323,6 +323,7 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
       choose(t, false);
       expect(await reached).toBe("false");
       choose(t, true);
+      choose(t, false);
       await t.flush();
       expect(t.logic.state.saveSidebarVisibilityState).toBe("running");
 
@@ -332,12 +333,42 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
       await vi.waitFor(() =>
         expect(t.logic.state.saveSidebarVisibilityState).toBe("success"),
       );
-      expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("true");
+      expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("false");
       expect(t.capturedErrors()).toEqual(
         outcome === "success" ? [] : [failure],
       );
     },
   );
+
+  it("keeps a preference made while the stored one is read", async () => {
+    const t = await start({ initialize: false });
+    const { asyncStorage } = t.app.storage;
+    await asyncStorage.setItem(SIDEBAR_KEY, "true");
+    const reached = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const getItem = asyncStorage.getItem.bind(asyncStorage);
+    const read = vi
+      .spyOn(asyncStorage, "getItem")
+      .mockImplementation(async (key) => {
+        const value = await getItem(key);
+        if (key !== SIDEBAR_KEY) return value;
+        read.mockRestore();
+        reached.resolve();
+        await release.promise;
+        return value;
+      });
+    await t.logic.initialize();
+    await reached.promise;
+    choose(t, false);
+    await vi.waitFor(() =>
+      expect(t.logic.state.saveSidebarVisibilityState).toBe("success"),
+    );
+    release.resolve();
+    await t.flush();
+    expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("false");
+    expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
+    expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
+  });
 
   it("shows the latest preference after a restart during its save", async () => {
     const t = await start();

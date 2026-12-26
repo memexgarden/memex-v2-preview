@@ -31,7 +31,8 @@ export const loadMobileActionSidebarVisibility = (
         if (signal.aborted || requestSignal.aborted) {
           return;
         }
-        const isVisible = deps.sidebar.unsavedVisibility ?? unsaved ?? stored;
+        const isVisible =
+          (deps.sidebar.unsavedVisibility ?? unsaved)?.isVisible ?? stored;
         if (isVisible != null) {
           setMobileActionSidebarVisible(deps, isVisible);
         }
@@ -65,8 +66,13 @@ export const updateMobileActionSidebarVisibility = (
   >,
   isVisible: boolean,
 ) => {
+  if (deps.getState().loadSidebarVisibilityState === "running") {
+    // A read that ends later must not replace this choice.
+    deps.sidebar.sidebarVisibilityRequest.cancel();
+    deps.setState({ loadSidebarVisibilityState: "success" });
+  }
   setMobileActionSidebarVisible(deps, isVisible);
-  deps.sidebar.unsavedVisibility = isVisible;
+  deps.sidebar.unsavedVisibility = { isVisible };
   // A running save also stores this choice.
   void deps.runTask("saveSidebarVisibility", () =>
     // Rule W: the accepted write and its failure report finish after teardown.
@@ -79,13 +85,15 @@ const saveLatestVisibility = (
   deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "sidebar">,
 ): Effect.Effect<void, unknown> =>
   Effect.suspend(() => {
-    const isVisible = deps.sidebar.unsavedVisibility;
-    if (isVisible === null) return Effect.void;
+    const choice = deps.sidebar.unsavedVisibility;
+    if (choice === null) return Effect.void;
     return Effect.tryPromise({
       try: () =>
         deps
           .getInputs()
-          .background.welcome.setMobileActionSidebarVisibility(isVisible),
+          .background.welcome.setMobileActionSidebarVisibility(
+            choice.isVisible,
+          ),
       catch: (error) => error,
     }).pipe(
       Effect.tapError((error) =>
@@ -98,7 +106,7 @@ const saveLatestVisibility = (
       ),
       Effect.exit,
       Effect.flatMap((saved) => {
-        if (deps.sidebar.unsavedVisibility !== isVisible) {
+        if (deps.sidebar.unsavedVisibility !== choice) {
           return saveLatestVisibility(deps);
         }
         deps.sidebar.unsavedVisibility = null;
