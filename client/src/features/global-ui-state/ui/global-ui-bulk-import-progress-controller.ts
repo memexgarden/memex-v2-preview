@@ -483,6 +483,7 @@ export class GlobalUIBulkImportProgressController {
         tryAsync(() =>
           this.deps.bgModules.pageInteractions.getSaveContentBulkImportProgress(
             { processingRequestIds },
+            { signal },
           ),
         ).pipe(
           Effect.flatMap((progress) =>

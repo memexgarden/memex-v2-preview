@@ -234,9 +234,10 @@ export class GlobalUIBulkImportCacheController {
             pollState: "running",
           });
           const progress = yield* tryAsync(() =>
-            pageInteractions.getSaveContentBulkImportProgress({
-              processingRequestIds,
-            }),
+            pageInteractions.getSaveContentBulkImportProgress(
+              { processingRequestIds },
+              { signal },
+            ),
           );
           if (!active()) return;
           const returned = new Set(
