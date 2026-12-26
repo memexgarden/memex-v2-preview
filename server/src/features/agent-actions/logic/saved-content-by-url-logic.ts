@@ -13,7 +13,7 @@ import type {
 } from "../types";
 
 type SavedContentByUrlLogicDeps = {
-  storage: { search: Pick<SearchStorageInterface, "findLibraryContentId"> };
+  storage: { search: Pick<SearchStorageInterface, "listLibraryCopies"> };
   readReferenceContext(contentId: string): Effect.Effect<
     {
       sources?: AgentSource[];
@@ -53,11 +53,16 @@ export class SavedContentByUrlLogic
     userId: string;
   }): Effect.Effect<SavedContentByUrl, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const contentId = yield* this.deps.storage.search.findLibraryContentId({
+      const copies = yield* this.deps.storage.search.listLibraryCopies({
         types: getLookupTypes(url),
         externalId: getContentIdForUrl(url),
         userId,
       });
+      // A library can still list a private page of another user.
+      const contentId = (
+        copies.find(({ ownerId }) => ownerId === userId) ??
+        copies.find(({ type, ownerId }) => type !== "web" || !ownerId)
+      )?.id;
       if (!contentId) {
         return { found: false, sources: [], annotations: [] };
       }

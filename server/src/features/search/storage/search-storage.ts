@@ -66,8 +66,8 @@ export class SearchStorage {
     );
   }
 
-  findLibraryContentId(...args: Args<typeof resultPages.findLibraryContentId>) {
-    return resultPages.findLibraryContentId(this.deps.db, ...args);
+  listLibraryCopies(...args: Args<typeof resultPages.listLibraryCopies>) {
+    return resultPages.listLibraryCopies(this.deps.db, ...args);
   }
 
   async warmConnection(options?: {

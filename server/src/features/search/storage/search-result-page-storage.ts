@@ -116,7 +116,7 @@ export const getRankedPageEntities = Effect.fnUntraced(function* (
   return ids.flatMap((id) => byId.get(id) ?? []);
 });
 
-export function findLibraryContentId(
+export function listLibraryCopies(
   db: BackendDatabaseClient,
   {
     userId,
@@ -127,7 +127,14 @@ export function findLibraryContentId(
     types: Tables<"content_entities">["type"][];
     externalId: string;
   },
-): Effect.Effect<string | undefined, unknown> {
+): Effect.Effect<
+  {
+    id: string;
+    type: Tables<"content_entities">["type"];
+    ownerId: string | null;
+  }[],
+  unknown
+> {
   return readPostgrestEffect((signal) =>
     db
       .from("user_content_entities")
@@ -139,12 +146,12 @@ export function findLibraryContentId(
       .limit(20)
       .abortSignal(signal),
   ).pipe(
-    Effect.map((rows) => {
-      const items = rows.map((row) => row.content_entities);
-      const item =
-        items.find(({ user_id }) => user_id === userId) ??
-        items.find(({ type, user_id }) => type !== "web" || !user_id);
-      return item?.id;
-    }),
+    Effect.map((rows) =>
+      rows.map(({ content_entities: item }) => ({
+        id: item.id,
+        type: item.type,
+        ownerId: item.user_id,
+      })),
+    ),
   );
 }

@@ -54,15 +54,19 @@ export interface SearchStorageInterface {
       { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
     >;
   }>;
-  /**
-   * The newest library item with this external ID and one of these types. Of
-   * two copies of a web page, the user's own copy comes first.
-   */
-  findLibraryContentId(params: {
+  /** The library items with this external ID and one of these types, newest first. */
+  listLibraryCopies(params: {
     userId: string;
     types: Tables<"content_entities">["type"][];
     externalId: string;
-  }): Effect.Effect<string | undefined, unknown>;
+  }): Effect.Effect<
+    {
+      id: string;
+      type: Tables<"content_entities">["type"];
+      ownerId: string | null;
+    }[],
+    unknown
+  >;
   getRankedPageEntities(
     userId: string,
     ids: string[],
