@@ -143,7 +143,9 @@ export async function withStack(
       "--port-offset",
       portOffset,
       ...parts,
-      ...(providerKeys === undefined ? ["--no-seed", "--no-optional"] : []),
+      ...(providerKeys === undefined
+        ? ["--no-seed", "--no-demo-search", "--no-optional"]
+        : []),
     );
     const { baseUrl, logsDir, ports } = JSON.parse(
       readFileSync(path.join(home, "namespace.json"), "utf8"),
