@@ -100,6 +100,7 @@ function MountedSavedPageRenderer() {
       themeVariant: globalState.colorTheme,
       processingRequestId: presentation?.processingRequestId ?? null,
       saveError: presentation?.saveError ?? null,
+      signInRequired: presentation?.signInRequired === true,
       saveQueue: presentation?.saveQueue ?? emptySaveQueue,
       readerReady: presentation?.readerReady === true,
       readerError: presentation?.readerError ?? null,

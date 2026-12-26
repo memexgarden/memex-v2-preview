@@ -21,6 +21,7 @@ interface State {
   view: "saved" | "tags" | "failed";
   retryError: string | null;
   retrySaveError: string | null;
+  signInError: string | null;
   note: string;
   savedNote: string;
   annotation: AnnotationEntity | null;
@@ -64,6 +65,7 @@ export class SavedPageLogic extends Logic<
         view: "saved",
         retryError: null,
         retrySaveError: null,
+        signInError: null,
         note: "",
         savedNote: "",
         annotation: null,
@@ -174,6 +176,17 @@ export class SavedPageLogic extends Logic<
     } catch (error) {
       this.setState({
         retrySaveError: this.report(error, "mobile-saved-page:retry-save"),
+      });
+    }
+  };
+
+  signIn = async () => {
+    this.setState({ signInError: null });
+    try {
+      await this.deps.bridge.onSignIn();
+    } catch (error) {
+      this.setState({
+        signInError: this.report(error, "mobile-saved-page:sign-in"),
       });
     }
   };

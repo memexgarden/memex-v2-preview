@@ -1,6 +1,9 @@
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { requestFeaturebaseJwtToken } from "./save-url-requests";
-import { startNativeShareSaveRequest } from "./native-share-save";
+import {
+  getFailedSharedSave,
+  startNativeShareSaveRequest,
+} from "./native-share-save";
 import {
   buildFeaturebaseHelpUrl,
   createMobileSaveUrlTopUpRequestId,
@@ -23,6 +26,10 @@ export const retryFailedSaveUrlRequest = (
 ) => {
   const failureState = deps.getState().saveUrlRequestFailureState;
   if (!failureState) {
+    const failedSave = getFailedSharedSave(deps.getState());
+    if (failedSave) {
+      void deps.getInputs().background.linkSaveQueue.retry(failedSave.id);
+    }
     return;
   }
   void startNativeShareSaveRequest(deps, failureState.url);

@@ -10,6 +10,7 @@ export interface SavedPagePresentation {
   onPresented(): void;
   processingRequestId?: string;
   saveError?: string;
+  signInRequired: boolean;
   saveQueue: LinkSaveQueueSnapshot;
   onRetryQueuedSave(id: string): Promise<void>;
   onResumeQueue(): void;
@@ -20,6 +21,7 @@ export interface SavedPagePresentation {
   onBack(): void;
   onAnnotate(): void;
   onRetrySave(): void;
+  onSignIn(): void;
 }
 
 export interface SavedPageHostState {
@@ -42,6 +44,7 @@ export class SavedPageHostLogic extends Logic<object, SavedPageHostState> {
     onBack: async () => this.activePresentation.onBack(),
     onAnnotate: async () => this.activePresentation.onAnnotate(),
     onRetrySave: async () => this.activePresentation.onRetrySave(),
+    onSignIn: async () => this.activePresentation.onSignIn(),
     onRetryQueuedSave: async (id: string) =>
       this.activePresentation.onRetryQueuedSave(id),
     onResumeQueue: async () => this.activePresentation.onResumeQueue(),

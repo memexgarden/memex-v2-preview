@@ -64,10 +64,12 @@ import {
 } from "./native-oauth-results";
 import {
   canAnnotateSharedPage,
+  getFailedSharedSave,
   getSavedPageContext,
+  isSharedSaveWaitingForSignIn,
   openSavedPageReader,
 } from "./native-share-save";
-import { closeAuthWebView } from "./auth-prompt";
+import { closeAuthWebView, promptSaveSignIn } from "./auth-prompt";
 import { openFailedPageInBrowser } from "./child-web-view-page";
 import { ensureDashboardInMainWebView } from "./main-web-view-navigation";
 
@@ -169,6 +171,9 @@ export const createWelcomeScreenOperations = ({
     getSavedPageContext: () => getSavedPageContext(ctx),
     openSavedPageReader: () => openSavedPageReader(ctx),
     canAnnotateSharedPage,
+    getFailedSharedSave,
+    isSharedSaveWaitingForSignIn,
+    promptSaveSignIn: () => promptSaveSignIn(ctx),
     closeAuthWebView: () => closeAuthWebView(ctx),
     returnToDashboardFromSaveFailure: () =>
       returnToDashboardFromSaveFailure(ctx),

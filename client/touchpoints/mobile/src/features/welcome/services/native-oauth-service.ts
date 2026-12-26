@@ -6,6 +6,7 @@ import {
 } from "@app/common/features/core/utils/instance/oauth-callback";
 import { toAuthSessionPayload } from "@app/common/features/core/utils/instance/memex-auth-payload";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import { AuthSessionRejected } from "../utils/auth-session-rejected";
 import { calculateSha256Base64 } from "../../core/utils/sha256";
 import type { NativeOAuthProvider, NativeOAuthServiceInterface } from "./types";
 
@@ -218,6 +219,9 @@ export class NativeOAuthService implements NativeOAuthServiceInterface {
       typeof result.challenge === "string"
     ) {
       throw new OAuthTwoFactorRequired(result.challenge);
+    }
+    if (response.status === 401 && grant === "refresh_token") {
+      throw new AuthSessionRejected();
     }
     if (
       !response.ok ||

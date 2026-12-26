@@ -21,6 +21,8 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   CircleAlertIcon,
+  CircleCheckIcon,
+  CircleXIcon,
   ExternalLinkIcon,
   HashIcon,
 } from "@/features/icons/ui";
@@ -61,21 +63,28 @@ export function SavedPageContent({
     state.saveNoteState === "running" || state.saveTagsState === "running";
   const confirmDisabled =
     busy || !state.contentId || (!isTags && !logic.hasNoteChanges(state));
+  const signInRequired = native.signInRequired === true;
   const annotateDisabled =
     !native.readerReady ||
     !native.processingRequestId ||
     !native.canAnnotate ||
     busy ||
+    signInRequired ||
     !!native.saveError;
   const readerLoading =
-    (!native.readerReady ||
-      !native.processingRequestId ||
-      state.loadPageState === "running") &&
+    (!native.readerReady || !native.processingRequestId) &&
     native.canAnnotate &&
+    !signInRequired &&
     !native.readerError &&
-    !native.saveError &&
-    !state.loadPageError;
-  const status = native.saveError ? "Saving failed" : "Saved!";
+    !native.saveError;
+  const status = signInRequired
+    ? "Sign in to save"
+    : native.saveError
+      ? "Saving failed"
+      : "Saved!";
+  const isShareView = !isTags && !isFailed && !signInRequired;
+  const isSaved = isShareView && !native.saveError;
+  const isSaveFailed = isShareView && !!native.saveError;
 
   return (
     <main className="flex h-full min-h-0 w-full flex-col">
@@ -99,9 +108,21 @@ export function SavedPageContent({
           </Button>
         </div>
         <h1
-          className="m-0 min-w-0 flex-1 text-center font-semibold text-lg wrap-anywhere"
+          className="m-0 flex min-w-0 flex-1 items-center justify-center gap-2 text-center font-semibold text-lg wrap-anywhere"
           aria-live="polite"
         >
+          {isSaved ? (
+            <CircleCheckIcon
+              aria-hidden="true"
+              className="size-5 shrink-0 text-success"
+            />
+          ) : null}
+          {isSaveFailed ? (
+            <CircleXIcon
+              aria-hidden="true"
+              className="size-5 shrink-0 text-destructive"
+            />
+          ) : null}
           {isFailed ? "Failed saves" : isTags ? "Add tags" : status}
         </h1>
         <div
@@ -136,6 +157,42 @@ export function SavedPageContent({
         </div>
       </header>
       <div className="mx-auto min-h-0 w-full max-w-160 flex-1 overflow-auto overscroll-contain px-4 py-6">
+        {!isFailed && signInRequired ? (
+          <Alert
+            variant={state.signInError ? "error" : "info"}
+            className="mb-4 items-center"
+          >
+            <AlertDescription className="wrap-anywhere">
+              {state.signInError ??
+                "This link is saved as soon as you sign in."}
+            </AlertDescription>
+            <AlertAction className="max-sm:mt-0">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => void logic.signIn()}
+              >
+                Sign in
+              </Button>
+            </AlertAction>
+          </Alert>
+        ) : null}
+        {!isFailed && !signInRequired && native.saveError ? (
+          <Alert variant="error" className="mb-4 items-center">
+            <AlertDescription className="wrap-anywhere">
+              {state.retrySaveError ?? native.saveError}
+            </AlertDescription>
+            <AlertAction className="max-sm:mt-0">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => void logic.retrySave()}
+              >
+                {"Retry save"}
+              </Button>
+            </AlertAction>
+          </Alert>
+        ) : null}
         {isFailed ? (
           <section className="flex flex-col gap-4">
             <p className="m-0 text-muted-foreground text-sm">
@@ -143,11 +200,11 @@ export function SavedPageContent({
               to send them to your library.
             </p>
             {native.saveQueue.error || state.retryError ? (
-              <Alert variant="error" className="mt-4">
+              <Alert variant="error" className="mt-4 items-center">
                 <AlertDescription className="wrap-anywhere">
                   {native.saveQueue.error || state.retryError}
                 </AlertDescription>
-                <AlertAction>
+                <AlertAction className="max-sm:mt-0">
                   <Button
                     variant="outline"
                     size="lg"
@@ -212,11 +269,11 @@ export function SavedPageContent({
               placeholder="Search tags"
             />
             {state.tagsError ? (
-              <Alert variant="error" className="mt-4">
+              <Alert variant="error" className="mt-4 items-center">
                 <AlertDescription className="wrap-anywhere">
                   {state.tagsError}
                 </AlertDescription>
-                <AlertAction>
+                <AlertAction className="max-sm:mt-0">
                   <Button
                     variant="outline"
                     size="lg"
@@ -329,28 +386,12 @@ export function SavedPageContent({
             </div>
           </section>
         )}
-        {!isFailed && native.saveError ? (
-          <Alert variant="error" className="mt-4">
-            <AlertDescription className="wrap-anywhere">
-              {state.retrySaveError ?? native.saveError}
-            </AlertDescription>
-            <AlertAction>
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => void logic.retrySave()}
-              >
-                {"Retry save"}
-              </Button>
-            </AlertAction>
-          </Alert>
-        ) : null}
         {!isFailed && state.loadPageError ? (
-          <Alert variant="error" className="mt-4">
+          <Alert variant="error" className="mt-4 items-center">
             <AlertDescription className="wrap-anywhere">
               {state.loadPageError}
             </AlertDescription>
-            <AlertAction>
+            <AlertAction className="max-sm:mt-0">
               <Button variant="outline" size="lg" onClick={logic.retryPage}>
                 {"Try again"}
               </Button>

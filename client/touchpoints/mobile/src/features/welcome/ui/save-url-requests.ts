@@ -164,8 +164,11 @@ export const registerSaveUrlRequest = (
 };
 export const syncSaveQueueSession = (
   deps: Pick<WelcomeScreenContext, "getInputs">,
+  { isSignIn }: { isSignIn: boolean },
 ) => {
-  deps.getInputs().background.linkSaveQueue.resume();
+  const queue = deps.getInputs().background.linkSaveQueue;
+  if (isSignIn) queue.resumeAfterSignIn();
+  else queue.resume();
 };
 export const resumeSaveQueue = (
   deps: Pick<WelcomeScreenContext, "getInputs">,

@@ -136,7 +136,13 @@ export const runStateReactions = (
     ])
   ) {
     startPendingSharedSaveRequest(deps);
-    syncSaveQueueSession(deps);
+    syncSaveQueueSession(deps, {
+      // A null auth state is the app start, which only loads the session.
+      isSignIn:
+        previous?.hasAuthSession != null &&
+        previous.currentAuthSession == null &&
+        next.currentAuthSession != null,
+    });
   }
   if (
     changed((s) => [

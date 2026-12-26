@@ -87,6 +87,9 @@ export class WelcomeScreenLogic extends Logic<
   retryQueuedSave = this.operations.retryQueuedSave;
   resumeSaveQueue = this.operations.resumeSaveQueue;
   canAnnotateSharedPage = this.operations.canAnnotateSharedPage;
+  getFailedSharedSave = this.operations.getFailedSharedSave;
+  isSharedSaveWaitingForSignIn = this.operations.isSharedSaveWaitingForSignIn;
+  promptSaveSignIn = this.operations.promptSaveSignIn;
   getSavedPageContext = this.operations.getSavedPageContext;
   openSavedPageReader = this.operations.openSavedPageReader;
   retryFailedSaveUrlRequest = this.operations.retryFailedSaveUrlRequest;

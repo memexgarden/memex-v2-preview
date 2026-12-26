@@ -353,3 +353,24 @@ export function canAnnotateSharedPage(state: Readonly<WelcomeScreenState>) {
     !shouldSkipMobileSharePageTools(state.sharedSavePage.url)
   );
 }
+/** The queue entry of the link on the saved screen, when sending it failed. */
+export function getFailedSharedSave(state: Readonly<WelcomeScreenState>) {
+  const requestId = state.sharedSavePage?.requestId;
+  return requestId
+    ? state.linkSaveQueue.items.find(
+        (item) => item.id === requestId && item.status === "failed",
+      )
+    : undefined;
+}
+/** Whether the link on the saved screen cannot be sent before a sign-in. */
+export function isSharedSaveWaitingForSignIn(
+  state: Readonly<WelcomeScreenState>,
+  auth: { hasAuthSession: boolean | null; hasUsableSession: boolean },
+) {
+  return (
+    state.sharedSavePage != null &&
+    !state.sharedSavePage.processingRequestId &&
+    auth.hasAuthSession != null &&
+    !auth.hasUsableSession
+  );
+}

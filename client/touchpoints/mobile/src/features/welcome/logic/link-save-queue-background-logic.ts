@@ -6,6 +6,7 @@ import {
   nativeAuthIssuerMatchesBackend,
 } from "~/features/core/utils/backend-origin";
 import { getJwtIssuer, getJwtSubject } from "~/features/core/utils/jwt";
+import { AuthSessionRejected } from "../utils/auth-session-rejected";
 import type { QueuedLinkSave, WelcomeStorageInterface } from "../storage/types";
 import type {
   LinkSaveQueueAuth,
@@ -45,6 +46,7 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
     enqueue: this.enqueue.bind(this),
     retry: this.retry.bind(this),
     resume: this.resume.bind(this),
+    resumeAfterSignIn: this.resumeAfterSignIn.bind(this),
     configureAuth: (auth) => {
       this.auth = auth;
       if (auth) {
@@ -210,6 +212,21 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
     });
   }
 
+  resumeAfterSignIn() {
+    void this.update((items) =>
+      items.map((item) =>
+        this.owns(item) && item.status === "failed"
+          ? { ...item, status: "pending" }
+          : item,
+      ),
+    ).then(
+      () => this.resume(),
+      () => {
+        // update() exposes storage failures without dropping queued items.
+      },
+    );
+  }
+
   private async drain() {
     if (this.running || !this.session) return;
     this.running = true;
@@ -299,6 +316,17 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
             context: "mobile-link-save-queue:send",
             errorClass: "yellow",
           });
+          if (error instanceof AuthSessionRejected && session) {
+            // The link did not fail: it waits for the next sign-in.
+            await this.update((items) =>
+              items.map((entry) =>
+                entry.id === item.id ? { ...entry, status: "pending" } : entry,
+              ),
+            );
+            if (!this.auth) break;
+            this.auth.rejectSession(session);
+            continue;
+          }
           await this.update((items) =>
             items.map((entry) =>
               entry.id === item.id

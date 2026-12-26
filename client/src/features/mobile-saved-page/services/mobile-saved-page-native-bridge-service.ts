@@ -58,6 +58,8 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
     this.call("onAnnotate", []);
   onRetrySave: MobileSavedPageNativeActions["onRetrySave"] = () =>
     this.call("onRetrySave", []);
+  onSignIn: MobileSavedPageNativeActions["onSignIn"] = () =>
+    this.call("onSignIn", []);
   onRetryQueuedSave: MobileSavedPageNativeActions["onRetryQueuedSave"] = (id) =>
     this.call("onRetryQueuedSave", [id]);
   onResumeQueue: MobileSavedPageNativeActions["onResumeQueue"] = () =>
