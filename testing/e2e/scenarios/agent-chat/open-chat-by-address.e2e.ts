@@ -8,6 +8,7 @@ import {
   test,
 } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
+import { ChatThreadPageObject } from "../../page-objects/chat-thread-page-object.ts";
 import { PHONE_VIEWPORT } from "../../page-objects/phone-dashboard-page-object.ts";
 
 /** An account with one finished chat. */
@@ -28,15 +29,20 @@ async function setUp({
   const chat = await createCompletedChatThread(account);
   if (hasLinkedAiAccount) await storeLinkedAiAccount(account);
   await signIn(app, browser, account);
-  return { chat, ask: new AskChatPageObject(app, screen, browser) };
+  return {
+    chat,
+    ask: new AskChatPageObject(app, screen, browser),
+    thread: new ChatThreadPageObject(screen),
+  };
 }
 
 describe("a chat opened by its address", () => {
+  // On a desktop, the chat asks for the setup only at the first message.
   test(
     "offers the AI setup on a phone screen and reports no failed check",
     { timeout: 180_000 },
     async ({ app, browser, screen, accounts, evidence }) => {
-      const { ask, chat } = await setUp({
+      const { ask, chat, thread } = await setUp({
         app,
         browser,
         screen,
@@ -47,12 +53,13 @@ describe("a chat opened by its address", () => {
 
       await ask.gotoThread(chat.id);
 
-      // The sheet can open before the chat behind it shows its messages.
-      await expect(ask.connectAiDialog).toBeVisible({ timeout: 30_000 });
-      await evidence.capture("chat-by-address", undefined, { layout: true });
+      // The setup can open before the chat behind it shows its messages.
       await expect(
-        screen.getByText(/^Could not check your AI connection/),
-      ).toBeHidden();
+        ask.connectAiDialog.or(thread.failedAiCheckNotice).first(),
+      ).toBeVisible({ timeout: 30_000 });
+      await evidence.capture("chat-by-address", undefined, { layout: true });
+      await expect(ask.connectAiDialog).toBeVisible();
+      await expect(thread.failedAiCheckNotice).toBeHidden();
     },
   );
 

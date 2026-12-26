@@ -9,6 +9,7 @@ import {
   test,
 } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
+import { ChatThreadPageObject } from "../../page-objects/chat-thread-page-object.ts";
 import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 const PDF_PAGES = 183;
@@ -75,23 +76,19 @@ describe("the chat history beside a PDF", () => {
       `closes on a press beside it ${where}`,
       { timeout: 300_000 },
       async ({ app, browser, screen, accounts, evidence }) => {
-        const { chat } = await openHistoryBesidePdf({
+        const { chat, row } = await openHistoryBesidePdf({
           app,
           browser,
           screen,
           accounts,
           isPhone,
         });
+        await row.click();
+        await expect(chat.sentMessage(CHAT_TITLE)).toBeVisible();
+        await chat.openHistory();
+        await expect(chat.historySearchField).toBeVisible();
 
-        // On a phone, only the right end of the field is beside the list.
-        const field = await chat.messageField.boundingBox();
-        if (!field) throw new Error("The message field is not on screen.");
-        await browser.mouse.move(
-          field.x + field.width - 8,
-          field.y + field.height / 2,
-        );
-        await browser.mouse.down();
-        await browser.mouse.up();
+        await new ChatThreadPageObject(screen).findInThreadButton.click();
 
         await evidence.capture("pressed-beside", undefined, { layout: true });
         await expect(chat.historySearchField).toBeHidden();

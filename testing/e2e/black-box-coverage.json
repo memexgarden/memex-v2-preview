@@ -1582,6 +1582,12 @@
     },
     "search": {
       "workflows": {
+        "filters-in-reference-search": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/search/filters-in-reference-search.e2e.ts"
+          ]
+        },
         "keyword-search": {
           "status": "covered",
           "scenarios": [
