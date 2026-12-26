@@ -130,7 +130,6 @@ it("does not open the actions when the pointer left the window", async () => {
   expect(received).toEqual([]);
 });
 
-/** The notice with this text, as soon as it shows. */
 const waitForNotice = (button: HTMLElement, text: string) =>
   vi.waitFor(() => {
     const notice = (button.getRootNode() as ShadowRoot).querySelector(
