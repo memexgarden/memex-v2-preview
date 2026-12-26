@@ -30,7 +30,7 @@ export async function checkInstanceAdminAccess(
 ): Promise<void> {
   const context = ctx.getInputs().instanceAdminContext;
   ctx.setState({
-    instanceAdminAccess: context ? null : false,
+    instanceAdminAccess: null,
     instanceAdminAccessError: false,
   });
   if (!context) return;

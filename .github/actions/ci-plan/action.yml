@@ -82,7 +82,7 @@ runs:
 
     - name: Look for the markers of earlier passed jobs
       id: markers
-      uses: ./.github/actions/find-markers
+      uses: ./.github/actions/memex-find-markers
       with:
         app-key: ${{ steps.key.outputs.key }}
         scripts-key: ${{ steps.key.outputs.scripts-key }}

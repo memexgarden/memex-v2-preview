@@ -10,6 +10,33 @@ import {
 } from "./test-search-logic";
 
 describe("SearchLogic writes that finish after cleanup", () => {
+  it("shows a library save failure once after the search closes", async () => {
+    const save = deferred();
+    const { logic, globalLogic, shownErrors, callsTo } = await startDashboard({
+      answers: {
+        "pageInteractions.saveContentEntityToUserLibrary": () => save.promise,
+      },
+    });
+    globalLogic.acceptAuthenticatedUser(buildTestUser());
+
+    const saving = logic.saveAnnotationToLibrary(ids[0]);
+    await vi.waitFor(() =>
+      expect(
+        callsTo("pageInteractions", "saveContentEntityToUserLibrary"),
+      ).toHaveLength(1),
+    );
+    await logic.cleanup();
+    save.reject(new Error("Server unavailable"));
+    await saving;
+
+    expect(shownErrors).toEqual([
+      expect.objectContaining({
+        type: "showError",
+        message: expect.stringContaining("Server unavailable"),
+      }),
+    ]);
+  });
+
   it("shows the red error of a failed delete that ends after cleanup", async () => {
     const deletion = deferred();
     const { logic, globalLogic, shownErrors, settle } = await startDashboard({

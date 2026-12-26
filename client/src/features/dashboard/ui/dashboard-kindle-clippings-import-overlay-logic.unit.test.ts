@@ -1,13 +1,14 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
+import { createDeferredRpc } from "./test-import-progress";
 
 type LogicInputs = ConstructorParameters<
   typeof DashboardKindleClippingsImportOverlayLogic
 >[0]["initialInputs"];
 
-/** An overlay on a parsed clippings file. `finishSave` ends the save. */
+/** An overlay on a parsed clippings file. Each save waits for its own reply. */
 function setup(readSavedBooks: () => unknown[] = () => []) {
-  let finishSave = () => {};
+  const saves = createDeferredRpc<void, void>();
   const steps: string[] = [];
   const saveLastManualImport = vi.fn(async () => {});
   const emitDetached = vi.fn();
@@ -41,11 +42,10 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
             importContentEntityIds: [],
           }),
           formatSkippedBooksMessage: () => null,
-          savePreparedDashboardImport: () =>
-            new Promise<void>((resolve) => {
-              steps.push("save");
-              finishSave = resolve;
-            }),
+          savePreparedDashboardImport: () => {
+            steps.push("save");
+            return saves.call();
+          },
           updateDashboardImportContentEntitySaveState: readSavedBooks,
         }),
       },
@@ -82,7 +82,7 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
     },
     emitDetached,
     saveLastManualImport,
-    finishSave: () => finishSave(),
+    nextSave: saves.queue.next,
   };
 }
 
@@ -99,10 +99,11 @@ describe("DashboardKindleClippingsImportOverlayLogic", () => {
     const overlay = setup();
     await overlay.logic.initialize();
     const imported = overlay.logic.handleImport();
-    await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+    const save = await overlay.nextSave();
+    expect(overlay.steps).toContain("save");
 
     await overlay.logic.cleanup();
-    overlay.finishSave();
+    save.resolve();
     await imported;
 
     expect(overlay.saveLastManualImport).toHaveBeenCalledWith({
@@ -119,9 +120,10 @@ it("does not submit the same clippings import again after a restart", async () =
   const overlay = setup();
   await overlay.logic.initialize();
   const imported = overlay.logic.handleImport();
-  await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+  const save = await overlay.nextSave();
+  expect(overlay.steps).toContain("save");
   await overlay.logic.cleanup();
-  overlay.finishSave();
+  save.resolve();
   await imported;
   await overlay.logic.initialize();
   const second = overlay.logic.handleImport();
@@ -138,12 +140,9 @@ it("shows the error and allows a retry when the saved books cannot be read", asy
   await overlay.logic.initialize();
   for (const saves of [1, 2]) {
     const imported = overlay.logic.handleImport();
-    await vi.waitFor(() =>
-      expect(overlay.steps.filter((step) => step === "save")).toHaveLength(
-        saves,
-      ),
-    );
-    overlay.finishSave();
+    const save = await overlay.nextSave();
+    expect(overlay.steps.filter((step) => step === "save")).toHaveLength(saves);
+    save.resolve();
     await imported;
   }
 
@@ -163,10 +162,11 @@ it("finishes an import after an account change and shows nothing to the next acc
   const overlay = setup();
   await overlay.logic.initialize();
   const imported = overlay.logic.handleImport();
-  await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+  const save = await overlay.nextSave();
+  expect(overlay.steps).toContain("save");
 
   overlay.switchAccount();
-  overlay.finishSave();
+  save.resolve();
   await imported;
 
   expect(overlay.logic.state.saveState).toBe("success");

@@ -11,7 +11,7 @@ export function listenToUserSettingsChanges({
   onSettingsChanged,
 }: {
   deps: Pick<SettingsGlobalLogicPluginDependencies, "getUser" | "settings">;
-  onSettingsChanged(settings: UserSettings): void;
+  onSettingsChanged(settings: UserSettings, hasOldConnections: boolean): void;
 }): () => void {
   return deps.settings.events.listen(
     async (rpcEvent: SettingsBackgroundEvent | RpcEvent) => {
@@ -22,7 +22,7 @@ export function listenToUserSettingsChanges({
         event.type === "settingsChanged" &&
         event.userId === deps.getUser()?.id
       ) {
-        onSettingsChanged(event.settings);
+        onSettingsChanged(event.settings, event.hasOldConnections === true);
       }
     },
   );

@@ -55,6 +55,7 @@ type ForceSyncParams = {
   bgModules: KindleImportFlowBgModules;
   bridgeService: KindleImportBridgeServiceInterface;
   marketplaceDomain?: string;
+  errorContext?: string;
 };
 
 /** Gives the message of a sync that saved only a part of the highlights. */
@@ -62,7 +63,7 @@ export function forceKindleImportSyncEffect(
   params: ForceSyncParams,
 ): Effect.Effect<string | undefined, unknown> {
   const input = { marketplaceDomain: params.marketplaceDomain };
-  return runImportCommand({
+  const command = runImportCommand({
     ...params,
     runInExtension: async () => {
       const { settings } =
@@ -75,6 +76,12 @@ export function forceKindleImportSyncEffect(
         .sendForceSyncCommand(input)
         .pipe(reportFailure(params.bgModules, "kindle-import:force-sync")),
   });
+  return params.errorContext
+    ? command.pipe(
+        reportFailure(params.bgModules, params.errorContext),
+        Effect.uninterruptible,
+      )
+    : command;
 }
 
 /** The form for the interface capabilities, which answer with a Promise. */

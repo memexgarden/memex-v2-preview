@@ -13,6 +13,8 @@ import { SettingsLogic } from "./logic";
 runOnTestServer();
 
 const connectUrl = "https://x.example/authorize";
+const missingRefreshToken =
+  "X did not return a refresh token, so sync could not be connected.";
 const capturedXUserBody: string = JSON.parse(
   (
     await readFile(
@@ -84,20 +86,24 @@ async function openSettings(options?: {
       [[first.user.id, app.second.user.id]],
     );
   });
-  if (options?.returnedFromX) {
-    await answerExternalXApi();
+  /** X sent the person back to the page that the first account left. */
+  const returnFromX = async (hasRefreshToken: boolean) => {
     const connectId = await bgModules.auth.startXSyncConnect({
       userId: first.user.id,
     });
     const providerToken = ["x", "tok"].join("-");
     const providerRefreshToken = ["x", "ref"].join("-");
-    const hash = options.returnedFromX.hasRefreshToken
+    const hash = hasRefreshToken
       ? `#provider_token=${providerToken}&provider_refresh_token=${providerRefreshToken}`
       : `#provider_token=${providerToken}`;
     await bgModules.auth.storeXSyncConnectProviderTokenFromUrl({
       search: `?xSyncConnect=1&xSyncConnectId=${connectId}`,
       hash,
     });
+  };
+  if (options?.returnedFromX) {
+    await answerExternalXApi();
+    await returnFromX(options.returnedFromX.hasRefreshToken);
   }
   const visited: string[] = [];
   window.location.assign = (url) => {
@@ -166,6 +172,26 @@ async function openSettings(options?: {
     failures,
     linkRequested: linkRequested.promise,
     linkReply,
+    returnFromX,
+    /** Holds the real answer to the next X sync request. */
+    holdXSyncAnswer: () => {
+      const answered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const cloud = app.services.cloudFunctions;
+      const call = cloud.callFunction.bind(cloud) as (
+        ...args: unknown[]
+      ) => Promise<unknown>;
+      cloud.callFunction = (async (...args: unknown[]) => {
+        const answer = await call(...args);
+        if (args[0] === "manage-x-sync") {
+          answered.resolve();
+          await release.promise;
+        }
+        return answer;
+      }) as typeof cloud.callFunction;
+      onTestFinished(() => release.resolve());
+      return { answered: answered.promise, release: release.resolve };
+    },
     /** Another tab signed in, and this page did not hear of it yet. */
     signInSecondElsewhere: () => {
       sessionUserId = app.second.user.id;
@@ -322,6 +348,41 @@ it("shows and reports returned X tokens that the browser does not give", async (
   expect(page.failures).toEqual(["settings-x-sync"]);
 }, 30000);
 
+it("gives no admin answer before the account is known", async () => {
+  const page = await openSettings({ signedOut: true });
+  expect(page.logic.state.instanceAdminAccess).toBeNull();
+}, 30000);
+
+it("says that X gave no refresh token until the next connect", async () => {
+  const page = await openSettings();
+  await page.returnFromX(false);
+
+  await page.logic.refreshXSync();
+
+  expect(page.logic.state.xSyncStatus?.connected).toBe(false);
+  expect(page.logic.state.xSyncError).toBe(missingRefreshToken);
+
+  const connect = page.logic.connectXSync();
+  await page.linkRequested;
+  expect(page.logic.state.xSyncError).toBeNull();
+  page.linkReply.resolve(connectUrl);
+  await connect;
+}, 30000);
+
+it("does not tell the next account about a missing refresh token", async () => {
+  const page = await openSettings();
+  await page.returnFromX(false);
+  const status = page.holdXSyncAnswer();
+  const refresh = page.logic.refreshXSync();
+  await status.answered;
+
+  await page.signInSecond();
+  status.release();
+  await refresh;
+
+  expect(page.logic.state.xSyncError).toBeNull();
+}, 30000);
+
 it("finishes an X connect that returned before the account was known", async () => {
   const page = await openSettings({
     signedOut: true,
@@ -363,9 +424,9 @@ it("reports a missing X refresh token after the account becomes known", async ()
   await vi.waitFor(() => {
     expect(page.logic.state.xSyncStatus).toMatchObject({ connected: false });
   });
-  expect(page.xSyncErrors).toContain(
-    "X did not return a refresh token, so sync could not be connected.",
-  );
+  await vi.waitFor(() => {
+    expect(page.logic.state.xSyncError).toBe(missingRefreshToken);
+  });
   expect(await page.storedXSyncConnection("first")).toBeNull();
   expect(await page.storedXSyncConnection("second")).toBeNull();
 }, 30000);

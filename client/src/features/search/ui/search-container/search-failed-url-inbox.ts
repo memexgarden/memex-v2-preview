@@ -1,3 +1,4 @@
+import { submittedWrite } from "@/features/core/utils/submitted-write";
 import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runSearch } from "./run-search";
@@ -40,30 +41,16 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
       const key = JSON.stringify([userId, id]);
       if (removed.has(key)) return;
       removed.add(key);
-      const { pageInteractions, errorHandling } = ctx.deps.bgModules;
-      yield* Effect.tryPromise({
-        try: () =>
-          pageInteractions.deleteFailedUrlInboxEntry({
+      yield* submittedWrite({
+        deps: ctx.deps,
+        context: "search-failed-url-inbox-cleanup",
+        write: request(() =>
+          ctx.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntry({
             id,
             expectedUserId: userId,
           }),
-        catch: (error) => error,
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            removed.delete(key);
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed inbox cleanup write even after the search view closes.
-            errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "search-failed-url-inbox-cleanup",
-                errorClass: "yellow",
-              },
-            });
-          }),
-        ),
-      );
+        ).pipe(Effect.tapError(() => Effect.sync(() => removed.delete(key)))),
+      });
     }).pipe(Effect.uninterruptible);
 
   /** Without a known user this only notes that the list is wanted. */
@@ -197,7 +184,6 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         );
         if (ctx.deps.globalLogic.state.user?.id !== userId) return;
         yield* attempt(() => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache gets the imported item also when the page has closed.
           ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
           ctx.merges().removePendingSearchEntriesForUrl(params.url);
           ctx.merges().removePendingSearchEntryResult({
@@ -312,20 +298,23 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
               expectedUserId,
             }),
       );
-      if (ctx.deps.globalLogic.state.user?.id !== expectedUserId) return;
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared pending imports must match the deleted entry also when the page has closed.
-      ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(id);
-      ctx.setState({
-        failedUrlInboxEntries: ctx
-          .getState()
-          .failedUrlInboxEntries.filter((entry) => entry.id !== id),
-        filteredResults: ctx
-          .getState()
-          .filteredResults.filter(
-            (result) => result.pendingSearchEntryFailedUrlInboxEntryId !== id,
-          ),
-      });
+      removeDeletedEntry(id, expectedUserId);
     });
+
+  const removeDeletedEntry = (id: string, expectedUserId: string): void => {
+    if (ctx.deps.globalLogic.state.user?.id !== expectedUserId) return;
+    ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(id);
+    ctx.setState({
+      failedUrlInboxEntries: ctx
+        .getState()
+        .failedUrlInboxEntries.filter((entry) => entry.id !== id),
+      filteredResults: ctx
+        .getState()
+        .filteredResults.filter(
+          (result) => result.pendingSearchEntryFailedUrlInboxEntryId !== id,
+        ),
+    });
+  };
 
   const reportDeleteFailure = (
     error: unknown,

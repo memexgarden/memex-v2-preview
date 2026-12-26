@@ -117,7 +117,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
           if (signal.aborted) return;
           if (
             error instanceof AdminUpdateRequestError &&
-            (error.statusCode === 401 || error.statusCode === 403)
+            (error.status === 401 || error.status === 403)
           ) {
             this.setState({ refreshState: "success" });
             return;

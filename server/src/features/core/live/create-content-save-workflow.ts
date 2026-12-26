@@ -11,6 +11,7 @@ import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic"
 import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved-content-media-logic";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/types";
 import { holdContentProcessingEffect } from "~/features/core/utils/content-processing-ownership";
+import { findReusableSavedPage } from "~/features/page-interactions/utils/find-reusable-saved-page";
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
@@ -190,6 +191,8 @@ export function createContentSaveWorkflow({
         userId: deps.userId,
         processingRequestId,
         operations: {
+          findReusableSavedPage: (params) =>
+            findReusableSavedPage({ ...params, deps }),
           retrievePage: (params) =>
             deps.pageInteractionsRuntimeWorkflow.pageRetrieval.retrieve(
               params,
