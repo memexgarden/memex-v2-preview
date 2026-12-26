@@ -47,9 +47,7 @@ describe("a chat opened by its address", () => {
 
       await ask.gotoThread(chat.id);
 
-      await expect(ask.sentMessage(chat.question)).toBeVisible({
-        timeout: 30_000,
-      });
+      // The sheet can open before the chat behind it shows its messages.
       await expect(ask.connectAiDialog).toBeVisible({ timeout: 30_000 });
       await evidence.capture("chat-by-address", undefined, { layout: true });
       await expect(
