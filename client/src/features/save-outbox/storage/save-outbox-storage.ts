@@ -204,11 +204,7 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
             store.put({
               ...row,
               nextRetryAt: params.leaseUntil,
-              // An image upload counts its outages as attempts.
-              ...(params.restartsPauses &&
-                (row.functionName === "upload-image"
-                  ? { attemptCount: 0 }
-                  : { outageCount: 0 })),
+              ...(params.resetsCounter && { [params.resetsCounter(row)]: 0 }),
             });
           }
         };

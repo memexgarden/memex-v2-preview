@@ -4,7 +4,10 @@ import { AccountChangedError } from "@/features/core/utils/require-current-accou
 import { isCloudOutage } from "@/features/core/utils/is-cloud-outage";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
-import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
+import type {
+  QueuedSaveRequest,
+  SaveRequestCounter,
+} from "@/features/save-outbox/storage/types";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
@@ -270,6 +273,11 @@ function readSaveReply(
   }
 }
 
+/** The count that sets the pause of an outage. */
+const outageCounterOf = (row: QueuedSaveRequest): SaveRequestCounter =>
+  // Every failure of an image upload counts as an attempt.
+  row.functionName === "upload-image" ? "attemptCount" : "outageCount";
+
 /** An outage gets longer pauses without an end. Other failures stop soon. */
 function planRetry(
   request: QueuedSaveRequest,
@@ -283,16 +291,16 @@ function planRetry(
   if (request.functionName === "upload-image") {
     // Asset bytes exist only on this device, so an upload never stops.
     return {
-      counter: "attemptCount",
+      counter: outageCounterOf(request),
       nextRetryAt: after(2 ** attemptCount),
-    } as const;
+    };
   }
   if (isDown) {
     // The timer already waits one interval before the first repeat.
     return {
-      counter: "outageCount",
+      counter: outageCounterOf(request),
       nextRetryAt: after(2 ** outageCount - 1),
-    } as const;
+    };
   }
   return {
     counter: "attemptCount",
@@ -362,7 +370,8 @@ function replayQueuedSaveRequests({
         (endsPauses && waitsAfterFailure(row)),
       leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
       limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
-      restartsPauses: endsPauses,
+      // The next pause of these saves is then short again.
+      resetsCounter: endsPauses ? outageCounterOf : undefined,
     });
     let arrivedCount = 0;
     let hasFailure = false;
