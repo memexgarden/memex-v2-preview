@@ -91,6 +91,12 @@ export interface SearchStorageInterface {
     contentId: string;
     revision: number;
   }): Promise<void>;
+  saveEmbeddingDigest(params: {
+    id: string;
+    contentId: string;
+    updatedAt: string;
+    metadata: CommonJson;
+  }): Effect.Effect<void, unknown>;
   getSearchChunks(params: {
     contentEntityId: string;
     searchChunkIds?: string[];
@@ -108,6 +114,7 @@ export interface SearchStorageInterface {
       embedding_status: string | null;
       model_version: string | null;
       embedding_updated_at: string | null;
+      updated_at: string;
     }>
   >;
   getSearchChunkReferenceRows(params: {

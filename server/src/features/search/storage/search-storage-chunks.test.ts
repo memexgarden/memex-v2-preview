@@ -40,10 +40,10 @@ describe("search chunks", () => {
     expect(requests).toMatchInlineSnapshot(`
       [
         {
-          "request": "GET content_search_chunks?select=id,chunk_type,ordinal,text:chunk_text,metadata,embedding_status,model_version,embedding_updated_at&content_entity_id=eq.page&id=in.(chunk-1,chunk-2)&embedding_status=eq.pending&or=(model_version.is.null,embedding_updated_at.is.null)&ordinal=gte.0&ordinal=lt.600&order=ordinal.asc,id.asc&offset=0&limit=500",
+          "request": "GET content_search_chunks?select=id,chunk_type,ordinal,text:chunk_text,metadata,embedding_status,model_version,embedding_updated_at,updated_at&content_entity_id=eq.page&id=in.(chunk-1,chunk-2)&embedding_status=eq.pending&or=(model_version.is.null,embedding_updated_at.is.null)&ordinal=gte.0&ordinal=lt.600&order=ordinal.asc,id.asc&offset=0&limit=500",
         },
         {
-          "request": "GET content_search_chunks?select=id,chunk_type,ordinal,text:chunk_text,metadata,embedding_status,model_version,embedding_updated_at&content_entity_id=eq.page&id=in.(chunk-1,chunk-2)&embedding_status=eq.pending&or=(model_version.is.null,embedding_updated_at.is.null)&ordinal=gte.0&ordinal=lt.600&order=ordinal.asc,id.asc&offset=500&limit=500",
+          "request": "GET content_search_chunks?select=id,chunk_type,ordinal,text:chunk_text,metadata,embedding_status,model_version,embedding_updated_at,updated_at&content_entity_id=eq.page&id=in.(chunk-1,chunk-2)&embedding_status=eq.pending&or=(model_version.is.null,embedding_updated_at.is.null)&ordinal=gte.0&ordinal=lt.600&order=ordinal.asc,id.asc&offset=500&limit=500",
         },
       ]
     `);

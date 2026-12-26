@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { createDirectSearchQueries } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
@@ -172,6 +175,24 @@ export class SearchStorage {
       },
     );
     if (error) throw error;
+  }
+
+  saveEmbeddingDigest(params: {
+    id: string;
+    contentId: string;
+    updatedAt: string;
+    metadata: CommonJson;
+  }) {
+    // A concurrent edit owns its new metadata. Its vector needs a new digest.
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("content_search_chunks")
+        .update({ metadata: params.metadata })
+        .eq("id", params.id)
+        .eq("content_entity_id", params.contentId)
+        .eq("updated_at", params.updatedAt)
+        .is("model_version", null),
+    ).pipe(Effect.asVoid);
   }
 
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {

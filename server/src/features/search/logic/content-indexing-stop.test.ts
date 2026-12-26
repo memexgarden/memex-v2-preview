@@ -5,14 +5,16 @@
  * model that makes the embeddings, because each embedding costs credits.
  */
 import { changePendingVectors } from "./test-pending-vectors";
-import { fork } from "node:child_process";
-import { once } from "node:events";
+import { killWriter, failVectorRead } from "./test-pending-vectors";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { Client } from "pg";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
-import { resumeInterruptedChatThreadIndexing } from "../../core/live/chat-thread-indexing";
+import {
+  startChatThreadIndexing,
+  resumeInterruptedChatThreadIndexing,
+} from "../../core/live/chat-thread-indexing";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
@@ -435,7 +437,17 @@ it.each([
   60_000,
 );
 
-it.each(["intact", "missing", "replaced", "stale", "ambiguous"])(
+it.each([
+  "intact",
+  "missing",
+  "replaced",
+  "stale",
+  "ambiguous",
+  "requestless",
+  "twice",
+  "changed twice",
+  "unreachable",
+])(
   "resumes a killed embedding batch with %s vectors",
   async (state) => {
     const messages = MESSAGES.slice(0, 3);
@@ -479,25 +491,20 @@ it.each(["intact", "missing", "replaced", "stale", "ambiguous"])(
           ],
         } as QdrantFilter),
       );
-    const writer = fork(
-      new URL("./test-embedding-writer.ts", import.meta.url),
-      [processingRequestId, chat.userId],
-      { execArgv: ["--import", "tsx"], timeout: 30_000 },
-    );
-    const exit = once(writer, "exit");
     const inputs = [TITLE, ...messages].toSorted();
-    try {
-      const [asked] = await Promise.race([once(writer, "message"), exit]);
-      expect(asked).toEqual(expect.arrayContaining(inputs));
-      expect(asked).toHaveLength(inputs.length);
-    } finally {
-      writer.kill("SIGKILL");
-      expect(await exit).toEqual([null, "SIGKILL"]);
-    }
+    const stop = (expected: string[], contentId = "") =>
+      killWriter({
+        processingRequestId,
+        userId: chat.userId,
+        contentId,
+        inputs: expected,
+      });
+    const direct = state === "requestless";
+    await stop(inputs, direct ? chat.contentId : "");
 
     const interrupted = await readState();
     expect(interrupted).toMatchObject({
-      indexing_status: "running",
+      indexing_status: direct ? "pending" : "running",
       overall_status: "running",
       checkpoint: false,
     });
@@ -508,11 +515,36 @@ it.each(["intact", "missing", "replaced", "stale", "ambiguous"])(
     const pending = chunks.filter(({ done }) => !done).map(({ text }) => text);
     expect(pending).toHaveLength(inputs.length - 1);
 
+    if (state === "twice") await stop([]);
+    if (state === "unreachable") await failVectorRead(chat);
+    if (direct) {
+      const finished = Promise.withResolvers<unknown>();
+      startChatThreadIndexing(
+        {
+          ...next.deps,
+          userId: null,
+          backgroundTaskTracker: {
+            track: ({ promise }) => finished.resolve(promise),
+          },
+        },
+        chat.contentId,
+      );
+      await finished.promise;
+      expect((await readState()).lifecycle_status).toBe("indexing-done");
+      expect(next.embedded).toEqual([]);
+      expect((await chat.readChunks()).every(({ done }) => done)).toBe(true);
+    }
+    if (state === "changed twice") {
+      await backend.db.query(
+        "select public.enqueue_qdrant_search_content($1)",
+        [chat.contentId],
+      );
+      await stop(pending);
+    }
     const retry = await changePendingVectors({
       backend,
       state,
       pending,
-      processingRequestId,
       contentId: chat.contentId,
       qdrant: next.deps.storage.searchQdrant!,
     });

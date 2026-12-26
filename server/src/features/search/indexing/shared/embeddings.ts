@@ -1,4 +1,4 @@
-import type { embeddingCheckpoints } from "./embedding-checkpoints";
+import { embeddingCheckpoints } from "./embedding-checkpoints";
 import { Effect, Result } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
@@ -184,7 +184,7 @@ type InsertPendingEmbeddingsParams = EmbeddingWriteOptions & {
   batchSize?: number;
   concurrency?: number;
   errorLabel: string;
-  checkpoints?: Effect.Success<ReturnType<typeof embeddingCheckpoints>>;
+  checkpointUserId?: string | null;
   skipPrepare?: boolean;
   onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
 };
@@ -193,6 +193,7 @@ type InsertPendingEmbeddingsParams = EmbeddingWriteOptions & {
 function generateBatch(
   params: InsertPendingEmbeddingsParams,
   batch: EmbeddingInput[],
+  recovered?: Map<string, { text: string; vector: number[] }>,
 ): Effect.Effect<ResolvedEmbedding[]> {
   const { deps } = params;
   return Effect.gen(function* () {
@@ -201,9 +202,9 @@ function generateBatch(
       ({ text, metadata: _metadata, ...item }) =>
         Effect.gen(function* () {
           const saved =
-            item.searchChunkId &&
-            params.checkpoints?.recovered.get(item.searchChunkId);
-          if (saved) return { ...item, embedding: saved };
+            item.searchChunkId && recovered?.get(item.searchChunkId);
+          if (saved && saved.text === item.sourceText)
+            return { ...item, embedding: saved.vector };
           const processingJobId =
             item.entityId ??
             item.sourceContentEntityId ??
@@ -357,14 +358,14 @@ function selectMissingItems(
  * refused. A stop starts no further batch.
  */
 export function prepareSearchChunks(params: {
-  deps: Pick<InsertPendingEmbeddingsParams["deps"], "searchWorkflow"> & {
-    storage: {
-      search: Pick<FunctionHandlerDeps["storage"]["search"], "getSearchChunks">;
-    };
-  };
+  deps: Pick<
+    InsertPendingEmbeddingsParams["deps"],
+    "searchWorkflow" | "storage"
+  >;
+  checkpointUserId?: string | null;
   entityId: string;
   searchChunkIds: string[];
-}): Effect.Effect<number | null, unknown> {
+}) {
   const { deps, entityId } = params;
   return Effect.gen(function* () {
     const batches = yield* Effect.forEach(
@@ -381,10 +382,22 @@ export function prepareSearchChunks(params: {
         ),
     );
     const chunks = batches.flat();
-    return yield* deps.searchWorkflow.prepareSearchContentChunks({
+    // Lexical preparation can replace the payload revision of an old vector.
+    const checkpoints = params.checkpointUserId
+      ? yield* embeddingCheckpoints({
+          storage: deps.storage,
+          userId: params.checkpointUserId,
+          entityId,
+          chunks,
+        })
+      : undefined;
+    const revision = yield* deps.searchWorkflow.prepareSearchContentChunks({
       entityId,
       chunks,
     });
+    if (checkpoints && checkpoints.revision !== revision)
+      checkpoints.recovered.clear();
+    return { revision, checkpoints };
   });
 }
 
@@ -409,16 +422,16 @@ export function insertPendingEmbeddings(
     const searchChunkIds = params.items.flatMap((item) =>
       item.searchChunkId ? [item.searchChunkId] : [],
     );
-    if (!params.skipPrepare && searchChunkIds.length > 0) {
-      const revision = yield* prepareSearchChunks({
-        deps,
-        entityId,
-        searchChunkIds,
-      });
-      if (params.checkpoints && params.checkpoints.revision !== revision)
-        params.checkpoints.recovered.clear();
-    }
-
+    const prepared =
+      !params.skipPrepare && searchChunkIds.length > 0
+        ? yield* prepareSearchChunks({
+            deps,
+            entityId,
+            searchChunkIds,
+            checkpointUserId: params.checkpointUserId,
+          })
+        : undefined;
+    const checkpoints = prepared?.checkpoints;
     const items = yield* selectMissingItems(params);
     if (items.length === 0) return false;
     const limiter = yield* attemptSync(() =>
@@ -430,16 +443,12 @@ export function insertPendingEmbeddings(
       chunkArray(items, params.batchSize ?? DEFAULT_BATCH_SIZE),
       (batch) =>
         limiter.withPermit(
-          generateBatch(params, batch).pipe(
+          generateBatch(params, batch, checkpoints?.recovered).pipe(
             Effect.flatMap((rows) =>
               Effect.gen(function* () {
-                const release =
-                  params.checkpoints && rows.length
-                    ? yield* params.checkpoints.save(rows)
-                    : undefined;
-                const updated = yield* storeEmbeddings({ ...params, rows });
-                release?.();
-                return updated;
+                if (checkpoints && prepared?.revision != null)
+                  yield* checkpoints.save(rows, prepared.revision);
+                return yield* storeEmbeddings({ ...params, rows });
               }),
             ),
             Effect.uninterruptible,

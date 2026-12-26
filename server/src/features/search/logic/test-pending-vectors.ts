@@ -1,3 +1,8 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { expect, vi } from "vitest";
+import { indexContentEffect } from "../handlers/index-content";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { TestBackend } from "../../core/tests/api";
 import { createDeterministicEmbedding } from "../../core/tests/test-open-router-responses";
@@ -7,24 +12,25 @@ export async function changePendingVectors({
   backend,
   state,
   pending,
-  processingRequestId,
   contentId,
   qdrant,
 }: {
   backend: TestBackend;
   state: string;
   pending: string[];
-  processingRequestId: string;
   contentId: string;
   qdrant: QdrantSearchStorageInterface;
 }) {
-  if (state === "intact") return [];
+  if (
+    ["intact", "requestless", "twice", "changed twice", "unreachable"].includes(
+      state,
+    )
+  )
+    return [];
   if (state === "ambiguous") {
     await backend.db.query(
-      `update public.content_processing_requests
-       set result_payload = result_payload || jsonb_build_object('embeddingBatch1', result_payload->'embeddingBatch0')
-       where id = $1`,
-      [processingRequestId],
+      `update public.content_search_chunks set metadata = jsonb_set(metadata, '{embeddingDigest}', jsonb_build_array(metadata->'embeddingDigest')) where content_entity_id = $1`,
+      [contentId],
     );
     return pending;
   }
@@ -48,4 +54,65 @@ export async function changePendingVectors({
       ]),
     );
   return pending.slice(0, 1);
+}
+
+export async function killWriter({
+  processingRequestId,
+  userId,
+  contentId,
+  inputs,
+}: {
+  processingRequestId: string;
+  userId: string;
+  contentId: string;
+  inputs: string[];
+}) {
+  const writer = fork(
+    new URL("./test-embedding-writer.ts", import.meta.url),
+    [processingRequestId, userId, contentId],
+    { execArgv: ["--import", "tsx"], timeout: 30_000 },
+  );
+  const exit = once(writer, "exit");
+
+  try {
+    const [asked] = await Promise.race([once(writer, "message"), exit]);
+    expect(asked).toEqual(expect.arrayContaining(inputs));
+    expect(asked).toHaveLength(inputs.length);
+  } finally {
+    writer.kill("SIGKILL");
+    expect(await exit).toEqual([null, "SIGKILL"]);
+  }
+}
+
+export async function failVectorRead(chat: {
+  contentId: string;
+  startProcess: () => { embedded: string[]; deps: FunctionHandlerDeps };
+}) {
+  const realFetch = globalThis.fetch;
+  const intercept = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        request.method === "POST" &&
+        request.url.endsWith("/points") &&
+        (await request.clone().text()).includes("with_vector")
+      )
+        throw new Error("Vector verification unavailable");
+      return realFetch(request);
+    });
+  try {
+    const next = chat.startProcess();
+    await expect(
+      runBoundaryEffect(
+        indexContentEffect(
+          { content_entity_id: chat.contentId, force: true },
+          next.deps,
+        ),
+      ),
+    ).rejects.toThrow("Vector verification unavailable");
+    expect(next.embedded).toEqual([]);
+  } finally {
+    intercept.mockRestore();
+  }
 }

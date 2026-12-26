@@ -1,3 +1,5 @@
+import { indexContentEffect } from "../utils/index-content-worker";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { holdRequests } from "../../core/tests/held-request";
@@ -6,7 +8,7 @@ import { createTestBackendServices } from "../../core/tests/test-services";
 import { resumeContentIndexing } from "../utils/resume-content-indexing";
 
 async function run() {
-  const [processingRequestId, userId] = process.argv.slice(2);
+  const [processingRequestId, userId, contentId] = process.argv.slice(2);
   if (!process.send || !processingRequestId || !userId)
     throw new Error("Expected a forked embedding writer");
   const backend = await createTestBackend();
@@ -23,19 +25,21 @@ async function run() {
       url.includes("/rpc/write_missing_search_chunk_embedding") &&
       ++writes === 2,
   );
-  const indexing = resumeContentIndexing({
-    processingRequestId,
-    deps: {
-      ...setupDatabaseDeps({
-        services: createTestBackendServices({ openRouter }),
-        fetch: second.fetch,
-      }),
-      userId,
-      isServiceRequest: true,
-      request: new Request(backend.stack.apiUrl),
-      getApiUrl: () => backend.stack.apiUrl,
-    },
-  });
+  const deps = {
+    ...setupDatabaseDeps({
+      services: createTestBackendServices({ openRouter }),
+      fetch: second.fetch,
+    }),
+    userId,
+    isServiceRequest: true,
+    request: new Request(backend.stack.apiUrl),
+    getApiUrl: () => backend.stack.apiUrl,
+  };
+  const indexing = contentId
+    ? runBoundaryEffect(
+        indexContentEffect({ content_entity_id: contentId, force: true }, deps),
+      )
+    : resumeContentIndexing({ processingRequestId, deps });
   await Promise.race([
     second.reached,
     indexing.then(() => {

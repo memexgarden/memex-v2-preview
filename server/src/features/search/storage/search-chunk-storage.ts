@@ -28,6 +28,7 @@ export async function getSearchChunks(
     embedding_status: string | null;
     model_version: string | null;
     embedding_updated_at: string | null;
+    updated_at: string;
   }>
 > {
   const pageSize = 500;
@@ -35,7 +36,7 @@ export async function getSearchChunks(
     let query = db
       .from("content_search_chunks")
       .select(
-        "id, chunk_type, ordinal, text:chunk_text, metadata, embedding_status, model_version, embedding_updated_at",
+        "id, chunk_type, ordinal, text:chunk_text, metadata, embedding_status, model_version, embedding_updated_at, updated_at",
       )
       .eq("content_entity_id", params.contentEntityId);
     if (params.searchChunkIds) {
@@ -67,6 +68,7 @@ export async function getSearchChunks(
     embedding_status: string | null;
     model_version: string | null;
     embedding_updated_at: string | null;
+    updated_at: string;
   }> = [];
   let offset = 0;
   for (;;) {

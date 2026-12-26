@@ -1,4 +1,3 @@
-import { embeddingCheckpoints } from "../shared/embedding-checkpoints";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../../core/utils/attempt";
@@ -182,11 +181,10 @@ export const indexChatThreadContent: IndexingHandler = (context) =>
         userId: effectiveEmbeddingUserId,
         entityId: context.row.id,
         items: chunksToEmbed,
-        checkpoints: yield* embeddingCheckpoints(
-          context,
-          effectiveEmbeddingUserId,
-          chunksToEmbed,
-        ),
+        checkpointUserId:
+          context.row.user_id === effectiveEmbeddingUserId
+            ? effectiveEmbeddingUserId
+            : null,
         errorLabel: "Chat thread embedding error:",
         onEmbeddingError: (error) => embeddingErrors.push(error),
       });
