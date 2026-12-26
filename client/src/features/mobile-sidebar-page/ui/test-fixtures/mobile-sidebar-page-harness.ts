@@ -75,7 +75,9 @@ class FakeApp {
   /** The state and UI events that reached the page. */
   readonly pageEvents: { event: string; args: unknown[] }[] = [];
   /** The calls of the sidebar view that reached the page helper. */
-  readonly pageHelperCalls: { method: string; args: unknown[] }[] = [];
+  readonly pageHelperCalls: { id: string; method: string; args: unknown[] }[] =
+    [];
+  readonly cancelledPageHelperCallIds: string[] = [];
   /** The page helper that the website view runs; a missing method hangs. */
   pageHelper: PageHelper = {
     applyParentStateUpdate: () => undefined,
@@ -103,6 +105,8 @@ class FakeApp {
       this.pageEvents.push(message.event as { event: string; args: unknown[] });
     } else if (message.type === `${RPC}RESPONSE`) {
       this.settlePageCall(message.response as RpcResponse);
+    } else if (message.type === `${RPC}CANCEL`) {
+      this.cancelledPageHelperCallIds.push(message.id as string);
     } else {
       void this.answerSidebarCall(
         message.request as { id: string; methodName: string; args: unknown[] },
@@ -196,6 +200,7 @@ class FakeApp {
   }): Promise<void> {
     const documentKey = this.documentKey;
     this.pageHelperCalls.push({
+      id: request.id,
       method: request.methodName,
       args: request.args,
     });
