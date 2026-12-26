@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { getJwtSubject } from "~/features/core/utils/jwt";
 import { MOBILE_SAVE_URL_RESULT_MESSAGE_TYPE } from "@app/common/features/mobile-browser/types";
@@ -164,8 +165,11 @@ export const registerSaveUrlRequest = (
 };
 export const syncSaveQueueSession = (
   deps: Pick<WelcomeScreenContext, "getInputs">,
+  { isSignIn }: { isSignIn: boolean },
 ) => {
-  deps.getInputs().background.linkSaveQueue.resume();
+  const queue = deps.getInputs().background.linkSaveQueue;
+  if (isSignIn) queue.resumeAfterSignIn();
+  else queue.resume();
 };
 export const resumeSaveQueue = (
   deps: Pick<WelcomeScreenContext, "getInputs">,
@@ -239,8 +243,9 @@ export async function refreshNativeSaveSession(
 ) {
   const apiUrl = getNativeApiUrl(deps);
   const userId = getJwtSubject(previous.accessToken);
-  const refreshed =
-    await deps.services.nativeOAuth.refreshAuthSession(previous);
+  const refreshed = await runBoundaryEffect(
+    deps.services.nativeOAuth.refreshAuthSession(previous),
+  );
   const current = getEffectiveNativeAuthSession(deps);
   if (
     !current ||

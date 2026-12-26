@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { Services } from "~/features/core/types";
@@ -6,6 +8,7 @@ import {
   nativeAuthIssuerMatchesBackend,
 } from "~/features/core/utils/backend-origin";
 import { getJwtIssuer, getJwtSubject } from "~/features/core/utils/jwt";
+import { AuthSessionRejected } from "../utils/auth-session-rejected";
 import type { QueuedLinkSave, WelcomeStorageInterface } from "../storage/types";
 import type {
   LinkSaveQueueAuth,
@@ -45,6 +48,7 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
     enqueue: this.enqueue.bind(this),
     retry: this.retry.bind(this),
     resume: this.resume.bind(this),
+    resumeAfterSignIn: this.resumeAfterSignIn.bind(this),
     configureAuth: (auth) => {
       this.auth = auth;
       if (auth) {
@@ -205,16 +209,59 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
   resume() {
     // A session change can hide or reveal items without a disk mutation.
     this.notifyIfChanged();
-    void this.drain().catch(() => {
+    void runBoundaryEffect(this.drainEffect()).catch(() => {
       // update() exposes storage failures without dropping queued items.
     });
   }
 
-  private async drain() {
-    if (this.running || !this.session) return;
-    this.running = true;
-    try {
-      await this.update((items) =>
+  resumeAfterSignIn() {
+    const retryFailed = this.updateEffect((items) =>
+      items.map((item) =>
+        this.owns(item) && item.status === "failed"
+          ? { ...item, status: "pending" }
+          : item,
+      ),
+    ).pipe(Effect.andThen(Effect.sync(() => this.resume())));
+    void runBoundaryEffect(retryFailed).catch(() => {
+      // update() exposes storage failures without dropping queued items.
+    });
+  }
+
+  private updateEffect(change: (items: QueuedLinkSave[]) => QueuedLinkSave[]) {
+    return Effect.tryPromise({
+      try: () => this.update(change),
+      catch: (error) => error,
+    });
+  }
+
+  private changeItemEffect(
+    id: string,
+    changes: Pick<QueuedLinkSave, "status"> & { error?: string },
+  ) {
+    return this.updateEffect((items) =>
+      items.map((entry) =>
+        entry.id === id ? { ...entry, ...changes } : entry,
+      ),
+    );
+  }
+
+  private drainEffect(): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      if (this.running || !this.session) return Effect.void;
+      this.running = true;
+      return this.sendPendingEffect().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.running = false;
+          }),
+        ),
+      );
+    });
+  }
+
+  private sendPendingEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.updateEffect((items) =>
         items.map((item) =>
           this.owns(item) && item.status === "sending"
             ? { ...item, status: "pending" }
@@ -226,117 +273,113 @@ export class LinkSaveQueueBackgroundLogic extends Logic<
           (entry) => this.owns(entry) && entry.status === "pending",
         );
         if (!item) break;
-        await this.update((items) =>
-          items.map((entry) =>
-            entry.id === item.id ? { ...entry, status: "sending" } : entry,
-          ),
-        );
-        let session: AuthSessionPayload | null = this.session;
-        try {
-          if (!session || !this.owns(item)) {
-            await this.update((items) =>
-              items.map((entry) =>
-                entry.id === item.id ? { ...entry, status: "pending" } : entry,
-              ),
-            );
-            continue;
-          }
-          if (
-            !session.expiresAt ||
-            session.expiresAt * 1000 <= Date.now() + 60_000
-          ) {
-            const refreshed = await this.refreshSession(session);
-            if (this.session !== session) {
-              await this.update((items) =>
-                items.map((entry) =>
-                  entry.id === item.id
-                    ? { ...entry, status: "pending" }
-                    : entry,
-                ),
-              );
-              continue;
-            }
-            if (
-              getJwtSubject(refreshed.accessToken) !== item.userId ||
-              !this.matchesBackend(refreshed)
-            ) {
-              throw new Error(
-                "Your sign-in changed. Sign in to the account that saved this link, then retry.",
-              );
-            }
-            if (!this.auth?.acceptRefresh(session, refreshed)) {
-              await this.update((items) =>
-                items.map((entry) =>
-                  entry.id === item.id
-                    ? { ...entry, status: "pending" }
-                    : entry,
-                ),
-              );
-              continue;
-            }
-            session = refreshed;
-          }
-          const receipt =
-            await this.deps.services.welcomeCloud.saveContentEntity({
-              url: item.url,
-              authSession: session,
-              functionsUrl:
-                this.deps.services.nativeRuntime.getNativeMobileFunctionsUrl(),
-              publishableKey:
-                this.deps.services.nativeRuntime.getNativeMobilePublishableKey(),
-              timeoutMs: 30_000,
-            });
-          await this.update((items) =>
-            items.filter((entry) => entry.id !== item.id),
-          );
-          this.emit({
-            type: "sent",
-            id: item.id,
-            processingRequestId: receipt.processingRequestId,
-          });
-        } catch (error) {
-          this.deps.services.errorHandling.captureError(error, {
-            context: "mobile-link-save-queue:send",
-            errorClass: "yellow",
-          });
-          await this.update((items) =>
-            items.map((entry) =>
-              entry.id === item.id
-                ? {
-                    ...entry,
-                    status: "failed",
-                    error:
-                      error instanceof Error ? error.message : String(error),
-                  }
-                : entry,
-            ),
-          );
+        yield* this.changeItemEffect(item.id, { status: "sending" });
+        const session = this.session;
+        if (!session || !this.owns(item)) {
+          yield* this.changeItemEffect(item.id, { status: "pending" });
+          continue;
         }
+        yield* this.sendItemEffect(item, session).pipe(
+          Effect.catch((error) => this.keepUnsentEffect(item, session, error)),
+        );
       }
-    } finally {
-      this.running = false;
-    }
+    });
   }
 
-  private async refreshSession(session: AuthSessionPayload) {
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        this.deps.services.nativeOAuth.refreshAuthSession(session),
-        new Promise<never>((_, reject) => {
-          timeout = setTimeout(
-            () =>
-              reject(
-                new Error(
-                  "Sign-in verification timed out. Your link is kept on this device. Retry when you have a connection.",
-                ),
-              ),
-            30_000,
-          );
-        }),
-      ]);
-    } finally {
-      if (timeout) clearTimeout(timeout);
-    }
+  private sendItemEffect(
+    item: QueuedLinkSave,
+    session: AuthSessionPayload,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const authSession = yield* this.usableSessionEffect(item, session);
+      if (!authSession) {
+        // The session changed meanwhile: the next pass uses the new one.
+        yield* this.changeItemEffect(item.id, { status: "pending" });
+        return;
+      }
+      const { nativeRuntime, welcomeCloud } = this.deps.services;
+      const receipt = yield* Effect.tryPromise({
+        try: () =>
+          welcomeCloud.saveContentEntity({
+            url: item.url,
+            authSession,
+            functionsUrl: nativeRuntime.getNativeMobileFunctionsUrl(),
+            publishableKey: nativeRuntime.getNativeMobilePublishableKey(),
+            timeoutMs: 30_000,
+          }),
+        catch: (error) => error,
+      });
+      yield* this.updateEffect((items) =>
+        items.filter((entry) => entry.id !== item.id),
+      );
+      this.emit({
+        type: "sent",
+        id: item.id,
+        processingRequestId: receipt.processingRequestId,
+      });
+    });
+  }
+
+  /** The session to send with, or null when the person changed it meanwhile. */
+  private usableSessionEffect(
+    item: QueuedLinkSave,
+    session: AuthSessionPayload,
+  ): Effect.Effect<AuthSessionPayload | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (session.expiresAt && session.expiresAt * 1000 > Date.now() + 60_000)
+        return session;
+      const refreshed = yield* this.refreshSession(session);
+      if (this.session !== session) return null;
+      if (
+        getJwtSubject(refreshed.accessToken) !== item.userId ||
+        !this.matchesBackend(refreshed)
+      ) {
+        return yield* Effect.fail(
+          new Error(
+            "Your sign-in changed. Sign in to the account that saved this link, then retry.",
+          ),
+        );
+      }
+      return this.auth?.acceptRefresh(session, refreshed) ? refreshed : null;
+    });
+  }
+
+  private keepUnsentEffect(
+    item: QueuedLinkSave,
+    session: AuthSessionPayload,
+    error: unknown,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.deps.services.errorHandling.captureError(error, {
+        context: "mobile-link-save-queue:send",
+        errorClass: "yellow",
+      });
+      if (error instanceof AuthSessionRejected) {
+        // The link did not fail: it waits for the next sign-in.
+        yield* this.changeItemEffect(item.id, { status: "pending" });
+        this.auth?.rejectSession(session);
+        return;
+      }
+      yield* this.changeItemEffect(item.id, {
+        status: "failed",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+
+  private refreshSession(
+    session: AuthSessionPayload,
+  ): Effect.Effect<AuthSessionPayload, unknown> {
+    return this.deps.services.nativeOAuth.refreshAuthSession(session).pipe(
+      Effect.timeoutOrElse({
+        duration: 30_000,
+        orElse: () =>
+          Effect.fail(
+            new Error(
+              "Sign-in verification timed out. Your link is kept on this device. Retry when you have a connection.",
+            ),
+          ),
+      }),
+    );
   }
 }

@@ -38,6 +38,8 @@ export interface MobileSavedPageNativeState {
   themeVariant: "light" | "dark";
   processingRequestId: string | null;
   saveError: string | null;
+  /** The link waits for a sign-in. App versions before this field do not send it. */
+  signInRequired?: boolean;
   saveQueue: MobileSavedPageQueue;
   readerReady: boolean;
   readerError: string | null;
@@ -65,6 +67,7 @@ export interface MobileSavedPageNativeActions {
   onBack(): Promise<void>;
   onAnnotate(): Promise<void>;
   onRetrySave(): Promise<void>;
+  onSignIn(): Promise<void>;
   onRetryQueuedSave(id: string): Promise<void>;
   onResumeQueue(): Promise<void>;
 }
@@ -80,6 +83,7 @@ const ACTION_NAMES: readonly MobileSavedPageActionName[] = [
   "onBack",
   "onAnnotate",
   "onRetrySave",
+  "onSignIn",
   "onRetryQueuedSave",
   "onResumeQueue",
 ];

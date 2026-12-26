@@ -211,6 +211,30 @@ export const openAuthWebView = (
     reason,
   });
 };
+/** Signs out a session that the server refused, then shows the sign-in page. */
+export const rejectNativeAuthSession = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
+  session: AuthSessionPayload,
+) => {
+  // A session that replaced the refused one stays.
+  if (getNativeAuthSession(deps) !== session) return;
+  deps.globalLogic.plugins.auth.setNativeAuthSession(null);
+  promptSaveSignIn(deps);
+};
+/** Shows the sign-in page for a shared link that waits for a session. */
+export const promptSaveSignIn = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getState" | "setState" | "auth"
+  >,
+) => {
+  // The guard for prompts right after a sign-in does not apply: there is no session.
+  deps.auth.lastAuthSessionAcceptedAt = 0;
+  openAuthWebView(deps, "native-share-save-missing-shell-session", "child");
+};
 export const requestAuthFromWebViewSurface = (
   deps: Pick<
     WelcomeScreenContext,

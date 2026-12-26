@@ -48,6 +48,7 @@ export interface SavedPageRendererInputs {
   themeVariant: "light" | "dark";
   processingRequestId: string | null;
   saveError: string | null;
+  signInRequired: boolean;
   saveQueue: LinkSaveQueueSnapshot;
   readerReady: boolean;
   readerError: string | null;
@@ -159,6 +160,7 @@ export class SavedPageRendererLogic extends Logic<
         themeVariant: inputs.themeVariant,
         processingRequestId: inputs.processingRequestId,
         saveError: inputs.saveError,
+        signInRequired: inputs.signInRequired,
         saveQueue: {
           error: inputs.saveQueue.error,
           items: inputs.saveQueue.items.map((item) => ({
@@ -256,6 +258,7 @@ export class SavedPageRendererLogic extends Logic<
     onBack: () => this.deps.host.onBack(),
     onAnnotate: () => this.deps.host.onAnnotate(),
     onRetrySave: () => this.deps.host.onRetrySave(),
+    onSignIn: () => this.deps.host.onSignIn(),
     onRetryQueuedSave: (id) => this.deps.host.onRetryQueuedSave(id),
     onResumeQueue: () => this.deps.host.onResumeQueue(),
   };

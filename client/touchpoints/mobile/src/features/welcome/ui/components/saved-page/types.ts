@@ -6,6 +6,7 @@ export interface SavedPageHostRemoteInterface {
   onBack(): Promise<void>;
   onAnnotate(): Promise<void>;
   onRetrySave(): Promise<void>;
+  onSignIn(): Promise<void>;
   onRetryQueuedSave(id: string): Promise<void>;
   onResumeQueue(): Promise<void>;
   getContext(): Promise<SavedPageContext>;

@@ -73,12 +73,16 @@ export interface LinkSaveQueueAuth {
     previous: AuthSessionPayload,
     refreshed: AuthSessionPayload,
   ): boolean;
+  /** Drops a session that the server refused and asks for a sign-in. */
+  rejectSession(session: AuthSessionPayload): void;
 }
 
 export interface LinkSaveQueueRemoteInterface {
   enqueue(params: { id: string; url: string }): Promise<void>;
   retry(id: string): Promise<void>;
   resume(): void;
+  /** Sends every unsent link of the account that just signed in. */
+  resumeAfterSignIn(): void;
   configureAuth(auth: LinkSaveQueueAuth | null): void;
   getSnapshot(): LinkSaveQueueSnapshot;
   subscribe(listener: (event: LinkSaveQueueEvent) => void): () => void;

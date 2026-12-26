@@ -90,6 +90,11 @@ export class BrowserSharePageObject {
     // Android puts apps that were never shared to further down, so on a new
     // device the person has to pull the sheet up to see Memex.
     await this.#waitForAndroidShareSheet();
+    // Android names the sheet as the app in front before it is drawn, and a
+    // swipe in that moment still scrolls the browser's page.
+    await this.#screen
+      .getByText("Sharing link", { exact: true })
+      .waitFor({ state: "visible", timeout: 15_000 });
     await this.#screen.scrollUntilVisible(this.memexTarget.first(), {
       timeout: 15_000,
     });

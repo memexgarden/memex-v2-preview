@@ -1,5 +1,6 @@
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { refreshDashboardAfterLinkSave } from "./main-web-view-navigation";
+import { rejectNativeAuthSession } from "./auth-prompt";
 import { finishNativeShareSaveRequest } from "./native-share-save";
 
 export const connectSaveQueue = (
@@ -14,6 +15,7 @@ export const connectSaveQueue = (
     | "main"
     | "runtime"
     | "save"
+    | "auth"
   >,
 ) => {
   const queue = deps.getInputs().background.linkSaveQueue;
@@ -25,6 +27,7 @@ export const connectSaveQueue = (
       deps.globalLogic.plugins.auth.setNativeAuthSession(refreshed);
       return true;
     },
+    rejectSession: (session) => rejectNativeAuthSession(deps, session),
   });
   const sync = () => deps.setState({ linkSaveQueue: queue.getSnapshot() });
   sync();

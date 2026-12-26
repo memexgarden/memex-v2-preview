@@ -24,6 +24,7 @@ import { SidebarPanel } from "./components/sidebar-panel";
 import { WelcomeScreenLogic } from "./welcome-screen-logic";
 import { useWelcomeScreenSearchParams } from "./mobile-app-link-context";
 import { type WelcomeScreenLogicDependencies } from "./welcome-screen-state";
+import { doesAuthSessionMatchApiUrl } from "../utils/mobile-auth-urls";
 import { CurrentAppUrlLogic } from "./current-app-url-logic";
 import { useNativeWindowDimensions } from "./use-native-window-dimensions";
 import { useIosKeyboardBottomInset } from "./use-ios-keyboard-bottom-inset";
@@ -55,7 +56,7 @@ export function WelcomeScreen({
   const appContext = useAppContext();
   const tokens = useNativeTokens();
   // The Logic reads the session in its state reactions.
-  useNativeLogicInstance(appContext.globalLogic.plugins.auth);
+  const auth = useNativeLogicInstance(appContext.globalLogic.plugins.auth);
   const { shareIntent, resetShareIntent, isReady, hasShareIntent } =
     useShareIntentContext();
   const searchParams = useWelcomeScreenSearchParams();
@@ -356,7 +357,19 @@ export function WelcomeScreen({
               screenId={state.sharedSavePage.id}
               onPresented={logic.ensureDashboardInMainWebView}
               processingRequestId={state.sharedSavePage.processingRequestId}
-              saveError={saveUrlRequestFailureState?.errorMessage}
+              saveError={
+                saveUrlRequestFailureState?.errorMessage ??
+                logic.getFailedSharedSave(state)?.error
+              }
+              signInRequired={logic.isSharedSaveWaitingForSignIn(state, {
+                hasAuthSession: auth.hasAuthSession,
+                hasUsableSession:
+                  auth.currentAuthSession != null &&
+                  doesAuthSessionMatchApiUrl(
+                    auth.currentAuthSession,
+                    services.nativeRuntime.getNativeMobileApiUrl(),
+                  ),
+              })}
               saveQueue={state.linkSaveQueue}
               onRetryQueuedSave={logic.retryQueuedSave}
               onResumeQueue={logic.resumeSaveQueue}
@@ -373,6 +386,7 @@ export function WelcomeScreen({
               getContext={logic.getSavedPageContext}
               onBack={returnToDashboardFromSaveOverlay}
               onAnnotate={logic.openSavedPageReader}
+              onSignIn={logic.promptSaveSignIn}
               onRetrySave={logic.retryFailedSaveUrlRequest}
             />
           ) : null}

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ShouldStartLoadRequest,
   WebViewNavigationEvent,
@@ -156,7 +157,9 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
         expiresAt: Math.floor(Date.now() / 1000) + 30,
       });
       const refreshed = makeSession("user-1", { refreshToken: "renewed" });
-      const refresh = refreshAuthSession(t).mockResolvedValue(refreshed);
+      const refresh = refreshAuthSession(t).mockReturnValue(
+        Effect.succeed(refreshed),
+      );
       await signIn(t, expiring);
 
       const context = await t.logic.getSavedPageContext();
@@ -173,7 +176,9 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
       const expiring = makeSession("user-1", {
         expiresAt: Math.floor(Date.now() / 1000) + 30,
       });
-      refreshAuthSession(t).mockResolvedValue(makeSession("user-2"));
+      refreshAuthSession(t).mockReturnValue(
+        Effect.succeed(makeSession("user-2")),
+      );
       await signIn(t, expiring);
 
       await expect(t.logic.getSavedPageContext()).rejects.toThrow(
@@ -192,10 +197,12 @@ describe("WelcomeScreenLogic saved pages, queue and dashboard return", () => {
       const replacement = makeSession("user-1", {
         refreshToken: "replacement",
       });
-      refreshAuthSession(t).mockImplementation(async () => {
-        t.app.globalLogic.plugins.auth.setNativeAuthSession(replacement);
-        return makeSession("user-1", { refreshToken: "late" });
-      });
+      refreshAuthSession(t).mockReturnValue(
+        Effect.sync(() => {
+          t.app.globalLogic.plugins.auth.setNativeAuthSession(replacement);
+          return makeSession("user-1", { refreshToken: "late" });
+        }),
+      );
       await signIn(t, expiring);
 
       const context = await t.logic.getSavedPageContext();
