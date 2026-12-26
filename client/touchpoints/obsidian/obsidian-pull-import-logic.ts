@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { renderMarkdownTemplate } from "@/features/obsidian/utils/render-markdown-template";
 import type { TAbstractFile, TFile } from "obsidian";
@@ -38,6 +39,7 @@ import {
 import {
   normalizePath,
   normalizeStringArray,
+  remapPath,
   type UnknownRecord,
 } from "./pull-import-values";
 import type {
@@ -99,8 +101,8 @@ export class ObsidianPullImportLogic {
     this.now = options.now ?? (() => new Date());
   }
 
-  async initialize(): Promise<void> {
-    await this.ensureDefaultTemplates();
+  initializeEffect(): Effect.Effect<void, unknown> {
+    return this.ensureDefaultTemplatesEffect();
   }
 
   getVaultFolderPaths(): string[] {
@@ -132,379 +134,493 @@ export class ObsidianPullImportLogic {
     this.pollingIntervalId = null;
   }
 
-  async runOnce(): Promise<PullImportRunResult> {
-    if (this.isRunning) {
-      return {
-        importedCount: 0,
-        skippedCount: 0,
-        nextUpdatedAt: this.getSettings().lastFetchedUpdatedAt,
-        blockedAt: null,
-        hasMore: false,
-        initializedCursor: false,
-      };
-    }
-
-    this.isRunning = true;
-    try {
-      await this.ensureDefaultTemplates();
-
-      const settings = this.getSettings();
-      const enabledRules = settings.rules.filter(
-        (rule) => rule.enabled && rule.contentTypes.length > 0,
-      );
-
-      if (enabledRules.length === 0) {
-        return {
+  runOnceEffect(): Effect.Effect<PullImportRunResult, unknown> {
+    return Effect.suspend(() => {
+      if (this.isRunning) {
+        return Effect.succeed({
           importedCount: 0,
           skippedCount: 0,
-          nextUpdatedAt: settings.lastFetchedUpdatedAt,
+          nextUpdatedAt: this.getSettings().lastFetchedUpdatedAt,
           blockedAt: null,
           hasMore: false,
           initializedCursor: false,
-        };
-      }
-
-      if (settings.lastFetchedUpdatedAt == null) {
-        const initializedAt = this.now().toISOString();
-        await this.updateSettings({
-          ...settings,
-          lastFetchedUpdatedAt: initializedAt,
         });
-        return {
-          importedCount: 0,
-          skippedCount: 0,
-          nextUpdatedAt: initializedAt,
-          blockedAt: null,
-          hasMore: false,
-          initializedCursor: true,
-        };
       }
 
-      const response = await this.pollImportRpc({
-        sinceUpdatedAt: settings.lastFetchedUpdatedAt,
-        rules: enabledRules,
-      });
+      this.isRunning = true;
+      return Effect.gen({ self: this }, function* () {
+        yield* this.ensureDefaultTemplatesEffect();
 
-      let importedCount = 0;
-      let skippedCount = 0;
-
-      for (const item of response.items) {
-        const rule = enabledRules.find(
-          (candidate) => candidate.id === item.rule_id,
+        const settings = this.getSettings();
+        const enabledRules = settings.rules.filter(
+          (rule) => rule.enabled && rule.contentTypes.length > 0,
         );
-        if (rule == null) {
-          continue;
+
+        if (enabledRules.length === 0) {
+          return {
+            importedCount: 0,
+            skippedCount: 0,
+            nextUpdatedAt: settings.lastFetchedUpdatedAt,
+            blockedAt: null,
+            hasMore: false,
+            initializedCursor: false,
+          };
         }
 
-        const result = await this.writeImportFile({ item, rule });
-        if (result === "imported") {
-          importedCount += 1;
-        } else {
-          skippedCount += 1;
+        if (settings.lastFetchedUpdatedAt == null) {
+          const initializedAt = this.now().toISOString();
+          yield* this.updateSettingsEffect({
+            ...settings,
+            lastFetchedUpdatedAt: initializedAt,
+          });
+          return {
+            importedCount: 0,
+            skippedCount: 0,
+            nextUpdatedAt: initializedAt,
+            blockedAt: null,
+            hasMore: false,
+            initializedCursor: true,
+          };
         }
-      }
 
-      const currentSettings = this.getSettings();
-      const cursorChanged =
-        currentSettings.lastFetchedUpdatedAt !== settings.lastFetchedUpdatedAt;
-      if (!cursorChanged && response.next_updated_at != null) {
-        await this.updateSettings({
-          ...currentSettings,
-          lastFetchedUpdatedAt: response.next_updated_at,
+        const response = yield* this.pollImportRpcEffect({
+          sinceUpdatedAt: settings.lastFetchedUpdatedAt,
+          rules: enabledRules,
         });
-      }
 
-      return {
-        importedCount,
-        skippedCount,
-        nextUpdatedAt: cursorChanged
-          ? currentSettings.lastFetchedUpdatedAt
-          : response.next_updated_at,
-        blockedAt: response.blocked_at,
-        hasMore: response.has_more,
-        initializedCursor: false,
-      };
-    } finally {
-      this.isRunning = false;
-    }
+        const batch = yield* this.writeImportBatchEffect({
+          response,
+          rules: enabledRules,
+          cursor: settings.lastFetchedUpdatedAt,
+        });
+
+        return {
+          ...batch,
+          blockedAt: response.blocked_at,
+          hasMore: response.has_more,
+          initializedCursor: false,
+        };
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.isRunning = false;
+          }),
+        ),
+      );
+    });
   }
 
-  async handleVaultRename(
+  handleVaultRenameEffect(
     file: Pick<TAbstractFile, "path">,
     oldPath: string,
-  ): Promise<boolean> {
-    const settings = this.getSettings();
-    const normalizedOldPath = normalizePath(oldPath);
-    const normalizedNewPath = normalizePath(file.path);
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const settings = this.getSettings();
+      const normalizedOldPath = normalizePath(oldPath);
+      const normalizedNewPath = normalizePath(file.path);
 
-    let changed = false;
-    const nextRules = settings.rules.map((rule) => {
-      const remappedTargetFolder = remapPath({
-        currentPath: rule.targetFolderPath,
+      let changed = false;
+      const nextRules = settings.rules.map((rule) => {
+        const remappedTargetFolder = remapPath({
+          currentPath: rule.targetFolderPath,
+          oldPath: normalizedOldPath,
+          newPath: normalizedNewPath,
+        });
+
+        if (remappedTargetFolder === rule.targetFolderPath) {
+          return rule;
+        }
+
+        changed = true;
+        return {
+          ...rule,
+          targetFolderPath: remappedTargetFolder,
+        };
+      });
+
+      const nextPluginFolderPath = remapPath({
+        currentPath: settings.pluginFolderPath,
+        oldPath: normalizedOldPath,
+        newPath: normalizedNewPath,
+      });
+      const nextTemplatesFolderPath = remapPath({
+        currentPath: settings.templatesFolderPath,
         oldPath: normalizedOldPath,
         newPath: normalizedNewPath,
       });
 
-      if (remappedTargetFolder === rule.targetFolderPath) {
-        return rule;
+      if (
+        nextPluginFolderPath !== settings.pluginFolderPath ||
+        nextTemplatesFolderPath !== settings.templatesFolderPath
+      ) {
+        changed = true;
       }
 
-      changed = true;
-      return {
-        ...rule,
-        targetFolderPath: remappedTargetFolder,
-      };
-    });
+      if (!changed) {
+        return false;
+      }
 
-    const nextPluginFolderPath = remapPath({
-      currentPath: settings.pluginFolderPath,
-      oldPath: normalizedOldPath,
-      newPath: normalizedNewPath,
+      yield* this.updateSettingsEffect({
+        ...settings,
+        pluginFolderPath: nextPluginFolderPath,
+        templatesFolderPath: nextTemplatesFolderPath,
+        rules: nextRules,
+      });
+      return true;
     });
-    const nextTemplatesFolderPath = remapPath({
-      currentPath: settings.templatesFolderPath,
-      oldPath: normalizedOldPath,
-      newPath: normalizedNewPath,
-    });
-
-    if (
-      nextPluginFolderPath !== settings.pluginFolderPath ||
-      nextTemplatesFolderPath !== settings.templatesFolderPath
-    ) {
-      changed = true;
-    }
-
-    if (!changed) {
-      return false;
-    }
-
-    await this.updateSettings({
-      ...settings,
-      pluginFolderPath: nextPluginFolderPath,
-      templatesFolderPath: nextTemplatesFolderPath,
-      rules: nextRules,
-    });
-    return true;
   }
 
-  async ensureDefaultTemplates(): Promise<void> {
-    const settings = this.getSettings();
-    await this.vaultStorage.ensureFolder(settings.pluginFolderPath);
-    await this.vaultStorage.ensureFolder(settings.templatesFolderPath);
+  ensureDefaultTemplatesEffect(): Effect.Effect<void, unknown> {
+    // Rule W: accepted vault folder and template writes complete cleanly.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const settings = this.getSettings();
+        yield* tryPromise(() =>
+          this.vaultStorage.ensureFolder(settings.pluginFolderPath),
+        );
+        yield* tryPromise(() =>
+          this.vaultStorage.ensureFolder(settings.templatesFolderPath),
+        );
 
-    for (const definition of OBSIDIAN_IMPORT_CONTENT_TYPE_DEFINITIONS) {
-      const templatePath = getTemplatePath(settings, definition.type);
-      const existingTemplate = this.vaultStorage.getFile(templatePath);
-      if (existingTemplate != null) {
-        if (this.vaultStorage.isMarkdownFile(existingTemplate)) {
-          await this.upgradeGeneratedDefaultTemplate({
-            templateFile: existingTemplate,
-            contentType: definition.type,
-          });
+        for (const definition of OBSIDIAN_IMPORT_CONTENT_TYPE_DEFINITIONS) {
+          const templatePath = getTemplatePath(settings, definition.type);
+          const existingTemplate = this.vaultStorage.getFile(templatePath);
+          if (existingTemplate != null) {
+            if (this.vaultStorage.isMarkdownFile(existingTemplate)) {
+              yield* this.upgradeGeneratedDefaultTemplateEffect({
+                templateFile: existingTemplate,
+                contentType: definition.type,
+              });
+            }
+            continue;
+          }
+
+          yield* tryPromise(() =>
+            this.vaultStorage.createFile(
+              templatePath,
+              buildDefaultTemplate(definition.type),
+            ),
+          );
         }
-        continue;
-      }
-
-      await this.vaultStorage.createFile(
-        templatePath,
-        buildDefaultTemplate(definition.type),
-      );
-    }
-  }
-
-  private async upgradeGeneratedDefaultTemplate(params: {
-    templateFile: TFile;
-    contentType: ObsidianImportContentType;
-  }): Promise<void> {
-    const currentTemplate = await this.vaultStorage.readFile(
-      params.templateFile,
-    );
-    const generatedTemplatesToUpgrade = getGeneratedDefaultTemplatesToUpgrade(
-      params.contentType,
-    );
-
-    if (!generatedTemplatesToUpgrade.includes(currentTemplate.trim())) {
-      return;
-    }
-
-    await this.vaultStorage.processFile(params.templateFile, (contents) =>
-      contents === currentTemplate
-        ? buildDefaultTemplate(params.contentType)
-        : contents,
-    );
-  }
-
-  private async pollImportRpc(params: {
-    sinceUpdatedAt: string;
-    rules: PullImportRuleSettings[];
-  }): Promise<ObsidianPullImportRpcResponse> {
-    const rpcRules = params.rules.map(
-      (rule, index): ObsidianPullImportStorageRule => ({
-        ruleId: rule.id,
-        ruleOrder: index,
-        contentTypes: rule.contentTypes,
       }),
     );
-
-    let data: unknown;
-    try {
-      data = await this.storage.pollImports({
-        sinceUpdatedAt: params.sinceUpdatedAt,
-        rules: rpcRules,
-        limit: DEFAULT_POLL_LIMIT,
-      });
-    } catch (error) {
-      if (isPullImportAuthRequiredRpcError(error)) {
-        throw new ObsidianPullImportAuthRequiredError(error);
-      }
-      throw error;
-    }
-
-    return parseRpcResponse(data);
   }
 
-  private async writeImportFile(params: {
+  private updateSettingsEffect(
+    settings: PullImportSettings,
+  ): Effect.Effect<void, unknown> {
+    // Rule W: accepted cursor and path updates finish after pane close.
+    return Effect.uninterruptible(
+      tryPromise(() => this.updateSettings(settings)),
+    );
+  }
+
+  private upgradeGeneratedDefaultTemplateEffect(params: {
+    templateFile: TFile;
+    contentType: ObsidianImportContentType;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const currentTemplate = yield* tryPromise(() =>
+        this.vaultStorage.readFile(params.templateFile),
+      );
+      const generatedTemplatesToUpgrade = getGeneratedDefaultTemplatesToUpgrade(
+        params.contentType,
+      );
+
+      if (!generatedTemplatesToUpgrade.includes(currentTemplate.trim())) {
+        return;
+      }
+
+      yield* tryPromise(() =>
+        this.vaultStorage.processFile(params.templateFile, (contents) =>
+          contents === currentTemplate
+            ? buildDefaultTemplate(params.contentType)
+            : contents,
+        ),
+      );
+    });
+  }
+
+  private pollImportRpcEffect(params: {
+    sinceUpdatedAt: string;
+    rules: PullImportRuleSettings[];
+  }): Effect.Effect<ObsidianPullImportRpcResponse, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rpcRules = params.rules.map(
+        (rule, index): ObsidianPullImportStorageRule => ({
+          ruleId: rule.id,
+          ruleOrder: index,
+          contentTypes: rule.contentTypes,
+        }),
+      );
+
+      const data = yield* tryPromise(() =>
+        this.storage.pollImports({
+          sinceUpdatedAt: params.sinceUpdatedAt,
+          rules: rpcRules,
+          limit: DEFAULT_POLL_LIMIT,
+        }),
+      ).pipe(
+        Effect.mapError((error) =>
+          isPullImportAuthRequiredRpcError(error)
+            ? new ObsidianPullImportAuthRequiredError(error)
+            : error,
+        ),
+      );
+
+      return parseRpcResponse(data);
+    });
+  }
+
+  /**
+   * Writes the notes of one poll and saves its cursor. An interruption stops
+   * the batch only before its first note. After that, a missing cursor would
+   * import the same notes again and copy each one that the person moved.
+   */
+  private writeImportBatchEffect(params: {
+    response: ObsidianPullImportRpcResponse;
+    rules: PullImportRuleSettings[];
+    cursor: string;
+  }): Effect.Effect<
+    Pick<
+      PullImportRunResult,
+      "importedCount" | "skippedCount" | "nextUpdatedAt"
+    >,
+    unknown
+  > {
+    const { response, rules, cursor } = params;
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen({ self: this }, function* () {
+        let importedCount = 0;
+        let skippedCount = 0;
+
+        for (const item of response.items) {
+          const rule = rules.find((candidate) => candidate.id === item.rule_id);
+          if (rule == null) {
+            continue;
+          }
+
+          const prepare = this.prepareImportEffect(item);
+          const prepared = yield* importedCount === 0
+            ? restore(prepare)
+            : prepare;
+          const result = yield* this.writeImportFileEffect({
+            item,
+            rule,
+            ...prepared,
+          });
+          if (result === "imported") {
+            importedCount += 1;
+          } else {
+            skippedCount += 1;
+          }
+        }
+
+        const currentSettings = this.getSettings();
+        const cursorChanged = currentSettings.lastFetchedUpdatedAt !== cursor;
+        if (!cursorChanged && response.next_updated_at != null) {
+          yield* this.updateSettingsEffect({
+            ...currentSettings,
+            lastFetchedUpdatedAt: response.next_updated_at,
+          });
+        }
+        return {
+          importedCount,
+          skippedCount,
+          nextUpdatedAt: cursorChanged
+            ? currentSettings.lastFetchedUpdatedAt
+            : response.next_updated_at,
+        };
+      }),
+    );
+  }
+
+  /** Reads what a note needs, before the note is written. */
+  private prepareImportEffect(
+    item: ObsidianPullImportRpcItem,
+  ): Effect.Effect<{ rendered: string; parentFile: TFile | null }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rendered = yield* this.renderImportTemplateEffect(item);
+      const parentFile =
+        item.content_type === "annotation"
+          ? yield* this.findAnnotationParentFileEffect(item)
+          : null;
+      return { rendered, parentFile };
+    });
+  }
+
+  private writeImportFileEffect(params: {
     item: ObsidianPullImportRpcItem;
     rule: PullImportRuleSettings;
-  }): Promise<"imported" | "skipped"> {
-    const rendered = await this.renderImportTemplate(params.item);
-
-    if (params.item.content_type === "annotation") {
-      const parentFile = await this.findAnnotationParentFile(params.item);
+    rendered: string;
+    parentFile: TFile | null;
+  }): Effect.Effect<"imported" | "skipped", unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { item, parentFile, rendered } = params;
       if (parentFile != null) {
-        return this.appendAnnotationToParentFile({
-          item: params.item,
+        return yield* this.appendAnnotationToParentFileEffect({
+          item,
           parentFile,
           rendered,
         });
       }
-    }
 
-    await this.vaultStorage.ensureFolder(params.rule.targetFolderPath);
-    const filePath = getImportFilePath(params);
-
-    if (this.vaultStorage.getFile(filePath) != null) {
-      return "skipped";
-    }
-
-    await this.vaultStorage.createFile(filePath, rendered);
-    return "imported";
-  }
-
-  private async renderImportTemplate(
-    item: ObsidianPullImportRpcItem,
-  ): Promise<string> {
-    const templatePath = getTemplatePath(this.getSettings(), item.content_type);
-    if (this.vaultStorage.getFile(templatePath) == null) {
-      await this.vaultStorage.createFile(
-        templatePath,
-        buildDefaultTemplate(item.content_type),
+      yield* tryPromise(() =>
+        this.vaultStorage.ensureFolder(params.rule.targetFolderPath),
       );
-    }
+      const filePath = getImportFilePath(params);
 
-    const abstractTemplateFile = this.vaultStorage.getFile(templatePath);
-    const templateFile =
-      abstractTemplateFile != null &&
-      this.vaultStorage.isMarkdownFile(abstractTemplateFile)
-        ? abstractTemplateFile
-        : null;
-    const template =
-      templateFile != null
-        ? await this.vaultStorage.readFile(templateFile)
-        : buildDefaultTemplate(item.content_type);
-    const metadata = await this.getTemplateMetadata(item);
-    const rendered = renderMarkdownTemplate(template, metadata);
+      if (this.vaultStorage.getFile(filePath) != null) {
+        return "skipped";
+      }
 
-    return ensureHiddenContentIdMarker(rendered, item.content_id);
-  }
-
-  private async getTemplateMetadata(
-    item: ObsidianPullImportRpcItem,
-  ): Promise<UnknownRecord> {
-    const baseMetadata = getTemplateMetadata(item);
-    const tagNames = await this.loadTemplateTagNames(baseMetadata);
-    const annotationParentUrl =
-      item.content_type === "annotation"
-        ? getAnnotationParentUrl(baseMetadata)
-        : null;
-    const mediaTranscript = getMediaTranscript(item.content_type, baseMetadata);
-    const summary = getContentSummary(baseMetadata);
-    const metadata = {
-      ...baseMetadata,
-      ...(annotationParentUrl ? { parent_url: annotationParentUrl } : {}),
-      share_url: getMemexUrl(
-        buildSharedReadPath({ contentId: item.content_id }),
-      ),
-      ...(mediaTranscript ? { transcript: mediaTranscript } : {}),
-      ...(summary ? { summary } : {}),
-      published: formatTimestampText(baseMetadata.published_at),
-      tags: tagNames,
-      tag_names: tagNames,
-    };
-
-    return metadata;
-  }
-
-  private async loadTemplateTagNames(
-    metadata: UnknownRecord,
-  ): Promise<string[]> {
-    const existingTagNames = normalizeStringArray(metadata.tags);
-    if (existingTagNames.length > 0) {
-      return existingTagNames;
-    }
-
-    const tagIds = normalizeStringArray(metadata.tag_ids);
-    if (tagIds.length === 0) {
-      return [];
-    }
-
-    return this.storage.loadTagNames(tagIds);
-  }
-
-  private async findAnnotationParentFile(
-    item: ObsidianPullImportRpcItem,
-  ): Promise<TFile | null> {
-    const parentContentId = getAnnotationParentContentId(item);
-    if (parentContentId == null) {
-      return null;
-    }
-
-    return this.vaultStorage.findMarkdownFile({
-      matches: (markdown) => containsContentIdMarker(markdown, parentContentId),
+      yield* tryPromise(() => this.vaultStorage.createFile(filePath, rendered));
+      return "imported";
     });
   }
 
-  private async appendAnnotationToParentFile(params: {
+  private renderImportTemplateEffect(
+    item: ObsidianPullImportRpcItem,
+  ): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const templatePath = getTemplatePath(
+        this.getSettings(),
+        item.content_type,
+      );
+      if (this.vaultStorage.getFile(templatePath) == null) {
+        yield* tryPromise(() =>
+          this.vaultStorage.createFile(
+            templatePath,
+            buildDefaultTemplate(item.content_type),
+          ),
+        );
+      }
+
+      const abstractTemplateFile = this.vaultStorage.getFile(templatePath);
+      const templateFile =
+        abstractTemplateFile != null &&
+        this.vaultStorage.isMarkdownFile(abstractTemplateFile)
+          ? abstractTemplateFile
+          : null;
+      const template =
+        templateFile != null
+          ? yield* tryPromise(() => this.vaultStorage.readFile(templateFile))
+          : buildDefaultTemplate(item.content_type);
+      const metadata = yield* this.getTemplateMetadataEffect(item);
+      const rendered = renderMarkdownTemplate(template, metadata);
+
+      return ensureHiddenContentIdMarker(rendered, item.content_id);
+    });
+  }
+
+  private getTemplateMetadataEffect(
+    item: ObsidianPullImportRpcItem,
+  ): Effect.Effect<UnknownRecord, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const baseMetadata = getTemplateMetadata(item);
+      const tagNames = yield* this.loadTemplateTagNamesEffect(baseMetadata);
+      const annotationParentUrl =
+        item.content_type === "annotation"
+          ? getAnnotationParentUrl(baseMetadata)
+          : null;
+      const mediaTranscript = getMediaTranscript(
+        item.content_type,
+        baseMetadata,
+      );
+      const summary = getContentSummary(baseMetadata);
+      return {
+        ...baseMetadata,
+        ...(annotationParentUrl ? { parent_url: annotationParentUrl } : {}),
+        share_url: getMemexUrl(
+          buildSharedReadPath({ contentId: item.content_id }),
+        ),
+        ...(mediaTranscript ? { transcript: mediaTranscript } : {}),
+        ...(summary ? { summary } : {}),
+        published: formatTimestampText(baseMetadata.published_at),
+        tags: tagNames,
+        tag_names: tagNames,
+      };
+    });
+  }
+
+  private loadTemplateTagNamesEffect(
+    metadata: UnknownRecord,
+  ): Effect.Effect<string[], unknown> {
+    return Effect.suspend(() => {
+      const existingTagNames = normalizeStringArray(metadata.tags);
+      if (existingTagNames.length > 0) {
+        return Effect.succeed(existingTagNames);
+      }
+
+      const tagIds = normalizeStringArray(metadata.tag_ids);
+      if (tagIds.length === 0) {
+        return Effect.succeed([]);
+      }
+
+      return tryPromise(() => this.storage.loadTagNames(tagIds));
+    });
+  }
+
+  private findAnnotationParentFileEffect(
+    item: ObsidianPullImportRpcItem,
+  ): Effect.Effect<TFile | null, unknown> {
+    return Effect.suspend(() => {
+      const parentContentId = getAnnotationParentContentId(item);
+      if (parentContentId == null) {
+        return Effect.succeed(null);
+      }
+
+      return tryPromise(() =>
+        this.vaultStorage.findMarkdownFile({
+          matches: (markdown) =>
+            containsContentIdMarker(markdown, parentContentId),
+        }),
+      );
+    });
+  }
+
+  private appendAnnotationToParentFileEffect(params: {
     item: ObsidianPullImportRpcItem;
     parentFile: TFile;
     rendered: string;
-  }): Promise<"imported" | "skipped"> {
-    const annotationMarker = getHiddenAnnotationIdMarker(
-      params.item.content_id,
-      params.item.rule_id,
-    );
-    let appended = false;
-    let skipped = false;
+  }): Effect.Effect<"imported" | "skipped", unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const annotationMarker = getHiddenAnnotationIdMarker(
+        params.item.content_id,
+        params.item.rule_id,
+      );
+      let appended = false;
+      let skipped = false;
 
-    await this.vaultStorage.processFile(params.parentFile, (data) => {
-      if (data.includes(annotationMarker)) {
-        skipped = true;
-        return data;
-      }
+      yield* tryPromise(() =>
+        this.vaultStorage.processFile(params.parentFile, (data) => {
+          if (data.includes(annotationMarker)) {
+            skipped = true;
+            return data;
+          }
 
-      appended = true;
-      return appendAnnotationMarkdown({
-        document: data,
-        annotationMarkdown: buildAnnotationAppendMarkdown({
-          marker: annotationMarker,
-          item: params.item,
-          rendered: params.rendered,
+          appended = true;
+          return appendAnnotationMarkdown({
+            document: data,
+            annotationMarkdown: buildAnnotationAppendMarkdown({
+              marker: annotationMarker,
+              item: params.item,
+              rendered: params.rendered,
+            }),
+          });
         }),
-      });
-    });
+      );
 
-    return appended && !skipped ? "imported" : "skipped";
+      return appended && !skipped ? "imported" : "skipped";
+    });
   }
+}
+
+function tryPromise<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({
+    try: work,
+    catch: (error) => error,
+  });
 }
 
 function getTemplatePath(
@@ -512,24 +628,4 @@ function getTemplatePath(
   contentType: ObsidianImportContentType,
 ): string {
   return normalizePath(`${settings.templatesFolderPath}/${contentType}.md`);
-}
-
-function remapPath(params: {
-  currentPath: string;
-  oldPath: string;
-  newPath: string;
-}): string {
-  const currentPath = normalizePath(params.currentPath);
-  const oldPath = normalizePath(params.oldPath);
-  const newPath = normalizePath(params.newPath);
-
-  if (currentPath === oldPath) {
-    return newPath;
-  }
-
-  if (currentPath.startsWith(`${oldPath}/`)) {
-    return normalizePath(`${newPath}/${currentPath.slice(oldPath.length + 1)}`);
-  }
-
-  return currentPath;
 }

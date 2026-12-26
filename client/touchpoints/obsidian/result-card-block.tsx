@@ -181,7 +181,14 @@ export const ObsidianResultCardBlock: FC<{
   const payload = logic.payload;
 
   if (payload == null) {
-    return <div>Invalid Memex result card payload.</div>;
+    // The provider sets the theme, so the text stays readable in dark mode.
+    return (
+      <ObsidianRuntimeProvider runtime={runtime} isolationRoot={isolationRoot}>
+        <div className="text-foreground">
+          Invalid Memex result card payload.
+        </div>
+      </ObsidianRuntimeProvider>
+    );
   }
 
   return (

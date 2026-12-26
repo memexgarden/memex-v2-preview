@@ -34,7 +34,8 @@ export interface ObsidianSidebarBridgeOptions {
 export interface ObsidianSidebarBridgeConnection {
   attach(iframe: HTMLIFrameElement): void;
   detach(): void;
-  handleIframeLoad(): void;
+  /** Returns whether the load started a document that is not ready yet. */
+  handleIframeLoad(): boolean;
   ready(): boolean;
   postMessage(message: MemexSidebarHostMessage): void;
 }

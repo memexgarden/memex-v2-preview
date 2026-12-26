@@ -24,6 +24,7 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
     let iframe: HTMLIFrameElement | null = null;
     let readyTimeout: number | null = null;
     let isReady = false;
+    let hasLoaded = false;
 
     function attach(node: HTMLIFrameElement): void {
       iframe = node;
@@ -35,9 +36,15 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
       clearReadyTimeout();
       iframe = null;
       isReady = false;
+      hasLoaded = false;
     }
 
-    function handleIframeLoad(): void {
+    function handleIframeLoad(): boolean {
+      // A document can send ready before its own load event. That load does
+      // not replace the document, so the connection stays ready.
+      const completesReadyDocument = isReady && !hasLoaded;
+      hasLoaded = true;
+      if (completesReadyDocument) return false;
       isReady = false;
       clearReadyTimeout();
       readyTimeout = deps.window.setTimeout(() => {
@@ -46,6 +53,7 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
           options.onReadyTimeout();
         }
       }, options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS);
+      return true;
     }
 
     function ready(): boolean {
@@ -82,6 +90,8 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
           return;
         }
 
+        // A second ready without a load between them comes from a new document.
+        if (isReady) hasLoaded = false;
         isReady = true;
         clearReadyTimeout();
         options.onReady();

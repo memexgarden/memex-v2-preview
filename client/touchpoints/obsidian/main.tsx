@@ -1,27 +1,29 @@
+import { Effect, Scope } from "effect";
 import {
   createObsidianPullImportLogic,
   createObsidianRuntime,
 } from "@/features/core/live/create-obsidian-dependencies";
 import {
-  Editor,
+  type EventRef,
   Notice,
   Plugin,
   type TAbstractFile,
   normalizePath,
 } from "obsidian";
+import { handleObsidianEditorDrop } from "./editor-drop";
+import {
+  ObsidianResourceScope,
+  runObsidianEffect,
+} from "./obsidian-resource-scope";
 import { MemexObsidianSettingTab } from "./pull-import-settings-tab";
 import { ResultCardRenderChild } from "./result-card-render-child";
 import { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
+import { ObsidianSidebarSessionPool } from "./sidebar-session-pool";
 import { ObsidianAuthSessionLogic } from "./obsidian-auth-session-logic";
 import { MEMEX_OBSIDIAN_VIEW_TYPE, MemexSidebarView } from "./view";
 import { isSupportedExternalUrl } from "@/features/obsidian/services/obsidian-external-url-service";
 import { getObsidianColorTheme } from "./theme";
-import {
-  formatDroppedMemexResultCardCodeBlock,
-  getEditorPositionAfterInsertedText,
-  MEMEX_RESULT_CARD_CODE_BLOCK_LANGUAGE,
-  MEMEX_RESULT_CARD_DRAG_MIME_TYPE,
-} from "@/features/obsidian/utils/result-card-format";
+import { MEMEX_RESULT_CARD_CODE_BLOCK_LANGUAGE } from "@/features/obsidian/utils/result-card-format";
 import { getMemexAuthClient } from "@/features/core/live/setup/database-client";
 import { toAuthSessionPayload } from "@/features/auth/utils/memex-auth-payload";
 import {
@@ -64,29 +66,30 @@ export default class MemexObsidianPlugin extends Plugin {
     resolveRuntimeUrl: (path) => this.resolveRuntimeUrl(path),
     initialTheme: getObsidianColorTheme(),
   });
-  private readonly sidebarSessionCache = new ObsidianSidebarSessionCache({
-    runtime: this.runtime,
-    startLoginFlow: async () => {
-      await this.startLoginFlow();
-    },
-    openExternalUrl: async (url) => {
-      if (!isSupportedExternalUrl(url)) {
-        return;
-      }
-      try {
-        await this.runtime.externalUrls.openInHost(url);
-      } catch (error) {
-        showNotice("Could not open external URL.");
-        this.errorHandling.captureError(error, {
-          context: "Open external URL in Obsidian",
-          errorClass: "red",
-        });
-      }
-    },
-  });
+  private createSidebarSession() {
+    return new ObsidianSidebarSessionCache({
+      runtime: this.runtime,
+      startLoginFlow: () => this.startLoginFlow(),
+      openExternalUrl: async (url) => {
+        if (!isSupportedExternalUrl(url)) {
+          return;
+        }
+        try {
+          await this.runtime.externalUrls.openInHost(url);
+        } catch (error) {
+          showNotice("Could not open external URL.");
+          this.errorHandling.captureError(error, {
+            context: "Open external URL in Obsidian",
+            errorClass: "red",
+          });
+        }
+      },
+    });
+  }
+  private readonly pluginScope = new ObsidianResourceScope();
+  private readonly pollingScope = new ObsidianResourceScope();
   private authSessionLogic: ObsidianAuthSessionLogic | null = null;
   private authService: ObsidianAuthServiceInterface | null = null;
-  private stopAuthSessionSync: (() => void) | null = null;
   private pullImportLogic: ObsidianPullImportLogic | null = null;
   private readonly errorHandling = new InMemoryErrorHandlingService();
 
@@ -104,114 +107,188 @@ export default class MemexObsidianPlugin extends Plugin {
   }
 
   async onload(): Promise<void> {
-    this.syncObsidianTheme();
-    this.registerStartupThemeSync();
-    await this.loadSettings();
-    const authSessionLogic = this.getAuthSessionLogic();
-    await authSessionLogic.restoreSession();
-    this.stopAuthSessionSync = authSessionLogic.startSync();
-    await authSessionLogic.syncCurrentSession();
-    const pullImportLogic = createObsidianPullImportLogic({
-      app: this.app,
-      getSettings: () => this.settings.pullImport,
-      updateSettings: (settings) => this.updatePullImportSettings(settings),
-    });
-    this.pullImportLogic = pullImportLogic;
-    await pullImportLogic.initialize();
-    this.configurePullImportPolling();
-    if (this.settings.pullImport.enabled) {
-      void this.runPullImport({ silent: true });
+    const scope = this.pluginScope.open();
+    try {
+      await this.pluginScope.runScoped(scope, this.loadPluginEffect(scope));
+    } catch (error) {
+      if (this.pluginScope.current() === scope) await this.pluginScope.close();
+      this.errorHandling.captureError(error, {
+        context: "Start the Obsidian plugin",
+        errorClass: "red",
+      });
+      showNotice("Memex could not start.");
+      throw error;
     }
+  }
 
-    this.registerView(
-      MEMEX_OBSIDIAN_VIEW_TYPE,
-      (leaf) =>
-        new MemexSidebarView(leaf, this.runtime, this.sidebarSessionCache),
-    );
+  private loadPluginEffect(
+    scope: Scope.Closeable,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.syncObsidianTheme();
+      this.registerStartupThemeSync(scope);
+      yield* this.loadSettingsEffect();
+      const authSessionLogic = this.getAuthSessionLogic();
+      yield* authSessionLogic.restoreSessionEffect();
+      const stopAuthSessionSync = authSessionLogic.startSync();
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          stopAuthSessionSync();
+        }),
+      );
+      yield* authSessionLogic.syncCurrentSessionEffect();
+      const pullImportLogic = createObsidianPullImportLogic({
+        app: this.app,
+        getSettings: () => this.settings.pullImport,
+        updateSettings: (settings) => this.updatePullImportSettings(settings),
+      });
+      this.pullImportLogic = pullImportLogic;
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          this.pollingScope.closeSync();
+        }),
+      );
+      yield* pullImportLogic.initializeEffect();
+      this.configurePullImportPolling();
+      if (this.settings.pullImport.enabled) {
+        yield* Effect.forkIn(
+          this.runPullImportEffect({ silent: true }),
+          scope,
+          { startImmediately: true },
+        );
+      }
 
-    this.addSettingTab(
-      new MemexObsidianSettingTab(this.app, this, () =>
-        pullImportLogic.getVaultFolderPaths(),
-      ),
-    );
+      const sidebarSessions = new ObsidianSidebarSessionPool(() =>
+        this.createSidebarSession(),
+      );
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          sidebarSessions.dispose();
+        }),
+      );
+      this.registerView(
+        MEMEX_OBSIDIAN_VIEW_TYPE,
+        (leaf) =>
+          new MemexSidebarView(leaf, this.runtime, sidebarSessions, scope),
+      );
 
-    this.addCommand({
-      id: "toggle-memex-sidebar",
-      name: "Toggle Memex Sidebar",
-      callback: () => {
-        void this.toggleSidebar();
-      },
+      this.addSettingTab(
+        new MemexObsidianSettingTab(this.app, this, () =>
+          pullImportLogic.getVaultFolderPaths(),
+        ),
+      );
+
+      this.addCommand({
+        id: "toggle-memex-sidebar",
+        name: "Toggle Memex Sidebar",
+        callback: () => {
+          void this.toggleSidebar();
+        },
+      });
+
+      this.addCommand({
+        id: "memex-login-with-browser",
+        name: "Login with Memex",
+        callback: () => {
+          void this.startLoginFlow();
+        },
+      });
+
+      this.addCommand({
+        id: "memex-run-pull-import",
+        name: "Run Memex Pull Import",
+        callback: () => {
+          void this.runPullImportNow();
+        },
+      });
+
+      this.registerScopedEvent(
+        scope,
+        this.app.workspace,
+        this.app.workspace.on("editor-drop", (event, editor) => {
+          if (scope.state._tag === "Closed") return;
+          handleObsidianEditorDrop(event, editor);
+        }),
+      );
+
+      this.registerScopedEvent(
+        scope,
+        this.app.workspace,
+        this.app.workspace.on("css-change", () => {
+          if (scope.state._tag === "Closed") return;
+          this.syncObsidianTheme();
+        }),
+      );
+
+      this.registerScopedEvent(
+        scope,
+        this.app.vault,
+        this.app.vault.on("rename", (file, oldPath) => {
+          if (scope.state._tag === "Closed") return;
+          void this.handlePullImportVaultRename(file, oldPath);
+        }),
+      );
+
+      this.registerObsidianProtocolHandler(OAUTH_PROTOCOL_ACTION, (params) => {
+        if (scope.state._tag === "Closed") return;
+        void this.handleProtocolCallback(params);
+      });
+
+      this.registerMarkdownCodeBlockProcessor(
+        MEMEX_RESULT_CARD_CODE_BLOCK_LANGUAGE,
+        (source, el, context) => {
+          const child = new ResultCardRenderChild(
+            el,
+            this,
+            this.runtime,
+            source,
+            scope,
+          );
+          context.addChild(child);
+        },
+      );
     });
+  }
 
-    this.addCommand({
-      id: "memex-login-with-browser",
-      name: "Login with Memex",
-      callback: () => {
-        void this.startLoginFlow();
-      },
+  private registerScopedEvent(
+    scope: Scope.Closeable,
+    target: { offref?: (ref: EventRef) => void },
+    eventRef: EventRef,
+  ): void {
+    this.registerEvent(eventRef);
+    this.pluginScope.addCleanup(scope, () => {
+      target.offref?.(eventRef);
     });
-
-    this.addCommand({
-      id: "memex-run-pull-import",
-      name: "Run Memex Pull Import",
-      callback: () => {
-        void this.runPullImportNow();
-      },
-    });
-
-    this.registerEvent(
-      this.app.workspace.on("editor-drop", (event, editor) => {
-        void this.handleEditorDrop(event, editor);
-      }),
-    );
-
-    this.registerEvent(
-      this.app.workspace.on("css-change", () => {
-        this.syncObsidianTheme();
-      }),
-    );
-
-    this.registerEvent(
-      this.app.vault.on("rename", (file, oldPath) => {
-        void this.handlePullImportVaultRename(file, oldPath);
-      }),
-    );
-
-    this.registerObsidianProtocolHandler(OAUTH_PROTOCOL_ACTION, (params) => {
-      void this.handleProtocolCallback(params);
-    });
-
-    this.registerMarkdownCodeBlockProcessor(
-      MEMEX_RESULT_CARD_CODE_BLOCK_LANGUAGE,
-      (source, el, context) => {
-        const child = new ResultCardRenderChild(el, this, this.runtime, source);
-        context.addChild(child);
-      },
-    );
   }
 
   private syncObsidianTheme(): void {
     this.runtime.setHostColorTheme(getObsidianColorTheme());
   }
 
-  private registerStartupThemeSync(): void {
+  private registerStartupThemeSync(scope: Scope.Closeable): void {
     this.app.workspace.onLayoutReady?.(() => {
+      if (scope.state._tag === "Closed") return;
       this.syncObsidianTheme();
     });
 
     const requestAnimationFrameId = window.requestAnimationFrame(() => {
+      if (scope.state._tag === "Closed") return;
       this.syncObsidianTheme();
     });
-    this.register(() => {
+    this.pluginScope.addCleanup(scope, () => {
       window.cancelAnimationFrame(requestAnimationFrameId);
     });
 
     const timeoutIds = [0, 100, 500].map((delay) =>
       window.setTimeout(() => {
+        if (scope.state._tag === "Closed") return;
         this.syncObsidianTheme();
       }, delay),
     );
-    this.register(() => {
+    this.pluginScope.addCleanup(scope, () => {
       timeoutIds.forEach((timeoutId) => {
         window.clearTimeout(timeoutId);
       });
@@ -219,90 +296,155 @@ export default class MemexObsidianPlugin extends Plugin {
   }
 
   private configurePullImportPolling(): void {
-    const intervalId = this.pullImportLogic?.configurePolling(() => {
-      void this.runPullImport({ silent: true });
+    this.pollingScope.closeSync();
+    if (!this.pluginScope.isOpen || this.pullImportLogic == null) {
+      return;
+    }
+
+    const scope = this.pollingScope.open();
+    const intervalId = this.pullImportLogic.configurePolling(() => {
+      if (scope.state._tag === "Closed") return;
+      const owner = this.pluginScope.current();
+      if (owner)
+        this.pluginScope.fork(
+          owner,
+          this.runPullImportEffect({ silent: true }),
+        );
     });
 
     if (intervalId != null) {
+      this.pollingScope.addCleanup(scope, () => {
+        this.pullImportLogic?.stopPolling();
+      });
       this.registerInterval(intervalId);
     }
   }
 
-  private async runPullImport(params: {
+  private runPullImportEffect(params: {
     silent: boolean;
-  }): Promise<PullImportRunResult | null> {
-    if (this.pullImportLogic == null) {
-      return null;
-    }
-
-    try {
-      if ((await this.getAuthService().getSession()) == null) {
-        throw new ObsidianPullImportAuthRequiredError();
-      }
-
-      return await this.pullImportLogic.runOnce();
-    } catch (error) {
-      if (error instanceof ObsidianPullImportAuthRequiredError) {
-        if (!params.silent) {
-          showNotice("Sign in to Memex to run a pull import.");
-        }
+  }): Effect.Effect<PullImportRunResult | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.pullImportLogic == null) {
         return null;
       }
 
-      this.runtime.logger.warn("[Memex Obsidian] Pull import failed", {
-        error,
+      const session = yield* Effect.tryPromise({
+        try: () => this.getAuthService().getSession(),
+        catch: (error) => error,
       });
-      if (!params.silent) {
-        throw error;
+      if (session == null) {
+        return yield* Effect.fail(new ObsidianPullImportAuthRequiredError());
       }
-      return null;
-    }
+
+      return yield* this.pullImportLogic.runOnceEffect();
+    }).pipe(
+      Effect.catch((error) => {
+        if (error instanceof ObsidianPullImportAuthRequiredError) {
+          if (!params.silent) {
+            showNotice("Sign in to Memex to run a pull import.");
+          }
+          return Effect.succeed(null);
+        }
+
+        this.runtime.logger.warn("[Memex Obsidian] Pull import failed", {
+          error,
+        });
+        if (!params.silent) {
+          return Effect.fail(error);
+        }
+        return Effect.succeed(null);
+      }),
+    );
   }
 
-  private async handlePullImportVaultRename(
+  private handlePullImportVaultRename(
     file: TAbstractFile,
     oldPath: string,
   ): Promise<void> {
-    const didUpdate =
-      (await this.pullImportLogic?.handleVaultRename(file, oldPath)) ?? false;
-    if (didUpdate) {
-      this.configurePullImportPolling();
-    }
+    return runObsidianEffect(
+      Effect.gen({ self: this }, function* () {
+        if (this.pullImportLogic == null) {
+          return;
+        }
+        const didUpdate = yield* this.pullImportLogic.handleVaultRenameEffect(
+          file,
+          oldPath,
+        );
+        if (didUpdate && this.pluginScope.isOpen) {
+          this.configurePullImportPolling();
+        }
+      }),
+    );
   }
 
   async onunload(): Promise<void> {
-    this.pullImportLogic?.stopPolling();
-    this.stopAuthSessionSync?.();
-    this.stopAuthSessionSync = null;
-    this.sidebarSessionCache.dispose();
-    await this.runtime.dispose();
+    // Obsidian does not wait for this method. Release and detach before the
+    // first await, so a reload cannot lose its new panes to this old instance.
+    const released = this.pluginScope.close();
+    this.pollingScope.closeSync();
+    const disposed = this.runtime.dispose();
     this.app.workspace
       .getLeavesOfType(MEMEX_OBSIDIAN_VIEW_TYPE)
       .forEach((leaf) => leaf.detach());
+    await Promise.all([released, disposed]);
   }
 
-  async loadSettings(): Promise<void> {
-    const loaded = await this.settingsStorage.load();
-    this.settings = normalizeMemexObsidianSettings(loaded);
+  private loadSettingsEffect(): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => this.settingsStorage.load(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tap((loaded) =>
+        Effect.sync(() => {
+          this.settings = normalizeMemexObsidianSettings(loaded);
+        }),
+      ),
+      Effect.asVoid,
+    );
   }
 
-  async saveSettings(): Promise<void> {
-    await this.settingsStorage.save(this.settings);
+  loadSettings(): Promise<void> {
+    return runObsidianEffect(this.loadSettingsEffect());
   }
 
-  async updatePullImportSettings(
-    pullImport: PullImportSettings,
-  ): Promise<void> {
-    const wasEnabled = this.settings.pullImport.enabled;
-    this.settings = normalizeMemexObsidianSettings({
-      ...this.settings,
-      pullImport,
-    });
-    await this.saveSettings();
-    this.configurePullImportPolling();
-    if (!wasEnabled && this.settings.pullImport.enabled) {
-      void this.runPullImport({ silent: true });
-    }
+  private saveSettingsEffect(): Effect.Effect<void, unknown> {
+    // Rule W: accepted settings writes finish after pane close.
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => this.settingsStorage.save(this.settings),
+        catch: (error) => error,
+      }),
+    );
+  }
+
+  saveSettings(): Promise<void> {
+    return runObsidianEffect(this.saveSettingsEffect());
+  }
+
+  updatePullImportSettings(pullImport: PullImportSettings): Promise<void> {
+    return runObsidianEffect(
+      Effect.gen({ self: this }, function* () {
+        const wasEnabled = this.settings.pullImport.enabled;
+        this.settings = normalizeMemexObsidianSettings({
+          ...this.settings,
+          pullImport,
+        });
+        yield* this.saveSettingsEffect();
+        if (!this.pluginScope.isOpen) {
+          return;
+        }
+        this.configurePullImportPolling();
+        if (!wasEnabled && this.settings.pullImport.enabled) {
+          const scope = this.pluginScope.current();
+          if (scope != null) {
+            this.pluginScope.fork(
+              scope,
+              this.runPullImportEffect({ silent: true }),
+            );
+          }
+        }
+      }),
+    );
   }
 
   async addPullImportRule(): Promise<void> {
@@ -335,7 +477,12 @@ export default class MemexObsidianPlugin extends Plugin {
 
   async runPullImportNow(): Promise<void> {
     try {
-      const result = await this.runPullImport({ silent: false });
+      const scope = this.pluginScope.current();
+      if (scope == null) return;
+      const result = await this.pluginScope.runScoped(
+        scope,
+        this.runPullImportEffect({ silent: false }),
+      );
       if (result == null) {
         return;
       }
@@ -489,69 +636,6 @@ export default class MemexObsidianPlugin extends Plugin {
         errorClass: "red",
       });
     }
-  }
-
-  private async handleEditorDrop(
-    event: DragEvent,
-    editor: Editor,
-  ): Promise<void> {
-    if (event.defaultPrevented) {
-      return;
-    }
-
-    const resultCardCodeBlock = event.dataTransfer?.getData(
-      MEMEX_RESULT_CARD_DRAG_MIME_TYPE,
-    );
-    if (resultCardCodeBlock?.trim()) {
-      event.preventDefault();
-      const insertAt = editor.getCursor();
-      const insertedText =
-        formatDroppedMemexResultCardCodeBlock(resultCardCodeBlock);
-      editor.replaceRange(insertedText, insertAt);
-      editor.setCursor(
-        getEditorPositionAfterInsertedText(insertAt, insertedText),
-      );
-      return;
-    }
-
-    const rawData = event.dataTransfer?.getData(
-      "application/x-memex-reference",
-    );
-    if (!rawData) {
-      return;
-    }
-
-    const parsed = this.parseMemexReferenceDragData(rawData);
-    if (parsed == null) {
-      return;
-    }
-
-    event.preventDefault();
-
-    const insertionText = await this.resolveDroppedReferenceText(
-      parsed.contentId,
-    );
-    editor.replaceRange(insertionText, editor.getCursor());
-  }
-
-  private parseMemexReferenceDragData(
-    rawData: string,
-  ): { contentId: string } | null {
-    try {
-      const parsed = JSON.parse(rawData) as { contentId?: string };
-      if (!parsed.contentId) {
-        return null;
-      }
-      return { contentId: parsed.contentId };
-    } catch {
-      return null;
-    }
-  }
-
-  private async resolveDroppedReferenceText(
-    contentId: string,
-  ): Promise<string> {
-    return `[[memex:${contentId}]]`;
   }
 
   private getAuthSessionLogic(): ObsidianAuthSessionLogic {

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { ObsidianAuthServiceInterface } from "@/features/obsidian/services/obsidian-auth-service";
 import type { ObsidianAuthSessionStorageInterface } from "./storage/obsidian-auth-session-storage";
@@ -19,22 +21,32 @@ export class ObsidianAuthSessionLogic {
     this.authService = options.authService;
   }
 
-  async restoreSession(): Promise<void> {
-    const { session: storedSession, invalid } = this.storage.load();
-    if (invalid) {
-      this.clearStoredSession();
-      return;
-    }
-    if (storedSession == null) {
-      return;
-    }
+  restoreSessionEffect(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const { session: storedSession, invalid } = this.storage.load();
+      if (invalid) {
+        this.clearStoredSession();
+        return;
+      }
+      if (storedSession == null) {
+        return;
+      }
 
-    try {
-      await this.authService.restoreSession(storedSession);
-    } catch (error) {
-      this.warn("Failed to restore persisted Obsidian auth session", error);
-      this.clearStoredSession();
-    }
+      yield* Effect.tryPromise({
+        try: () => this.authService.restoreSession(storedSession),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            this.warn(
+              "Failed to restore persisted Obsidian auth session",
+              error,
+            );
+            this.clearStoredSession();
+          }),
+        ),
+      );
+    });
   }
 
   startSync(): () => void {
@@ -43,13 +55,27 @@ export class ObsidianAuthSessionLogic {
     });
   }
 
-  async syncCurrentSession(): Promise<void> {
-    try {
-      const session = await this.authService.getSession();
-      this.persistSession(session);
-    } catch (error) {
-      this.warn("Failed to sync current Obsidian auth session", error);
-    }
+  syncCurrentSessionEffect(): Effect.Effect<void> {
+    return Effect.tryPromise({
+      try: () => this.authService.getSession(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tap((session) =>
+        Effect.sync(() => {
+          this.persistSession(session);
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.warn("Failed to sync current Obsidian auth session", error);
+        }),
+      ),
+      Effect.asVoid,
+    );
+  }
+
+  syncCurrentSession(): Promise<void> {
+    return runBoundaryEffect(this.syncCurrentSessionEffect());
   }
 
   private persistSession(session: AuthSessionPayload | null): void {

@@ -133,6 +133,7 @@ declare module "obsidian" {
       ctx?: any,
     ): EventRef;
     on(name: "css-change", callback: () => any, ctx?: any): EventRef;
+    offref?(ref: EventRef): void;
     onLayoutReady?(callback: () => void): void;
   }
 
@@ -225,6 +226,7 @@ declare module "obsidian" {
       callback: (file: TAbstractFile, oldPath: string) => any,
       ctx?: any,
     ): EventRef;
+    offref?(ref: EventRef): void;
   }
 
   export function normalizePath(path: string): string;
