@@ -44,6 +44,7 @@ import {
   toggleHighlightTooltipSettingEffect,
   turnOnHighlightTooltip,
 } from "./tooltip-settings-actions";
+import { watchWaitingSelection } from "./tooltip-waiting-selection";
 import {
   selectHighlightColor,
   selectHighlightColorByIndex,
@@ -109,6 +110,7 @@ export class HighlightingTooltipLogic extends Logic<
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private removeOwnerDocumentListeners: (() => void) | null = null;
+  private stopWaitingSelection: (() => void) | null = null;
 
   private getOwnerDocument(): Document {
     return this.currentInputs.ownerDocument ?? document;
@@ -185,6 +187,9 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.bindOwnerDocumentListeners();
     this.restartPositioning();
+    this.stopWaitingSelection = watchWaitingSelection(this.core, () =>
+      this.handleSelection(),
+    );
   };
 
   protected async onCleanup() {
@@ -207,6 +212,8 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.stopWaitingSelection?.();
+    this.stopWaitingSelection = null;
     unregisterHighlightingTooltipShortcutConsumer(
       this.currentInputs.events,
       this,

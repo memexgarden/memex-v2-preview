@@ -85,6 +85,7 @@ export function createTooltip(
   };
   const settingsPlugin = {
     state: { settings },
+    subscribe: () => () => undefined,
     updateSettingConfig: vi.fn(
       async (id: string, config: Record<string, unknown>) => {
         const item = settings.inpageUi.find((entry) => entry.id === id);
@@ -96,6 +97,7 @@ export function createTooltip(
   let noteCount = 0;
   const globalLogic = {
     state: globalState,
+    subscribe: () => () => undefined,
     plugins: {
       settings: settingsPlugin,
       highlightAnchoring,
