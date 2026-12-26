@@ -1,20 +1,57 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
+import { createMobileInstances } from "~/features/self-hosting/logic/mobile-instance-logic";
+import {
+  MobileInstanceStorage,
+  SELECTED_MOBILE_ORIGIN_KEY,
+} from "~/features/self-hosting/storage/mobile-instance-storage";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 import { setupTestServices } from "../tests/test-services";
 import { InstanceRecoveryLogic } from "./instance-recovery-logic";
+
+function readSelectedOrigin() {
+  return AsyncStorage.getItem(SELECTED_MOBILE_ORIGIN_KEY);
+}
 
 function setupTest() {
   const services = setupTestServices();
   const selectedOrigin = new URL(
     services.nativeRuntime.getMobileWebAppUrl("/dashboard"),
   ).origin;
-  const selectInstance = vi
-    .fn<(origin: string | null) => Promise<void>>()
+  const version = services.nativeRuntime.appVersion;
+  const discovery = buildMemexInstanceDiscovery({
+    publicOrigin: selectedOrigin,
+    displayName: new URL(selectedOrigin).host,
+    instanceId: crypto.randomUUID(),
+    publishableKey: crypto.randomUUID(),
+    serverVersion: version,
+    minExtensionVersion: version,
+    maxExtensionVersion: null,
+    recommendedExtensionVersion: version,
+    // Same official extension as the hosted discovery document.
+    extensionIds: ["jafcdndekgfbdajgmkiogbjackacckdp"],
+    capabilities: {},
+  });
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json(discovery));
+  const reload = vi
+    .fn<(reason: string) => Promise<void>>()
     .mockResolvedValue(undefined);
+  const storage = new MobileInstanceStorage({
+    asyncStorage: AsyncStorage,
+    getBootKeyStorage: () => AsyncStorage,
+  });
+  const { selectMobileInstance } = createMobileInstances({
+    createNativeRuntimeService: () => services.nativeRuntime,
+    storage,
+    reloadAppAsync: reload,
+  });
   const background = new MobileInstanceBackgroundLogic({
     defaultOrigin: services.nativeRuntime.getNativeMobilePublicOrigin(),
     selectedOrigin,
-    selectInstance,
+    selectInstance: selectMobileInstance,
   });
   const logic = new InstanceRecoveryLogic({
     failure: {
@@ -28,11 +65,16 @@ function setupTest() {
   onTestFinished(async () => {
     await logic.cleanup();
     await background.cleanup();
+    request.mockRestore();
+    await AsyncStorage.clear();
   });
   return {
     logic,
     selectedOrigin,
-    selectInstance,
+    storage,
+    reload,
+    request,
+    discovery,
     hideSplash: vi.spyOn(services.mobileSystemUI, "hideSplash"),
     captureError: vi.spyOn(services.errorHandling, "captureError"),
   };
@@ -40,17 +82,23 @@ function setupTest() {
 
 describe("InstanceRecoveryLogic", () => {
   it("hides the splash without the app shell and retries the selected server", async () => {
-    const { logic, hideSplash, selectInstance, selectedOrigin } = setupTest();
+    const { logic, hideSplash, reload, selectedOrigin, storage } = setupTest();
     await logic.initialize();
     expect(hideSplash).toHaveBeenCalledOnce();
 
     await logic.retry();
-    expect(selectInstance).toHaveBeenCalledWith(selectedOrigin);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(await readSelectedOrigin()).toBe(selectedOrigin);
+    expect(
+      (await storage.readMobileInstance(selectedOrigin))?.publicOrigin,
+    ).toBe(selectedOrigin);
     expect(logic.state.retryState).toBe("success");
   });
 
   it("keeps recovery usable when the splash cannot be hidden", async () => {
-    const { logic, hideSplash, captureError, selectInstance } = setupTest();
+    const { logic, hideSplash, captureError, reload, selectedOrigin } =
+      setupTest();
+    await AsyncStorage.setItem(SELECTED_MOBILE_ORIGIN_KEY, selectedOrigin);
     const error = new Error(
       "Failed to hide the splash screen for instance recovery",
     );
@@ -62,7 +110,8 @@ describe("InstanceRecoveryLogic", () => {
     );
 
     await logic.returnToDefaultInstance();
-    expect(selectInstance).toHaveBeenCalledWith(null);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(await readSelectedOrigin()).toBeNull();
     expect(logic.state.returnToDefaultInstanceState).toBe("success");
   });
 
@@ -89,16 +138,20 @@ describe("InstanceRecoveryLogic", () => {
   });
 
   it("keeps a submitted default selection alive across a new retry", async () => {
-    const { logic, selectInstance, captureError } = setupTest();
+    const { logic, reload, captureError, selectedOrigin } = setupTest();
+    await AsyncStorage.setItem(SELECTED_MOBILE_ORIGIN_KEY, selectedOrigin);
     await logic.initialize();
     const selection = Promise.withResolvers<void>();
-    selectInstance.mockReturnValueOnce(selection.promise);
+    reload.mockReturnValueOnce(selection.promise);
     const pending = logic.returnToDefaultInstance();
-    expect(selectInstance).toHaveBeenCalledWith(null);
     await logic.cleanup();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(await readSelectedOrigin()).toBeNull();
     await logic.initialize();
     await logic.retry();
     expect(logic.state.retryState).toBe("success");
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(await readSelectedOrigin()).toBe(selectedOrigin);
     const restarted = logic.state;
 
     const error = new Error("Reload failed");
@@ -109,17 +162,25 @@ describe("InstanceRecoveryLogic", () => {
       expect.objectContaining({ errorClass: "red" }),
     );
     expect(logic.state).toBe(restarted);
+    expect(await readSelectedOrigin()).toBe(selectedOrigin);
   });
 
   it("reports a late retry failure without changing the closed screen", async () => {
-    const { logic, selectInstance, captureError } = setupTest();
+    const { logic, request, discovery, reload, captureError, selectedOrigin } =
+      setupTest();
     await logic.initialize();
+    const response = Promise.withResolvers<Response>();
+    request.mockReturnValueOnce(response.promise);
     const selection = Promise.withResolvers<void>();
-    selectInstance.mockReturnValueOnce(selection.promise);
+    reload.mockReturnValueOnce(selection.promise);
     const retry = logic.retry();
     expect(logic.state.retryState).toBe("running");
     await logic.cleanup();
     const closed = logic.state;
+    expect(await readSelectedOrigin()).toBeNull();
+    response.resolve(Response.json(discovery));
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(await readSelectedOrigin()).toBe(selectedOrigin);
 
     const error = new Error("Reload failed");
     selection.reject(error);
@@ -132,15 +193,17 @@ describe("InstanceRecoveryLogic", () => {
   });
 
   it("reports each failure and clears the previous action's error when switching actions", async () => {
-    const { logic, selectInstance, captureError } = setupTest();
+    const { logic, request, reload, captureError, selectedOrigin } =
+      setupTest();
     await logic.initialize();
     const retryError = new Error("Server unreachable");
     const defaultError = new Error("Reload failed");
-    selectInstance
-      .mockRejectedValueOnce(retryError)
-      .mockRejectedValueOnce(defaultError);
+    request.mockRejectedValueOnce(retryError);
+    reload.mockRejectedValueOnce(defaultError);
 
     await logic.retry();
+    expect(reload).not.toHaveBeenCalled();
+    expect(await readSelectedOrigin()).toBeNull();
     expect(logic.state).toMatchObject({
       retryState: "error",
       retryError: retryError.message,
@@ -162,6 +225,7 @@ describe("InstanceRecoveryLogic", () => {
     );
 
     await logic.retry();
+    expect(await readSelectedOrigin()).toBe(selectedOrigin);
     expect(logic.state).toMatchObject({
       retryState: "success",
       retryError: null,
