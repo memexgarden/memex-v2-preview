@@ -109,10 +109,10 @@ extension locations.
   stack-backed server tests across eight isolated backends (with serial files on
   shard 8). A local `pnpm run test:app` still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
-  two parallel browser shards (`test:browser --shard=1/2` and `2/2`,
+  four parallel browser shards (`test:browser --shard=1/4` through `4/4`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
   `test:live-start` in parallel against clean backends. The **Browser tests and
-  live start** gate job (`browser`) waits for all three, fails if any fails,
+  live start** gate job (`browser`) waits for all five, fails if any fails,
   saves pass markers only on full success, and keeps the head commit job name
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists

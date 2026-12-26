@@ -3,6 +3,7 @@
 // local ship step call the same package scripts, so both run the same tests.
 //
 //   node scripts/ci/run-tests.mjs hooks
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/4
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
 //   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit-N/2|mobile-provider|backend-N/8|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
@@ -252,7 +253,7 @@ async function runAppTests(shard) {
   throw new Error(`Unsupported app test shard "${shard}".`);
 }
 
-// Relative durations (seconds at 2 workers) from CI runs so both browser shards
+// Relative durations (seconds at 2 workers) from CI runs so browser shards
 // finish together even though the e2e runner visits files alphabetically.
 const BROWSER_SCENARIO_WEIGHTS = {
   "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
@@ -405,7 +406,8 @@ async function runLiveStart() {
 const APP_SHARD =
   /^(?:client-[1-6]\/6|server-unit(?:-[12]\/2)?|mobile-provider|backend-(?:[1-4]\/4|[1-8]\/8)|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
-const BROWSER_SHARD = /^[12]\/2$/;
+// Hosted browser jobs use N/4. Keep the original N/2 split for local runs.
+const BROWSER_SHARD = /^(?:[12]\/2|[1-4]\/4)$/;
 
 const [job, ...options] = process.argv.slice(2);
 const shardOptions = options.filter((option) => option.startsWith("--shard="));
