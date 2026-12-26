@@ -68,6 +68,11 @@ export async function setupReaderRoute(
     onTestFinished(() => held.resolve());
     return { release: held.resolve, fail: held.reject };
   };
+  const saveItem = (contentId: string, userId = app.firstUser.id) =>
+    app.sql.query(
+      "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
+      [userId, contentId],
+    );
   const addItem = async ({
     type,
     metadata = {},
@@ -100,27 +105,26 @@ export async function setupReaderRoute(
         [id, target],
       );
     }
-    if (inLibrary) {
-      await app.sql.query(
-        "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
-        [owner, id],
-      );
-    }
+    if (inLibrary) await saveItem(id, owner);
     return id;
   };
-  /** The second account shares an item with the first one, or by link. */
-  const shareItem = async (id: string, token?: string) => {
+  /** The second account shares an item with the first one or by link. */
+  const shareItem = async (
+    id: string,
+    access: "granted" | "public_link" = "granted",
+  ) => {
+    const token = access === "public_link" ? crypto.randomUUID() : undefined;
     const { rows } = await app.sql.query<{ id: string }>(
       "insert into public.shared_resources(owner_user_id,resource_type,resource_id,access_mode,public_token,public_token_hash) values ($1,'library_entry',$2,$3::public.shared_resource_access_mode,$4::text,encode(sha256(convert_to($4::text,'UTF8')),'hex')) returning id",
-      [app.secondUser.id, id, token ? "public_link" : "granted", token ?? null],
+      [app.secondUser.id, id, access, token ?? null],
     );
-    if (!token) {
+    if (access === "granted") {
       await app.sql.query(
         "insert into public.shared_resource_grants(shared_resource_id,grantee_user_id,role) values ($1,$2,'writer')",
         [rows[0].id, app.firstUser.id],
       );
     }
-    return rows[0].id;
+    return { sharedResourceId: rows[0].id, token };
   };
   /** Puts a page at a new address that the server can read. */
   const publishPage = async () => {
@@ -178,6 +182,7 @@ export async function setupReaderRoute(
     entryId,
     findEntry,
     addItem,
+    saveItem,
     shareItem,
     itemReads,
     holdItemRead,

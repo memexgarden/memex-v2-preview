@@ -5,8 +5,13 @@ import { OWN_ENTRY, settle, setupReaderRoute } from "./test-read-route";
 
 runOnTestServer();
 
-const setupReader = () =>
-  setupReaderRoute((logic, inputs) => logic.receiveInputs(inputs));
+async function setupReader() {
+  const app = await setupReaderRoute((logic, inputs) =>
+    logic.receiveInputs(inputs),
+  );
+  app.answerOnServer("get-shared-resource");
+  return app;
+}
 
 /** The reads of the item and its tags without HTML. */
 const PLAIN_ITEM_READS = [
@@ -207,7 +212,6 @@ describe("another account or another item", () => {
 
       expect(reader.logic.state.resolution).toBeNull();
       expect(reader.logic.takeOpenedEntity(app.page)).toBeNull();
-      (await app.shared.next()).reply.reject(new Error("Not found"));
       await whenResolved(reader);
       expect(reader.logic.state.resolution).not.toMatchObject({
         contentId: app.page,

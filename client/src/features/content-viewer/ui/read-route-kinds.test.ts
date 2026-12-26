@@ -4,11 +4,25 @@ import { settle, setupReaderRoute } from "./test-read-route";
 
 runOnTestServer();
 
-const setupReader = () =>
-  setupReaderRoute((logic, inputs) => logic.receiveInputs(inputs));
+async function setupReader() {
+  const app = await setupReaderRoute((logic, inputs) =>
+    logic.receiveInputs(inputs),
+  );
+  app.answerOnServer("get-shared-resource");
+  return app;
+}
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 type Reader = Awaited<ReturnType<typeof setupReader>>;
+
+/** The visits that the server stored for the reader of the route. */
+const readVisits = async (app: Reader) => {
+  const { rows } = await app.sql.query(
+    "select shared_resource_id, view_count from public.shared_resource_visits where user_id = $1",
+    [app.firstUser.id],
+  );
+  return rows;
+};
 
 async function openRoute(app: Reader, target: Parameters<Reader["open"]>[0]) {
   const reader = await app.open(target);
@@ -121,27 +135,24 @@ it("resolves again when only the mode changes", async () => {
   });
 }, 30_000);
 
-it.each([{ link: "a grant" }, { link: "an invite token" }])(
+it.each([
+  { link: "a grant", access: "granted" },
+  { link: "an invite token", access: "public_link", hasToken: true },
+  { link: "the entry of a link share", access: "public_link" },
+] as const)(
   "opens the item of another person through $link with one visit",
-  async ({ link }) => {
+  async (link) => {
     const app = await setupReader();
     const owner = app.secondUser.id;
     const page = await app.addItem({ type: "web", owner });
-    const entry = await app.findEntry(owner, page);
-    const token = link === "a grant" ? undefined : crypto.randomUUID();
-    const sharedResourceId = await app.shareItem(page, token);
+    const share = await app.shareItem(page, link.access);
+    const { sharedResourceId } = share;
+    const token = "hasToken" in link ? share.token : undefined;
     const { logic, whenResolved } = await openRoute(app, {
-      targetContentId: entry,
+      targetContentId: await app.findEntry(owner, page),
       targetInviteToken: token,
-    });
-    const visit = await app.shared.next();
-    expect(visit.input).toEqual(token ? { token } : { libraryEntryId: entry });
-    visit.reply.resolve({
-      resourceType: "library_entry",
-      contentType: "web",
-      libraryEntryId: entry,
-      contentId: page,
-      sharedResourceId,
+      targetSharedResourceId:
+        link.access === "granted" ? sharedResourceId : undefined,
     });
     await whenResolved();
     expect(logic.state.resolution).toMatchObject({
@@ -150,84 +161,46 @@ it.each([{ link: "a grant" }, { link: "an invite token" }])(
       inviteToken: token,
       sharedResourceId,
     });
-    // One read before the visit finds nothing, and one after it the item.
     expect(
       app.itemReads.filter(({ contentIds }) => contentIds.includes(page)),
     ).toHaveLength(1);
     expect(logic.takeOpenedEntity(page)).toMatchObject({ id: page });
     await settle();
     expect(app.opened).toEqual([]);
-    expect(app.shared.calls).toHaveLength(1);
+    expect(await readVisits(app)).toEqual([
+      { shared_resource_id: sharedResourceId, view_count: 1 },
+    ]);
   },
   30_000,
 );
 
-it("shows the own notes after a public note led to a saved page", async () => {
-  const app = await setupReader();
-  const owner = app.secondUser.id;
-  const note = await app.addItem({
-    type: "annotation",
-    metadata: { content: { type: "doc", content: [] } },
-    references: [app.page],
-    owner,
-  });
-  await app.sql.query(
-    "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
-    [owner, app.page],
-  );
-  const { logic, change, whenResolved } = await openRoute(app, {
-    targetContentId: note,
-  });
-  (await app.shared.next()).reply.resolve({
-    resourceType: "library_entry",
-    contentType: "annotation",
-    libraryEntryId: note,
-    contentId: note,
-  });
-  await whenResolved();
-  expect(logic.state.resolution).toMatchObject({
-    contentId: app.page,
-    publicNoteId: note,
-  });
-  await expect.poll(() => app.opened).toEqual([`/read/${app.entryId}`]);
-  change({ targetContentId: app.entryId });
-  expect(logic.state.resolution).toBeNull();
-  await whenResolved();
-  expect(logic.state.resolution).toMatchObject({ contentId: app.page });
-  expect(logic.state.resolution).toMatchObject({ publicNoteId: undefined });
-}, 30_000);
-
 it("records one visit of a shared link that the person has saved", async () => {
   const app = await setupReader();
-  await app.sql.query(
-    "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
-    [app.secondUser.id, app.page],
-  );
-  const sharedResourceId = await app.shareItem(app.page);
+  const page = await app.addItem({ type: "web", owner: app.secondUser.id });
+  await app.saveItem(page);
+  const entry = await app.findEntry(app.firstUser.id, page);
+  const { sharedResourceId: targetSharedResourceId } =
+    await app.shareItem(page);
   const { logic, change, whenResolved } = await openRoute(app, {
-    targetContentId: app.page,
-    targetSharedResourceId: sharedResourceId,
-  });
-  (await app.shared.next()).reply.resolve({
-    resourceType: "library_entry",
-    contentType: "web",
-    libraryEntryId: "shared-entry",
-    contentId: app.page,
-    sharedResourceId,
+    targetContentId: page,
+    targetSharedResourceId,
   });
   await whenResolved();
   const { resolution } = logic.state;
+  expect(resolution).toMatchObject({ kind: "reader", contentId: page });
+  const locationSearch = `?sharedResourceId=${targetSharedResourceId}`;
   await expect
-    .poll(() => app.opened)
-    .toEqual([`/read/${app.entryId}?sharedResourceId=${sharedResourceId}`]);
-  change({
-    targetContentId: app.entryId,
-    targetSharedResourceId: sharedResourceId,
-    locationSearch: `?sharedResourceId=${sharedResourceId}`,
-  });
+    .poll(() => app.opened, { timeout: 10_000 })
+    .toEqual([`/read/${entry}${locationSearch}`]);
+  change({ targetContentId: entry, targetSharedResourceId, locationSearch });
   await settle();
   expect(logic.state.resolution).toBe(resolution);
-  expect(app.shared.calls).toHaveLength(1);
+  expect(
+    app.watch.calls.filter((name) => name === "get-shared-resource"),
+  ).toHaveLength(1);
+  expect(await readVisits(app)).toEqual([
+    { shared_resource_id: targetSharedResourceId, view_count: 1 },
+  ]);
 }, 30_000);
 
 it.each([{ item: "deleted" }, { item: "not saved" }])(
@@ -241,7 +214,6 @@ it.each([{ item: "deleted" }, { item: "not saved" }])(
     const { logic, whenResolved } = await openRoute(app, {
       targetContentId: id,
     });
-    (await app.shared.next()).reply.reject(new Error("Not found"));
     await whenResolved();
     expect(logic.state.resolution).toMatchObject({
       kind: "reader",
@@ -250,6 +222,10 @@ it.each([{ item: "deleted" }, { item: "not saved" }])(
     expect(logic.takeOpenedEntity(id)).toBeNull();
     await settle();
     expect(app.opened).toEqual([]);
+    expect(app.capturedErrors).toMatchObject([
+      { options: { context: "Resolve reader link" } },
+    ]);
+    expect(await readVisits(app)).toEqual([]);
   },
   30_000,
 );

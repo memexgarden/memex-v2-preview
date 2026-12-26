@@ -176,7 +176,7 @@ it("keeps the failure on the page while a retry runs and after it fails", async 
  * during the first read. The reader then asks the server for the public note.
  */
 async function openPublicNote(app: Awaited<ReturnType<typeof setupReader>>) {
-  const { note } = await seedOwnNote({
+  const { note, page } = await seedOwnNote({
     sql: app.sql,
     firstUser: app.secondUser,
   });
@@ -185,14 +185,14 @@ async function openPublicNote(app: Awaited<ReturnType<typeof setupReader>>) {
     [app.firstUser.id, note],
   );
   const entry = app.holdNext(OWN_ENTRY);
-  const { logic } = await app.open({ targetContentId: rows[0].id });
+  const { logic, change } = await app.open({ targetContentId: rows[0].id });
   await entry.reached;
   await app.sql.query(
     "delete from public.user_content_entities where id = $1",
     [rows[0].id],
   );
   entry.release();
-  return { logic, note };
+  return { logic, change, note, page };
 }
 
 it("reports a failed read of a public note", async () => {
@@ -227,6 +227,31 @@ it("stops the read of the content behind a note when the route closes", async ()
   await expect.poll(() => read.signal?.aborted).toBe(true);
   await settle();
   expect(app.capturedErrors).toEqual([]);
+}, 30_000);
+
+it("shows the own notes after a public note led to a saved page", async () => {
+  const app = await setupReader();
+  const references = app.watch.holdEach(
+    "get-referenced-content-for-content-id",
+  );
+  const { logic, change, note, page } = await openPublicNote(app);
+  const read = await references.next();
+  await app.saveItem(page);
+  const entry = await app.findEntry(app.firstUser.id, page);
+  read.release();
+  await expect
+    .poll(() => app.opened, { timeout: 10_000 })
+    .toEqual([`/read/${entry}`]);
+  expect(logic.state.resolution).toMatchObject({
+    contentId: page,
+    publicNoteId: note,
+  });
+
+  change({ targetContentId: entry });
+  expect(logic.state.resolution).toBeNull();
+  await expect
+    .poll(() => logic.state.resolution, { timeout: 10_000 })
+    .toMatchObject({ contentId: page, publicNoteId: undefined });
 }, 30_000);
 
 it("does not show the page of one account to the next account", async () => {
