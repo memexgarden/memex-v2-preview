@@ -26,6 +26,12 @@ const htmlBytes = readFileSync(
     import.meta.url,
   ),
 );
+const imageBytes = readFileSync(
+  new URL(
+    "../../tiktok/testing/post-detail-7603570874620382478.avatar-medium.jpg",
+    import.meta.url,
+  ),
+);
 
 async function setupGateway() {
   const backend = await createTestBackend();
@@ -380,6 +386,50 @@ it("persists and reads real objects across storage operations", async () => {
   ).toBe(
     `${backend.stack.baseUrl}${STORAGE_PUBLIC_IMAGE_RENDER_PATH}/images/${runId}/avatar.webp?width=120&format=origin`,
   );
+}, 60_000);
+
+it("downloads a real image through the authenticated transform route", async () => {
+  const { backend, gatewayFetch, adminAccess, trackObject } =
+    await setupGateway();
+  const imagePath = `test-object-storage/${crypto.randomUUID()}/avatar.jpg`;
+  trackObject("images", imagePath);
+
+  const uploaded = await adminAccess.objectStorage.upload({
+    bucket: "images",
+    path: imagePath,
+    body: imageBytes,
+    contentType: "image/jpeg",
+    upsert: true,
+  });
+  expect(uploaded).toEqual({ data: { path: imagePath }, error: null });
+
+  const requestedUrls: string[] = [];
+  const { objectStorage: observedStorage } = openObjectStorage({
+    fetch: async (input, init) => {
+      requestedUrls.push(typeof input === "string" ? input : input.toString());
+      return gatewayFetch(input, init);
+    },
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
+  });
+
+  const transformed = await Effect.runPromise(
+    observedStorage.downloadEffect({
+      bucket: "images",
+      path: imagePath,
+      transform: { width: 200, quality: 80 },
+    }),
+  );
+  expect(requestedUrls).toHaveLength(1);
+  const requestUrl = new URL(requestedUrls[0]!);
+  expect(requestUrl.pathname).toBe(
+    `${STORAGE_PREFIX}/render/image/authenticated/images/${imagePath}`,
+  );
+  expect(requestUrl.searchParams.get("width")).toBe("200");
+  expect(requestUrl.searchParams.get("quality")).toBe("80");
+  expect(transformed.error).toBeNull();
+  expect(transformed.data).toBeInstanceOf(Blob);
+  expect(transformed.data!.size).toBeGreaterThan(0);
 }, 60_000);
 
 it("returns structured ObjectStorageError for real gateway and network failures", async () => {
