@@ -246,9 +246,11 @@ width (1280 and 390 px) runs five times. The template section
 [Rendering benchmark](https://github.com/memexgarden/vibecoding-boilerplate/blob/main/docs/agents/testing.md#rendering-benchmark)
 describes the fields and the runner.
 
-- `automatic.local` and `automatic.hosted` are both `false` in
-  `testing/performance.project.mjs`. Local checks and pull requests skip
-  measurement. Run `pnpm run benchmark` to check the dashboard manually.
+- `automatic.local` and `automatic.hosted` are both `true` in
+  `testing/performance.project.mjs`. Local checks and [pull request CI](ci.md)
+  measure the dashboard when a rendering input changes since the merge base.
+  The local runner can reuse `.cache/render-benchmark/passed.json` when
+  the inputs match. Run `pnpm run benchmark` for a fresh measurement.
 - A phase ends when the page has settled: no open request, no render work of
   React, and no commit or row measurement for 250 ms. The scroll phase settles
   after each of its 15 steps. The journey also delivers the load events of
