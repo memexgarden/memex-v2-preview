@@ -53,11 +53,19 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type {
+  findReusableSavedPage,
+  SavedPage,
+} from "../utils/find-reusable-saved-page";
 import type { PageInteractionsServiceInterface } from "../services/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 
 export type UrlSaveOperations = {
+  /** The copy of the page in the library of the user, when no download is needed. */
+  findReusableSavedPage: (
+    input: Omit<Parameters<typeof findReusableSavedPage>[0], "deps">,
+  ) => ReturnType<typeof findReusableSavedPage>;
   retrievePage: PageContentRetrieval["retrieve"];
   buildSavePayloadFromUrlInput: PageInteractionsRuntimeWorkflow["urlSave"]["buildSavePayloadFromUrlInput"];
   patchProcessingResult: (
@@ -69,6 +77,7 @@ export type UrlSaveOperations = {
   readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
   save: (
     input: SaveContentInputInternal,
+    savedPage: SavedPage | null,
   ) => Effect.Effect<CoreSaveContentOutput, unknown>;
 };
 

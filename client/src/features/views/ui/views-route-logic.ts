@@ -62,6 +62,7 @@ export class ViewsRouteLogic extends Logic<
   private readonly mutationQueue = new TaskQueue();
   private readonly copyQueue = new TaskQueue();
   private shareModalGeneration = 0;
+  private createModalGeneration = 0;
 
   private runQueuedMutation(
     name: TaskName<ViewsRouteState>,
@@ -283,6 +284,7 @@ export class ViewsRouteLogic extends Logic<
   }
 
   openCreateModal = (draft?: ViewsCreateDraft) => {
+    this.createModalGeneration++;
     const rulesExpression = rulesFromCreateDraft(draft);
     const createInitialSnapshot = this.getCreateSnapshot({
       titleDraft: draft?.titleDraft ?? "",
@@ -305,6 +307,7 @@ export class ViewsRouteLogic extends Logic<
   };
 
   openEditModal = (view: ViewListItem) => {
+    this.createModalGeneration++;
     const rulesExpression = viewExpressionToRules(
       view.scope.expression,
       view.aiFilters ?? [],
@@ -356,7 +359,7 @@ export class ViewsRouteLogic extends Logic<
       return false;
     }
     if (this.isCreateModalDirty()) {
-      void this.confirmDiscardCreateModal();
+      void runCacheRead(this.confirmDiscardCreateModal());
       return false;
     }
 
@@ -375,6 +378,7 @@ export class ViewsRouteLogic extends Logic<
     if (this.state.createState === "running") {
       return;
     }
+    this.createModalGeneration++;
     this.setState({
       isCreateModalOpen: false,
       createError: null,
@@ -385,14 +389,26 @@ export class ViewsRouteLogic extends Logic<
   };
 
   /** Asks over the editor whether to drop its unsaved edits. */
-  private confirmDiscardCreateModal = async (): Promise<void> => {
-    const discard = await this.plugins.confirmation.request({
-      title: "Discard unsaved edits?",
-      description: "Your changes to this view will be lost.",
-      confirmLabel: "Discard",
+  private confirmDiscardCreateModal(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.signal;
+      const generation = this.createModalGeneration;
+      const discard = yield* cacheRead(() =>
+        this.plugins.confirmation.request({
+          title: "Discard unsaved edits?",
+          description: "Your changes to this view will be lost.",
+          confirmLabel: "Discard",
+        }),
+      );
+      if (
+        discard &&
+        !signal.aborted &&
+        generation === this.createModalGeneration
+      ) {
+        this.discardCreateModal();
+      }
     });
-    if (discard) this.discardCreateModal();
-  };
+  }
 
   setTitleDraft = (titleDraft: string) => this.setState({ titleDraft });
   setDescriptionDraft = (descriptionDraft: string) =>
@@ -415,10 +431,20 @@ export class ViewsRouteLogic extends Logic<
     this.closeFaviconPicker();
   };
 
-  createView = () => saveViewsRouteEditor(this.operations);
+  createView = () =>
+    saveViewsRouteEditor({
+      ...this.operations,
+      getCreateModalGeneration: () => this.createModalGeneration,
+    });
 
   deleteView = (view: ViewListItem) =>
-    deleteViewsRouteView(this.operations, view);
+    deleteViewsRouteView(
+      {
+        ...this.operations,
+        getCreateModalGeneration: () => this.createModalGeneration,
+      },
+      view,
+    );
 
   deleteEditingView = async () => {
     const view = this.state.views.find(

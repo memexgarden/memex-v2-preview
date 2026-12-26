@@ -359,6 +359,9 @@ export function findContentInUserLibraryByExternalIdEffect(
   );
 }
 
+const LIBRARY_ROW_COLUMNS =
+  "id, user_id, content_id, created_at, content_entities!user_content_entities_content_id_fkey!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)";
+
 function findLatestLibraryContentRowByContentIds(
   db: CommonDataClient,
   params: {
@@ -369,9 +372,7 @@ function findLatestLibraryContentRowByContentIds(
   return readDatabaseRow((signal) =>
     db
       .from("user_content_entities")
-      .select(
-        "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-      )
+      .select(LIBRARY_ROW_COLUMNS)
       .in("content_id", params.contentIds)
       .eq("user_id", params.userId)
       .order("created_at", { ascending: false })
@@ -391,9 +392,7 @@ function findLibraryContentRowByContentId(
   return readDatabaseRow((signal) =>
     db
       .from("user_content_entities")
-      .select(
-        "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-      )
+      .select(LIBRARY_ROW_COLUMNS)
       .eq("content_id", params.contentId)
       .eq("user_id", params.userId)
       .limit(1)
@@ -420,11 +419,8 @@ function findWebLibraryContentRowByExternalId(
         userId: params.userId,
         contentId,
       });
-      if (libraryRow) {
-        return libraryRow;
-      }
+      if (libraryRow) return libraryRow;
     }
-
     return null;
   });
 }
