@@ -41,7 +41,7 @@ const memberships = (userId: string) =>
 it("replays a saved X page after a crash before its cursor write", async () => {
   const credits = 10 * X_OWN_KEY_SAVE_USAGE_MICROS;
   const bookmark = {
-    status: "running",
+    status: "running" as const,
     paginationToken: "current",
     processedCount: 1,
   };
