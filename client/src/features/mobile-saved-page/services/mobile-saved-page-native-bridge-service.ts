@@ -1,3 +1,5 @@
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE } from "@app/common/features/mobile-saved-page/types";
 import type { WindowWithMobileBridge } from "@/features/core/utils/api-url";
 import { deserializeRpcError } from "@/features/core/utils/rpc-error-serialization";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "./types";
@@ -30,9 +32,18 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
     string,
     { resolve(value: unknown): void; reject(error: Error): void }
   >();
-  private requestCounter = 0;
 
-  constructor(private readonly deps: { window: WindowWithMobileBridge }) {
+  constructor(
+    private readonly deps: {
+      window: Pick<
+        WindowWithMobileBridge,
+        | "ReactNativeWebView"
+        | "addEventListener"
+        | "setTimeout"
+        | "clearTimeout"
+      >;
+    },
+  ) {
     deps.window.addEventListener(
       MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT,
       this.handleNativeEvent,
@@ -42,8 +53,9 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
   loadSavedPage: MobileSavedPageNativeBridgeServiceInterface["loadSavedPage"] =
     (processingRequestId, signal) =>
       this.call("loadSavedPage", [processingRequestId], signal);
-  loadSavedPageTags: MobileSavedPageNativeActions["loadSavedPageTags"] = () =>
-    this.call("loadSavedPageTags", []);
+  loadSavedPageTags: MobileSavedPageNativeActions["loadSavedPageTags"] = (
+    signal,
+  ) => this.call("loadSavedPageTags", [], signal);
   savePageNote: MobileSavedPageNativeActions["savePageNote"] = (params) =>
     this.call("savePageNote", [params]);
   savePageTags: MobileSavedPageNativeActions["savePageTags"] = (params) =>
@@ -90,21 +102,31 @@ export class MobileSavedPageNativeBridgeService implements MobileSavedPageNative
     args: unknown[],
     signal?: AbortSignal,
   ): Promise<Result> {
-    this.requestCounter += 1;
-    const id = `saved-page:${Date.now()}:${this.requestCounter}`;
+    const id = `saved-page:${generateUUID()}`;
     const timeoutMs =
       methodName === "loadSavedPage"
         ? LOAD_SAVED_PAGE_TIMEOUT_MS
         : SAVED_PAGE_REQUEST_TIMEOUT_MS;
     return new Promise<Result>((resolve, reject) => {
       signal?.throwIfAborted();
-      const abort = () => {
+      const cancel = (reason: unknown) => {
         cleanup();
-        reject(signal?.reason);
+        reject(reason);
+        if (
+          methodName !== "loadSavedPage" &&
+          methodName !== "loadSavedPageTags"
+        )
+          return;
+        try {
+          this.post({ type: MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE, id });
+        } catch (error) {
+          // The WebView can disappear before cleanup posts the cancellation.
+          console.warn("Could not cancel the saved page read", error);
+        }
       };
+      const abort = () => cancel(signal?.reason);
       const timeout = this.deps.window.setTimeout(() => {
-        cleanup();
-        reject(new Error(`The Memex app did not answer ${methodName}.`));
+        cancel(new Error(`The Memex app did not answer ${methodName}.`));
       }, timeoutMs);
       const cleanup = () => {
         this.pendingRequests.delete(id);

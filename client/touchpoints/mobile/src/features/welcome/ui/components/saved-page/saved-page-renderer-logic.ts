@@ -17,6 +17,7 @@ import {
   MOBILE_SAVED_PAGE_BACK_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_PRESENTED_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_READY_MESSAGE_TYPE,
+  MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_STATE_MESSAGE_TYPE,
@@ -81,6 +82,7 @@ export class SavedPageRendererLogic extends Logic<
 > {
   /** Whether the loaded document asked for state, so it can receive it. */
   private pageReady = false;
+  private readonly reads = new Map<string, AbortController>();
   private topLevelUrl: string | null = null;
   private readonly presentation = new LatestRequest(() => this.signal);
   private presentationSignal = this.presentation.start();
@@ -174,6 +176,9 @@ export class SavedPageRendererLogic extends Logic<
         if (message.screenId === this.currentInputs.screenId)
           void this.deps.host.onPresented();
         return;
+      case MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE:
+        this.reads.get(message.id)?.abort();
+        return;
       case MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE:
         this.handleRequest(message.request);
         return;
@@ -233,28 +238,43 @@ export class SavedPageRendererLogic extends Logic<
       this.presentationSignal = this.presentation.start();
     if (this.processingSignal.aborted)
       this.processingSignal = this.processing.start();
-    const signal =
+    const owner =
       request.methodName === "loadSavedPage"
         ? this.processingSignal
         : this.presentationSignal;
     const read =
       request.methodName === "loadSavedPage" ||
       request.methodName === "loadSavedPageTags";
+    if (this.reads.has(request.id)) return;
+    const pending = read ? new AbortController() : undefined;
+    const cancel = () => pending?.abort();
+    const release = () => {
+      owner.removeEventListener("abort", cancel);
+      if (this.reads.get(request.id) === pending) this.reads.delete(request.id);
+    };
+    if (pending) {
+      this.reads.set(request.id, pending);
+      owner.addEventListener("abort", cancel, { once: true });
+      pending.signal.addEventListener("abort", release, { once: true });
+    }
+    const signal = pending?.signal ?? owner;
     void runBoundaryEffect(
       Effect.exit(this.answer(request, signal)),
       read ? { signal } : undefined,
-    ).then(
-      (exit) => {
-        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-          this.reportRequestError(request, Cause.squash(exit.cause));
-        }
-      },
-      (error: unknown) => {
-        // Cancelling a read interrupts the boundary itself.
-        if (read && signal.aborted) return;
-        this.reportRequestError(request, error);
-      },
-    );
+    )
+      .then(
+        (exit) => {
+          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+            this.reportRequestError(request, Cause.squash(exit.cause));
+          }
+        },
+        (error: unknown) => {
+          // Cancelling a read interrupts the boundary itself.
+          if (read && signal.aborted) return;
+          this.reportRequestError(request, error);
+        },
+      )
+      .finally(release);
   }
 
   private reportRequestError(request: MobileRpcRequest, error: unknown) {
@@ -279,7 +299,7 @@ export class SavedPageRendererLogic extends Logic<
           ),
         );
       }
-      const action = this.actions[request.methodName] as (
+      const action = this.actions(signal)[request.methodName] as (
         ...args: unknown[]
       ) => Effect.Effect<unknown, unknown>;
       return action(...request.args);
@@ -310,38 +330,37 @@ export class SavedPageRendererLogic extends Logic<
     });
   }
 
-  private readonly actions: SavedPageActions = {
-    loadSavedPage: (requestId) => {
-      const signal = this.processingSignal;
-      return this.withContext((context) =>
-        this.deps.savedPage.loadSavedPage(context, requestId, signal),
-      );
-    },
-    loadSavedPageTags: () => {
-      const signal = this.presentationSignal;
-      return this.withContext((context) =>
-        this.deps.savedPage.loadSavedPageTags(context, signal),
-      );
-    },
-    savePageNote: (params) =>
-      this.withContext((context) =>
-        this.deps.savedPage.savePageNote(context, params),
-      ),
-    savePageTags: (params) =>
-      this.withContext((context) =>
-        this.deps.savedPage.savePageTags(context, params),
-      ),
-    reportError: (message, context) =>
-      Effect.sync(() => {
-        this.deps.errorHandling.captureError(new Error(message), {
-          context,
-          errorClass: "yellow",
-        });
-      }),
-    onBack: () => call(() => this.deps.host.onBack()),
-    onAnnotate: () => call(() => this.deps.host.onAnnotate()),
-    onRetrySave: () => call(() => this.deps.host.onRetrySave()),
-    onRetryQueuedSave: (id) => call(() => this.deps.host.onRetryQueuedSave(id)),
-    onResumeQueue: () => call(() => this.deps.host.onResumeQueue()),
-  };
+  private actions(signal: AbortSignal): SavedPageActions {
+    return {
+      loadSavedPage: (requestId) =>
+        this.withContext((context) =>
+          this.deps.savedPage.loadSavedPage(context, requestId, signal),
+        ),
+      loadSavedPageTags: () =>
+        this.withContext((context) =>
+          this.deps.savedPage.loadSavedPageTags(context, signal),
+        ),
+      savePageNote: (params) =>
+        this.withContext((context) =>
+          this.deps.savedPage.savePageNote(context, params),
+        ),
+      savePageTags: (params) =>
+        this.withContext((context) =>
+          this.deps.savedPage.savePageTags(context, params),
+        ),
+      reportError: (message, context) =>
+        Effect.sync(() => {
+          this.deps.errorHandling.captureError(new Error(message), {
+            context,
+            errorClass: "yellow",
+          });
+        }),
+      onBack: () => call(() => this.deps.host.onBack()),
+      onAnnotate: () => call(() => this.deps.host.onAnnotate()),
+      onRetrySave: () => call(() => this.deps.host.onRetrySave()),
+      onRetryQueuedSave: (id) =>
+        call(() => this.deps.host.onRetryQueuedSave(id)),
+      onResumeQueue: () => call(() => this.deps.host.onResumeQueue()),
+    };
+  }
 }

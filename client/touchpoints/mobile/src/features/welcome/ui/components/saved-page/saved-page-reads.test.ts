@@ -8,6 +8,7 @@ import {
 import { testPublishableKey } from "../../../../../../../../../testing/e2e/pglite/project";
 import {
   MOBILE_SAVED_PAGE_PATH,
+  MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_READY_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
@@ -240,6 +241,13 @@ async function setupTest() {
     );
     return id;
   };
+  const cancel = (id: string) =>
+    renderer.handleMessage(
+      webViewMessage(pageUrl, {
+        type: MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE,
+        id,
+      }),
+    );
   const replies = () =>
     scripts.filter((script) =>
       script.includes(MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE),
@@ -252,6 +260,7 @@ async function setupTest() {
     inputs,
     services,
     send,
+    cancel,
     reload,
     replies,
   };
@@ -338,11 +347,12 @@ it.each(["replace", "cleanup"])(
       note: "note",
       annotation: null,
     });
-    t.send("savePageTags", {
+    const write = t.send("savePageTags", {
       contentId,
       addedTagIds: [addedTagId],
       removedTagIds: [tagId],
     });
+    t.cancel(write);
     if (change === "cleanup") await t.renderer.cleanup();
     else
       t.renderer.receiveInputs({ ...t.inputs, screenId: crypto.randomUUID() });
@@ -384,4 +394,32 @@ it("reports a rejected tag relationship after teardown", async () => {
   );
   expect(await t.tagIds()).toEqual([t.tagId]);
   expect(t.replies()).toEqual([]);
+});
+
+it("stops only the cancelled poll and answers its replacement", async () => {
+  const t = await setupTest();
+  t.context.resolve(t.original);
+  const id = t.send("loadSavedPage", t.inputs.processingRequestId);
+  expect((await t.firstRead).ok).toBe(true);
+  t.cancel(id);
+  await t.complete();
+  const next = t.send("loadSavedPage", t.inputs.processingRequestId);
+  t.cancel(id);
+  await vi.waitFor(() => expect(t.replies().join("")).toContain(next));
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  expect(t.replies()).toHaveLength(1);
+  expect(
+    t.reads.filter((path) => path.endsWith("/content_processing_requests")),
+  ).toHaveLength(2);
+});
+
+it("cancels one pending tag read without interrupting a concurrent read", async () => {
+  const t = await setupTest();
+  const id = t.send("loadSavedPageTags");
+  const next = t.send("loadSavedPageTags");
+  t.cancel(id);
+  t.context.resolve(t.original);
+  await vi.waitFor(() => expect(t.replies().join("")).toContain(next));
+  expect(t.reads).toEqual(["/rest/v1/user_tags"]);
+  expect(t.replies()).toHaveLength(1);
 });

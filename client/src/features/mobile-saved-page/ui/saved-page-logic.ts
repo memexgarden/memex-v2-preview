@@ -191,21 +191,26 @@ export class SavedPageLogic extends Logic<
     }
   };
 
-  loadTags = () =>
-    this.executeTask("loadTags", async () => {
-      this.setState({ tagsError: null });
-      try {
-        const tags = await this.deps.bridge.loadSavedPageTags();
-        this.setState({ tags });
-      } catch (error) {
-        if (this.signal.aborted) return;
-        const message = this.report(error, "mobile-saved-page:tags-load");
-        this.setState({ tagsError: message });
-        throw new Error(message, {
-          cause: error,
-        });
-      }
-    });
+  loadTags = () => {
+    const { signal } = this;
+    return this.executeTask("loadTags", () =>
+      Effect.gen({ self: this }, function* () {
+        this.setState({ tagsError: null });
+        const tags = yield* Effect.tryPromise({
+          try: () => this.deps.bridge.loadSavedPageTags(signal),
+          catch: (error) => error,
+        }).pipe(
+          Effect.mapError((error) => {
+            if (signal.aborted) return error;
+            const message = this.report(error, "mobile-saved-page:tags-load");
+            this.setState({ tagsError: message });
+            return new Error(message, { cause: error });
+          }),
+        );
+        if (!signal.aborted) this.setState({ tags });
+      }),
+    );
+  };
 
   openTags = () => {
     this.setState({
