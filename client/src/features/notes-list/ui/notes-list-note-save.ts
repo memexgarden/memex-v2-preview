@@ -118,6 +118,11 @@ export function saveNotesListNote(
     const { events } = core.getInputs();
     const activeEditor = globalLogic.getActiveEditor();
     const userId = globalLogic.state.user?.id;
+    const getOpenEditor = () =>
+      activeEditor &&
+      globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor
+        ? activeEditor
+        : undefined;
     let content = activeEditor?.getEditorJSONState();
     let isEmpty = activeEditor?.isEmpty();
     let existingId: string | undefined;
@@ -126,49 +131,39 @@ export function saveNotesListNote(
       core.setEditMode(props.id, "view");
       existingId = core.deps.globalLogic.state.contentEntities?.[props.id]?.id;
     } else {
-      noteId = yield* submit(() =>
-        core.deps.globalLogic.generateContentId("annotation"),
-      );
-      if (globalLogic.state.user?.id !== userId) {
-        // The text stays in the editor. It must not go to the next account.
+      const reportAccountChange = Effect.sync(() => {
         const error = new AccountChangedError();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: report an account change during submitted note ID generation even after the list closes.
         bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
           options: { context: "notes-list:save-note", errorClass: "yellow" },
         });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface the account-change save error even after the list closes.
         events.emitDetached({
           type: "showError",
           errorCategory: "red",
           message: "Error saving note: " + error.message,
         });
+      });
+      noteId = yield* submit(() =>
+        core.deps.globalLogic.generateContentId("annotation"),
+      );
+      if (globalLogic.state.user?.id !== userId) {
+        // The text stays in the editor. It must not go to the next account.
+        yield* reportAccountChange;
         return;
       }
       props.onNewNoteId?.(noteId);
     }
-    const isEditorOpen =
-      activeEditor != null &&
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check whether the editor is still open before committing the submitted note save.
-      globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor;
-    if (isEditorOpen) {
+    const openEditor = getOpenEditor();
+    if (openEditor) {
       // The reader can add text during the wait.
-      content = activeEditor.getEditorJSONState();
-      isEmpty = activeEditor.isEmpty();
+      content = openEditor.getEditorJSONState();
+      isEmpty = openEditor.isEmpty();
     }
-    if (isEmpty) {
-      return;
-    }
-    if (!content) {
-      return;
-    }
+    if (isEmpty || !content) return;
 
-    if (
-      isEditorOpen &&
-      activeEditor.getEditorId() === DEFAULT_NOTES_EDITOR_ID
-    ) {
-      activeEditor.clearContent();
+    if (openEditor?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
+      openEditor.clearContent();
     }
 
     const isAnnotationReply = contentEntity.type === "annotation";

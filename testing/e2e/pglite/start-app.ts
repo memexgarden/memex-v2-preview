@@ -18,6 +18,7 @@ import {
   toWebRequest,
   writeWebResponse,
 } from "../../../server/src/features/core/utils/node-http.ts";
+import { approvePage } from "./approve-page.ts";
 import { createAuthTokens } from "./auth-tokens.ts";
 import {
   createDatabaseTemplate,
@@ -36,6 +37,7 @@ import {
 import { createTestObjectStorage } from "./object-storage.ts";
 import { servePostgresAddress } from "./postgres-address.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
+import { ServerProviderRuntime } from "./server-provider-runtime.ts";
 
 const port = Number(process.argv[2]);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -72,6 +74,7 @@ Object.assign(process.env, {
   MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
+  OPENROUTER_KEY_ENCRYPTION_KEY: randomUUID(),
   X_SYNC_TOKEN_ENCRYPTION_KEY: randomUUID(),
   X_OAUTH_CLIENT_ID: randomUUID(),
   X_OAUTH_CLIENT_SECRET: randomUUID(),
@@ -102,6 +105,7 @@ dns.lookup = (async () => [
   { address: "93.184.216.34", family: 4 },
 ]) as unknown as typeof dns.lookup;
 syncBuiltinESMExports();
+const providerRuntime = new ServerProviderRuntime(globalThis.fetch);
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin !== origin) {
@@ -146,36 +150,6 @@ const config = loadSelfHostedServerConfig({
   MEMEX_TRANSCRIPTION_RUNTIME_URL: origin,
   MEMEX_MODEL_ORIGIN: origin,
 });
-/** The model that checks a saved page accepts each page. */
-const approvePage: typeof fetch = async (_input, init) => {
-  const { model, questions } = JSON.parse(String(init?.body)) as {
-    model: string;
-    questions: Record<string, { criteria: Record<string, string> }>;
-  };
-  const approved = ["usable", "same_page_complete"];
-  const answers = Object.entries(questions).map(([name, { criteria }]) => {
-    const choice = approved.find((answer) => answer in criteria);
-    if (!choice) throw new Error(`No test answer for the question ${name}`);
-    const probabilities = Object.keys(criteria).map((answer) => [
-      answer,
-      answer === choice ? 1 : 0,
-    ]);
-    return [
-      name,
-      {
-        type: "choice",
-        choice,
-        confidence: 1,
-        probabilities: Object.fromEntries(probabilities),
-      },
-    ];
-  });
-  return Response.json({
-    model,
-    answers: Object.fromEntries(answers),
-    usage: { input_tokens: 1, output_tokens: 1 },
-  });
-};
 /** The recorded TikTok video, under the ID that the save asks for. */
 const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
   const { mockedPayload, videoId: recordedId } = loadTiktokFixture();
@@ -204,6 +178,7 @@ const functions = createSelfHostedFunctionRuntime({
       overrides: { tiktok: { fetchPostDetail: fetchRecordedTiktok } },
     }),
     faviconDiscovery: iconSites,
+    providerRuntime,
     typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
     pdfIngestionRunner: {
       initializePdfSource: async (input) =>
@@ -400,6 +375,7 @@ const server = createServer((request, response) => {
       const reset = resetQueue.then(async () => {
         await Promise.allSettled(activeRequests);
         outsideAnswers.clear();
+        providerRuntime.use({});
         const next = await createApplication();
         const previous = application;
         application = next;
@@ -442,6 +418,20 @@ const server = createServer((request, response) => {
       releaseAddress(href);
       if (isHeld) heldAddresses.set(href, Promise.withResolvers());
       outsideAnswers.set(href, answer);
+      response.writeHead(204).end();
+      return;
+    }
+
+    if (
+      request.method === "POST" &&
+      url.pathname === "/__e2e/provider-runtime"
+    ) {
+      const webRequest = await toWebRequest({
+        request,
+        url,
+        maxBodyBytes: config.maxRequestBodyBytes,
+      });
+      providerRuntime.use(await webRequest.json());
       response.writeHead(204).end();
       return;
     }

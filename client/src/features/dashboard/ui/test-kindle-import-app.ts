@@ -13,6 +13,21 @@ import {
   createRpcServer,
 } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { DashboardBootLogic } from "./dashboard-boot-logic";
+
+// Cleanup stops state notifications, but a submitted import can still finish.
+export class KindleImportBootLogic extends DashboardBootLogic {
+  private readonly completion = Promise.withResolvers<void>();
+  readonly importFinished = this.completion.promise;
+
+  protected override executeTask(
+    ...args: Parameters<DashboardBootLogic["executeTask"]>
+  ) {
+    const task = super.executeTask(...args);
+    if (args[0] === "kindleAuthIntentImport") this.completion.resolve(task);
+    return task;
+  }
+}
 
 const BOOK_KEY = "attention";
 export const STORED_IMPORT: Omit<StoredKindleClippingsImportState, "id"> = {

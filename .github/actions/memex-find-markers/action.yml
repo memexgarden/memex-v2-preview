@@ -1,0 +1,113 @@
+name: Find the markers of passed jobs
+description: Tells for each job whether it passed before for the same input files.
+inputs:
+  app-key:
+    description: Marker key of the app tests.
+    required: true
+  scripts-key:
+    description: Marker key of the script tests.
+    required: true
+  browser-key:
+    description: Marker key of the browser tests.
+    required: true
+  live-start-key:
+    description: Marker key of the live start.
+    required: true
+  distributions-key:
+    description: Marker key of the distribution builds, or empty when none changed.
+    required: true
+outputs:
+  app:
+    description: Whether the app tests passed.
+    value: ${{ steps.lookup.outputs.cache-hit == 'true' || steps.lookup-main.outputs.app-found == 'true' }}
+  scripts:
+    description: Whether the script tests passed.
+    value: ${{ steps.lookup-scripts.outputs.cache-hit == 'true' || steps.lookup-main.outputs.scripts-found == 'true' }}
+  browser:
+    description: Whether the browser tests passed.
+    value: ${{ (steps.lookup-browser.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.browser-found == 'true' }}
+  live-start:
+    description: Whether the live start passed.
+    value: ${{ (steps.lookup-live-start.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.live-start-found == 'true' }}
+  distributions:
+    description: Whether the distribution builds passed.
+    value: ${{ steps.lookup-distributions.outputs.cache-hit == 'true' || steps.lookup-main.outputs.distributions-found == 'true' }}
+runs:
+  using: composite
+  steps:
+    # A pull request finds the markers of its own earlier runs and of `main`.
+    # A re-run of all jobs has a second attempt, and runs every job.
+    - name: Look for the marker of passed app tests
+      id: lookup
+      if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .ci-passed
+        key: ${{ inputs.app-key }}
+        lookup-only: true
+
+    - name: Look for the marker of passed script tests
+      id: lookup-scripts
+      if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .scripts-passed
+        key: ${{ inputs.scripts-key }}
+        lookup-only: true
+
+    - name: Look for the marker of passed browser tests
+      id: lookup-browser
+      if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .browser-passed
+        key: ${{ inputs.browser-key }}
+        lookup-only: true
+
+    - name: Look for the marker of passed live start
+      id: lookup-live-start
+      if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .live-start-passed
+        key: ${{ inputs.live-start-key }}
+        lookup-only: true
+
+    - name: Look for the marker of passed distribution builds
+      id: lookup-distributions
+      if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && inputs.distributions-key != '' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .distributions-passed
+        key: ${{ inputs.distributions-key }}
+        lookup-only: true
+
+    # A cache marker stays after a later failure on the same head, such as a
+    # failed manual re-run. Block the skip if the newest non-skipped browser
+    # job of this head failed or if the API lookup fails.
+    - name: Check whether this head failed a recent browser run
+      id: latest-browser
+      if: ${{ github.event_name == 'pull_request' && (steps.lookup-browser.outputs.cache-hit == 'true' || steps.lookup-live-start.outputs.cache-hit == 'true') }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        JOB: Browser tests and live start (${{ github.event.pull_request.head.sha }})
+      shell: bash
+      run: bash scripts/ci/browser-skip-blocked.sh
+
+    # A run on `main` or of the merge queue cannot restore a cache that a pull
+    # request saved, but the API lists the caches of each branch. Every key
+    # includes the workflow file, so only a run of the same workflow can make a
+    # marker for these files.
+    - name: Look for markers of a passed pull request
+      id: lookup-main
+      if: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        APP_KEY: ${{ inputs.app-key }}
+        SCRIPTS_KEY: ${{ inputs.scripts-key }}
+        BROWSER_KEY: ${{ inputs.browser-key }}
+        LIVE_START_KEY: ${{ inputs.live-start-key }}
+        DISTRIBUTIONS_KEY: ${{ inputs.distributions-key }}
+      shell: bash
+      run: bash scripts/ci/main-markers.sh

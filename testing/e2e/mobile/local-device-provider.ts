@@ -11,6 +11,9 @@
  * so the provider forwards the E2E namespace's web and API ports
  * (`E2E_NAMESPACE`).
  *
+ * A helper app of a newer agent-device on the emulator is replaced by the
+ * project's version (see scripts/android-helpers.mjs).
+ *
  * Several runs at once (iOS shards, iOS next to Android): every run names its
  * agent-device session after the target (`e2e-ios-0`), so two runs on one
  * daemon would share a session. With `E2E_MOBILE_AGENT_DEVICE_STATE_ROOT`
@@ -22,6 +25,7 @@ import type { DeviceLease, DeviceProvider } from "@e2e-dev/mobile";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { replaceNewerHelpers } from "./scripts/android-helpers.mjs";
 
 interface LocalLease extends DeviceLease {
   bootedByProvider: boolean;
@@ -143,6 +147,11 @@ const provider: DeviceProvider = {
         "Set E2E_MOBILE_DEVICE_ID to the emulator serial (adb devices).",
       );
     }
+    replaceNewerHelpers({
+      serial: wanted,
+      projectRoot: request.projectRoot,
+      log: request.log,
+    });
     const namespace = request.env.E2E_NAMESPACE?.trim();
     const ports = namespace
       ? namespacePorts(request.projectRoot, namespace)

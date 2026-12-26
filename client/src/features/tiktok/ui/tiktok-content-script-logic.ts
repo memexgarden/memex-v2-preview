@@ -210,7 +210,9 @@ export class TikTokContentScriptLogic extends Logic<
           },
         });
         // A slow onboarding update must not hold back the next save.
-        yield* Effect.forkDetach(this.trackOnboardingSaveEffect(videoUrl));
+        yield* Effect.forkDetach(
+          trackTikTokOnboardingSaveEffect({ videoUrl, deps: this.deps }),
+        );
       }).pipe(
         Effect.catch((error) => {
           // The next account does not see a failure of this one.
@@ -394,7 +396,7 @@ export class TikTokContentScriptLogic extends Logic<
             processingRequestId: receipt.processingRequestId,
           },
         });
-        yield* this.trackOnboardingSaveEffect(videoUrl);
+        yield* trackTikTokOnboardingSaveEffect({ videoUrl, deps: this.deps });
       }).pipe(
         Effect.catch((error) => {
           this.uiEvents?.emitDetached({
@@ -479,33 +481,6 @@ export class TikTokContentScriptLogic extends Logic<
       : null;
   }
 
-  private trackOnboardingSaveEffect(videoUrl: string): Effect.Effect<void> {
-    const { bgModules } = this.deps;
-    return Effect.tryPromise({
-      try: () =>
-        bgModules.onboarding.trackAction({
-          action: "save-page",
-          url: videoUrl,
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.asVoid,
-      Effect.catch((error) =>
-        Effect.sync(() =>
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed onboarding save write even after the content script stops.
-          bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "tiktok-onboarding-save",
-              errorClass: "yellow",
-            },
-          }),
-        ),
-      ),
-    );
-  }
-
   private reportSaveFailureEffect(
     error: unknown,
     source: string,
@@ -581,4 +556,38 @@ export class TikTokContentScriptLogic extends Logic<
     }
     label.textContent = DEFAULT_BUTTON_LABEL;
   }
+}
+
+/** The onboarding write and its failure report finish also after the script stops. */
+function trackTikTokOnboardingSaveEffect({
+  videoUrl,
+  deps,
+}: {
+  videoUrl: string;
+  deps: Pick<ContentScriptServicesDeps, "bgModules">;
+}): Effect.Effect<void> {
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: () =>
+        deps.bgModules.onboarding.trackAction({
+          action: "save-page",
+          url: videoUrl,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "tiktok-onboarding-save",
+              errorClass: "yellow",
+            },
+          }),
+        ),
+      ),
+    ),
+  );
 }

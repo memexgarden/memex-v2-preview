@@ -66,7 +66,9 @@ require_command pnpm
 
 if [[ "${1:-}" == --worktree ]]; then
     # Keep hosted database, service, and launcher overrides out of the preview.
+    # memex-preview runs the frozen install in this clean environment.
     exec env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" TMPDIR="${TMPDIR:-/tmp}" \
+        pnpm_config_prefer_offline=true \
         LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-dumb}" \
         ${MEMEX_DEV_KEEP_AFTER_SESSION:+MEMEX_DEV_KEEP_AFTER_SESSION="$MEMEX_DEV_KEEP_AFTER_SESSION"} \
         ${MEMEX_IDLE_SLEEP_MINUTES:+MEMEX_IDLE_SLEEP_MINUTES="$MEMEX_IDLE_SLEEP_MINUTES"} \
@@ -75,7 +77,7 @@ if [[ "${1:-}" == --worktree ]]; then
 fi
 
 log 'Installing monorepo dependencies.'
-pnpm install
+pnpm install --prefer-offline
 
 log 'Starting the local backend.'
 node server/launcher/cli.mjs up

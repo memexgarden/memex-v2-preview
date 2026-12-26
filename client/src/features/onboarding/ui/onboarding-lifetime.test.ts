@@ -113,6 +113,47 @@ it("stores a submitted substep after the plugin closes", async () => {
   expect(tracked).toHaveLength(1);
 }, 30000);
 
+it("skips a queued substep when the account changes", async () => {
+  const { logic, holdNext, storage, globalLogic, secondUser, tracked } =
+    await setupTest();
+  await logic.refreshForCurrentPage();
+  storage.user.clearUserCache();
+  const gate = holdNext("user_profiles");
+  const saving = logic.completeSubsteps(["search-terms"]);
+  await gate.reached;
+  const queued = logic.completeSubsteps(["search-terms"]);
+  globalLogic.acceptAuthenticatedUser(secondUser);
+  gate.release();
+
+  await expect(saving).resolves.toMatchObject({
+    progress: { "search-terms": expect.any(String) },
+  });
+  await expect(queued).resolves.toBeNull();
+  expect(tracked).toHaveLength(1);
+}, 30000);
+
+it("reports a failed substep once after the plugin closes", async () => {
+  const { logic, holdNext, storage, tracked, modules } = await setupTest();
+  const reports: unknown[] = [];
+  modules.errorHandling.events.listen((event) => void reports.push(event));
+  await logic.refreshForCurrentPage();
+  storage.user.clearUserCache();
+  const gate = holdNext("user_profiles");
+  const save = logic.completeSubsteps(["search-terms"]);
+  await gate.reached;
+  await logic.cleanup();
+  gate.fail(new Error("offline"));
+
+  await expect(save).resolves.toBeNull();
+  expect(tracked).toHaveLength(1);
+  expect(reports).toMatchObject([
+    {
+      type: "captureError",
+      options: { context: "Failed to complete onboarding substeps" },
+    },
+  ]);
+}, 30000);
+
 it("stores a resume for its original account without navigating a restarted overlay", async () => {
   const { modules, globalLogic, logger, sql, first, stored, holdNext } =
     await setupTest();

@@ -164,18 +164,10 @@ export class NotebookSyncButtonLogic extends Logic<
         bgModules,
         bridgeService,
         marketplaceDomain,
+        errorContext: "kindle-import:notebook-sync",
       }).pipe(
-        Effect.tapError((error) =>
+        Effect.tapError(() =>
           Effect.sync(() => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed Kindle sync even after the content script stops.
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "kindle-import:notebook-sync",
-                errorClass: "yellow",
-              },
-            });
             if (!signal.aborted) this.setState({ syncStatus: "error" });
           }),
         ),

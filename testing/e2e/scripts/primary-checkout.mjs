@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 export const programCachePath = ".cache/native-backend/programs";
@@ -12,6 +12,17 @@ export function primaryCheckout(repoRoot) {
   })
     .split("\0")[0]
     .slice("worktree ".length);
+}
+
+export function primaryCheckoutBuildCache(repoRoot) {
+  try {
+    const primary = primaryCheckout(repoRoot);
+    if (realpathSync(primary) === realpathSync(repoRoot)) return null;
+    return path.join(primary, ".cache/e2e/_build");
+  } catch {
+    // A checkout without worktree metadata can still build locally.
+    return null;
+  }
 }
 
 /**

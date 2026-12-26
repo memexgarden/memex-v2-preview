@@ -160,7 +160,9 @@ your existing Codex home with `--ignore-user-config` to avoid copying refresh
 credentials. In CI and locally, Codex runs without subagents and without the
 apps and plugins of the account, because these load MCP servers that
 `--ignore-user-config` does not remove. Installed versions and global
-instructions can differ. Findings,
+instructions can differ. Codex 0.179.0 runs the configured model, but 0.163.0
+refuses it, so update an old version when the review reports that the model is
+not supported. Findings,
 notes, fixes and approvals print locally without GitHub posts. CI still gates
 merging.
 

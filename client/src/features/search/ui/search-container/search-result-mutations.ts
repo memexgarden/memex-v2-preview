@@ -162,24 +162,22 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
   ): Effect.Effect<A | undefined> => {
     const { globalLogic } = ctx.deps;
     const userId = globalLogic.state.user?.id;
+    const reportFailure = (error: unknown) => {
+      if (
+        globalLogic.state.user?.id === userId &&
+        !(error instanceof SaveInsufficientCreditsError)
+      ) {
+        globalLogic.events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: `Could not save content: ${normalizeErrorMessage(error, "Unknown error")}`,
+        });
+        onShown?.(error);
+      }
+      return undefined;
+    };
     return save.pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          if (
-            globalLogic.state.user?.id === userId &&
-            !(error instanceof SaveInsufficientCreditsError)
-          ) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a submitted save failure to the same account after the search closes.
-            globalLogic.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: `Could not save content: ${normalizeErrorMessage(error, "Unknown error")}`,
-            });
-            onShown?.(error);
-          }
-          return undefined;
-        }),
-      ),
+      Effect.catch((error) => Effect.sync(() => reportFailure(error))),
       Effect.uninterruptible,
     );
   };
@@ -190,27 +188,26 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
   ): Effect.Effect<ContentEntity | undefined> => {
     const { globalLogic, bgModules } = ctx.deps;
     const userId = globalLogic.state.user?.id;
+    const applySave = (savedEntity: ContentEntity) => {
+      if (globalLogic.state.user?.id === userId) {
+        globalLogic.addContentEntitiesToCache([savedEntity]);
+        ctx.setState({
+          filteredResults: ctx
+            .merges()
+            .mergeUpdatedEntityIntoResults(savedEntity),
+        });
+      }
+      return savedEntity;
+    };
     return showSaveFailure(
-      Effect.gen(function* () {
-        const savedEntity = yield* Effect.tryPromise({
-          try: () =>
-            bgModules.pageInteractions.saveContentEntityToUserLibrary({
-              contentId,
-              expectedUserId: userId,
-            }),
-          catch: (error) => error,
-        }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
-        if (globalLogic.state.user?.id === userId) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: update the global entity cache after the submitted library save succeeds for the same account.
-          globalLogic.addContentEntitiesToCache([savedEntity]);
-          ctx.setState({
-            filteredResults: ctx
-              .merges()
-              .mergeUpdatedEntityIntoResults(savedEntity),
-          });
-        }
-        return savedEntity;
-      }),
+      Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.saveContentEntityToUserLibrary({
+            contentId,
+            expectedUserId: userId,
+          }),
+        catch: (error) => error,
+      }).pipe(Effect.map((entity) => applySave({ ...entity, unsaved: false }))),
     );
   };
 

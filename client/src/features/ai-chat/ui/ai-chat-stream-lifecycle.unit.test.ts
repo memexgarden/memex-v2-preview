@@ -476,6 +476,18 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     expect(test.ctx.logic.state.isStreaming).toBe(true);
   });
 
+  it("clears the view immediately and cancels the active run once", async () => {
+    const ctx = await setupChatTest();
+    const send = ctx.sendSteveJobsPrompt(1);
+    const stream = await ctx.streams.next();
+
+    const stop = ctx.logic.stopStream();
+    expect(ctx.logic.state.isStreaming).toBe(false);
+    expect(stream.signal?.aborted).toBe(true);
+    await Promise.all([stop, send]);
+    expect(ctx.cancelledExecutionIds).toEqual([stream.executionId]);
+  });
+
   it("shows a stopped reply when the server ends it before it answers the stop", async () => {
     const answer = Promise.withResolvers<void>();
     const ctx = await setupChatTest({ cancelExecution: () => answer.promise });
@@ -500,6 +512,8 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     expect(
       ctx.logic.state.messages.flatMap((m) => (m.error ? [m.error] : [])),
     ).toEqual(["Response stopped"]);
+
+    expect(ctx.cancelledExecutionIds).toEqual([stream.executionId]);
 
     // The reply is gone, so a late refusal is not for the user.
     answer.reject(new Error("Provider cancel endpoint returned 409"));
