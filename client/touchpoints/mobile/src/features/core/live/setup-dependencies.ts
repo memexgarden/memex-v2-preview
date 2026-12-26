@@ -9,10 +9,11 @@ import { createNativeAuthSessionStorageScope } from "~/features/auth/storage/nat
 import {
   preloadMobileStorage,
   preloadMobileStorageSync,
+  setupMobileInstanceStorage,
   setupStorage,
 } from "~/features/core/live/setup-storage";
 import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
-import { createMobileInstanceSelection } from "~/features/core/live/mobile-instance-selection";
+import { createMobileInstanceSelection } from "~/features/self-hosting/utils/mobile-instance-selection";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
 const {
@@ -20,6 +21,7 @@ const {
   resolveMobileInstance,
   selectMobileInstance,
 } = createMobileInstanceSelection({
+  storage: setupMobileInstanceStorage(),
   createRuntime: createNativeRuntimeService,
   reloadApp: reloadAppAsync,
 });

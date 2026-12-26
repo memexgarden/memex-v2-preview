@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/types";
 import {
   afterEach,
@@ -9,30 +10,13 @@ import {
   vi,
 } from "vitest";
 import {
+  MobileInstanceStorage,
   SELECTED_MOBILE_ORIGIN_KEY,
-  readBootStorage,
-} from "~/features/core/live/boot-storage";
-import { storeSelectedMobileOrigin } from "~/features/core/live/backend-instance-storage";
-import { createMobileInstanceSelection } from "~/features/core/live/mobile-instance-selection";
+} from "~/features/self-hosting/storage/mobile-instance-storage";
+import { createMobileInstanceSelection } from "~/features/self-hosting/utils/mobile-instance-selection";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 import { setupTestServices } from "../tests/test-services";
 import { InstanceRecoveryLogic } from "./instance-recovery-logic";
-
-const device = vi.hoisted(() => ({ stored: new Map<string, string>() }));
-
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: {
-    getItem: async (key: string) => device.stored.get(key) ?? null,
-    multiGet: async (keys: string[]) =>
-      keys.map((key) => [key, device.stored.get(key) ?? null]),
-    setItem: async (key: string, value: string) => {
-      device.stored.set(key, value);
-    },
-    removeItem: async (key: string) => {
-      device.stored.delete(key);
-    },
-  },
-}));
 
 const TEAM_ORIGIN = "https://team.example";
 const TEAM_SERVER: MemexInstanceDiscovery = {
@@ -67,8 +51,7 @@ const TEAM_SERVER: MemexInstanceDiscovery = {
 };
 
 /** The server that the app uses at its next start. */
-const nextStart = async () =>
-  (await readBootStorage()).values.get(SELECTED_MOBILE_ORIGIN_KEY) ?? null;
+const nextStart = () => AsyncStorage.getItem(SELECTED_MOBILE_ORIGIN_KEY);
 
 const serverAnswers = () =>
   vi.stubGlobal("fetch", async () => Response.json(TEAM_SERVER));
@@ -82,6 +65,10 @@ function setupTest() {
   const services = setupTestServices();
   const reloadApp = vi.fn<(reason: string) => Promise<void>>(async () => {});
   const { selectMobileInstance } = createMobileInstanceSelection({
+    storage: new MobileInstanceStorage({
+      asyncStorage: AsyncStorage,
+      getBootKeyStorage: () => AsyncStorage,
+    }),
     createRuntime: () => services.nativeRuntime,
     reloadApp,
   });
@@ -112,8 +99,8 @@ function setupTest() {
 }
 
 beforeEach(async () => {
-  device.stored.clear();
-  await storeSelectedMobileOrigin(TEAM_ORIGIN);
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem(SELECTED_MOBILE_ORIGIN_KEY, TEAM_ORIGIN);
 });
 
 afterEach(() => {

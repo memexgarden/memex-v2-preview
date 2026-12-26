@@ -7,11 +7,15 @@ import {
   readPreloadedShellTheme,
 } from "~/features/global-ui-state/storage/shell-theme-storage";
 import {
-  SELECTED_MOBILE_ORIGIN_KEY,
   type BootStorage,
+  getBootKeyStorage,
   readBootStorage,
   readBootStorageSync,
 } from "./boot-storage";
+import {
+  MobileInstanceStorage,
+  SELECTED_MOBILE_ORIGIN_KEY,
+} from "~/features/self-hosting/storage/mobile-instance-storage";
 import type { MobileStorageModules } from "../storage/types";
 
 export type { MobileStorageModules } from "../storage/types";
@@ -42,6 +46,13 @@ function toMobileStartupStorage({
     selectedOrigin: values.get(SELECTED_MOBILE_ORIGIN_KEY) ?? null,
     preloadedTheme: readPreloadedShellTheme(values),
   };
+}
+
+export function setupMobileInstanceStorage(): MobileInstanceStorage {
+  return new MobileInstanceStorage({
+    asyncStorage: AsyncStorage,
+    getBootKeyStorage,
+  });
 }
 
 export function setupStorage(

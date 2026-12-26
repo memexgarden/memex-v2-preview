@@ -4,23 +4,21 @@ import {
   type MemexInstanceDiscovery,
 } from "@app/common/features/self-hosting/types";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/utils/runtime-config";
-import type { NativeRuntimeService } from "~/features/welcome/services/native-runtime-service";
-import {
-  readMobileInstance,
-  rememberMobileInstance,
-  storeSelectedMobileOrigin,
-} from "~/features/core/live/backend-instance-storage";
+import type { NativeRuntimeServiceInterface } from "~/features/welcome/services/types";
+import type { MobileInstanceStorage } from "../storage/mobile-instance-storage";
 
 /** Resolves the server that the app uses, and switches the app to another one. */
 export function createMobileInstanceSelection<
   Runtime extends Pick<
-    NativeRuntimeService,
+    NativeRuntimeServiceInterface,
     "getNativeMobilePublicOrigin" | "shouldUseProductionBackend"
   >,
 >({
+  storage,
   createRuntime,
   reloadApp,
 }: {
+  storage: MobileInstanceStorage;
   createRuntime: (
     instance?: MemexInstanceDiscovery,
     webRuntimeConfig?: MemexWebRuntimeConfig,
@@ -49,12 +47,12 @@ export function createMobileInstanceSelection<
     if (usesBundledConfig)
       return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
 
-    let instance = useCache ? await readMobileInstance(origin) : null;
+    let instance = useCache ? await storage.readInstance(origin) : null;
     if (!instance) {
       const { discoverMemexInstance } =
         await import("@app/common/features/self-hosting/utils/discover-instance");
       instance = await discoverMemexInstance(origin);
-      await rememberMobileInstance(instance);
+      await storage.rememberInstance(instance);
     }
     const { createMemexWebRuntimeConfig } =
       await import("@app/common/features/self-hosting/utils/runtime-config");
@@ -72,7 +70,7 @@ export function createMobileInstanceSelection<
     publicOrigin: string | null,
   ): Promise<void> {
     const { instance } = await resolveMobileInstance(publicOrigin, false);
-    await storeSelectedMobileOrigin(instance.selectedOrigin);
+    await storage.storeSelectedOrigin(instance.selectedOrigin);
     // Recreate WebViews, background jobs, and auth clients together on the new instance.
     await reloadApp("Memex instance changed");
   }

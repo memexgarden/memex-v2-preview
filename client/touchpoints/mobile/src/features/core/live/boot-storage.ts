@@ -4,9 +4,9 @@ import {
   SHELL_COLOR_THEME_PREFERENCE_STORAGE_KEY,
   SHELL_COLOR_THEME_STORAGE_KEY,
 } from "~/features/global-ui-state/storage/shell-theme-storage";
+import { SELECTED_MOBILE_ORIGIN_KEY } from "~/features/self-hosting/storage/mobile-instance-storage";
 import type { MobileStorageModules } from "../storage/types";
 
-export const SELECTED_MOBILE_ORIGIN_KEY = "memex-mobile-selected-origin:v1";
 const MIGRATION_SENTINEL_KEY = "memex.bootKvMigrated.v1";
 const BOOT_KEYS = [
   SELECTED_MOBILE_ORIGIN_KEY,

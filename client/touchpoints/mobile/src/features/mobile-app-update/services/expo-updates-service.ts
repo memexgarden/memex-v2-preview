@@ -1,4 +1,4 @@
-import * as ExpoUpdates from "expo-updates";
+import type * as ExpoUpdates from "expo-updates";
 import type { ExpoUpdatesServiceInterface, ExpoUpdatesSnapshot } from "./types";
 
 export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
@@ -9,7 +9,16 @@ export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
 
   constructor(
     private readonly deps: {
-      updates: typeof ExpoUpdates;
+      updates: Pick<
+        typeof ExpoUpdates,
+        | "isEnabled"
+        | "isEmergencyLaunch"
+        | "latestContext"
+        | "addUpdatesStateChangeListener"
+        | "checkForUpdateAsync"
+        | "fetchUpdateAsync"
+        | "reloadAsync"
+      >;
       isDevelopment: boolean;
     },
   ) {}
