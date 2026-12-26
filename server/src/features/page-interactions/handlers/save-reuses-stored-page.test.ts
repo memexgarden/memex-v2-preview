@@ -1,5 +1,6 @@
 /** A save of a page that the person already has uses the stored copy. */
 import { describe, expect, it } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import {
   NOTE_TEXT,
   NO_CALLS,
@@ -15,7 +16,7 @@ describe("a note on a page that the person already has", () => {
   it.each(["online", "offline", "forbidden"] as const)(
     "does not get the page again while the site is %s",
     async (site) => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const first = await test.callsOf(() => test.savePage(user));
       expect(first.calls).toEqual([1, 0, 1]);
@@ -45,7 +46,7 @@ describe("a note on a page that the person already has", () => {
   it(
     "keeps the ID, the scope and the evidence of a personal copy",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const { entity } = await test.savePersonalPage(user);
       const before = await test.library(user);
@@ -78,7 +79,7 @@ describe("a note on a page that the person already has", () => {
   it(
     "stays on the copy that it names when the person has two",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const shared = await test.savePage(user);
       const personal = await test.savePersonalPage(user, OTHER_HTML);
@@ -100,7 +101,7 @@ describe("a note on a page that the person already has", () => {
 it(
   "does not use the personal copy of another person",
   async () => {
-    const test = await setupStoredPageSaves();
+    const test = await setupStoredPageSaves(await createTestBackend());
     const [owner, other] = [await test.newUser(), await test.newUser()];
     const personal = await test.savePersonalPage(owner);
 
@@ -121,7 +122,7 @@ describe("the page is retrieved again", () => {
   it(
     "when its stored text is lost",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const { entity } = await test.savePersonalPage(user);
       const before = await test.library(user);
@@ -138,7 +139,7 @@ describe("the page is retrieved again", () => {
   it(
     "when the stored copy has almost no text",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       test.web.html = SITE_HTML.replace(
         /<article>[\s\S]*<\/article>/,
@@ -158,7 +159,7 @@ describe("the page is retrieved again", () => {
   it(
     "when the person reads another text now",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       await test.savePage(user);
 
@@ -175,7 +176,7 @@ describe("the page is retrieved again", () => {
 it(
   "a linked article uses only a shared copy",
   async () => {
-    const test = await setupStoredPageSaves();
+    const test = await setupStoredPageSaves(await createTestBackend());
     const user = await test.newUser();
     const personal = await test.savePersonalPage(user);
 
@@ -203,7 +204,7 @@ it(
 it(
   "a self-hosted instance stores the text that the browser sends again",
   async () => {
-    const test = await setupStoredPageSaves();
+    const test = await setupStoredPageSaves(await createTestBackend());
     const user = await test.newUser();
     await test.savePageSelfHosted(user, PAGE_HTML);
     const [before] = await test.library(user);
@@ -225,7 +226,7 @@ describe("a second save of a page", () => {
   it(
     "uses the stored copy without a charge",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const { entity } = await test.savePage(user);
       const before = await Promise.all([
@@ -251,7 +252,7 @@ describe("a second save of a page", () => {
   it(
     "adds only a publish date that the stored copy does not have",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const { entity } = await test.savePage(user);
       const [before] = await test.library(user);
@@ -273,7 +274,7 @@ describe("a second save of a page", () => {
   it(
     "at the same time as the first one gives one page and one charge",
     async () => {
-      const test = await setupStoredPageSaves();
+      const test = await setupStoredPageSaves(await createTestBackend());
       const user = await test.newUser();
       const single = await test.newUser();
       await test.savePage(single);

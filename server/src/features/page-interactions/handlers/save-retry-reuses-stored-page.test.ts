@@ -1,7 +1,7 @@
 /** The app retries a failed save by the ID of its request. */
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { TestUser } from "../../core/tests/api";
+import { createTestBackend, type TestUser } from "../../core/tests/api";
 import {
   NO_CALLS,
   TIMEOUT_MS,
@@ -16,7 +16,7 @@ describe("the retry of a save that failed while the site did not answer", () => 
       user: TestUser,
     ) => unknown,
   ) => {
-    const test = await setupStoredPageSaves();
+    const test = await setupStoredPageSaves(await createTestBackend());
     const user = await test.newUser();
     test.web.site = "offline";
     await expect(fail(test, user)).rejects.toThrow("fetch failed");

@@ -329,7 +329,7 @@ async function findLatestLibraryContentRowByContentIds(
   const { data, error } = await db
     .from("user_content_entities")
     .select(
-      "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
+      "id, user_id, content_id, created_at, content_entities!user_content_entities_content_id_fkey!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
     )
     .in("content_id", params.contentIds)
     .eq("user_id", params.userId)
@@ -354,7 +354,7 @@ async function findLibraryContentRowByContentId(
   const { data, error } = await db
     .from("user_content_entities")
     .select(
-      "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
+      "id, user_id, content_id, created_at, content_entities!user_content_entities_content_id_fkey!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
     )
     .eq("content_id", params.contentId)
     .eq("user_id", params.userId)

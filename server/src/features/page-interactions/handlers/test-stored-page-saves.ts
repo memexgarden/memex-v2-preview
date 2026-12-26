@@ -15,7 +15,7 @@ import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-
 import { runFunctionHandler } from "../../core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
-import { createTestBackend, type TestUser } from "../../core/tests/api";
+import type { TestBackend, TestUser } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { WebFetchFailedError } from "../types";
 import {
@@ -52,8 +52,7 @@ type SavedEntity = {
   tag_ids?: string[];
 };
 
-export async function setupStoredPageSaves() {
-  const backend = await createTestBackend();
+export async function setupStoredPageSaves(backend: TestBackend) {
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
   // Each test has its own address, because public copies belong to everyone.
