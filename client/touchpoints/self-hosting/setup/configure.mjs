@@ -4,17 +4,11 @@
 // admin: the first person who opens /get-started claims the instance.
 //
 // Usage: node configure.mjs --env-path <path> --home <path> --install-root <path> [--url <origin>]
-import {
-  access,
-  chmod,
-  chown,
-  mkdir,
-  readFile,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, chown, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
+import { changeEnvFile } from "../../../../server/launcher/env-file.mjs";
 import { deriveInstanceCredentials } from "../../../../server/launcher/instance-credentials.mjs";
 import {
   buildObjectStorageEnvironment,
@@ -127,7 +121,7 @@ export function buildInstanceSecrets(currentEnvironment = {}) {
 // admin chose later (admin email, instance name, sign-up providers, storage,
 // SMTP) keep their current values on a re-run.
 /** A new instance starts on the Normal preset, which Admin settings then show. */
-async function writeDefaultPerformance(stateRoot) {
+async function loadDefaultPerformance() {
   const profiles = await loadPerformanceProfiles();
   const { settingValues, envVars } = validatePerformanceValues(
     Object.fromEntries(
@@ -135,18 +129,22 @@ async function writeDefaultPerformance(stateRoot) {
     ),
     profiles,
   );
+  return { version: profiles.version, settingValues, envVars };
+}
+
+async function writeDefaultPerformance(stateRoot, defaultPerformance) {
   const filename = path.join(stateRoot, "performance-settings.json");
   const settings = {
-    version: profiles.version,
+    version: defaultPerformance.version,
     preset: "normal",
-    values: settingValues,
+    values: defaultPerformance.settingValues,
     updatedAt: new Date().toISOString(),
     updatedBy: "setup",
   };
   await writeFile(filename, `${JSON.stringify(settings, null, 2)}\n`, {
     mode: 0o600,
   });
-  return { filename, envVars };
+  return filename;
 }
 
 export async function writeConfig(options) {
@@ -171,11 +169,6 @@ export async function writeConfig(options) {
     throw new Error("Installer host UID and GID are invalid");
   }
   await mkdir(path.dirname(envPath), { recursive: true, mode: 0o750 });
-  try {
-    await access(envPath);
-  } catch {
-    await writeFile(envPath, "", { mode: 0o600 });
-  }
   const stateDirectories = [
     stateRoot,
     path.join(stateRoot, "backups"),
@@ -196,154 +189,163 @@ export async function writeConfig(options) {
       throw error;
     },
   );
+  const defaultPerformance = await loadDefaultPerformance();
   const origin = new URL(publicOrigin);
-  const current = await readFile(envPath, "utf8");
-  const currentEnvironment = parseEnvFile(current);
-  const performance = currentEnvironment.JWT_SECRET
-    ? null
-    : await writeDefaultPerformance(stateRoot);
-  const credentials = deriveInstanceCredentials(
-    {
-      ...currentEnvironment,
-      ...(existingRecoveryKey
-        ? { MEMEX_BACKUP_PASSPHRASE: existingRecoveryKey }
-        : {}),
-    },
-    { generateRoot: true, includeDatabasePassword: true },
-  );
-  const recoveryKey = existingRecoveryKey || credentials.backupPassphrase;
-  await writeFile(recoveryKeyPath, `${recoveryKey}\n`, { mode: 0o600 });
-
-  const kept = (name, fallback) =>
-    Object.hasOwn(currentEnvironment, name)
-      ? currentEnvironment[name]
-      : fallback;
-  const keptAll = (values) =>
-    Object.fromEntries(
-      Object.entries(values).map(([name, value]) => [name, kept(name, value)]),
-    );
-  const storageMode = kept("MEMEX_STORAGE_MODE", "local");
-  const values = {
-    ...performance?.envVars,
-    MEMEX_LAUNCHER_MODE: "self-hosted",
-    MEMEX_LAUNCHER_HOME: launcherHome,
-    MEMEX_REPO_ROOT: installRoot,
-    MEMEX_PUBLIC_PROXY_SITE_ADDRESS: origin.origin,
-    ...credentials.instanceSecrets,
-    SITE_URL: publicOrigin,
-    MEMEX_PUBLIC_ORIGIN: publicOrigin,
-    MEMEX_AUTH_MODE: "serve",
-    BETTER_AUTH_SECRET: credentials.serviceSecrets.BETTER_AUTH_SECRET,
-    MEMEX_AUTH_DATABASE_PASSWORD:
-      credentials.serviceSecrets.MEMEX_AUTH_DATABASE_PASSWORD,
-    MEMEX_AUTH_GATEWAY_SECRET:
-      credentials.serviceSecrets.MEMEX_AUTH_GATEWAY_SECRET,
-    MEMEX_PUBLIC_API_URL: publicOrigin,
-    MEMEX_WEB_ROOT: currentEnvironment.MEMEX_WEB_ROOT || webRoot,
-    MEMEX_INSTANCE_ID: credentials.instanceId,
-    MEMEX_INSTANCE_NAME:
-      currentEnvironment.MEMEX_INSTANCE_NAME?.trim() || DEFAULT_INSTANCE_NAME,
-    MEMEX_ADMIN_EMAILS: kept("MEMEX_ADMIN_EMAILS", ""),
-    MEMEX_HOST_UID: String(uid),
-    MEMEX_HOST_GID: String(gid),
-    MEMEX_BUNDLE_DIR: installRoot,
-    MEMEX_STATE_ROOT: stateRoot,
-    MEMEX_SERVER_VERSION: release.serverVersion,
-    MEMEX_MIN_EXTENSION_VERSION: release.minExtensionVersion,
-    MEMEX_MAX_EXTENSION_VERSION: release.maxExtensionVersion,
-    MEMEX_RECOMMENDED_EXTENSION_VERSION: release.recommendedExtensionVersion,
-    MEMEX_SCHEMA_VERSION: release.schemaVersion,
-    MEMEX_COMPATIBILITY_RECORD_ID: `${release.serverVersion}:protocol-1`,
-    MEMEX_UPDATE_HELP_URL: `${publicOrigin}/dashboard?settings=admin`,
-    MEMEX_RELEASE_CHANNEL: kept("MEMEX_RELEASE_CHANNEL", "stable"),
-    MEMEX_RELEASE_MANIFEST_URL: release.releaseManifestUrl,
-    MEMEX_RELEASE_PUBLIC_KEY_FILE:
-      currentEnvironment.MEMEX_RELEASE_PUBLIC_KEY_FILE ||
-      path.join(installRoot, "secrets", "memex-release-public-key.pem"),
-    MEMEX_RELEASE_KEY_ID: release.releaseKeyId,
-    MEMEX_CADDY_SITE_ADDRESS: origin.origin,
-    MEMEX_HTTP_PORT: local
-      ? String(origin.port || 80)
-      : String(origin.protocol === "http:" ? origin.port || 80 : 80),
-    MEMEX_HTTPS_PORT: local ? "8443" : String(origin.port || 443),
-    MEMEX_EMAIL_AUTH_ENABLED: "true",
-    ...keptAll({
-      SMTP_ADMIN_EMAIL: "",
-      SMTP_HOST: "",
-      SMTP_PORT: "",
-      SMTP_USER: "",
-      SMTP_PASS: "",
-      SMTP_SENDER_NAME: "Memex",
-      MEMEX_AUTH_REDIRECT_URLS: "",
-    }),
-    PROVIDER_RUNTIME_CHATGPT_LOGIN_CLIENT_ID: "memex-chatgpt-self-hosted",
-    PROVIDER_RUNTIME_CHATGPT_LOGIN_CLIENT_SECRET:
-      credentials.serviceSecrets.PROVIDER_RUNTIME_CHATGPT_LOGIN_CLIENT_SECRET,
-    PROVIDER_RUNTIME_CLAUDE_LOGIN_CLIENT_ID: "memex-claude-self-hosted",
-    PROVIDER_RUNTIME_CLAUDE_LOGIN_CLIENT_SECRET:
-      credentials.serviceSecrets.PROVIDER_RUNTIME_CLAUDE_LOGIN_CLIENT_SECRET,
-    PROVIDER_RUNTIME_GROK_LOGIN_CLIENT_ID: "memex-grok-self-hosted",
-    PROVIDER_RUNTIME_GROK_LOGIN_CLIENT_SECRET:
-      credentials.serviceSecrets.PROVIDER_RUNTIME_GROK_LOGIN_CLIENT_SECRET,
-    // Social posts and videos come from memex.garden, paid by the account
-    // that the admin connects; a save before that offers the connection.
-    ...keptAll(buildFeatureEnvironment({ socialProviderMode: "memex" })),
-    OPENROUTER_KEY_ENCRYPTION_KEY:
-      credentials.serviceSecrets.OPENROUTER_KEY_ENCRYPTION_KEY,
-    AGENT_RUNTIME_INTERNAL_TOKEN:
-      credentials.serviceSecrets.AGENT_RUNTIME_INTERNAL_TOKEN,
-    PROVIDER_RUNTIME_INTERNAL_TOKEN:
-      credentials.serviceSecrets.PROVIDER_RUNTIME_INTERNAL_TOKEN,
-    PROVIDER_RUNTIME_ENCRYPTION_KEY:
-      credentials.serviceSecrets.PROVIDER_RUNTIME_ENCRYPTION_KEY,
-    MEDIA_TRANSCRIPTION_SERVICE_TOKEN:
-      credentials.serviceSecrets.MEDIA_TRANSCRIPTION_SERVICE_TOKEN,
-    BACKGROUND_WORKER_SERVICE_TOKEN:
-      credentials.serviceSecrets.BACKGROUND_WORKER_SERVICE_TOKEN,
-    ...buildQdrantEnvironment({
-      ...currentEnvironment,
-      JWT_SECRET: credentials.all.JWT_SECRET,
-    }),
-    AI_ACTION_SIGNING_KEY: credentials.serviceSecrets.AI_ACTION_SIGNING_KEY,
-    ...keptAll({
-      XAI_API_KEY: "",
-      MEMEX_MEDIA_TRANSCRIPTION_ENABLED: "false",
-      MEMEX_BACKUP_INTERVAL_HOURS: "24",
-      MEMEX_BACKUP_RETENTION_COUNT: "7",
-    }),
-    MEMEX_BACKUP_PASSPHRASE_FILE: recoveryKeyPath,
-    MEMEX_STORAGE_MODE: storageMode,
-    // An S3 setup saved in Settings stays as it is.
-    ...(storageMode === "s3"
-      ? {}
-      : buildObjectStorageEnvironment(
-          {
-            storageMode: "local",
-            s3Endpoint: "",
-            s3Bucket: "",
-            s3Region: "",
-            s3AccessKeyId: "",
-            s3SecretAccessKey: "",
-          },
-          {
-            ...currentEnvironment,
-            MEMEX_OBJECT_STORAGE_ACCESS_KEY_ID:
-              credentials.objectStorage.accessKeyId,
-            MEMEX_OBJECT_STORAGE_SECRET_ACCESS_KEY:
-              credentials.objectStorage.secretAccessKey,
-          },
-        )),
+  let recoveryKey = existingRecoveryKey;
+  let isNewInstance = false;
+  const log = (message) => {
+    process.stderr.write(`${message}\n`);
   };
-  await writeFile(envPath, updateEnvironment(current, values), {
-    mode: 0o600,
+  await changeEnvFile({ envPath, log }, (current) => {
+    const currentEnvironment = parseEnvFile(current);
+    isNewInstance = !currentEnvironment.JWT_SECRET;
+    const credentials = deriveInstanceCredentials(
+      {
+        ...currentEnvironment,
+        ...(existingRecoveryKey
+          ? { MEMEX_BACKUP_PASSPHRASE: existingRecoveryKey }
+          : {}),
+      },
+      { generateRoot: true, includeDatabasePassword: true },
+    );
+    recoveryKey = existingRecoveryKey || credentials.backupPassphrase;
+
+    const kept = (name, fallback) =>
+      Object.hasOwn(currentEnvironment, name)
+        ? currentEnvironment[name]
+        : fallback;
+    const keptAll = (values) =>
+      Object.fromEntries(
+        Object.entries(values).map(([name, value]) => [
+          name,
+          kept(name, value),
+        ]),
+      );
+    const storageMode = kept("MEMEX_STORAGE_MODE", "local");
+    const values = {
+      ...(isNewInstance ? defaultPerformance.envVars : {}),
+      MEMEX_LAUNCHER_MODE: "self-hosted",
+      MEMEX_LAUNCHER_HOME: launcherHome,
+      MEMEX_REPO_ROOT: installRoot,
+      MEMEX_PUBLIC_PROXY_SITE_ADDRESS: origin.origin,
+      ...credentials.instanceSecrets,
+      SITE_URL: publicOrigin,
+      MEMEX_PUBLIC_ORIGIN: publicOrigin,
+      MEMEX_AUTH_MODE: "serve",
+      BETTER_AUTH_SECRET: credentials.serviceSecrets.BETTER_AUTH_SECRET,
+      MEMEX_AUTH_DATABASE_PASSWORD:
+        credentials.serviceSecrets.MEMEX_AUTH_DATABASE_PASSWORD,
+      MEMEX_AUTH_GATEWAY_SECRET:
+        credentials.serviceSecrets.MEMEX_AUTH_GATEWAY_SECRET,
+      MEMEX_PUBLIC_API_URL: publicOrigin,
+      MEMEX_WEB_ROOT: currentEnvironment.MEMEX_WEB_ROOT || webRoot,
+      MEMEX_INSTANCE_ID: credentials.instanceId,
+      MEMEX_INSTANCE_NAME:
+        currentEnvironment.MEMEX_INSTANCE_NAME?.trim() || DEFAULT_INSTANCE_NAME,
+      MEMEX_ADMIN_EMAILS: kept("MEMEX_ADMIN_EMAILS", ""),
+      MEMEX_HOST_UID: String(uid),
+      MEMEX_HOST_GID: String(gid),
+      MEMEX_BUNDLE_DIR: installRoot,
+      MEMEX_STATE_ROOT: stateRoot,
+      MEMEX_SERVER_VERSION: release.serverVersion,
+      MEMEX_MIN_EXTENSION_VERSION: release.minExtensionVersion,
+      MEMEX_MAX_EXTENSION_VERSION: release.maxExtensionVersion,
+      MEMEX_RECOMMENDED_EXTENSION_VERSION: release.recommendedExtensionVersion,
+      MEMEX_SCHEMA_VERSION: release.schemaVersion,
+      MEMEX_COMPATIBILITY_RECORD_ID: `${release.serverVersion}:protocol-1`,
+      MEMEX_UPDATE_HELP_URL: `${publicOrigin}/dashboard?settings=admin`,
+      MEMEX_RELEASE_CHANNEL: kept("MEMEX_RELEASE_CHANNEL", "stable"),
+      MEMEX_RELEASE_MANIFEST_URL: release.releaseManifestUrl,
+      MEMEX_RELEASE_PUBLIC_KEY_FILE:
+        currentEnvironment.MEMEX_RELEASE_PUBLIC_KEY_FILE ||
+        path.join(installRoot, "secrets", "memex-release-public-key.pem"),
+      MEMEX_RELEASE_KEY_ID: release.releaseKeyId,
+      MEMEX_CADDY_SITE_ADDRESS: origin.origin,
+      MEMEX_HTTP_PORT: local
+        ? String(origin.port || 80)
+        : String(origin.protocol === "http:" ? origin.port || 80 : 80),
+      MEMEX_HTTPS_PORT: local ? "8443" : String(origin.port || 443),
+      MEMEX_EMAIL_AUTH_ENABLED: "true",
+      ...keptAll({
+        SMTP_ADMIN_EMAIL: "",
+        SMTP_HOST: "",
+        SMTP_PORT: "",
+        SMTP_USER: "",
+        SMTP_PASS: "",
+        SMTP_SENDER_NAME: "Memex",
+        MEMEX_AUTH_REDIRECT_URLS: "",
+      }),
+      PROVIDER_RUNTIME_CHATGPT_LOGIN_CLIENT_ID: "memex-chatgpt-self-hosted",
+      PROVIDER_RUNTIME_CHATGPT_LOGIN_CLIENT_SECRET:
+        credentials.serviceSecrets.PROVIDER_RUNTIME_CHATGPT_LOGIN_CLIENT_SECRET,
+      PROVIDER_RUNTIME_CLAUDE_LOGIN_CLIENT_ID: "memex-claude-self-hosted",
+      PROVIDER_RUNTIME_CLAUDE_LOGIN_CLIENT_SECRET:
+        credentials.serviceSecrets.PROVIDER_RUNTIME_CLAUDE_LOGIN_CLIENT_SECRET,
+      PROVIDER_RUNTIME_GROK_LOGIN_CLIENT_ID: "memex-grok-self-hosted",
+      PROVIDER_RUNTIME_GROK_LOGIN_CLIENT_SECRET:
+        credentials.serviceSecrets.PROVIDER_RUNTIME_GROK_LOGIN_CLIENT_SECRET,
+      // Social posts and videos come from memex.garden, paid by the account
+      // that the admin connects; a save before that offers the connection.
+      ...keptAll(buildFeatureEnvironment({ socialProviderMode: "memex" })),
+      OPENROUTER_KEY_ENCRYPTION_KEY:
+        credentials.serviceSecrets.OPENROUTER_KEY_ENCRYPTION_KEY,
+      AGENT_RUNTIME_INTERNAL_TOKEN:
+        credentials.serviceSecrets.AGENT_RUNTIME_INTERNAL_TOKEN,
+      PROVIDER_RUNTIME_INTERNAL_TOKEN:
+        credentials.serviceSecrets.PROVIDER_RUNTIME_INTERNAL_TOKEN,
+      PROVIDER_RUNTIME_ENCRYPTION_KEY:
+        credentials.serviceSecrets.PROVIDER_RUNTIME_ENCRYPTION_KEY,
+      MEDIA_TRANSCRIPTION_SERVICE_TOKEN:
+        credentials.serviceSecrets.MEDIA_TRANSCRIPTION_SERVICE_TOKEN,
+      BACKGROUND_WORKER_SERVICE_TOKEN:
+        credentials.serviceSecrets.BACKGROUND_WORKER_SERVICE_TOKEN,
+      ...buildQdrantEnvironment({
+        ...currentEnvironment,
+        JWT_SECRET: credentials.all.JWT_SECRET,
+      }),
+      AI_ACTION_SIGNING_KEY: credentials.serviceSecrets.AI_ACTION_SIGNING_KEY,
+      ...keptAll({
+        XAI_API_KEY: "",
+        MEMEX_MEDIA_TRANSCRIPTION_ENABLED: "false",
+        MEMEX_BACKUP_INTERVAL_HOURS: "24",
+        MEMEX_BACKUP_RETENTION_COUNT: "7",
+      }),
+      MEMEX_BACKUP_PASSPHRASE_FILE: recoveryKeyPath,
+      MEMEX_STORAGE_MODE: storageMode,
+      // An S3 setup saved in Settings stays as it is.
+      ...(storageMode === "s3"
+        ? {}
+        : buildObjectStorageEnvironment(
+            {
+              storageMode: "local",
+              s3Endpoint: "",
+              s3Bucket: "",
+              s3Region: "",
+              s3AccessKeyId: "",
+              s3SecretAccessKey: "",
+            },
+            {
+              ...currentEnvironment,
+              MEMEX_OBJECT_STORAGE_ACCESS_KEY_ID:
+                credentials.objectStorage.accessKeyId,
+              MEMEX_OBJECT_STORAGE_SECRET_ACCESS_KEY:
+                credentials.objectStorage.secretAccessKey,
+            },
+          )),
+    };
+    return updateEnvironment(current, values);
   });
+  const performanceFilename = isNewInstance
+    ? await writeDefaultPerformance(stateRoot, defaultPerformance)
+    : null;
+  await writeFile(recoveryKeyPath, `${recoveryKey}\n`, { mode: 0o600 });
   await chmod(envPath, 0o600);
   await Promise.all(
     [
       ...stateDirectories,
       envPath,
       recoveryKeyPath,
-      ...(performance ? [performance.filename] : []),
+      ...(performanceFilename ? [performanceFilename] : []),
     ].map((filePath) => chown(filePath, uid, gid)),
   );
   return { envPath, publicOrigin };
