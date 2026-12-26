@@ -58,12 +58,37 @@ export class ViewShareDialogPageObject {
     if (expanded !== "true") await this.viewsTreeItem.click();
   }
 
+  /** Opens the share dialog of a view from the sidebar views list. */
+  async openShareDialog(title: string): Promise<void> {
+    await this.viewsTreeItem.waitFor({ state: "visible" });
+    // The list remembers whether it was expanded and renders its rows
+    // shortly after the header; a click on an expanded list closes it.
+    const shown = await this.viewRow(title)
+      .waitFor({ state: "visible", timeout: 8_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!shown) await this.viewsTreeItem.click();
+    await this.#chooseShare(title);
+  }
+
   /**
-   * Shares a view from the sidebar views list. The header says whether the list
-   * is open, because its rows can render later than the header.
+   * Opens the share dialog of a view after a page load, when the views list is
+   * closed. The toggle of the list appears when the views have loaded. Before
+   * that, the list ignores a click.
    */
   async shareView(title: string): Promise<void> {
-    await this.showViews();
+    if (!(await this.viewRow(title).isVisible())) {
+      await this.viewsTreeItem.hover();
+      await this.#screen
+        .getByRole("button", { name: "Toggle Views", exact: true })
+        .click();
+    }
+    await this.#chooseShare(title);
+  }
+
+  async #chooseShare(title: string): Promise<void> {
     await this.viewRow(title).waitFor({ state: "visible" });
     // The row shows its actions button on hover; the list can re-render
     // right after it expands and hide it again, so hover and click again.
