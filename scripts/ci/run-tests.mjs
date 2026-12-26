@@ -218,7 +218,9 @@ async function runBackendTests(backendShard) {
     }
   };
   // These tests call only the API. The web app is most of the test build.
-  await withStack(useStack, { web: false });
+  // The workers take over the unfinished work of all users when they start, so
+  // a start during the tests would take the work of a test.
+  await withStack(useStack, { web: false, workers: true });
 }
 
 async function runAppTests(shard) {
