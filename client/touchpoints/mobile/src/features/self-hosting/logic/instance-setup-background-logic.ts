@@ -70,14 +70,14 @@ export class InstanceSetupBackgroundLogic<
       const { storage, service } = this.deps;
       const discover = service.discover(origin).pipe(
         Effect.tap((instance) =>
-          attempt((signal) => {
+          Effect.promise((signal) => {
             signal.throwIfAborted();
             return storage.rememberMobileInstance(instance);
           }),
         ),
       );
       const cached = useCache
-        ? yield* attempt(() => storage.readMobileInstance(origin))
+        ? yield* Effect.promise(() => storage.readMobileInstance(origin))
         : null;
       const instance = cached ?? (yield* discover);
       const configuredRuntime = yield* attempt(async (signal) => {
@@ -106,7 +106,7 @@ export class InstanceSetupBackgroundLogic<
         publicOrigin,
         false,
       );
-      yield* attempt(() =>
+      yield* Effect.promise(() =>
         this.deps.storage.storeSelectedMobileOrigin(instance.selectedOrigin),
       );
       // Recreate WebViews, background jobs and auth clients together on the new instance.
