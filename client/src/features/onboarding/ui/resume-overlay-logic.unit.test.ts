@@ -278,6 +278,7 @@ describe("ResumeOverlayLogic steps", () => {
     await context.logic.nextSearchSubstep(params);
     expect(context.completeSubsteps).toHaveBeenCalledWith({
       substepIds: ["search-modes"],
+      expectedUserId: USER_ID,
     });
     expect(context.logic.getSearchSubstepIndex(search)).toBe(2);
     expect(context.logic.getSearchSubstepIndex(search, 9)).toBe(2);

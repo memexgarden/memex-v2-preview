@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -33,6 +34,7 @@ export class MigrationStatusBannerLogic extends Logic<
 > {
   private pollInterval: number | null = null;
   private connected = false;
+  private dismissedRunId: string | null = null;
   private refreshRequest = new LatestRequest(this.signal);
 
   constructor(
@@ -124,7 +126,11 @@ export class MigrationStatusBannerLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       this.setState({ refreshState: "running", refreshError: null });
       const result = yield* Effect.tryPromise({
-        try: () => this.deps.auth.getSelfServeMigrationStatus(),
+        try: (readSignal) =>
+          withRpcSignal(
+            this.deps.auth,
+            readSignal,
+          ).getSelfServeMigrationStatus(),
         catch: (error) => error,
       });
       if (signal.aborted || !this.connected) {
@@ -136,8 +142,11 @@ export class MigrationStatusBannerLogic extends Logic<
             "status" in result
               ? (result.status as SelfServeMigrationStatus | null)
               : null;
-          const visible = status != null && status.dismissedAt == null;
-          if (!status || status.dismissedAt) {
+          const visible =
+            status != null &&
+            status.dismissedAt == null &&
+            status.runId !== this.dismissedRunId;
+          if (!visible) {
             clearV1MigrationStarted();
           } else {
             markV1MigrationStarted(status);
@@ -165,6 +174,17 @@ export class MigrationStatusBannerLogic extends Logic<
     );
   }
 
+  private applyDismissal(runId: string): void {
+    // A restarted banner can show the same run or a newer migration.
+    this.dismissedRunId = runId;
+    if (this.state.status?.runId !== runId) return;
+    clearV1MigrationStarted();
+    this.setState({ status: null });
+    if (!this.connected || this.signal.aborted) return;
+    this.currentInputs.onVisibilityChange(false);
+    this.stopPolling();
+  }
+
   dismiss = async (): Promise<void> => {
     if (
       this.state.status?.status !== "completed" ||
@@ -172,6 +192,7 @@ export class MigrationStatusBannerLogic extends Logic<
     ) {
       return;
     }
+    const { runId } = this.state.status;
     let failure: { error: unknown } | undefined;
     await this.executeTask("dismiss", () =>
       // Rule W: the user dismissed the banner, so the write finishes after unmount.
@@ -181,15 +202,7 @@ export class MigrationStatusBannerLogic extends Logic<
             try: () => this.deps.auth.dismissSelfServeMigration(),
             catch: (error) => error,
           });
-          this.refreshRequest.cancel();
-          clearV1MigrationStarted();
-          this.setState({ status: null });
-          // A cleanup already hid the banner and stopped the poll. After a
-          // restart, `this.signal` is new, so the banner still hides.
-          if (this.signal.aborted) return;
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: after a restart during dismiss, the live signal is active so the banner still hides.
-          this.currentInputs.onVisibilityChange(false);
-          this.stopPolling();
+          this.applyDismissal(runId);
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {

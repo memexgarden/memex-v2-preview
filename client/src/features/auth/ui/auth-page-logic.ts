@@ -489,37 +489,30 @@ export class AuthPageLogic extends Logic<
     }).pipe(Effect.uninterruptible);
   }
   private openSupportChat = async (anchor: Element): Promise<void> => {
-    let failure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await this.executeTask("supportChat", async () => {
-      try {
-        await this.currentInputs.uiCapabilities.supportChat.openSupportChat({
+    const { signal } = this;
+    let failure: { error: unknown } | undefined;
+    await this.executeTask("supportChat", () =>
+      request(() =>
+        this.currentInputs.uiCapabilities.supportChat.openSupportChat({
           getCurrentUser: () => this.deps.bgModules.auth.getCurrentUser(),
           anchor,
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic report: a failed support chat is reported also when the page has closed.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Failed to open help chat",
-            errorClass: "yellow",
-          },
-        });
-        if (!this.signal.aborted) {
-          toastManager.add({
-            type: "error",
-            title: "Could not open support chat",
-          });
-        }
-        failure = { error };
-        throw error;
-      }
-    });
+        }),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+            this.reportError(error, "Failed to open help chat");
+            if (!signal.aborted) {
+              toastManager.add({
+                type: "error",
+                title: "Could not open support chat",
+              });
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
     if (failure) throw failure.error;
   };
   private handleSuccess = (params?: AuthSuccessPayload): void => {

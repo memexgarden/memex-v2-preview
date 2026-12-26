@@ -94,8 +94,8 @@ function partPresent(entry) {
   return Boolean(entry) && existsSync(partDirectory(entry));
 }
 
-export function buildComplete(state) {
-  return partNames.every((name) => partPresent(state.parts[name]));
+export function buildComplete(state, names = partNames) {
+  return names.every((name) => partPresent(state.parts[name]));
 }
 
 export function buildIdOf(state) {
@@ -207,8 +207,15 @@ export async function pruneParts({ state, keepOld, root = partsRoot }) {
 // started after `requestedAt`, because callers that wait for the lock share the
 // build that ran before them), and those that are missing or built from other
 // inputs than `hashes`.
-export function staleParts({ state, hashes, force, requestedAt, present }) {
-  return partNames.filter((name) => {
+export function staleParts({
+  state,
+  hashes,
+  force,
+  requestedAt,
+  present,
+  names = partNames,
+}) {
+  return names.filter((name) => {
     const current = state.parts[name];
     if (force[name]) {
       return !(present[name] && current.startedAt >= requestedAt);
@@ -237,8 +244,12 @@ async function runStalePartBuilds({ parts, runPart, commitPart }) {
   if (firstFailure) throw firstFailure.reason;
 }
 
-// Builds the parts whose inputs changed (or that `force` names).
-export async function build({ force = {}, noOldParts = false } = {}) {
+// Builds the parts of `names` whose inputs changed (or that `force` names).
+export async function build({
+  force = {},
+  noOldParts = false,
+  names = partNames,
+} = {}) {
   const requestedAt = Date.now();
   return withBuildLock(async () => {
     await adoptLegacyBuild();
@@ -247,7 +258,7 @@ export async function build({ force = {}, noOldParts = false } = {}) {
     const hashes = {};
     const hashMs = {};
     await Promise.all(
-      partNames.map(async (name) => {
+      names.map(async (name) => {
         const hashStarted = Date.now();
         hashes[name] = await partInputHash(name);
         hashMs[name] = Date.now() - hashStarted;
@@ -259,11 +270,12 @@ export async function build({ force = {}, noOldParts = false } = {}) {
       force,
       requestedAt,
       present: Object.fromEntries(
-        partNames.map((name) => [name, partPresent(state.parts[name])]),
+        names.map((name) => [name, partPresent(state.parts[name])]),
       ),
+      names,
     });
     const initialParts = { ...state.parts };
-    for (const name of partNames) {
+    for (const name of names) {
       if (stale.includes(name)) continue;
       const current = initialParts[name];
       log(
@@ -316,6 +328,10 @@ export async function build({ force = {}, noOldParts = false } = {}) {
   });
 }
 
+/** The parts that a stack uses. Without the web app, it serves only its API. */
+export const usedParts = (flags) =>
+  partNames.filter((name) => name !== "web" || !flags["no-web"]);
+
 export function forcedParts(flags) {
   return {
     runtime: Boolean(flags.rebuild || flags.server),
@@ -345,15 +361,22 @@ async function swapDirectory(next, to) {
 // Copies the parts the namespace does not have yet (all with `force`). Web
 // files are read per request, so a new web part needs no restart. A new
 // runtime part restarts only the services that run it, and only if they run.
-export async function copyParts({ home, cacheDir, have, state, force }) {
-  const changed = partNames.filter(
+export async function copyParts({
+  home,
+  cacheDir,
+  have,
+  state,
+  force,
+  names = partNames,
+}) {
+  const changed = names.filter(
     (name) =>
       force ||
       have?.[name] !== state.parts[name].dir ||
       !existsSync(path.join(home, name)),
   );
   const parts = Object.fromEntries(
-    partNames.map((name) => [name, state.parts[name].dir]),
+    names.map((name) => [name, state.parts[name].dir]),
   );
   if (changed.length === 0) {
     log(`${path.relative(repoRoot, home)} already has ${buildIdOf(state)}`);

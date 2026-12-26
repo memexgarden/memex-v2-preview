@@ -121,7 +121,6 @@ function handleEmbedPdfReady(
       pendingAnnotationAppearancePatchesRef,
     });
   const showEmbedPdfNativeMenuBar = shouldShowEmbedPdfNativeMenuBar();
-  rendererLogic.rememberEmbedPdfRegistry(registry);
   embedPdfTextSelectionCleanupRef.current?.();
   embedPdfDocumentCleanupRef.current?.();
   if (embedPdfAnnotationIntegrationRef.current) {
@@ -375,7 +374,7 @@ function handleEmbedPdfReady(
     scroll,
     documentManager,
     onRendered: () =>
-      rendererLogic.scheduleDocumentRendered(onDocumentRendered),
+      rendererLogic.scheduleDocumentRendered(registry, onDocumentRendered),
   });
   cleanups.push(...documentRendered.cleanups);
   // The host hides what floats over the viewer while EmbedPDF shows a dialog.
@@ -508,8 +507,9 @@ export const PdfDocumentRenderer: FC<PdfDocumentRendererProps> = ({
     );
   }, [registryRef, pdfAnnotationEditorMode]);
 
-  const config: PDFViewerConfig | null = rendererState.pdfObjectUrl
-    ? createEmbedPdfViewerConfig(rendererState.pdfObjectUrl)
+  const url = rendererState.pdfObjectUrl;
+  const config: PDFViewerConfig | null = url
+    ? createEmbedPdfViewerConfig(url)
     : null;
 
   if (!config) {
@@ -545,7 +545,9 @@ export const PdfDocumentRenderer: FC<PdfDocumentRendererProps> = ({
           <PDFViewer
             config={config}
             style={{ height: "100%", width: "100%" }}
-            onReady={rendererLogic.handleEmbedPdfReady}
+            onReady={(registry) =>
+              rendererLogic.handleEmbedPdfReady(registry, url)
+            }
           />
         </div>
       }

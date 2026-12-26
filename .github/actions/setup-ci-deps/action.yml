@@ -5,6 +5,10 @@ inputs:
     description: Whether to install workspace dependencies with pnpm.
     required: false
     default: "true"
+  client-only:
+    description: Skip provider runtime CLIs for client tests and lint.
+    required: false
+    default: "false"
   save-cache:
     description: Whether to save updated pnpm caches on cache miss.
     required: false
@@ -25,8 +29,8 @@ runs:
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
     # pnpm v12 auto-installs missing node_modules on `pnpm run` unless disabled.
-    - name: Skip pnpm auto-install when install is disabled
-      if: ${{ inputs.install != 'true' }}
+    - name: Keep pnpm run from installing the full workspace
+      if: ${{ inputs.install != 'true' || inputs.client-only == 'true' }}
       shell: bash
       run: echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
 
@@ -34,7 +38,14 @@ runs:
       id: pnpm-paths
       if: ${{ inputs.install == 'true' }}
       shell: bash
+      env:
+        CLIENT_ONLY: ${{ inputs.client-only }}
       run: |
+        prefix=pnpm-store-v1
+        if [[ "$CLIENT_ONLY" == true ]]; then
+          prefix=pnpm-client-v1
+        fi
+        echo "prefix=$prefix-$RUNNER_OS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
         store_path="$(pnpm store path --silent | tail -n 1)"
         metadata_dir="${RUNNER_TEMP}/pnpm-metadata"
         mkdir -p "$metadata_dir"
@@ -47,9 +58,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm-paths.outputs.store-path }}
-        key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
-        restore-keys: |
-          pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-
+        key: ${{ steps.pnpm-paths.outputs.prefix }}${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+        restore-keys: ${{ steps.pnpm-paths.outputs.prefix }}
 
     # pnpm minimumReleaseAge verifies every package against registry metadata on cold
     # installs unless lockfile-verified.jsonl already certifies the lockfile hash.
@@ -67,11 +77,17 @@ runs:
       shell: bash
       env:
         SKIP_INSTALL_SIMPLE_GIT_HOOKS: "1"
-      run: pnpm install --frozen-lockfile
+        CLIENT_ONLY: ${{ inputs.client-only }}
+      run: |
+        if [[ "$CLIENT_ONLY" == true ]]; then
+          pnpm --filter '!memex-provider-runtime' install --frozen-lockfile
+        else
+          pnpm install --frozen-lockfile
+        fi
 
     - name: Check lockfile verification file
       id: pnpm-verified-file
-      if: ${{ inputs.install == 'true' && inputs.save-cache == 'true' && steps.pnpm-verified-cache.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.install == 'true' && inputs.save-cache == 'true' && inputs.client-only != 'true' && steps.pnpm-verified-cache.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
         if [ -f "${RUNNER_TEMP}/pnpm-metadata/lockfile-verified.jsonl" ]; then
@@ -79,7 +95,7 @@ runs:
         fi
 
     - name: Save pnpm lockfile verification cache
-      if: ${{ inputs.install == 'true' && inputs.save-cache == 'true' && steps.pnpm-verified-cache.outputs.cache-hit != 'true' && steps.pnpm-verified-file.outputs.exists == 'true' }}
+      if: ${{ inputs.install == 'true' && inputs.save-cache == 'true' && inputs.client-only != 'true' && steps.pnpm-verified-cache.outputs.cache-hit != 'true' && steps.pnpm-verified-file.outputs.exists == 'true' }}
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -93,4 +109,4 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm-paths.outputs.store-path }}
-        key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+        key: ${{ steps.pnpm-store-cache.outputs.cache-primary-key }}

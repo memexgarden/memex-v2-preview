@@ -162,6 +162,7 @@ describe("SettingsLogic X sync", () => {
     expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
       { action: "status" },
       expect.anything(),
+      { signal: expect.any(AbortSignal) },
     );
     await logic.connectXSync();
     expect(bgModules.auth.startXSyncConnect).toHaveBeenCalledWith({

@@ -120,6 +120,35 @@ function reinjectContentScriptEffect(
   );
 }
 
+/** The grant is a change of the user, so it finishes and logs after the page closes. */
+function grantPagePermissionEffect(params: {
+  onboarding: OptionsPageLogicDependencies["bgModules"]["onboarding"];
+  logger: LoggerServiceInterface;
+}): Effect.Effect<boolean> {
+  return Effect.gen(function* () {
+    // Chrome needs the click, so nothing can wait before this request.
+    const granted = yield* cacheRead(() =>
+      chrome.permissions.request({
+        origins: ["<all_urls>"],
+        permissions: ["scripting"],
+      }),
+    );
+    if (!granted) return false;
+
+    yield* cacheRead(() => params.onboarding.onAutoUpdatePermissionGranted());
+    yield* reinjectContentScriptEffect(params.logger);
+    return true;
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        params.logger.error("Failed to grant the page permission", { error });
+        return false;
+      }),
+    ),
+    Effect.uninterruptible,
+  );
+}
+
 export interface OptionsPageState {
   route: string;
   showPermissionPrompt: boolean;
@@ -227,32 +256,22 @@ export class OptionsPageLogic extends Logic<
   private requestPermissionAccess(): Promise<void> {
     const { bgModules, logger } = this.deps;
     const { signal } = this;
-    const showFailedAttempt = () =>
-      this.setState({ isPermissionProcessing: false, autoAttemptFailed: true });
     return runCacheRead(
-      Effect.gen(function* () {
-        // Chrome needs the click, so nothing can wait before this request.
-        const granted = yield* cacheRead(() =>
-          chrome.permissions.request({
-            origins: ["<all_urls>"],
-            permissions: ["scripting"],
-          }),
-        );
-        if (!granted) return showFailedAttempt();
-
-        yield* cacheRead(() =>
-          bgModules.onboarding.onAutoUpdatePermissionGranted(),
-        );
-        yield* reinjectContentScriptEffect(logger);
-        if (!signal.aborted) window.close();
+      grantPagePermissionEffect({
+        onboarding: bgModules.onboarding,
+        logger,
       }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed permission grant even after the options page closes.
-            logger.error("Failed to grant the page permission", { error });
-            showFailedAttempt();
-          }),
-        ),
+        Effect.map((granted) => {
+          if (signal.aborted) return;
+          if (!granted) {
+            this.setState({
+              isPermissionProcessing: false,
+              autoAttemptFailed: true,
+            });
+            return;
+          }
+          window.close();
+        }),
       ),
     );
   }

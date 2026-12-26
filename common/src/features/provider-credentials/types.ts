@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type EncryptedProviderCredential = {
   ciphertext: string;
   iv: string;
@@ -23,7 +25,7 @@ export interface ProviderCredentialCryptoServiceInterface {
 }
 
 export interface ProviderCredentialStorageInterface {
-  getCredential(userId: string): Promise<StoredProviderCredential | null>;
+  getCredential(userId: string): Effect.Effect<StoredProviderCredential | null>;
   saveCredential(params: {
     userId: string;
     encrypted: EncryptedProviderCredential;

@@ -140,14 +140,9 @@ function saveOpenRouterKey(
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed key save is reported also when the page has closed.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "agent-chat-openrouter-key-save-failed",
-            errorClass: "yellow",
-          },
+        reportChatError(ctx, error, {
+          context: "agent-chat-openrouter-key-save-failed",
+          errorClass: "yellow",
         });
         if (accountChanged()) return;
         ctx.setState({
@@ -414,14 +409,9 @@ function refreshProviderModels(
     // The picker shows the failure; this only reports it.
     Effect.catch((error) =>
       Effect.sync(() =>
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the refresh saves the models to the settings, so its failure is reported also when the page has closed.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "agent-chat-refresh-provider-models",
-            errorClass: "yellow",
-          },
+        reportChatError(ctx, error, {
+          context: "agent-chat-refresh-provider-models",
+          errorClass: "yellow",
         }),
       ),
     ),

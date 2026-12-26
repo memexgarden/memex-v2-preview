@@ -413,6 +413,7 @@ export type FunctionHandlerDeps = {
     input: Record<string, unknown>,
     options?: {
       userId?: string | null;
+      backgroundTaskTracker?: BackgroundFunctionTaskTracker;
       /** Releases a nested read. Accepted writes and workers ignore it. */
       signal?: AbortSignal;
     },

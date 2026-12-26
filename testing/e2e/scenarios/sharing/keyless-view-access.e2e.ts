@@ -39,7 +39,7 @@ describe("open a view without a key", () => {
       const appShell = new AppShellPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.dialogHeading(VIEW_TITLE)).toBeVisible();
       await expect(sharing.keylessSwitch).not.toBeChecked();
 
@@ -52,7 +52,7 @@ describe("open a view without a key", () => {
       await browser.reload();
       await expect(appShell.accountMenuButton).toBeEnabled();
       await expect(appShell.accountMenuButton).toBeEnabled();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.keylessSwitch).toBeChecked();
 
       await sharing.keylessSwitch.click();
@@ -64,7 +64,7 @@ describe("open a view without a key", () => {
       await browser.reload();
       await expect(appShell.accountMenuButton).toBeEnabled();
       await expect(appShell.accountMenuButton).toBeEnabled();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await expect(sharing.keylessSwitch).not.toBeChecked();
     } finally {
       await deleteView(owner, view.id);
@@ -87,7 +87,7 @@ describe("open a view without a key", () => {
       const library = new LibraryPageObject(app, screen);
       const sharing = new ViewShareDialogPageObject(app, screen);
       await library.goto();
-      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.shareView(VIEW_TITLE);
       await sharing.keylessSwitch.click();
       await expect(sharing.keylessSwitch).toBeChecked();
 

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import {
   invokeIndexContentAndEnsureSuccess,
   triggerAutoTagContentBestEffort,
@@ -29,6 +31,7 @@ export function scheduleIndexContentInvocation(params: {
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
+  hasSummaryInEnrichment?: boolean;
 }): ReturnType<typeof triggerIndexContentBestEffort> {
   const invocationPromise = triggerIndexContentBestEffort(
     params.deps,
@@ -38,6 +41,7 @@ export function scheduleIndexContentInvocation(params: {
       user_id: params.deps.userId ?? undefined,
       processing_request_id: params.processingRequestId,
       wait_for_indexing_fanout: false,
+      summary_in_enrichment: params.hasSummaryInEnrichment,
     },
     `enrich-content:${params.contentType}:index-content`,
   );
@@ -82,21 +86,25 @@ export function scheduleAutoTagContentInvocation(params: {
   void invocationPromise;
 }
 
-export async function invokeIndexContentFunction(params: {
+export function invokeIndexContentFunction(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
-}): Promise<void> {
+  hasSummaryInEnrichment?: boolean;
+}): Effect.Effect<void, unknown> {
   const payload = {
     entity_id: params.entityId,
     type: params.contentType,
     user_id: params.deps.userId ?? undefined,
     processing_request_id: params.processingRequestId,
     wait_for_indexing_fanout: false,
+    summary_in_enrichment: params.hasSummaryInEnrichment,
   };
 
-  await invokeIndexContentAndEnsureSuccess(params.deps, payload);
+  return attempt(() =>
+    invokeIndexContentAndEnsureSuccess(params.deps, payload),
+  ).pipe(Effect.asVoid);
 }
 
 export function scheduleEnrichmentPromise(params: {
@@ -121,21 +129,12 @@ export function scheduleEnrichmentPromise(params: {
     requestId: params.payload.processingRequestId,
     promise: params.promise,
   });
-  const waitUntil = getEdgeRuntimeWaitUntil();
-  if (waitUntil) {
-    waitUntil(promise);
-    return;
-  }
-
-  if (params.deps.backgroundTaskTracker) {
-    params.deps.backgroundTaskTracker.track({
-      functionName: "enrich-content",
-      promise,
-      contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
-      payload: params.payload,
-    });
-    return;
-  }
-
-  void promise;
+  // The process waits for shutdown and recovery waits for this stage.
+  getEdgeRuntimeWaitUntil()?.(promise);
+  params.deps.backgroundTaskTracker?.track({
+    functionName: "enrich-content",
+    promise,
+    contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
+    payload: params.payload,
+  });
 }

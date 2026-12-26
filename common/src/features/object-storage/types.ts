@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type ObjectStorageTransform = {
   width?: number;
   height?: number;
@@ -29,6 +31,11 @@ export interface ObjectStorageServiceInterface {
     path: string;
     transform?: ObjectStorageTransform;
   }): Promise<ObjectStorageResult<Blob>>;
+  downloadEffect(params: {
+    bucket: string;
+    path: string;
+    transform?: ObjectStorageTransform;
+  }): Effect.Effect<ObjectStorageResult<Blob>, unknown>;
   remove(params: {
     bucket: string;
     paths: string[];
@@ -43,6 +50,11 @@ export interface ObjectStorageServiceInterface {
     path: string;
     expiresIn: number;
   }): Promise<ObjectStorageResult<{ signedUrl: string }>>;
+  createSignedUrlEffect(params: {
+    bucket: string;
+    path: string;
+    expiresIn: number;
+  }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown>;
   createSignedUploadUrl(params: {
     bucket: string;
     path: string;
@@ -58,6 +70,24 @@ export interface ObjectStorageServiceInterface {
   listBuckets(): Promise<
     ObjectStorageResult<Array<{ id: string; name: string; public: boolean }>>
   >;
+}
+
+type StorageOperation<K extends keyof ObjectStorageServiceInterface> = (
+  ...args: Parameters<ObjectStorageServiceInterface[K]>
+) => Effect.Effect<
+  Awaited<ReturnType<ObjectStorageServiceInterface[K]>>,
+  unknown
+>;
+
+export interface ObjectStorageEffectsServiceInterface {
+  upload: StorageOperation<"upload">;
+  download: ObjectStorageServiceInterface["downloadEffect"];
+  remove: StorageOperation<"remove">;
+  move: StorageOperation<"move">;
+  createSignedUrl: ObjectStorageServiceInterface["createSignedUrlEffect"];
+  createSignedUploadUrl: StorageOperation<"createSignedUploadUrl">;
+  getPublicUrl: ObjectStorageServiceInterface["getPublicUrl"];
+  listBuckets: StorageOperation<"listBuckets">;
 }
 
 export class ObjectStorageError extends Error {

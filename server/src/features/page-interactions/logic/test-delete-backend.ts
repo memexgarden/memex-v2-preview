@@ -222,6 +222,19 @@ export async function addNoteWithSharedHighlights() {
     user: owner,
     references: [ownersHighlight],
   });
+  // The second account can reference only the highlight shared with it.
+  await backend.db.query(
+    `with resource as (
+       insert into public.shared_resources
+         (owner_user_id, resource_type, resource_id, access_mode)
+       values ($1, 'library_entry', $2, 'granted')
+       returning id
+     )
+     insert into public.shared_resource_grants
+       (shared_resource_id, grantee_user_id, role)
+     select id, $3, 'viewer' from resource`,
+    [owner.id, readersHighlight, reader.id],
+  );
   const readersNote = await addNote({
     user: reader,
     references: [readersHighlight],

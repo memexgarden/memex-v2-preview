@@ -9,6 +9,7 @@ import { saveContentEntity } from "../../page-interactions/logic/save-content-en
 import { createTestBackend } from "../tests/api";
 import { createStopPoint } from "../tests/stop-point";
 import { hoursAgo, setUpOldRequests } from "../tests/test-old-requests";
+import { withShortWaits } from "../tests/with-sleeps";
 import { createContentProcessingRecoveryLogic } from "./create-content-processing-recovery";
 
 const message =
@@ -60,11 +61,15 @@ async function setUp() {
     storage,
     recover: () =>
       Effect.runPromise(
-        createContentProcessingRecoveryLogic({
-          ...deps,
-          storage,
-          isServiceRequest: true,
-        }).recover(),
+        // The recovery waits until a request is 10 seconds old, so that its
+        // save can mark it as live. These saves have done that, or never will.
+        withShortWaits(
+          createContentProcessingRecoveryLogic({
+            ...deps,
+            storage,
+            isServiceRequest: true,
+          }).recover(),
+        ),
       ),
     async listFailureNotes() {
       const { rows } = await backend.db.query(

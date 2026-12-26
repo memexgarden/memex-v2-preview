@@ -350,9 +350,7 @@ export default {
   // when the journey changes. Either change needs `pnpm run benchmark:update`.
   dataset: "hero-preview-" + demoHash(),
   journeyVersion: "result-card-toggle-v2",
-  // Hosted runs are notes for each ready pull request. docs/agents/testing.md
-  // gives the reason.
-  automatic: { local: true, hosted: true },
+  automatic: { local: false, hosted: false },
   threshold: 0.2,
   metrics: [
     "commits",

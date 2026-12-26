@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { attempt, attemptSync } from "../../core/utils/attempt";
 import type {
   IndexContentPayload,
@@ -17,6 +17,9 @@ import {
   areContentEmbeddingsDisabled,
   logContentEmbeddingsDisabledOnce,
 } from "../indexing/shared/embeddings";
+
+/** The search passages of these types never contain the summary. */
+const PAGE_TYPES = new Set(["web", "substack", "chatgpt", "claude"]);
 
 async function loadHandler(type: string): Promise<IndexingHandler | null> {
   switch (type) {
@@ -141,6 +144,25 @@ function refuseEmbeddingsAfterStop(
 }
 
 /**
+ * The passages do not wait for the summary. The run does, because the tagging
+ * after a resumed run reads it. A failure of one does not stop the other.
+ */
+function runBesideSummary<A>(
+  work: Effect.Effect<A, unknown>,
+  storeSummary: Effect.Effect<unknown, unknown>,
+): Effect.Effect<A, unknown> {
+  return Effect.gen(function* () {
+    const [result, summary] = yield* Effect.all(
+      [Effect.result(work), Effect.result(storeSummary)],
+      { concurrency: "unbounded" },
+    );
+    if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
+    if (Result.isFailure(summary)) return yield* Effect.fail(summary.failure);
+    return result.success;
+  });
+}
+
+/**
  * An interruption ends the work after the running write or embedding batch.
  * The signal does not interrupt. It refuses new embeddings, so that the run
  * still records a final state.
@@ -222,18 +244,20 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
+    const storeSummary = attempt((stop) =>
+      deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+        signal: stop,
+        row,
+        userId: processingUserId,
+        processingRequestId: normalizedRequest.processingRequestId,
+      }),
+    );
+    const isPage = PAGE_TYPES.has(effectiveType);
     // The import indexes a PDF without a user, and a summary needs one.
     const defaultSummary =
-      effectiveType === "pdf" && !processingUserId
+      isPage || (effectiveType === "pdf" && !processingUserId)
         ? undefined
-        : yield* attempt((stop) =>
-            deps.contentSummaryWorkflow.enrichDefaultContentSummary({
-              signal: stop,
-              row,
-              userId: processingUserId,
-              processingRequestId: normalizedRequest.processingRequestId,
-            }),
-          );
+        : yield* storeSummary;
     if (defaultSummary) {
       row = {
         ...row,
@@ -251,7 +275,7 @@ export function indexContentEffect(
     };
 
     yield* failWhenStopped;
-    const handlerResult = yield* attemptSync(() =>
+    const runHandler = attemptSync(() =>
       handler({
         deps: signal ? refuseEmbeddingsAfterStop(deps, signal) : deps,
         row,
@@ -268,6 +292,10 @@ export function indexContentEffect(
         supportsEmbeddings,
       }),
     ).pipe(Effect.flatten);
+    const handlerResult = yield* isPage &&
+    !normalizedRequest.hasSummaryInEnrichment
+      ? runBesideSummary(runHandler, storeSummary)
+      : runHandler;
 
     return buildIndexContentResult({
       ftsUpdated: handlerResult.ftsUpdated,

@@ -43,7 +43,9 @@ function createTaskCollector(
 ) {
   const tasks = new Set<Promise<unknown>>();
   const tracker: NonNullable<FunctionHandlerDeps["backgroundTaskTracker"]> = {
-    track: ({ promise, functionName, contextLabel }) => {
+    track: (entry) => {
+      deps.backgroundTaskTracker?.track(entry);
+      const { promise, functionName, contextLabel } = entry;
       const task = promise
         .catch((error: unknown) => {
           deps.services.backendSentry.captureException(error, {
@@ -82,10 +84,18 @@ export function createContentProcessingRecoveryLogic(
     stage: ContentProcessingStage,
   ): Effect.Effect<void, unknown> => {
     const { tracker, finish } = createTaskCollector(deps, request.id);
-    const params = {
-      request,
-      deps: { ...asOwner(request), backgroundTaskTracker: tracker },
+    // Nested handlers create fresh dependencies. Keep their work in this stage
+    // so recovery cannot start indexing while enrichment is already doing it.
+    const invoke = deps.invokeRegisteredFunction;
+    const stageDeps: FunctionHandlerDeps = {
+      ...asOwner(request),
+      backgroundTaskTracker: tracker,
+      invokeRegisteredFunction: invoke
+        ? (name, input, options) =>
+            invoke(name, input, { ...options, backgroundTaskTracker: tracker })
+        : undefined,
     };
+    const params = { request, deps: stageDeps };
     const resume = () => {
       switch (stage) {
         case "fetch":

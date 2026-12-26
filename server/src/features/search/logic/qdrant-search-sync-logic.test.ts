@@ -1,4 +1,5 @@
-/** The queue, its Storage and Qdrant are real. The test only delays Qdrant. */
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { expect, onTestFinished, test } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
@@ -12,7 +13,7 @@ const PARAGRAPHS = loadFacebookTomBilyeuPostFixture()
   .expected.text.split("\n\n")
   .slice(0, 4);
 
-test("a stop finishes the claimed items and claims no other", async () => {
+async function setup(count: number) {
   const backend = await createTestBackend();
   const user = await backend.createUser({ initialize: false });
   const contentIds: string[] = [];
@@ -53,7 +54,7 @@ test("a stop finishes the claimed items and claims no other", async () => {
     await backend.close();
   });
   await setFullCorpus(true);
-  for (const [index, text] of PARAGRAPHS.entries()) {
+  for (const [index, text] of PARAGRAPHS.slice(0, count).entries()) {
     const { rows } = await backend.db.query<{ id: string }>(
       `insert into public.content_entities (type, user_id, metadata)
        values ('facebook', $1, $2::jsonb) returning id`,
@@ -79,6 +80,11 @@ test("a stop finishes the claimed items and claims no other", async () => {
       [contentId, index],
     );
   }
+  return { backend, contentIds, createLogic, nextLogic };
+}
+
+test("a stop finishes the claimed items and claims no other", async () => {
+  const { backend, contentIds, createLogic, nextLogic } = await setup(4);
   const readQueue = async () => {
     const { rows } = await backend.db.query(
       `select content_id, indexed_revision = revision as is_synced,
@@ -136,4 +142,97 @@ test("a stop finishes the claimed items and claims no other", async () => {
     contentIds.map(() => finished),
   );
   expect(await readPointContents()).toEqual(contentIds.toSorted());
+}, 60_000);
+
+test("a killed writer holds its claim until explicit recovery replays the accepted point", async () => {
+  const { backend, contentIds, nextLogic } = await setup(2);
+  const contentId = contentIds[0]!;
+  const readQueue = async () => {
+    const { rows } = await backend.db.query<{
+      claim_id: string | null;
+      write_started: boolean;
+      ready: boolean;
+      revision: number;
+      chunk_id: string;
+    }>(
+      `select q.claim_id, q.write_started, q.indexed_revision = q.revision as ready,
+              q.revision::int, c.id as chunk_id
+       from public.qdrant_search_sync_queue q
+       join public.content_search_chunks c on c.content_entity_id = q.content_id
+       where q.content_id = $1`,
+      [contentId],
+    );
+    return rows[0]!;
+  };
+  const readPoints = () =>
+    backend.qdrantPoints({
+      must: [{ key: "content_id", match: { value: contentId } }],
+    });
+  const writer = fork(
+    new URL("./test-qdrant-sync-writer.ts", import.meta.url),
+    [contentId],
+    {
+      execArgv: ["--import", "tsx"],
+      timeout: 30_000,
+    },
+  );
+  const exit = once(writer, "exit");
+  let accepted;
+  let pending;
+  try {
+    const [message] = await Promise.race([once(writer, "message"), exit]);
+    expect(message).toBe(contentId);
+    accepted = await readPoints();
+    pending = await readQueue();
+  } finally {
+    writer.kill("SIGKILL");
+    expect(await exit).toEqual([null, "SIGKILL"]);
+  }
+  expect(await readQueue()).toEqual(pending);
+  expect(pending).toMatchObject({ write_started: true, ready: false });
+  const claimId = pending.claim_id;
+  if (!claimId) throw new Error("The killed writer lost its claim");
+  expect(accepted).toMatchObject([
+    {
+      id: pending.chunk_id,
+      payload: { content_id: contentId, revision: pending.revision },
+    },
+  ]);
+
+  // Only claims that have not started writing expire after 15 minutes.
+  await backend.db.query(
+    "update public.qdrant_search_sync_queue set claimed_at = now() - interval '16 minutes' where claim_id = $1",
+    [claimId],
+  );
+  const drainOne = async () => {
+    let rounds = 0;
+    expect(
+      await nextLogic.drain({ concurrency: 1, shouldStop: () => rounds++ > 0 }),
+    ).toMatchObject({ claimed: 1, completed: 1, failed: 0 });
+  };
+  await drainOne();
+  await expect(
+    nextLogic.recover({ claimId, writersStopped: false }),
+  ).rejects.toThrow("Stop the old worker");
+  expect(await readQueue()).toEqual(pending);
+  expect(await nextLogic.recover({ claimId, writersStopped: true })).toBe(true);
+  expect(await readQueue()).toEqual({
+    ...pending,
+    claim_id: null,
+    write_started: false,
+  });
+
+  // Prioritize the recovered row over unrelated work in a shared test queue.
+  await backend.db.query(
+    "update public.qdrant_search_sync_queue set available_at = timestamptz '2001-01-01' where content_id = $1",
+    [contentId],
+  );
+  await drainOne();
+  expect(await readQueue()).toEqual({
+    ...pending,
+    claim_id: null,
+    write_started: false,
+    ready: true,
+  });
+  expect(await readPoints()).toEqual(accepted);
 }, 60_000);
