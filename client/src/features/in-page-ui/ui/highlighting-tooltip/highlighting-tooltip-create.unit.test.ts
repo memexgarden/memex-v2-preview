@@ -133,10 +133,10 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
   it("creates nothing while the page is not ready or the action is not allowed", async () => {
     const tooltip = createTooltip();
     await openWithSelection(tooltip);
-    tooltip.globalState.pageReadyForStorageOps = false;
+    tooltip.updateGlobalState({ pageReadyForStorageOps: false });
     await tooltip.logic.createHighlight();
-    tooltip.globalState.pageReadyForStorageOps = true;
-    tooltip.globalState.contentEntities[PAGE_ID].unsaved = true;
+    tooltip.updateGlobalState({ pageReadyForStorageOps: true });
+    tooltip.updateEntity(PAGE_ID, { unsaved: true });
     tooltip.globalLogic.isActionAllowed.mockReturnValue(false);
     await tooltip.logic.createHighlight();
 
@@ -317,12 +317,12 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     const { range } = selectText("Highlighted words");
     document.getSelection()!.removeAllRanges();
     tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
-    tooltip.globalState.contentEntities["selector-9"] = {
+    tooltip.updateEntity("selector-9", {
       id: "selector-9",
       type: "selector",
       target_id: PAGE_ID,
-    };
-    tooltip.globalState.activeEditorId = "agent-chat-thread-1";
+    });
+    tooltip.updateGlobalState({ activeEditorId: "agent-chat-thread-1" });
     tooltip.globalLogic.getEditor.mockReturnValue({});
     await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
 
@@ -356,11 +356,11 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
       const { range } = selectText("Highlighted words");
       document.getSelection()!.removeAllRanges();
       tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
-      tooltip.globalState.contentEntities["selector-9"] = {
+      tooltip.updateEntity("selector-9", {
         id: "selector-9",
         type: "selector",
         target_id: PAGE_ID,
-      };
+      });
       await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
 
       await tooltip.logic.createHighlight(props);

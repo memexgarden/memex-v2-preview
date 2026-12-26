@@ -138,28 +138,28 @@ describe("HighlightingTooltipLogic selection", () => {
   });
 
   it("stays closed while the page is not ready or the tooltip setting is off", async () => {
-    const { logic, globalState, settings } = createTooltip();
+    const { logic, updateGlobalState, settingsPlugin } = createTooltip();
     await logic.initialize();
 
-    globalState.pageReadyForStorageOps = false;
+    updateGlobalState({ pageReadyForStorageOps: false });
     selectText("Selected words");
     mouseUp();
     expect(logic.state.isOpen).toBe(false);
 
-    globalState.pageReadyForStorageOps = true;
-    settings.inpageUi.find(
-      (item) => item.id === "highlightTooltip",
-    )!.config.enabled = false;
+    updateGlobalState({ pageReadyForStorageOps: true });
+    await settingsPlugin.updateSettingConfig("highlightTooltip", {
+      enabled: false,
+    });
     mouseUp();
     expect(logic.state.isOpen).toBe(false);
     await logic.cleanup();
   });
 
   it("stays closed on a blocked page", async () => {
-    const { logic, settings } = createTooltip();
-    settings.inpageUi.find(
-      (item) => item.id === "highlightTooltip",
-    )!.config.blocklist = ["example.com"];
+    const { logic, settingsPlugin } = createTooltip();
+    await settingsPlugin.updateSettingConfig("highlightTooltip", {
+      blocklist: ["example.com"],
+    });
     await logic.initialize();
 
     selectText("Selected words");
@@ -169,15 +169,15 @@ describe("HighlightingTooltipLogic selection", () => {
   });
 
   it("closes an open tooltip when the page becomes blocked", async () => {
-    const { logic, settings } = createTooltip();
+    const { logic, settingsPlugin } = createTooltip();
     await logic.initialize();
     selectText("Selected words");
     mouseUp();
     expect(logic.state.isOpen).toBe(true);
 
-    settings.inpageUi.find(
-      (item) => item.id === "highlightTooltip",
-    )!.config.blocklist = ["example.com"];
+    await settingsPlugin.updateSettingConfig("highlightTooltip", {
+      blocklist: ["example.com"],
+    });
     mouseUp();
     expect(logic.state).toMatchObject({
       isOpen: false,

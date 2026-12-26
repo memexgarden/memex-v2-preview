@@ -35,7 +35,7 @@ export function createTooltip(
   events.listen((event) => {
     emitted.push(event);
   });
-  const settings = structuredClone(SETTINGS_CONFIG) as unknown as {
+  const initialSettings = structuredClone(SETTINGS_CONFIG) as unknown as {
     inpageUi: {
       id: string;
       config: { enabled: boolean; blocklist: string[] };
@@ -60,13 +60,16 @@ export function createTooltip(
     user: { id: USER_ID } as { id: string } | null,
     activeEditorId: null as string | null,
   };
+  type GlobalSnapshot = Readonly<
+    Omit<typeof initialGlobalState, "contentEntities">
+  > & { readonly contentEntities: Readonly<Record<string, Readonly<Entity>>> };
   const shared = new SharedState<typeof initialGlobalState>({
     deps: {},
     initialState: initialGlobalState,
   });
   const sharedSettings = new SharedState({
     deps: {},
-    initialState: { settings },
+    initialState: { settings: initialSettings },
   });
   let selectorCount = 0;
   const highlightAnchoring = {
@@ -104,9 +107,17 @@ export function createTooltip(
     subscribe: (listener: () => void) => sharedSettings.subscribe(listener),
     updateSettingConfig: vi.fn(
       async (id: string, config: Record<string, unknown>) => {
-        const item = settings.inpageUi.find((entry) => entry.id === id);
-        if (item) item.config = { ...item.config, ...config };
-        sharedSettings.update({ settings: { ...settings } });
+        const { settings } = sharedSettings.state;
+        sharedSettings.update({
+          settings: {
+            ...settings,
+            inpageUi: settings.inpageUi.map((item) =>
+              item.id === id
+                ? { ...item, config: { ...item.config, ...config } }
+                : item,
+            ),
+          },
+        });
       },
     ),
     updateHighlightColorsConfig: vi.fn(async () => undefined),
@@ -196,12 +207,20 @@ export function createTooltip(
     deps,
     events,
     emitted,
-    get globalState() {
-      return shared.state as typeof initialGlobalState;
+    get globalState(): GlobalSnapshot {
+      return shared.state;
     },
+    updateGlobalState: shared.update,
+    /** Adds a cached entity, or changes fields of one. */
+    updateEntity: (id: string, fields: Record<string, unknown>) =>
+      shared.update({
+        contentEntities: {
+          ...shared.state.contentEntities,
+          [id]: { ...shared.state.contentEntities[id], ...fields, id },
+        },
+      }),
     globalLogic,
     highlightAnchoring,
-    settings,
     settingsPlugin,
     pageInteractions,
     errorEvents,

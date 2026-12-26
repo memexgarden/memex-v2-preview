@@ -18,8 +18,9 @@ const shortcut = (shortcutId: string) =>
   ({ type: "shortcutTriggered", shortcutId }) as never;
 
 const highlightTooltipConfig = (tooltip: ReturnType<typeof createTooltip>) =>
-  tooltip.settings.inpageUi.find((item) => item.id === "highlightTooltip")!
-    .config;
+  tooltip.settingsPlugin.state.settings.inpageUi.find(
+    (item) => item.id === "highlightTooltip",
+  )!.config;
 
 function startPdfImageSelection(
   tooltip: ReturnType<typeof createTooltip>,
@@ -193,7 +194,7 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();
     selectText("Selected words");
-    tooltip.globalState.pageReadyForStorageOps = false;
+    tooltip.updateGlobalState({ pageReadyForStorageOps: false });
     await tooltip.events.emit(shortcut("askAI"));
     document.getSelection()!.removeAllRanges();
     await tooltip.events.emit(shortcut("createHighlight"));
@@ -202,7 +203,7 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
     expect(tooltip.settingsPlugin.updateSettingConfig).not.toHaveBeenCalled();
     selectText("Selected words");
 
-    tooltip.globalState.pageReadyForStorageOps = true;
+    tooltip.updateGlobalState({ pageReadyForStorageOps: true });
     await tooltip.events.emit(shortcut("askAi"));
     expect(tooltip.eventsOfType("sidebarOpen")).toMatchObject([
       { tab: "summarize" },
@@ -237,7 +238,9 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();
     tooltip.logic.closeTooltip(false);
-    highlightTooltipConfig(tooltip).enabled = false;
+    await tooltip.settingsPlugin.updateSettingConfig("highlightTooltip", {
+      enabled: false,
+    });
 
     await tooltip.logic.enableHighlightTooltip();
 
@@ -456,7 +459,7 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
     const portalRoot = document.createElement("div");
     document.body.appendChild(portalRoot);
     const tooltip = createTooltip({ portalRoot });
-    tooltip.globalState.contentEntities[PAGE_ID].type = "pdf";
+    tooltip.updateEntity(PAGE_ID, { type: "pdf" });
     await tooltip.logic.initialize();
     const pdfPage = document.createElement("div");
     document.body.appendChild(pdfPage);

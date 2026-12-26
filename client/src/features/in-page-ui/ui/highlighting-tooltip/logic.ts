@@ -110,7 +110,8 @@ export class HighlightingTooltipLogic extends Logic<
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private removeOwnerDocumentListeners: (() => void) | null = null;
-  private stopWaitingSelection: (() => void) | null = null;
+  private waitingSelection: ReturnType<typeof watchWaitingSelection> | null =
+    null;
 
   private getOwnerDocument(): Document {
     return this.currentInputs.ownerDocument ?? document;
@@ -187,7 +188,7 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.bindOwnerDocumentListeners();
     this.restartPositioning();
-    this.stopWaitingSelection = watchWaitingSelection(this.core, () =>
+    this.waitingSelection = watchWaitingSelection(this.core, () =>
       this.handleSelection(),
     );
   };
@@ -212,8 +213,8 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.unsubscribe?.();
     this.unsubscribe = null;
-    this.stopWaitingSelection?.();
-    this.stopWaitingSelection = null;
+    this.waitingSelection?.stop();
+    this.waitingSelection = null;
     unregisterHighlightingTooltipShortcutConsumer(
       this.currentInputs.events,
       this,
@@ -260,7 +261,12 @@ export class HighlightingTooltipLogic extends Logic<
     this.removeOwnerDocumentListeners?.();
     this.removeOwnerDocumentListeners = bindTooltipDocumentListeners({
       ownerDocument: this.getOwnerDocument(),
-      handleSelection: this.handleSelection,
+      handleSelection: (event) => {
+        if (event.type === "selectionchange") {
+          this.waitingSelection?.handleSelectionChange();
+        }
+        this.handleSelection(event);
+      },
       handleKeyboardShortcut: (event) =>
         this.shortcuts.handleKeyboardShortcut(event),
       handleModifierKeyUp: (event) => this.shortcuts.handleModifierKeyUp(event),

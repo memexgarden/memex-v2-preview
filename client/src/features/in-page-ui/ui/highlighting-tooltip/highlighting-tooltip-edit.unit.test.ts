@@ -26,10 +26,10 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     const tooltip = createTooltip();
     await openWithSelection(tooltip);
     await tooltip.logic.createHighlight();
-    tooltip.globalState.contentEntities["note-1"] = {
+    tooltip.updateEntity("note-1", {
       id: "note-1",
       type: "annotation",
-    };
+    });
 
     keyDown("z", primaryModifier());
     expect(tooltip.highlightAnchoring.removeHighlight).toHaveBeenCalledWith(
@@ -152,30 +152,32 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.initialize();
     const { range } = selectText("Highlighted words");
     document.getSelection()!.removeAllRanges();
-    tooltip.globalState.contentEntities["selector-9"] = {
+    tooltip.updateEntity("selector-9", {
       id: "selector-9",
       type: "selector",
       selector_type: "text",
       target_id: PAGE_ID,
       user_id: USER_ID,
-    };
-    tooltip.globalState.contentEntities["note-9"] = {
+    });
+    tooltip.updateEntity("note-9", {
       id: "note-9",
       type: "annotation",
       user_id: USER_ID,
       content: noteContent("selector-9"),
-    };
-    tooltip.globalState.contentEntities["note-10"] = {
+    });
+    tooltip.updateEntity("note-10", {
       id: "note-10",
       type: "annotation",
       content: noteContent("other"),
-    };
-    tooltip.globalState.referencesByContentEntityId = {
-      "note-10": {
-        contentEntityIds: [{ id: "selector-9" }, { id: "other" }],
-        tagIds: ["tag-1"],
+    });
+    tooltip.updateGlobalState({
+      referencesByContentEntityId: {
+        "note-10": {
+          contentEntityIds: [{ id: "selector-9" }, { id: "other" }],
+          tagIds: ["tag-1"],
+        },
       },
-    };
+    });
     tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
 
     await tooltip.events.emit({
@@ -251,18 +253,18 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     const { range } = selectText("Highlighted words");
     document.getSelection()!.removeAllRanges();
     tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
-    tooltip.globalState.contentEntities["selector-other"] = {
+    tooltip.updateEntity("selector-other", {
       id: "selector-other",
       type: "selector",
       target_id: PAGE_ID,
       user_id: "user-2",
-    };
-    tooltip.globalState.contentEntities["selector-own"] = {
+    });
+    tooltip.updateEntity("selector-own", {
       id: "selector-own",
       type: "selector",
       target_id: PAGE_ID,
       user_id: USER_ID,
-    };
+    });
 
     await tooltip.logic.handleHighlightClick({ contentId: "selector-other" });
     expect(tooltip.logic.state.clickedSelectorId).toBe("selector-other");
@@ -305,14 +307,14 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     tooltip.highlightAnchoring.findAnnotationBySelectorId.mockReturnValue({
       id: "note-9",
     });
-    tooltip.globalState.contentEntities["selector-9"] = {
+    tooltip.updateEntity("selector-9", {
       id: "selector-9",
       type: "selector",
       selector_type: "text",
       target_id: PAGE_ID,
       user_id: USER_ID,
       color: 1,
-    };
+    });
     await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
     tooltip.logic.toggleColorPicker();
     expect(tooltip.logic.state.isColorPickerOpen).toBe(true);
@@ -384,13 +386,13 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.initialize();
     const { range } = selectText("Highlighted words");
     document.getSelection()!.removeAllRanges();
-    tooltip.globalState.contentEntities["selector-9"] = {
+    tooltip.updateEntity("selector-9", {
       id: "selector-9",
       type: "selector",
       selector_type: "text",
       target_id: PAGE_ID,
       user_id: USER_ID,
-    };
+    });
     tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
 
     await tooltip.events.emit({

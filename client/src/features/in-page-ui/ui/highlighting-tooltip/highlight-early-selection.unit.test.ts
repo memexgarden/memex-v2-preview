@@ -30,7 +30,7 @@ it("opens for text that was selected before the page was ready", async () => {
 
 it("stays closed for a selection that the reader dismissed", async () => {
   const { tooltip, globalLogic } = await setupTooltipApp();
-  selectText(PAGE_TEXT);
+  const { range } = selectText(PAGE_TEXT);
   document.dispatchEvent(new window.Event("selectionchange"));
   expect(tooltip.state.isOpen).toBe(true);
   tooltip.closeTooltipByEscape();
@@ -39,9 +39,12 @@ it("stays closed for a selection that the reader dismissed", async () => {
   globalLogic.setViewerStorageReady(true);
   expect(tooltip.state.isOpen).toBe(false);
 
-  // Another selection on the blocked page is new to the reader.
+  // The same words, selected again on the blocked page, are a new selection.
   globalLogic.setViewerStorageReady(false);
-  selectText(PAGE_TEXT);
+  document.getSelection()!.removeAllRanges();
+  document.dispatchEvent(new window.Event("selectionchange"));
+  document.getSelection()!.addRange(range);
+  document.dispatchEvent(new window.Event("selectionchange"));
   globalLogic.setViewerStorageReady(true);
   expect(tooltip.state.isOpen).toBe(true);
 });
