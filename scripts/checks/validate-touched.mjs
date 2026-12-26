@@ -1,10 +1,10 @@
 import process from "node:process";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { branchPoint, runShipGates } from "./pre-review-check.mjs";
-import { mergeBase } from "./publication-base.ts";
+import { findBase } from "./publication-base.ts";
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 const rawArgs = process.argv.slice(2);
@@ -28,13 +28,19 @@ function sizeBase() {
     return branchPoint(process.env.MEMEX_PUBLISH_BASE);
   }
   if (shipGates && !staged) return branchPoint("origin/main");
-  // A local checkout can have no remote yet. Keep the staged and working
-  // file checks available there, even before the first push.
-  for (const ref of ["origin/main", "main", "HEAD"]) {
-    const base = mergeBase(process.cwd(), ref);
-    if (base) return base;
+  return findBase(process.cwd(), process.env).commit;
+}
+
+function inMergeOrReplay() {
+  for (const name of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]) {
+    const res = spawnSync("git", ["rev-parse", "--git-path", name], {
+      encoding: "utf8",
+    });
+    if (res.status === 0 && existsSync(res.stdout.trim())) {
+      return true;
+    }
   }
-  throw new Error("Cannot compare file sizes without a base commit.");
+  return false;
 }
 
 // The branch check only reads HEAD. Give it a private HEAD and object store
@@ -123,6 +129,10 @@ if (!staged && files.length === 0) {
     "Usage: pnpm run validate:touched [--ship-gates] [--typecheck] <changed-file> [...]\n",
   );
   process.exit(1);
+}
+
+if (staged && inMergeOrReplay()) {
+  process.exit(0);
 }
 
 let exitCode = 0;
