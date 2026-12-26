@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   EncryptedProviderCredentialStatus,
@@ -31,40 +33,52 @@ export class ProviderCredentialLogic
     super({ deps, initialState: {} });
   }
 
-  async saveCredential(params: {
+  saveCredential(params: {
     userId: string;
     credential: string;
     status: "valid" | "invalid";
     errorMessage?: string | null;
     keyHint?: string | null;
   }): Promise<EncryptedProviderCredentialStatus> {
-    const encrypted = await this.deps.crypto.encryptCredential(
-      params.credential,
-    );
-    const now = new Date().toISOString();
-    const keyHint =
-      params.keyHint ?? this.deps.createKeyHint(params.credential);
-    const isValid = params.status === "valid";
-    const status: EncryptedProviderCredentialStatus = {
-      configured: true,
-      valid: isValid,
-      keyHint,
-      validatedAt: isValid ? now : null,
-      invalidatedAt: isValid ? null : now,
-      errorMessage: params.errorMessage ?? null,
-    };
+    const {
+      userId,
+      credential,
+      keyHint: hint,
+      status: validity,
+      errorMessage,
+    } = params;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const keyHint = hint ?? this.deps.createKeyHint(credential);
+        const encrypted = yield* Effect.promise(() =>
+          this.deps.crypto.encryptCredential(credential),
+        );
+        const now = new Date().toISOString();
+        const isValid = validity === "valid";
+        const status: EncryptedProviderCredentialStatus = {
+          configured: true,
+          valid: isValid,
+          keyHint,
+          validatedAt: isValid ? now : null,
+          invalidatedAt: isValid ? null : now,
+          errorMessage: errorMessage ?? null,
+        };
 
-    await this.deps.storage.saveCredential({
-      userId: params.userId,
-      encrypted,
-      keyHint,
-      status: params.status,
-      validatedAt: status.validatedAt,
-      invalidatedAt: status.invalidatedAt,
-      errorMessage: status.errorMessage,
-      updatedAt: now,
-    });
-    return status;
+        yield* Effect.promise(() =>
+          this.deps.storage.saveCredential({
+            userId,
+            encrypted,
+            keyHint,
+            status: validity,
+            validatedAt: status.validatedAt,
+            invalidatedAt: status.invalidatedAt,
+            errorMessage: status.errorMessage,
+            updatedAt: now,
+          }),
+        );
+        return status;
+      }).pipe(Effect.uninterruptible),
+    );
   }
 
   async saveValidCredential(params: {
@@ -75,30 +89,49 @@ export class ProviderCredentialLogic
     return this.saveCredential({ ...params, status: "valid" });
   }
 
-  async getCredentialForDispatch(userId: string): Promise<{
+  getCredentialForDispatch(userId: string): Promise<{
     status: EncryptedProviderCredentialStatus;
     credential: string | null;
     credentialIv?: string;
   }> {
-    const stored = await this.deps.storage.getCredential(userId);
-    if (!stored) {
-      return { status: emptyCredentialStatus(), credential: null };
-    }
+    const signal = this.signal;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const stored = yield* Effect.promise(() =>
+          this.deps.storage.getCredential(userId),
+        );
+        if (!stored) {
+          return { status: emptyCredentialStatus(), credential: null };
+        }
 
-    return {
-      status: stored.status,
-      credentialIv: stored.encrypted.iv,
-      credential: stored.status.valid
-        ? await this.deps.crypto.decryptCredential(stored.encrypted)
-        : null,
-    };
+        signal.throwIfAborted();
+        return {
+          status: stored.status,
+          credentialIv: stored.encrypted.iv,
+          credential: stored.status.valid
+            ? yield* Effect.promise(() =>
+                this.deps.crypto.decryptCredential(stored.encrypted),
+              )
+            : null,
+        };
+      }),
+      { signal },
+    );
   }
 
-  async getCredentialStatus(
+  getCredentialStatus(
     userId: string,
   ): Promise<EncryptedProviderCredentialStatus> {
-    const stored = await this.deps.storage.getCredential(userId);
-    return stored?.status ?? emptyCredentialStatus();
+    const signal = this.signal;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const stored = yield* Effect.promise(() =>
+          this.deps.storage.getCredential(userId),
+        );
+        return stored?.status ?? emptyCredentialStatus();
+      }),
+      { signal },
+    );
   }
 
   async markCredentialInvalid(params: {
