@@ -7,7 +7,6 @@ import {
   runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { SettingsLogic } from "./logic";
 
@@ -174,32 +173,24 @@ async function openSettings(options?: {
     linkRequested: linkRequested.promise,
     linkReply,
     returnFromX,
-    /** Holds the next read of the X sync status, which says "not connected". */
-    holdXSyncStatus: () => {
-      const requested = Promise.withResolvers<void>();
-      const reply = Promise.withResolvers<void>();
+    /** Holds the real answer to the next X sync request. */
+    holdXSyncAnswer: () => {
+      const answered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
       const cloud = app.services.cloudFunctions;
-      if (!(cloud instanceof TestCloudFunctionsService))
-        throw new Error("Expected the test cloud service");
-      cloud.setMockResponse("manage-x-sync", async () => {
-        requested.resolve();
-        await reply.promise;
-        return {
-          status: {
-            connected: false,
-            enabled: false,
-            authMode: null,
-            xUsername: null,
-            status: null,
-            pausedAt: null,
-            lastSuccessAt: null,
-            lastErrorMessage: null,
-            importState: {},
-            canImport: false,
-          },
-        };
-      });
-      return { requested: requested.promise, answer: reply.resolve };
+      const call = cloud.callFunction.bind(cloud) as (
+        ...args: unknown[]
+      ) => Promise<unknown>;
+      cloud.callFunction = (async (...args: unknown[]) => {
+        const answer = await call(...args);
+        if (args[0] === "manage-x-sync") {
+          answered.resolve();
+          await release.promise;
+        }
+        return answer;
+      }) as typeof cloud.callFunction;
+      onTestFinished(() => release.resolve());
+      return { answered: answered.promise, release: release.resolve };
     },
     /** Another tab signed in, and this page did not hear of it yet. */
     signInSecondElsewhere: () => {
@@ -357,6 +348,11 @@ it("shows and reports returned X tokens that the browser does not give", async (
   expect(page.failures).toEqual(["settings-x-sync"]);
 }, 30000);
 
+it("gives no admin answer before the account is known", async () => {
+  const page = await openSettings({ signedOut: true });
+  expect(page.logic.state.instanceAdminAccess).toBeNull();
+}, 30000);
+
 it("says that X gave no refresh token until the next connect", async () => {
   const page = await openSettings();
   await page.returnFromX(false);
@@ -376,12 +372,12 @@ it("says that X gave no refresh token until the next connect", async () => {
 it("does not tell the next account about a missing refresh token", async () => {
   const page = await openSettings();
   await page.returnFromX(false);
-  const status = page.holdXSyncStatus();
+  const status = page.holdXSyncAnswer();
   const refresh = page.logic.refreshXSync();
-  await status.requested;
+  await status.answered;
 
   await page.signInSecond();
-  status.answer();
+  status.release();
   await refresh;
 
   expect(page.logic.state.xSyncError).toBeNull();

@@ -16,7 +16,6 @@ export class InstanceAdminPageObject {
     await this.#app.open("/admin");
   }
 
-  /** The settings page on screen. */
   get currentPage(): Locator {
     return this.#settings.currentPage;
   }
