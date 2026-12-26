@@ -184,7 +184,7 @@ test("two accounts can save the same book with distinct library rows and idempot
 
   const firstUser = await backend.createUser();
   const secondUser = await backend.createUser();
-  const bookExternalId = "isbn:9780142437247";
+  const bookExternalId = `isbn:9780142437247-${crypto.randomUUID()}`;
   const bookId = await mapSharedContentIdDeterministic({
     type: "book",
     externalId: bookExternalId,
@@ -201,82 +201,93 @@ test("two accounts can save the same book with distinct library rows and idempot
     [bookId, bookExternalId, JSON.stringify(bookEntityData)],
   );
 
-  const saveBookForUser = (userId: string) => {
-    const deps = {
-      ...setupDatabaseDeps({
-        services: createTestBackendServices(),
-      }),
-      userId,
-    } as unknown as FunctionHandlerDeps;
+  try {
+    const saveBookForUser = (userId: string) => {
+      const deps = {
+        ...setupDatabaseDeps({
+          services: createTestBackendServices(),
+        }),
+        userId,
+      } as unknown as FunctionHandlerDeps;
 
-    return runBoundaryEffect(
-      saveContentLibraryEntry({
-        payload: {
-          data: bookEntityData,
-        } as never,
-        contentType: "book",
-        contentEntityId: bookId,
-        entityData: bookEntityData as never,
-        externalId: bookExternalId,
-        requestedCreatedAt: undefined,
-        librarySaveChargeMicros: 0,
-        deterministicSharedSelectorLibraryId: undefined,
-        authUserId: userId,
-        deps,
-      }),
+      return runBoundaryEffect(
+        saveContentLibraryEntry({
+          payload: {
+            data: bookEntityData,
+          } as never,
+          contentType: "book",
+          contentEntityId: bookId,
+          entityData: bookEntityData as never,
+          externalId: bookExternalId,
+          requestedCreatedAt: undefined,
+          librarySaveChargeMicros: 0,
+          deterministicSharedSelectorLibraryId: undefined,
+          authUserId: userId,
+          deps,
+        }),
+      );
+    };
+
+    const firstSave = await saveBookForUser(firstUser.id);
+    const secondSave = await saveBookForUser(secondUser.id);
+    const repeatFirstSave = await saveBookForUser(firstUser.id);
+
+    const expectedFirstLibraryId = await mapUserLibraryIdDeterministic({
+      userId: firstUser.id,
+      contentId: bookId,
+    });
+    const expectedSecondLibraryId = await mapUserLibraryIdDeterministic({
+      userId: secondUser.id,
+      contentId: bookId,
+    });
+
+    expect(firstSave).toMatchObject({
+      isNewLibraryEntry: true,
+      savedLibraryId: expectedFirstLibraryId,
+    });
+    expect(secondSave).toMatchObject({
+      isNewLibraryEntry: true,
+      savedLibraryId: expectedSecondLibraryId,
+    });
+    expect(secondSave.savedLibraryId).not.toBe(firstSave.savedLibraryId);
+    expect(repeatFirstSave).toMatchObject({
+      isNewLibraryEntry: false,
+      savedLibraryId: expectedFirstLibraryId,
+    });
+
+    const storedRows = await backend.db.query<{
+      id: string;
+      user_id: string;
+      content_id: string;
+    }>(
+      `select id, user_id, content_id
+         from public.user_content_entities
+        where content_id = $1
+        order by user_id`,
+      [bookId],
     );
-  };
+    const expectedRows = [
+      {
+        id: expectedFirstLibraryId,
+        user_id: firstUser.id,
+        content_id: bookId,
+      },
+      {
+        id: expectedSecondLibraryId,
+        user_id: secondUser.id,
+        content_id: bookId,
+      },
+    ].sort((left, right) => left.user_id.localeCompare(right.user_id));
 
-  const firstSave = await saveBookForUser(firstUser.id);
-  const secondSave = await saveBookForUser(secondUser.id);
-  const repeatFirstSave = await saveBookForUser(firstUser.id);
-
-  const expectedFirstLibraryId = await mapUserLibraryIdDeterministic({
-    userId: firstUser.id,
-    contentId: bookId,
-  });
-  const expectedSecondLibraryId = await mapUserLibraryIdDeterministic({
-    userId: secondUser.id,
-    contentId: bookId,
-  });
-
-  expect(firstSave).toMatchObject({
-    isNewLibraryEntry: true,
-    savedLibraryId: expectedFirstLibraryId,
-  });
-  expect(secondSave).toMatchObject({
-    isNewLibraryEntry: true,
-    savedLibraryId: expectedSecondLibraryId,
-  });
-  expect(secondSave.savedLibraryId).not.toBe(firstSave.savedLibraryId);
-  expect(repeatFirstSave).toMatchObject({
-    isNewLibraryEntry: false,
-    savedLibraryId: expectedFirstLibraryId,
-  });
-
-  const storedRows = await backend.db.query<{
-    id: string;
-    user_id: string;
-    content_id: string;
-  }>(
-    `select id, user_id, content_id
-       from public.user_content_entities
-      where content_id = $1
-      order by user_id`,
-    [bookId],
-  );
-  const expectedRows = [
-    {
-      id: expectedFirstLibraryId,
-      user_id: firstUser.id,
-      content_id: bookId,
-    },
-    {
-      id: expectedSecondLibraryId,
-      user_id: secondUser.id,
-      content_id: bookId,
-    },
-  ].sort((left, right) => left.user_id.localeCompare(right.user_id));
-
-  expect(storedRows.rows).toEqual(expectedRows);
+    expect(storedRows.rows).toEqual(expectedRows);
+  } finally {
+    await backend.db.query(
+      `delete from public.user_content_entities where content_id = $1`,
+      [bookId],
+    );
+    await backend.db.query(
+      `delete from public.content_entities where id = $1`,
+      [bookId],
+    );
+  }
 }, 120_000);
