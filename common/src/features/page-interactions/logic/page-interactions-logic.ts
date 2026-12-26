@@ -392,10 +392,14 @@ export class PageInteractionsLogic extends Logic<
   updateSelector = async (params: {
     userId: string;
     selector: SelectorEntity;
+    changedFields?: readonly string[];
   }): Promise<void> =>
     runBoundaryEffect(
       Effect.suspend(() =>
-        updateSelectorWorkflow(this.selectorWorkflow(params)),
+        updateSelectorWorkflow({
+          ...this.selectorWorkflow(params),
+          changedFields: params.changedFields,
+        }),
       ),
     );
 
@@ -508,12 +512,12 @@ export class PageInteractionsLogic extends Logic<
       saveUserLibraryEntry: async (input) => {
         await this.saveUserLibraryEntry(input);
       },
-      deleteOutgoingRelationships: (input) =>
-        storage.deleteSelectorOutgoingRelationships(input),
+      getLibraryEntryId: (input) =>
+        storage.getUserLibraryEntryIdForContentId(input),
       resolveContentEntityIdForUser: (input) =>
         storage.resolveContentEntityIdForUser(input),
-      writeTargetRelationship: (input) =>
-        storage.writeSelectorTargetRelationship(input),
+      linkSharedSelector: (input) =>
+        storage.upsertContentEntityRelationshipRow(input),
     };
     return {
       selector: params.selector,

@@ -26,25 +26,22 @@ export async function upsertSelectorRecord(
   if (error) throw error;
 }
 
-/**
- * Writes the given fields and keeps the others. The server can add a field,
- * such as an image description, that the copy of the client does not have yet.
- */
 export function updateSelectorRecord(
   db: CommonDataClient,
   params: {
     selectorId: string;
     metadata: Record<string, unknown>;
+    move: boolean;
+    targetContentId?: string;
   },
 ): Effect.Effect<void> {
   return Effect.gen(function* () {
     const { error } = yield* Effect.promise(() =>
-      db.rpc("memex_write_content_entity_metadata", {
-        p_content_entity_id: params.selectorId,
-        p_previous_metadata: {},
+      db.rpc("update_owned_selector", {
+        p_selector_id: params.selectorId,
         p_metadata: toCommonJson(params.metadata),
-        p_write_keys: Object.keys(params.metadata),
-        p_updated_at: getNowIso(),
+        p_move: params.move,
+        p_target_id: params.targetContentId,
       }),
     );
     if (error) return yield* Effect.die(error);
@@ -72,74 +69,6 @@ export async function setUserSelectorColor(
       `Selector ${params.selectorId} is not in the library of user ${params.userId}`,
     );
   }
-}
-
-export function deleteSelectorOutgoingRelationships(
-  db: CommonDataClient,
-  params: { selectorId: string },
-): Effect.Effect<void> {
-  return Effect.gen(function* () {
-    const { error } = yield* Effect.promise(() =>
-      db
-        .from("content_entities_relationships")
-        .delete()
-        .eq("source_id", params.selectorId),
-    );
-    if (error) return yield* Effect.die(error);
-  });
-}
-
-/**
- * Links the selector to its target instead of its earlier targets.
- *
- * The new link is written before the earlier ones are deleted, so a stop never
- * leaves the selector without a page. Only links that existed before the write
- * are deleted. Otherwise two changes at the same time could delete the new
- * link of each other.
- */
-export function writeSelectorTargetRelationship(
-  db: CommonDataClient,
-  params: {
-    selectorId: string;
-    targetContentId: string;
-    relationshipType: "chunks" | "selector";
-  },
-): Effect.Effect<void> {
-  const { selectorId, targetContentId, relationshipType } = params;
-  return Effect.gen(function* () {
-    const earlier = yield* Effect.promise(() =>
-      db
-        .from("content_entities_relationships")
-        .select("id, target_id, relationship_type")
-        .eq("source_id", selectorId),
-    );
-    if (earlier.error) return yield* Effect.die(earlier.error);
-
-    const written = yield* Effect.promise(() =>
-      db.from("content_entities_relationships").upsert(
-        {
-          source_id: selectorId,
-          target_id: targetContentId,
-          relationship_type: relationshipType,
-        },
-        { onConflict: "source_id,target_id,relationship_type" },
-      ),
-    );
-    if (written.error) return yield* Effect.die(written.error);
-
-    const replacedIds = earlier.data
-      .filter(
-        (link) =>
-          link.target_id !== targetContentId ||
-          link.relationship_type !== relationshipType,
-      )
-      .map((link) => link.id);
-    if (replacedIds.length === 0) return;
-    const { error } = yield* Effect.promise(() =>
-      db.from("content_entities_relationships").delete().in("id", replacedIds),
-    );
-    if (error) return yield* Effect.die(error);
-  });
 }
 
 export function selectorToMetadata(

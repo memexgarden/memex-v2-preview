@@ -48,6 +48,7 @@ export type WorkflowEntrypoints = {
   updateSelector: (params: {
     userId: string;
     selector: SelectorEntity;
+    changedFields?: readonly string[];
   }) => Promise<void>;
   deleteAnnotationsForPage: (
     pageId: string,
