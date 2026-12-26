@@ -236,6 +236,19 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     referenceIds: string[];
   }): Effect.Effect<SegmentPages[], unknown>;
+  listNoteTagViews(
+    userId: string,
+  ): Effect.Effect<
+    Pick<
+      Database["public"]["Tables"]["views"]["Row"],
+      "id" | "user_id" | "scope"
+    >[],
+    unknown
+  >;
+  hasNoteTagWriter(params: {
+    userId: string;
+    viewIds: string[];
+  }): Effect.Effect<boolean, unknown>;
   listLinkedContentIds(sourceId: string): Effect.Effect<string[], unknown>;
   listNotesThatLinkTo(
     contentEntityId: string,

@@ -5,7 +5,7 @@ import { createTestTag } from "../../core/tests/test-app-paths";
 
 async function setup() {
   const backend = await createTestBackend();
-  onTestFinished(() => backend.close());
+  onTestFinished(() => backend.close(), 60_000);
   const owner = await backend.createUser({ initialize: false });
   const other = await backend.createUser({ initialize: false });
   const own = await createTestTag(owner, "Bread");
@@ -303,7 +303,9 @@ it("lets an edit retain a deleted condition tag but refuses a new or restored re
 });
 
 it("refuses malformed tag references without a database cast error", async () => {
-  const { owner, id, createRule, rule } = await setup();
+  const { owner, id, createRule, rule, save, note } = await setup();
+  expect((await save([owner.email])).status).toBe(403);
+  expect(await note()).toEqual([]);
   expect((await createRule({})).status).toBe(200);
   const before = await rule();
   const result = await owner.client
@@ -315,3 +317,83 @@ it("refuses malformed tag references without a database cast error", async () =>
   expect(result.error?.code).toBe("42501");
   expect(await rule()).toEqual(before);
 });
+
+it("finds a shared tag beyond the first 1,000 grants", async () => {
+  const { backend, owner, other, own, foreign, save, note } = await setup();
+  const scope = { version: 1, expression: { type: "tag", tagId: foreign } };
+  const empty = {
+    version: 1,
+    expression: { type: "group", operator: "AND", children: [] },
+  };
+  await backend.db.query(
+    `with claims as materialized (
+        select set_config('request.jwt.claims', '{"role":"service_role"}', true)
+      ), items as materialized (
+        select public.create_view_with_ai($1, n::text,
+          case when n=1 then $3::jsonb else $4::jsonb end) as id, n
+        from claims, generate_series(1,1001) n
+      ), links as (
+        insert into public.shared_resources (owner_user_id,resource_type,view_id,access_mode)
+        select $1,'view',id,'granted' from items returning id, view_id
+      )
+      insert into public.shared_resource_grants(id,shared_resource_id,grantee_user_id,role,created_at)
+      select case when n=1 then overlay(gen_random_uuid()::text placing 'f' from 1 for 1)::uuid
+                  else overlay(gen_random_uuid()::text placing '0' from 1 for 1)::uuid end,
+        links.id,$2,'viewer',now() - case when n=1 then interval '1 day' else interval '0' end
+      from links join items on items.id=links.view_id`,
+    [other.id, owner.id, scope, empty],
+  );
+  expect((await save([foreign])).status).toBe(200);
+  expect(await note()).toEqual([{ text: owner.email, tag_id: foreign }]);
+  const privateTag = await createTestTag(other, "Rye");
+  expect((await save([foreign, privateTag])).status).toBe(403);
+  expect(await note()).toEqual([{ text: owner.email, tag_id: foreign }]);
+
+  // Put a writer's tag on the last owned view in UUID order.
+  await backend.db.query(
+    `update public.shared_resource_grants set role='writer'
+      where grantee_user_id=$1 and shared_resource_id=(
+        select id from public.shared_resources where owner_user_id=$2
+        order by view_id desc limit 1
+      )`,
+    [owner.id, other.id],
+  );
+  await backend.db.query(
+    `with claims as materialized (
+       select set_config('request.jwt.claims', '{"role":"service_role"}', true)
+     )
+     select public.update_view_with_ai($1,
+       (select id from public.views where user_id=$1 order by id desc limit 1),
+       p_editor_scope => $2::jsonb) from claims`,
+    [other.id, { version: 1, expression: { type: "tag", tagId: own } }],
+  );
+  const writerNote = randomUUID();
+  const saveAsViewOwner = () =>
+    backend.callFunction("save-content-entity", {
+      as: other,
+      body: {
+        data: {
+          id: writerNote,
+          type: "annotation",
+          text: other.email,
+          content: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: other.email }],
+              },
+            ],
+          },
+          tag_ids: [own],
+        },
+        skipEnrichmentScheduling: true,
+      },
+    });
+  expect((await saveAsViewOwner()).status).toBe(200);
+  await backend.db.query(
+    "update public.shared_resource_grants set role='viewer' where grantee_user_id=$1 and role='writer'",
+    [owner.id],
+  );
+  expect((await saveAsViewOwner()).status).toBe(403);
+}, 60_000);

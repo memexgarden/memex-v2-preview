@@ -486,6 +486,14 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return contentAccess.listAccessibleContentIds(this.deps.db, params);
   }
 
+  listNoteTagViews(userId: string) {
+    return contentAccess.listNoteTagViews(this.deps.db, userId);
+  }
+
+  hasNoteTagWriter(params: { userId: string; viewIds: string[] }) {
+    return contentAccess.hasNoteTagWriter(this.deps.db, params);
+  }
+
   listLinkedContentIds(sourceId: string) {
     return contentAccess.listLinkedContentIds(this.deps.db, sourceId);
   }

@@ -7,6 +7,7 @@ import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-inpu
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
 import { getNonSelectorUnsavedReferences } from "./get-non-selector-unsaved-references";
 import { normalizeAnnotationTagIds } from "./normalize-annotation-tag-ids";
+import { isUuidString } from "./save-content-entity-shared";
 import type { AccessCheck } from "./save-target-access";
 
 export function assertNoteTagsAreAccessible({
@@ -26,6 +27,8 @@ export function assertNoteTagsAreAccessible({
     if (payload.data.type === "annotation")
       ids.push(...normalizeAnnotationTagIds(payload.tag_ids));
     if (!ids.length) return;
+    if (!ids.every(isUuidString))
+      return yield* Effect.fail(new ContentEntityNotSavableError());
 
     // Missing tags still follow the draft recovery path. Only an existing
     // tag belonging to another person needs a view grant.
@@ -37,33 +40,24 @@ export function assertNoteTagsAreAccessible({
     const shared = tags.filter((tag) => tag.user_id && tag.user_id !== userId);
     if (!shared.length) return;
 
-    // Match memex_user_can_read_tag against the executable scope, including
-    // tags contributed by a writer. Only the database can call it here.
-    const owned = yield* views.listOwnedViews(userId);
-    const granted = yield* views.listGrantedViewResources(userId);
-    const scopes = [...owned, ...granted.map(({ view }) => view)].map(
-      (view) => ({
-        id: view.id,
-        owner: view.user_id,
-        tags: new Set(
-          collectViewExpressionTagIds((view.scope as ViewScopeV1).expression),
-        ),
-      }),
-    );
+    const { pageInteractions } = deps.storage;
+    const accessible = yield* pageInteractions.listNoteTagViews(userId);
+    const scopes = accessible.map((view) => ({
+      id: view.id,
+      owner: view.user_id,
+      tags: new Set(
+        collectViewExpressionTagIds((view.scope as ViewScopeV1).expression),
+      ),
+    }));
     for (const tag of shared) {
       const matching = scopes.filter((view) => view.tags.has(tag.id));
       if (matching.some((view) => view.owner === tag.user_id)) continue;
-      const resources = yield* views.listSharedResourcesForViews(
-        matching.map((view) => view.id),
-      );
-      const grants = yield* deps.storage.sharing.listActiveGrantsForResources(
-        resources.map(({ id }) => id),
-      );
       if (
-        !grants.some(
-          (grant) =>
-            grant.role === "writer" && grant.grantee_user_id === tag.user_id,
-        )
+        !tag.user_id ||
+        !(yield* pageInteractions.hasNoteTagWriter({
+          userId: tag.user_id,
+          viewIds: matching.map((view) => view.id),
+        }))
       ) {
         return yield* Effect.fail(new ContentEntityNotSavableError());
       }
