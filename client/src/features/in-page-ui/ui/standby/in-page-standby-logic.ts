@@ -439,7 +439,7 @@ export class InPageStandbyLogic extends Logic<
   }
 
   private startUi(): Effect.Effect<void, unknown> {
-    const { deps } = this;
+    const { deps, signal } = this;
     const shortcuts = new HeldKeyboardShortcuts(deps.keyboardShortcuts);
     deps.transport.holdModules();
     return Effect.tryPromise({
@@ -450,12 +450,15 @@ export class InPageStandbyLogic extends Logic<
           keyboardShortcuts: shortcuts,
           takePageStatus: this.takePageStatus,
           trigger: deps.trigger,
-          handleUiReady: (events) => this.handOver(events, shortcuts),
+          handleUiReady: (events) => {
+            if (!signal.aborted) this.handOver(events, shortcuts);
+          },
         }),
       catch: (error) => error,
     }).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           // Somebody stopped the UI while it started.
           if (!this.state.isUiReady) deps.remove();
         }),
@@ -463,7 +466,7 @@ export class InPageStandbyLogic extends Logic<
       Effect.tapError(() =>
         Effect.sync(() => {
           // The stopped UI took the shared transport down with it.
-          if (this.signal.aborted) return;
+          if (signal.aborted) return;
           deps.transport.destroy();
           this.pageStatus = null;
           this.connect();
@@ -488,7 +491,7 @@ export class InPageStandbyLogic extends Logic<
     events: EventEmitter<ExtUIEvent>,
     shortcuts: HeldKeyboardShortcuts,
   ): void {
-    if (this.state.isUiReady || this.signal.aborted) return;
+    if (this.state.isUiReady) return;
     this.disconnect?.();
     this.disconnect = null;
     this.stopPageInput?.();

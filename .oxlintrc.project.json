@@ -135,14 +135,24 @@
     ]
   },
   "overrides": [
-    // Mobile still has calls that do not check the signal.
-    // `client/src` has the rule in `.oxlintrc.json`.
-    // Strict mode also rejects `this.signal` when code reads it after a wait.
-    // Move each layout here, then `client/src`, when it has no finding left.
     {
-      "files": [
-        "common/**/*.{js,jsx,ts,tsx}",
-        "client/touchpoints/{extension,in-page-runtimes,obsidian,web}/**/*.{js,jsx,ts,tsx}"
+      "files": ["client/**", "common/**"],
+      // These files still use late or missing signal checks. Remove each path once fixed.
+      "excludeFiles": [
+        "client/src/features/mobile-saved-page/ui/saved-page-logic.ts",
+        "client/src/features/obsidian/ui/obsidian-sidebar-surface-logic.ts",
+        "client/touchpoints/mobile/src/features/auth/ui/auth-logic-plugin.ts",
+        "client/touchpoints/mobile/src/features/global-ui-state/ui/global-ui-logic.ts",
+        "client/touchpoints/mobile/src/features/welcome/logic/link-save-queue-background-logic.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/action-sidebar-visibility.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/child-content-script-injection.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/child-content-script-source.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/components/saved-page/saved-page-renderer-logic.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/image-share.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/native-bridge-requests.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/native-oauth-callbacks.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/native-share-intent.ts",
+        "client/touchpoints/mobile/src/features/welcome/ui/save-url-failure-actions.ts"
       ],
       "rules": { "stack/logic-signal": ["error", { "strict": true }] }
     }
