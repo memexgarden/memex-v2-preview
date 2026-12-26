@@ -193,15 +193,6 @@ describe("library entry lookup", () => {
     ).resolves.toBe(libraryId);
   });
 
-  it.each([
-    { name: "library ID", path: LIBRARY, number: 1 },
-    { name: "content ID", path: LIBRARY, number: 2 },
-  ])("stops during the lookup by $name", (held) =>
-    expectStop(held, (pages) =>
-      pages.findLibraryEntryIdEffect(pageId, user.id),
-    ),
-  );
-
   it("still hides a refused lookup, and the raw lookup keeps its error", async () => {
     const { pages, reads } = openPages();
 

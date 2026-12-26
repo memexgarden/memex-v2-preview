@@ -1,59 +1,49 @@
-import { Effect } from "effect";
-import { readDatabaseRow } from "../../core/storage/database-row-read";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { getUserId } from "../utils/get-user-id";
 import type { ContentEntityRelationshipRow } from "./types";
 
-export function lookupUserLibraryRowByAnyId(
+export async function lookupUserLibraryRowByAnyId(
   db: CommonDataClient,
   params: {
     userId: string;
     idOrContentId: string;
   },
 ): Promise<{ id: string; content_id: string } | null> {
-  return runBoundaryEffect(lookupUserLibraryRowByAnyIdEffect(db, params));
-}
+  if (!isUuidString(params.idOrContentId)) {
+    return null;
+  }
 
-function lookupUserLibraryRowByAnyIdEffect(
-  db: CommonDataClient,
-  params: {
-    userId: string;
-    idOrContentId: string;
-  },
-): Effect.Effect<{ id: string; content_id: string } | null> {
-  return Effect.gen(function* () {
-    if (!isUuidString(params.idOrContentId)) {
-      return null;
-    }
+  // Query the primary key first, then fall back to content_id. A singular
+  // OR query can throw when one library row uses this UUID as its own id
+  // and a different row stores it as content_id.
+  const { data: exactIdRow, error: exactIdError } = await db
+    .from("user_content_entities")
+    .select("id, content_id")
+    .eq("user_id", params.userId)
+    .eq("id", params.idOrContentId)
+    .maybeSingle();
 
-    // Query the primary key first, then fall back to content_id. A singular
-    // OR query can throw when one library row uses this UUID as its own id
-    // and a different row stores it as content_id.
-    const exactIdRow = yield* readDatabaseRow((signal) =>
-      db
-        .from("user_content_entities")
-        .select("id, content_id")
-        .eq("user_id", params.userId)
-        .eq("id", params.idOrContentId)
-        .abortSignal(signal)
-        .maybeSingle(),
-    );
-    if (exactIdRow) {
-      return exactIdRow;
-    }
+  if (exactIdError) {
+    throw exactIdError;
+  }
 
-    return yield* readDatabaseRow((signal) =>
-      db
-        .from("user_content_entities")
-        .select("id, content_id")
-        .eq("user_id", params.userId)
-        .eq("content_id", params.idOrContentId)
-        .abortSignal(signal)
-        .maybeSingle(),
-    );
-  });
+  if (exactIdRow) {
+    return exactIdRow;
+  }
+
+  const { data: contentIdRow, error: contentIdError } = await db
+    .from("user_content_entities")
+    .select("id, content_id")
+    .eq("user_id", params.userId)
+    .eq("content_id", params.idOrContentId)
+    .maybeSingle();
+
+  if (contentIdError) {
+    throw contentIdError;
+  }
+
+  return contentIdRow;
 }
 
 export async function resolveContentEntityIdForUser(
@@ -86,25 +76,20 @@ export async function resolveContentEntityIdForUser(
   return contentRow?.id;
 }
 
-export function findLibraryEntryIdEffect(
-  db: CommonDataClient,
-  idOrContentId: string,
-  userId: string,
-): Effect.Effect<string | undefined> {
-  return lookupUserLibraryRowByAnyIdEffect(db, { userId, idOrContentId }).pipe(
-    Effect.map((row) => row?.id),
-    // An interruption is not a defect, so a stopped lookup never becomes
-    // "not found".
-    Effect.catchDefect(() => Effect.succeed(undefined)),
-  );
-}
-
-export function findLibraryEntryId(
+export async function findLibraryEntryId(
   db: CommonDataClient,
   idOrContentId: string,
   userId: string,
 ): Promise<string | undefined> {
-  return runBoundaryEffect(findLibraryEntryIdEffect(db, idOrContentId, userId));
+  try {
+    const row = await lookupUserLibraryRowByAnyId(db, {
+      userId,
+      idOrContentId,
+    });
+    return row?.id;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function findContentEntityId(

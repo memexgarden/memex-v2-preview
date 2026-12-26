@@ -234,10 +234,6 @@ export class PageInteractionsStorage {
   }
 
   findLibraryEntryId = this.withDb(libraryEntries.findLibraryEntryId);
-  findLibraryEntryIdEffect = this.withDb(
-    libraryEntries.findLibraryEntryIdEffect,
-  );
-
   findContentEntityId = this.withDb(libraryEntries.findContentEntityId);
 
   lookupUserLibraryRowByAnyId = this.withDb(
