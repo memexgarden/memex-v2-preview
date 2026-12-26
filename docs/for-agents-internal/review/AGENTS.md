@@ -1,6 +1,18 @@
 # Code review, pull requests and agent review
 
+## One PR per thread
+
+Use one thread for a single pull request or a stack of dependent pull requests.
+Start a new thread and worktree for each unrelated follow-up to keep reviews separate.
+
 ## Gate
+
+Before `pnpm run review:local` or `pnpm run pr:ship`, run
+`pnpm run validate:pre-review`. If that script is absent, run
+`pnpm run validate:touched <changed-file> [...]`. Fix issues from
+`check:effect`, `check:touched-file-size`, `check:instructions` and
+`check:knip`. Check the diff for `comment-restates-code` (see step 8).
+Commit all these fixes together before Claude Code and Codex review the change.
 
 1. Review the diff against the gate of each
    [guide](../../../.agents/memex/AGENTS.md#guides-by-type-of-work) that the diff touches, plus [Writing code](../writing-code.mdx) and the

@@ -63,6 +63,10 @@ logging and deployment. Keep a one-time task constraint in the conversation.
 
 ## Start or resume
 
+Keep [one PR per thread](../../../docs/for-agents-internal/review/AGENTS.md#one-pr-per-thread).
+Use [completion notifications](../../../docs/for-agents-internal/tooling/AGENTS.md#waiting-and-background-work).
+Never poll with shell `sleep`.
+
 1. Identify the intended repository and base from the request, remotes and
    history. Use the latest fetched destination branch for independent work.
    Prefer the owner's configured branch and verify the remote before fetching.
@@ -82,8 +86,8 @@ logging and deployment. Keep a one-time task constraint in the conversation.
 3. As soon as the app and gateway respond, send the actual clickable URL in
    the first setup update, before implementation. Say that changes here are
    local. Use a fresh local account for flows that need one. For changes with
-   no running product surface, install with `pnpm install --frozen-lockfile`
-   and verify the applicable command or output instead.
+   no running product surface, run `pnpm install --frozen-lockfile --prefer-offline`
+   to reuse local packages. Verify the applicable command or output.
 4. Determine whether this is Memex core or an instance. For a personal fork
    without `memex-version.json`, identify the actual Memex upstream and last
    common base from Git history. Follow [instance setup](../../../docs/for-agents-internal/instance/AGENTS.md)
