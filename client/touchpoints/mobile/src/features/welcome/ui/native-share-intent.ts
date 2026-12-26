@@ -117,6 +117,35 @@ export function runNativeShareIntentHandling(
     deps.getState().currentWebViewUrl;
   handleNativeShareIntentChange(deps);
 }
+const readShareSignature = (deps: Pick<WelcomeScreenContext, "getInputs">) => {
+  const { hasShareIntent, shareIntent } = deps.getInputs();
+  return hasShareIntent
+    ? JSON.stringify({
+        webUrl: shareIntent.webUrl ?? null,
+        text: shareIntent.text ?? null,
+        files: (shareIntent.files ?? []).map((file) => ({
+          path: file.path,
+          mimeType: file.mimeType,
+          fileName: file.fileName,
+        })),
+      })
+    : null;
+};
+/** Drops shared files that the previous account did not get yet, so no later event reads them for the next one. */
+export const retireSharedFiles = (
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
+): void => {
+  const signature = readShareSignature(deps);
+  if (
+    !shareLaunchState(deps).hasShareIntentFiles ||
+    signature === deps.share.lastHandledShareSignature
+  ) {
+    return;
+  }
+  deps.share.shareIntentRequest.cancel();
+  deps.share.lastHandledShareSignature = signature;
+  deps.getInputs().resetShareIntent();
+};
 const handleNativeShareIntentChange = (
   deps: Pick<
     WelcomeScreenContext,
@@ -141,17 +170,7 @@ const handleNativeShareIntentChange = (
   if (!deps.getInputs().hasShareIntent) {
     deps.share.lastHandledShareSignature = null;
   }
-  const shareSignature = deps.getInputs().hasShareIntent
-    ? JSON.stringify({
-        webUrl: deps.getInputs().shareIntent.webUrl ?? null,
-        text: deps.getInputs().shareIntent.text ?? null,
-        files: (deps.getInputs().shareIntent.files ?? []).map((file) => ({
-          path: file.path,
-          mimeType: file.mimeType,
-          fileName: file.fileName,
-        })),
-      })
-    : null;
+  const shareSignature = readShareSignature(deps);
   const launch = shareLaunchState(deps);
   const fileSignature = launch.hasShareIntentFiles ? shareSignature : null;
   // A repeat must not cancel the request that owns the file reads.
@@ -218,15 +237,9 @@ const handleNativeShareIntentChange = (
     };
   }
   const inputs = deps.getInputs();
-  const accountGeneration = deps.share.shareAccountGeneration;
   const apiUrl = getNativeApiUrl(deps);
   const finish = (sharedItems: MobileSharedPayloadItem[]) => {
-    if (
-      fileSignature &&
-      (accountGeneration !== deps.share.shareAccountGeneration ||
-        apiUrl !== getNativeApiUrl(deps))
-    )
-      return;
+    if (fileSignature && apiUrl !== getNativeApiUrl(deps)) return;
     if (signal.aborted) return;
     const firstSharedUrl = sharedItems.find(
       (
@@ -353,16 +366,6 @@ const handleNativeShareIntentChange = (
     deps.share.lastHandledRouteParamUrl = routeParamHttpUrl;
     openSharedUrlImmediately(deps, routeParamHttpUrl);
   };
-  const unsubscribe = fileSignature
-    ? deps.globalLogic.plugins.auth.subscribe(() => {
-        if (
-          deps.share.inFlightFileShare?.signal === signal &&
-          accountGeneration !== deps.share.shareAccountGeneration
-        ) {
-          deps.share.shareIntentRequest.cancel();
-        }
-      })
-    : undefined;
   void runTask({
     name: "readSharedFiles",
     deps,
@@ -378,7 +381,6 @@ const handleNativeShareIntentChange = (
         finish(items);
       }).pipe(Effect.onExit(reportReadFailure(deps.services.errorHandling))),
   }).then(() => {
-    unsubscribe?.();
     if (deps.share.inFlightFileShare?.signal === signal) {
       deps.share.inFlightFileShare = null;
     }

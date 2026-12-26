@@ -42,7 +42,10 @@ import {
   scheduleStateReactions,
 } from "./welcome-screen-reactions";
 import { cleanupTransientRequests } from "./save-url-requests";
-import { runNativeShareIntentHandling } from "./native-share-intent";
+import {
+  retireSharedFiles,
+  runNativeShareIntentHandling,
+} from "./native-share-intent";
 import { connectSaveQueue } from "./link-save-queue-connection";
 import { subscribeMobileBackHandler } from "./back-navigation";
 import { subscribeIncomingOAuthCallbacks } from "./native-oauth-callbacks";
@@ -114,8 +117,14 @@ export class WelcomeScreenLogic extends Logic<
       this.deps.globalLogic.plugins.auth.subscribe(() => {
         const accountId = getImageShareAccountId(this.ctx);
         if (accountId !== this.ctx.share.shareAccountId) {
+          const hadAccount = this.ctx.share.shareAccountId != null;
           this.ctx.share.shareAccountId = accountId;
-          this.ctx.share.shareAccountGeneration++;
+          // A share made before the stored session loads, or before a sign-in,
+          // has no other owner. It goes to the account that comes.
+          if (hadAccount) {
+            this.ctx.share.shareAccountGeneration++;
+            retireSharedFiles(this.ctx);
+          }
         }
         this.scheduleStateReactions();
       }),

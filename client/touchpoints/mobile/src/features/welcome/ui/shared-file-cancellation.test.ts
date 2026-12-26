@@ -183,33 +183,129 @@ it("releases completed and failed reads and forwards images in input order", asy
   }
 });
 
-it("cancels the old account's reads when the account changes", async () => {
+const sessionFor = (sub: string) => ({
+  accessToken: [
+    btoa(JSON.stringify({ alg: "none" })),
+    btoa(JSON.stringify({ sub, iss: "http://127.0.0.1:54321/api/v1/auth" })),
+    "signature",
+  ].join("."),
+  refreshToken: "refresh",
+  expiresAt: Date.now() / 1000 + 3600,
+  tokenType: "bearer",
+  providerToken: null,
+  providerRefreshToken: null,
+});
+
+it("retires the old account's share when the account changes", async () => {
   const t = await setup();
   try {
-    const signIn = (sub: string) =>
-      t.app.globalLogic.plugins.auth.setNativeAuthSession({
-        accessToken: [
-          btoa(JSON.stringify({ alg: "none" })),
-          btoa(
-            JSON.stringify({ sub, iss: "http://127.0.0.1:54321/api/v1/auth" }),
-          ),
-          "signature",
-        ].join("."),
-        refreshToken: "refresh",
-        expiresAt: Date.now() / 1000 + 3600,
-        tokenType: "bearer",
-        providerToken: null,
-        providerRefreshToken: null,
-      });
-    signIn("first");
+    const { auth } = t.app.globalLogic.plugins;
+    const resize = async (width: number) => {
+      t.logic.receiveInputs(
+        t.nextInputs({
+          windowDimensions: { width, height: 390, scale: 3, fontScale: 1 },
+        }),
+      );
+      await t.flush();
+    };
+    auth.setNativeAuthSession(sessionFor("first"));
     await t.receive("a.png", "b.png", "c.png");
-    signIn("second");
+    auth.setNativeAuthSession(sessionFor("second"));
     await t.flush();
     expect(t.requests).toHaveLength(2);
     for (const request of t.requests)
       expect(request.abort).toHaveBeenCalledTimes(1);
+    // Another event can arrive before the app cleared the intent.
+    await resize(844);
+    expect(t.requests).toHaveLength(2);
+    expect(t.resetShareIntent).toHaveBeenCalledTimes(1);
     expect(t.logic.state.forwardedShareItems).toEqual([]);
+
+    // The new account can share the same photo.
+    t.logic.receiveInputs(
+      t.nextInputs({ hasShareIntent: false, shareIntent: emptyShareIntent }),
+    );
+    await t.receive("a.png");
+    expect(t.requests).toHaveLength(3);
   } finally {
     await t.logic.cleanup();
+  }
+});
+
+it("does not read a failed share again for the next account", async () => {
+  const t = await setup();
+  try {
+    const { auth } = t.app.globalLogic.plugins;
+    const read = vi
+      .spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
+      .mockReturnValue(Effect.die(new Error("Reader unavailable")));
+    auth.setNativeAuthSession(sessionFor("first"));
+    await t.receive("a.png");
+    expect(read).toHaveBeenCalledTimes(1);
+    auth.setNativeAuthSession(sessionFor("second"));
+    await t.receive("a.png");
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    await t.logic.cleanup();
+  }
+});
+
+it("keeps a share that started before the stored session was restored", async () => {
+  const t = await setup();
+  const { globalLogic, storage } = t.app;
+  try {
+    await storage.nativeAuthSession.setAuthSession(sessionFor("first"));
+    const restore = Promise.withResolvers<void>();
+    const getItem = storage.asyncStorage.getItem.bind(storage.asyncStorage);
+    vi.spyOn(storage.asyncStorage, "getItem").mockImplementation(
+      async (key) => {
+        if (key.includes("native-auth-session")) await restore.promise;
+        return getItem(key);
+      },
+    );
+    const load = globalLogic.initialize();
+    await t.receive("a.png");
+    expect(t.requests).toHaveLength(1);
+
+    restore.resolve();
+    await load;
+    expect(globalLogic.plugins.auth.state.currentUserId).toBe("first");
+    expect(t.requests[0].abort).not.toHaveBeenCalled();
+    t.requests[0].dispatchEvent(new Event("load"));
+    Object.defineProperty(t.readers[0], "result", {
+      value: "data:image/png;base64,YQ==",
+    });
+    t.readers[0].dispatchEvent(new Event("loadend"));
+    for (let i = 0; i < 12; i++) await t.flush();
+    expect(t.logic.state.forwardedShareItems).toMatchObject([
+      { fileName: "a.png" },
+    ]);
+  } finally {
+    await t.logic.cleanup();
+    await globalLogic.cleanup();
+  }
+});
+
+it("keeps a shared image link when the stored session is restored", async () => {
+  const t = await setup();
+  const { globalLogic, storage } = t.app;
+  const url = "https://example.com/pic.png";
+  try {
+    await storage.nativeAuthSession.setAuthSession(sessionFor("first"));
+    t.logic.receiveInputs(
+      t.nextInputs({
+        hasShareIntent: true,
+        shareIntent: { ...emptyShareIntent, type: "weburl", webUrl: url },
+      }),
+    );
+    for (let i = 0; i < 12; i++) await t.flush();
+    await globalLogic.initialize();
+    for (let i = 0; i < 12; i++) await t.flush();
+    expect(t.logic.state.forwardedShareItems).toMatchObject([
+      { kind: "url", value: url },
+    ]);
+  } finally {
+    await t.logic.cleanup();
+    await globalLogic.cleanup();
   }
 });
