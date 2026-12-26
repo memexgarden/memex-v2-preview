@@ -12,9 +12,6 @@ import {
 import type { NativeRuntimeServiceInterface } from "~/features/welcome/services/types";
 import type { MobileInstanceStorage } from "../storage/mobile-instance-storage";
 
-const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
-
 interface InstanceSetupDependencies<Runtime> {
   createNativeRuntimeService: (
     instance?: MemexInstanceDiscovery,
@@ -67,27 +64,24 @@ export class InstanceSetupBackgroundLogic<
       if (usesBundledConfig)
         return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
 
-      const { storage, service } = this.deps;
-      const discover = service.discover(origin).pipe(
-        Effect.tap((instance) =>
-          Effect.promise((signal) => {
-            signal.throwIfAborted();
-            return storage.rememberMobileInstance(instance);
-          }),
-        ),
-      );
       const cached = useCache
-        ? yield* Effect.promise(() => storage.readMobileInstance(origin))
+        ? yield* Effect.promise((signal) => {
+            signal.throwIfAborted();
+            return this.deps.storage.readMobileInstance(origin);
+          })
         : null;
-      const instance = cached ?? (yield* discover);
-      const configuredRuntime = yield* attempt(async (signal) => {
-        const { createMemexWebRuntimeConfig } =
-          await import("@app/common/features/self-hosting/utils/runtime-config");
-        signal.throwIfAborted();
-        return this.deps.createNativeRuntimeService(
-          instance,
-          createMemexWebRuntimeConfig(instance),
-        );
+      const instance = cached ?? (yield* this.discoverInstance(origin));
+      const configuredRuntime = yield* Effect.tryPromise({
+        try: async (signal) => {
+          const { createMemexWebRuntimeConfig } =
+            await import("@app/common/features/self-hosting/utils/runtime-config");
+          signal.throwIfAborted();
+          return this.deps.createNativeRuntimeService(
+            instance,
+            createMemexWebRuntimeConfig(instance),
+          );
+        },
+        catch: (error) => error,
       });
       return {
         runtime: configuredRuntime,
@@ -97,6 +91,18 @@ export class InstanceSetupBackgroundLogic<
         },
       };
     });
+  }
+
+  private discoverInstance(origin: string) {
+    const { storage, service } = this.deps;
+    return service.discover(origin).pipe(
+      Effect.tap((instance) =>
+        Effect.promise((signal) => {
+          signal.throwIfAborted();
+          return storage.rememberMobileInstance(instance);
+        }),
+      ),
+    );
   }
 
   private selectInstance(publicOrigin: string | null) {
