@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Effect } from "effect";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
@@ -152,7 +153,7 @@ const handleOAuthOverlayCallback = (
       }
       return error;
     };
-    Effect.runFork(
+    void runBoundaryEffect(
       Effect.tryPromise({
         try: () => completeNativeOAuthSession(deps, callbackUrl),
         catch: reportFailure,

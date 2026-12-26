@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AppDependencies } from "~/features/core/types";
@@ -214,7 +215,7 @@ export class GlobalUILogic extends Logic<
   ) {
     const { globalUI } = this.deps.background;
     const { errorHandling } = this.deps.services;
-    Effect.runFork(
+    void runBoundaryEffect(
       Effect.tryPromise({
         try: () =>
           Promise.all([

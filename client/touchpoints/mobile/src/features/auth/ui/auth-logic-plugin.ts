@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Effect, Fiber, Result } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -114,7 +115,7 @@ export class AuthLogicPlugin extends LogicPlugin<
     this.nativeSessionRevision += 1;
     this.applyNativeAuthSession(session);
 
-    Effect.runFork(
+    void runBoundaryEffect(
       Effect.tryPromise({
         try: () => this.deps.background.auth.setAuthSession(session),
         catch: (error) => error,
