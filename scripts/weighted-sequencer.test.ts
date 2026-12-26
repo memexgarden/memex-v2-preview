@@ -105,7 +105,7 @@ test("the recorder keeps the slow app tests of a CI log", () => {
     "Tests (client-4/6)\tRun tests\t2026-12-26T02:42:01.1Z \u001b[32m✓\u001b[39m \u001b[30m\u001b[46m app \u001b[49m\u001b[39m src/features/tag-picker/logic/tag-folder-changes.test.ts (31 tests) 15438ms",
     "Tests (server-unit-1/2)\tRun tests\t2026-12-26T02:41:03.0Z  ✓  backend  src/features/page-interactions/logic/save-content-entity-logic.processing.test.ts (18 tests) 15841ms",
     "Tests (client-5/6)\tRun tests\t2026-12-26T02:41:03.0Z  ✓  app  src/features/auth/ui/auth-page-logic.unit.test.ts (3 tests) 641ms",
-    "Tests (mobile-provider)\tRun tests\t2026-12-26T02:41:03.0Z  ✓ src/features/provider-execution/utils/execution-stop.test.ts (8 tests) 9720ms",
+    "Tests (mobile-provider)\tRun tests\t2026-12-26T02:41:03.0Z  ✓  provider  src/features/provider-execution/utils/execution-stop.test.ts (8 tests) 9720ms",
   ].join("\n");
   const output = execFileSync(
     process.execPath,
@@ -114,6 +114,7 @@ test("the recorder keeps the slow app tests of a CI log", () => {
   );
   assert.deepEqual(JSON.parse(output), {
     "client/src/features/tag-picker/logic/tag-folder-changes.test.ts": 15,
+    "server/services/railway/provider-runtime/src/features/provider-execution/utils/execution-stop.test.ts": 10,
     "server/src/features/page-interactions/logic/save-content-entity-logic.processing.test.ts": 16,
   });
 });
