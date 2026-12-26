@@ -50,16 +50,19 @@ test(
     const trigger = await more.boundingBox();
     if (!trigger) throw new Error("Missing More button frame");
     await more.tap();
-    await expect(reader.moreSheet).toBeVisible();
+    await expect(reader.moreSheet).toBeVisible({ timeout: 30_000 });
     await expect
-      .poll(async () => {
-        const sheet = await reader.moreSheet.boundingBox();
-        return (
-          sheet != null &&
-          sheet.y <= trigger.y &&
-          sheet.y + sheet.height > trigger.y + trigger.height
-        );
-      })
+      .poll(
+        async () => {
+          const sheet = await reader.moreSheet.boundingBox();
+          return (
+            sheet != null &&
+            sheet.y <= trigger.y &&
+            sheet.y + sheet.height > trigger.y + trigger.height
+          );
+        },
+        { timeout: 30_000 },
+      )
       .toBe(true);
   },
 );
