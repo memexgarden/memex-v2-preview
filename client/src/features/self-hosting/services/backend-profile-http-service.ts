@@ -8,6 +8,7 @@ import {
 import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import { memexExchangePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
 import { attempt } from "../utils/attempt";
+import { createServerError } from "../utils/server-error";
 import type { BackendProfileHttpServiceInterface } from "./types";
 
 export class BackendProfileHttpService implements BackendProfileHttpServiceInterface {
@@ -70,7 +71,10 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
       );
       if (!response.ok) {
         return yield* Effect.fail(
-          new Error(`Pairing exchange failed with HTTP ${response.status}`),
+          createServerError(
+            "The Memex server did not accept the sign-in. Try again.",
+            { code: "PAIRING_EXCHANGE_REFUSED", status: response.status },
+          ),
         );
       }
       const raw = yield* attempt((): Promise<unknown> => response.json());

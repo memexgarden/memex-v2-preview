@@ -34,6 +34,7 @@ describe("BackendProfilesPageLogic", () => {
     const captureError = vi.fn();
     const page = {
       activeProfileId: "p1",
+      profiles: [] as unknown[],
       readStatus: vi.fn(async (): Promise<unknown> => ({
         ok: true,
         serverUpdate: { required: true, isAdmin: true, update: RUNNING },
@@ -55,7 +56,10 @@ describe("BackendProfilesPageLogic", () => {
           if (action !== "list") return page.changeServers();
           return Promise.resolve({
             ok: true,
-            store: { activeProfileId: page.activeProfileId, profiles: [] },
+            store: {
+              activeProfileId: page.activeProfileId,
+              profiles: page.profiles,
+            },
           });
         },
       },
@@ -150,7 +154,7 @@ describe("BackendProfilesPageLogic", () => {
     await logic.cleanup();
   });
 
-  it("reports a removal that fails after the page closes one time", async () => {
+  it("reports a removal that gets no answer after the page closes one time", async () => {
     const { logic, page, captureError } = setup();
     const removal = Promise.withResolvers<unknown>();
     page.changeServers.mockReturnValue(removal.promise);
@@ -161,12 +165,33 @@ describe("BackendProfilesPageLogic", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     await logic.cleanup();
-    removal.resolve({ ok: false, error: "Removal failed" });
+    removal.reject(new Error("Removal failed"));
     await removing;
 
     expect(captureError).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ error: new Error("Removal failed") }),
     );
+  });
+
+  it("names a server that another tab removed and reads the list again", async () => {
+    const { logic, page, captureError } = setup();
+    page.profiles = [{ id: "p2", discovery: { publicOrigin: ORIGIN_B } }];
+    await logic.initialize();
+    await vi.advanceTimersByTimeAsync(0);
+    page.profiles = [];
+    page.changeServers.mockResolvedValue({
+      ok: false,
+      error: "The Memex server is no longer in the list.",
+    });
+    await logic.runCommand("remove:p2", { action: "remove", profileId: "p2" });
+
+    expect(logic.state).toMatchObject({
+      error: "beta.memex.example is no longer in the list of Memex servers.",
+      store: { profiles: [] },
+    });
+    // The background reports its own refusal.
+    expect(captureError).not.toHaveBeenCalled();
+    await logic.cleanup();
   });
 
   it("takes back a new access when the server is refused after the page closes", async () => {
@@ -184,9 +209,8 @@ describe("BackendProfilesPageLogic", () => {
     expect(permissions.remove).toHaveBeenCalledExactlyOnceWith({
       origins: [`${ORIGIN_B}/*`],
     });
-    expect(captureError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ error: new Error("Not a Memex server") }),
-    );
+    // The background reports its own refusal.
+    expect(captureError).not.toHaveBeenCalled();
   });
 
   it("shows why a server was refused when the browser keeps the access", async () => {

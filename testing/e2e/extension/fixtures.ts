@@ -13,6 +13,7 @@ import { expect } from "e2e";
 import { Pool } from "pg";
 import { evidenceFixture, type Evidence } from "../evidence.ts";
 import { ExtensionHarness } from "./helpers.ts";
+import { RefusingServer } from "./refusing-server.ts";
 import { RestartedBrowser } from "./restarted-browser.ts";
 import { SecondServer } from "./second-server.ts";
 import { ExtensionSignInPageObject } from "../page-objects/extension-sign-in-page-object.ts";
@@ -415,6 +416,7 @@ export const test = base.extend<
     signedInExtension: ExtensionTestUser;
     evidence: Evidence;
     secondServer: SecondServer;
+    refusingServer: RefusingServer;
     restartBrowser: () => Promise<RestartedBrowser>;
   },
   {
@@ -468,6 +470,15 @@ export const test = base.extend<
   ],
   secondServer: async ({ extensionNamespace }, use) => {
     const server = await SecondServer.start(extensionNamespace.serverOrigin);
+    try {
+      await use(server);
+    } finally {
+      await server.close();
+    }
+  },
+  // oxlint-disable-next-line no-empty-pattern
+  refusingServer: async ({}, use) => {
+    const server = await RefusingServer.start();
     try {
       await use(server);
     } finally {
