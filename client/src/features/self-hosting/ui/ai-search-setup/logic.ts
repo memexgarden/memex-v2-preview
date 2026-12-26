@@ -178,7 +178,7 @@ export class AiSearchSetupLogic extends Logic<
           if (signal.aborted) return;
           if (
             error instanceof AdminUpdateRequestError &&
-            (error.statusCode === 401 || error.statusCode === 403)
+            (error.status === 401 || error.status === 403)
           ) {
             this.setState({ step: "ask-admin" });
             return;
@@ -301,7 +301,7 @@ export class AiSearchSetupLogic extends Logic<
               const message = this.report(error, "save-key");
               const isRejectedKey =
                 error instanceof AdminUpdateRequestError &&
-                error.statusCode === 400;
+                error.status === 400;
               this.setState({
                 saving: false,
                 ...(isRejectedKey

@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { isResponseObject } from "@app/common/features/core/utils/response-object";
 import type {
   MemexPerformanceStatusResponse,
   MemexPerformanceUpdatePayload,
@@ -33,10 +32,11 @@ import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpo
 import { AdminUpdateRequestError } from "../utils/admin-update-error";
 import { attempt } from "../utils/attempt";
 import {
-  readJson,
-  readOptionalJson,
-  requestInstance,
-} from "../utils/request-instance";
+  failWithAnswer,
+  failWithStatus,
+  readAnswer,
+} from "../utils/instance-answer";
+import { readJson, requestInstance } from "../utils/request-instance";
 import type {
   AdminStatus,
   AdminUpdateCredentials,
@@ -47,35 +47,8 @@ import type {
   InstanceSetupState,
 } from "./types";
 
-function failWithAnswer(
-  { status }: Response,
-  body: unknown,
-  statusMessage = `The server returned HTTP ${status}`,
-) {
-  return Effect.fail(
-    new AdminUpdateRequestError(
-      isResponseObject(body) && typeof body.message === "string"
-        ? body.message
-        : statusMessage,
-      status,
-    ),
-  );
-}
-
-function readAnswer<T>(response: Response): Effect.Effect<T, unknown> {
-  return Effect.gen(function* () {
-    if (!response.ok) {
-      return yield* failWithAnswer(response, yield* readOptionalJson(response));
-    }
-    const body = yield* readJson(response);
-    if (!isResponseObject(body)) {
-      return yield* Effect.fail(
-        new Error("The server did not return a JSON object"),
-      );
-    }
-    return body as T;
-  });
-}
+const PRICES_NOT_READ =
+  "Memex could not read the prices of memex.garden. Try again later.";
 
 export class AdminUpdateService implements AdminUpdateServiceInterface {
   private request<T>(
@@ -93,7 +66,11 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
           ...(init?.body ? { "Content-Type": "application/json" } : {}),
         },
       },
-      read: (response) => readAnswer<T>(response),
+      read: (response) =>
+        readAnswer<T>(response, {
+          isRead: (init?.method ?? "GET") === "GET",
+          hasSession: true,
+        }),
     });
   }
 
@@ -235,20 +212,24 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
       url: resolveMemexApiUrl(publicOrigin, MEMEX_PRICES_FUNCTION),
       init: { headers: { accept: "application/json" } },
       read: (response) =>
-        Effect.gen(function* () {
-          if (!response.ok) {
-            return yield* failWithAnswer(
-              response,
-              yield* readOptionalJson(response),
-              `The server could not read the prices of memex.garden (HTTP ${response.status})`,
-            );
-          }
-          const body = yield* readJson(response);
-          return yield* Effect.try({
-            try: () => parseMemexPrices(body),
-            catch: (error) => error,
-          });
-        }),
+        response.ok
+          ? readJson(response).pipe(
+              Effect.flatMap((body) =>
+                Effect.try({
+                  try: () => parseMemexPrices(body),
+                  catch: (error) => error,
+                }),
+              ),
+              Effect.mapError(
+                (cause) =>
+                  new AdminUpdateRequestError(
+                    PRICES_NOT_READ,
+                    response.status,
+                    { code: "PRICES_NOT_READ", cause },
+                  ),
+              ),
+            )
+          : failWithAnswer(response, PRICES_NOT_READ),
     });
   }
 
@@ -304,13 +285,10 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
       url: `${publicOrigin}/api/setup/state`,
       init: { cache: "no-store", headers: { accept: "application/json" } },
       read: (response) =>
-        readOptionalJson(response).pipe(
-          Effect.flatMap((body) =>
-            response.ok && isResponseObject(body)
-              ? Effect.succeed(body as InstanceSetupState)
-              : failWithAnswer(response, body),
-          ),
-        ),
+        readAnswer<InstanceSetupState>(response, {
+          isRead: true,
+          hasSession: false,
+        }),
     });
   }
 
@@ -337,9 +315,7 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
       read: (response) =>
         response.ok
           ? Effect.void
-          : readOptionalJson(response).pipe(
-              Effect.flatMap((body) => failWithAnswer(response, body)),
-            ),
+          : failWithStatus(response, { isRead: false, hasSession: false }),
     });
   }
 
@@ -390,7 +366,7 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     return this.request<AdminStatus>("/api/admin/status", auth).pipe(
       Effect.catch((error) =>
         error instanceof AdminUpdateRequestError &&
-        (error.statusCode === 401 || error.statusCode === 403)
+        (error.status === 401 || error.status === 403)
           ? Effect.succeed(null)
           : Effect.fail(error),
       ),
@@ -411,11 +387,17 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
           signal,
         }),
       );
-      if (!response.ok) return yield* failWithAnswer(response, null);
-      const body = (yield* readJson(response)) as { serverVersion?: unknown };
+      const body = yield* readAnswer<{ serverVersion?: unknown }>(response, {
+        isRead: true,
+        hasSession: false,
+      });
       if (typeof body.serverVersion !== "string") {
         return yield* Effect.fail(
-          new Error("The server did not report its version"),
+          new AdminUpdateRequestError(
+            "The server did not report its version.",
+            response.status,
+            { code: "SERVER_VERSION_MISSING" },
+          ),
         );
       }
       return body.serverVersion;
