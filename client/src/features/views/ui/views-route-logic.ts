@@ -62,6 +62,7 @@ export class ViewsRouteLogic extends Logic<
   private readonly mutationQueue = new TaskQueue();
   private readonly copyQueue = new TaskQueue();
   private shareModalGeneration = 0;
+  private createModalGeneration = 0;
 
   private runQueuedMutation(
     name: TaskName<ViewsRouteState>,
@@ -283,6 +284,7 @@ export class ViewsRouteLogic extends Logic<
   }
 
   openCreateModal = (draft?: ViewsCreateDraft) => {
+    this.createModalGeneration++;
     const rulesExpression = rulesFromCreateDraft(draft);
     const createInitialSnapshot = this.getCreateSnapshot({
       titleDraft: draft?.titleDraft ?? "",
@@ -305,6 +307,7 @@ export class ViewsRouteLogic extends Logic<
   };
 
   openEditModal = (view: ViewListItem) => {
+    this.createModalGeneration++;
     const rulesExpression = viewExpressionToRules(
       view.scope.expression,
       view.aiFilters ?? [],
@@ -375,6 +378,7 @@ export class ViewsRouteLogic extends Logic<
     if (this.state.createState === "running") {
       return;
     }
+    this.createModalGeneration++;
     this.setState({
       isCreateModalOpen: false,
       createError: null,
@@ -415,7 +419,11 @@ export class ViewsRouteLogic extends Logic<
     this.closeFaviconPicker();
   };
 
-  createView = () => saveViewsRouteEditor(this.operations);
+  createView = () =>
+    saveViewsRouteEditor({
+      ...this.operations,
+      getCreateModalGeneration: () => this.createModalGeneration,
+    });
 
   deleteView = (view: ViewListItem) =>
     deleteViewsRouteView(this.operations, view);

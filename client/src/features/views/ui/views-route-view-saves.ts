@@ -74,7 +74,9 @@ export async function saveViewsRouteEditor(
     | "getSignal"
     | "executeTask"
     | "handleOpenViewActionRequest"
-  >,
+  > & {
+    getCreateModalGeneration: () => number;
+  },
 ): Promise<void> {
   const state = core.getState();
   const title = state.titleDraft.trim();
@@ -93,7 +95,10 @@ export async function saveViewsRouteEditor(
   const rules = rulesToViewExpression(state.rulesExpression);
 
   const signal = core.getSignal();
-  const userId = core.deps.globalReader.state.user?.id;
+  const generation = core.getCreateModalGeneration();
+  const isSameAccount = trackAccount(() => core.deps.globalReader.state);
+  const isCurrentEditor = () =>
+    !signal.aborted && generation === core.getCreateModalGeneration();
   const viewId = state.editingViewId;
   await core.executeTask("create", () =>
     Effect.uninterruptible(
@@ -113,26 +118,14 @@ export async function saveViewsRouteEditor(
               : search.createView(input);
           },
           catch: (error) => error,
-        }).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
-              core.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: { context: "View save failed", errorClass: "red" },
-              });
-            }),
-          ),
-          Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-        );
-        if (core.deps.globalReader.state.user?.id === userId) {
+        });
+        if (isSameAccount()) {
           syncSavedViewToLists(core, output.view, {
             placement: viewId ? "preserve" : "top",
             signal,
           });
         }
-        if (signal.aborted) return;
+        if (!isSameAccount() || !isCurrentEditor()) return;
         core.setState({
           isCreateModalOpen: false,
           createError: null,
@@ -145,7 +138,30 @@ export async function saveViewsRouteEditor(
           rulesTextError: null,
           faviconPickerTarget: null,
         });
-      }),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.suspend(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
+            core.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: { context: "View save failed", errorClass: "red" },
+            });
+            if (!isSameAccount()) return Effect.void;
+            const message = normalizeErrorMessage(error);
+            if (isCurrentEditor()) {
+              return Effect.fail(new Error(message));
+            }
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface a failed save for the same account after the editor is replaced or closed.
+            core.deps.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message,
+            });
+            return Effect.void;
+          }),
+        ),
+      ),
     ),
   );
 }

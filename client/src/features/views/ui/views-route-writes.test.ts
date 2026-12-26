@@ -27,6 +27,75 @@ it("stores one submitted create after the page restarts and keeps the new editor
   expect(logic.state.isCreateModalOpen).toBe(true);
 });
 
+it("keeps a replacement create draft from inputs when an earlier save resolves without restarting", async () => {
+  const { logic, holdNext, titles, cachedTitles } = await setupViewsPage();
+  const gate = holdNext("create_view_with_ai");
+  logic.openCreateModal({ titleDraft: "Draft A" });
+  const saveA = logic.createView();
+  await gate.reached;
+  const handled: unknown[] = [];
+  const openRequest = {
+    createDraft: { titleDraft: "Draft B", descriptionDraft: "Next" },
+  };
+  logic.receiveInputs({
+    openRequest,
+    onOpenRequestHandled: (request) => handled.push(request),
+  });
+  expect(handled).toEqual([openRequest]);
+  gate.release();
+  await saveA;
+  expect(await titles()).toEqual(["Draft A"]);
+  expect(cachedTitles()).toEqual(["Draft A"]);
+  expect(logic.state.views.map((view) => view.title)).toEqual(["Draft A"]);
+  expect(logic.state).toMatchObject({
+    isCreateModalOpen: true,
+    createState: "pristine",
+    createError: null,
+    titleDraft: "Draft B",
+    descriptionDraft: "Next",
+  });
+});
+
+it("reports and surfaces a failed earlier save without disturbing a replacement create draft", async () => {
+  const { logic, globalLogic, holdNext, cachedTitles, capturedErrors } =
+    await setupViewsPage();
+  const messages: string[] = [];
+  onTestFinished(
+    globalLogic.events.listen((event) => {
+      if (event.type === "showError") messages.push(event.message);
+    }),
+  );
+  const gate = holdNext("create_view_with_ai");
+  logic.openCreateModal({ titleDraft: "Draft A" });
+  const saveA = logic.createView();
+  await gate.reached;
+  logic.receiveInputs({
+    openRequest: {
+      createDraft: { titleDraft: "Draft B", descriptionDraft: "Next" },
+    },
+  });
+  gate.fail(new Error("Connection closed"));
+  await saveA;
+  expect(cachedTitles()).toEqual([]);
+  expect(logic.state.views).toEqual([]);
+  expect(logic.state).toMatchObject({
+    isCreateModalOpen: true,
+    createState: "pristine",
+    createError: null,
+    titleDraft: "Draft B",
+    descriptionDraft: "Next",
+  });
+  expect(messages).toEqual(["Something went wrong"]);
+  await expect
+    .poll(() => capturedErrors)
+    .toContainEqual(
+      expect.objectContaining({
+        type: "captureError",
+        options: { context: "View save failed", errorClass: "red" },
+      }),
+    );
+});
+
 it("deletes a view after the page restarts and clears its deleting mark", async () => {
   const { logic, holdNext, titles, cachedTitles, confirm } =
     await setupViewsPage({ savedTitle: "Old" });
