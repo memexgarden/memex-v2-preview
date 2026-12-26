@@ -359,6 +359,7 @@ export class PageInteractionsStorage {
   upsertExternalTagEntity = this.withDb(tags.upsertExternalTagEntity);
   deleteTagEntity = this.withDb(tags.deleteTagEntity);
   updateTagEntity = this.withDb(tags.updateTagEntity);
+  listTagRules = this.withDb(autoTagging.listRules);
   getAutoTaggingRules = this.withDb(autoTagging.getAutoTaggingRules);
 
   getAutoTaggingRulesForTagIds = this.withDb(
