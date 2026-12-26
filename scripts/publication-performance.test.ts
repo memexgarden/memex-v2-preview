@@ -66,7 +66,7 @@ function checkout(t: TestContext) {
     }));
     process.stdout.write("[render-benchmark] REVIEW " + JSON.stringify(flags[0]) + "\\n");
     process.stdout.write("[render-benchmark] PASS 1 review flags.\\n");
-    if (existsSync("locks/render-benchmark/owner.json")) appendFileSync("locked", "x");
+    if (existsSync("locks/ci-local-project/owner.json")) appendFileSync("locked", "x");
     if (process.env.EDIT) appendFileSync("client/page.ts", "// edited");
   `,
   );
@@ -133,7 +133,7 @@ test("two simultaneous requests measure once and the waiter replays the pass", a
   const [message] = await once(second.child.stderr, "data", {
     signal: AbortSignal.timeout(30000),
   });
-  assert.match(String(message), /Waiting for render-benchmark/);
+  assert.match(String(message), /Waiting for ci-local-project/);
   write("peer-waiting", "");
   assert.equal((await first.done)[0], 0);
   assert.equal((await second.done)[0], 0);

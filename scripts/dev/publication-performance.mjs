@@ -239,7 +239,7 @@ async function main() {
     log("No verified Draft CI rendering pass. Measuring locally.");
   }
 
-  await withMachineLock("render-benchmark", async () => {
+  await withMachineLock("ci-local-project", async () => {
     // Another caller may have finished, or inputs may have changed in the queue.
     const current = inputs(project, base);
     const entries = readPasses();

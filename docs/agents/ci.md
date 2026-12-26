@@ -29,8 +29,9 @@ checks on public forks without hosted CI.
 
 ## Local review locks and rendering passes
 
-Worktrees share two locks in `ci:local:project`, `local-mobile-review` and
-`render-benchmark`. Skips take no lock. Wait messages name the owner. Locks
+Worktrees share one `ci-local-project` lock across active `local-mobile-review`
+and rendering benchmark runs so neither competes for CPU or pollutes benchmark
+timings. Skips take no lock. Wait messages name the owner. Locks
 live in `$TMPDIR/memex-machine-locks` or `MEMEX_MACHINE_LOCK_ROOT`. Waiters
 reclaim locks after the owner dies or the owner file is missing for 30 s.
 

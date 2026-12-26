@@ -183,7 +183,7 @@ async function main() {
     runReview({ decision, nativeComparison, bundlePathspecs, base, values });
   return values["dry-run"]
     ? review()
-    : withMachineLock("local-mobile-review", review);
+    : withMachineLock("ci-local-project", review);
 }
 
 async function runReview({
