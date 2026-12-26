@@ -14,6 +14,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function createLogic() {
+  return new TwitterContentScriptLogic({
+    window,
+    document,
+  } as unknown as ContentScriptServicesDeps);
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 it("emits an interaction for each Like click while it runs", async () => {
@@ -31,10 +38,7 @@ it("emits an interaction for each Like click while it runs", async () => {
     document.querySelector("button")!.click();
     await settle();
   };
-  const logic = new TwitterContentScriptLogic({
-    window,
-    document,
-  } as unknown as ContentScriptServicesDeps);
+  const logic = createLogic();
   const saved: unknown[] = [];
   const listen = () =>
     logic.events.listen(({ interaction }) => {
@@ -133,4 +137,82 @@ it("fails and releases the wait when the page rejects the request", async () => 
     Effect.runPromise(Effect.flip(logic.waitForTweetMetadata("11"))),
   ).resolves.toBe(failure);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+// Recorded X post from site-script-saves.unit.test.ts.
+const POST = "https://x.com/BecomingCritter/status/2042103586167955910";
+
+async function openRetweet() {
+  vi.useFakeTimers();
+  vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  document.body.innerHTML = `
+    <article>
+      <a href="${POST}"><time></time></a>
+      <button data-testid="retweet"></button>
+    </article>`;
+  const logic = createLogic();
+  await logic.initialize();
+  const saved: string[] = [];
+  const listen = () =>
+    logic.events.listen(({ interaction }) => {
+      saved.push(interaction.url);
+    });
+  listen();
+  const retweet = document.querySelector("button")!;
+  retweet.click();
+  const confirm = document.createElement("button");
+  confirm.dataset.testid = "retweetConfirmConfirmButton";
+  return { logic, listen, saved, retweet, confirm };
+}
+
+it("does not check a replacement page or send a pending retweet to its listener", async () => {
+  const { logic, listen, saved, retweet, confirm } = await openRetweet();
+  await logic.cleanup();
+  expect(vi.getTimerCount()).toBe(0);
+  await logic.initialize();
+  listen();
+  document.body.replaceChildren();
+  const reads = vi.spyOn(document, "querySelector");
+  await vi.runAllTimersAsync();
+  expect(saved).toEqual([]);
+  expect(reads).not.toHaveBeenCalled();
+
+  document.body.append(retweet.closest("article")!, confirm);
+  retweet.click();
+  await vi.runAllTimersAsync();
+  expect(saved).toEqual([]);
+  confirm.click();
+  await vi.runAllTimersAsync();
+  expect(saved).toEqual([POST]);
+  await logic.cleanup();
+});
+
+it("forgets the open menu's post when the page restarts", async () => {
+  const { logic, listen, saved, confirm } = await openRetweet();
+  document.body.append(confirm);
+  await vi.runAllTimersAsync();
+  await logic.cleanup();
+  await logic.initialize();
+  listen();
+  confirm.click();
+  await vi.runAllTimersAsync();
+  expect(saved).toEqual([window.location.href]);
+  await logic.cleanup();
+});
+
+it("submits an early confirmation once even if the menu closes before the timer fires", async () => {
+  const { logic, saved, confirm } = await openRetweet();
+  document.body.append(confirm);
+  confirm.click();
+  confirm.remove();
+  await vi.runAllTimersAsync();
+  expect(saved).toEqual([POST]);
+  await logic.cleanup();
+});
+
+it("saves a retweet without a confirmation menu", async () => {
+  const { logic, saved } = await openRetweet();
+  await vi.runAllTimersAsync();
+  expect(saved).toEqual([POST]);
+  await logic.cleanup();
 });

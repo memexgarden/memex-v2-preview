@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
 import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
@@ -29,7 +29,11 @@ const RETWEET_CONFIRMATION_SELECTOR = [
   '[data-testid="retweetConfirmConfirmButton"]',
   '[data-testid="repostDropdownRepostBtn"]',
 ].join(", ");
-const RETWEET_CONFIRMATION_WAIT_MS = 0;
+// X installs the confirmation menu after the capture listener returns.
+const waitForRetweetMenu = Effect.callback<void>((resume) => {
+  const timer = setTimeout(() => resume(Effect.void), 0);
+  return Effect.sync(() => clearTimeout(timer));
+});
 
 const INTERACTION_TEST_IDS = [
   "like",
@@ -112,17 +116,21 @@ export class TwitterContentScriptLogic extends Logic<
   TwitterContentScriptInteractionEvent
 > {
   readonly metadataEvents = new EventEmitter<TwitterPageTweetMetadata>();
-  private pendingRetweetUrl: string | null = null;
+  private pendingRetweet: {
+    tweetUrl: string | null;
+    confirmed: boolean;
+  } | null = null;
   private tweetMetadataById = new Map<string, TwitterPageTweetMetadata>();
 
   constructor(deps: ContentScriptServicesDeps) {
     super({ deps, initialState: {} });
   }
 
-  private async resolveInteractionFromTarget(target: HTMLElement): Promise<{
+  private resolveInteractionFromTarget(target: HTMLElement): {
     saveType: TwitterSaveType;
     tweetUrl: string | null;
-  } | null> {
+    checkMenu?: boolean;
+  } | null {
     const repostTrigger = getRepostConfirmTrigger(target);
     if (repostTrigger) {
       return {
@@ -157,27 +165,19 @@ export class TwitterContentScriptLogic extends Logic<
       };
     }
     if (testId === "retweet") {
-      const tweetUrl = getTweetUrlFromElement(interactionElement);
-      this.pendingRetweetUrl = tweetUrl;
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, RETWEET_CONFIRMATION_WAIT_MS),
-      );
-
-      if (this.hasRetweetConfirmationStep()) {
-        return null;
-      }
-
       return {
         saveType: "retweet",
-        tweetUrl,
+        tweetUrl: getTweetUrlFromElement(interactionElement),
+        checkMenu: true,
       };
     }
     if (testId === "retweetConfirm") {
       return {
         saveType: "retweet",
         tweetUrl:
-          getTweetUrlFromElement(interactionElement) ?? this.pendingRetweetUrl,
+          getTweetUrlFromElement(interactionElement) ??
+          this.pendingRetweet?.tweetUrl ??
+          null,
       };
     }
     if (
@@ -186,7 +186,7 @@ export class TwitterContentScriptLogic extends Logic<
     ) {
       return {
         saveType: "retweet",
-        tweetUrl: this.pendingRetweetUrl ?? window.location.href,
+        tweetUrl: this.pendingRetweet?.tweetUrl ?? window.location.href,
       };
     }
 
@@ -196,7 +196,7 @@ export class TwitterContentScriptLogic extends Logic<
       testId === "unretweet" ||
       testId === "unretweetConfirm"
     ) {
-      this.pendingRetweetUrl = null;
+      this.pendingRetweet = null;
     }
 
     return null;
@@ -221,23 +221,48 @@ export class TwitterContentScriptLogic extends Logic<
       this.setupTweetMetadataBridge();
     }
 
+    const { signal } = this;
+    this.registerCleanup(() => {
+      this.pendingRetweet = null;
+    });
     this.deps.document.addEventListener(
       "click",
       async (event) => {
         const target = event.target as HTMLElement;
-        const interaction = await this.resolveInteractionFromTarget(target);
+        const interaction = this.resolveInteractionFromTarget(target);
         if (!interaction) {
           return;
         }
 
         const tweetUrl = interaction.tweetUrl;
-        this.pendingRetweetUrl = null;
+        if (interaction.checkMenu) {
+          const pending = { tweetUrl, confirmed: false };
+          this.pendingRetweet = pending;
+          const exit = await Effect.runPromiseExit(waitForRetweetMenu, {
+            signal,
+          });
+          if (Exit.isFailure(exit)) {
+            if (Cause.hasInterruptsOnly(exit.cause)) return;
+            throw Cause.squash(exit.cause);
+          }
+          if (
+            signal.aborted ||
+            pending.confirmed ||
+            this.hasRetweetConfirmationStep()
+          )
+            return;
+          if (this.pendingRetweet === pending) this.pendingRetweet = null;
+        } else {
+          if (interaction.saveType === "retweet" && this.pendingRetweet) {
+            this.pendingRetweet.confirmed = true;
+          }
+          this.pendingRetweet = null;
+        }
 
         if (!tweetUrl) {
           throw new Error("Could not find tweet url");
         }
 
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this click saves a post for the user, so it goes to each listener that is still there after a stop.
         this.events.emitDetached({
           type: "interaction",
           interaction: {
@@ -246,7 +271,7 @@ export class TwitterContentScriptLogic extends Logic<
           },
         });
       },
-      { capture: true, signal: this.signal },
+      { capture: true, signal },
     );
   }
 
