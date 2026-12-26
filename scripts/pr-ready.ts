@@ -10,6 +10,8 @@ import {
 import {
   blackBoxCoverageLine,
   HOSTED_ONLY_REASON,
+  checkLogFailure,
+  runLocalStep,
   readSavedRecord,
   runLocalCiCheck,
   waitForDraftPush,
@@ -179,11 +181,10 @@ function report() {
     `Checks and remote browser evidence passed at source HEAD ${head()}.${blackBoxCoverageLine(root)}`,
   );
 }
-function review() {
-  clean();
-  const sourceHead = head();
+async function review(sourceHead = head()) {
+  requireUnchanged(sourceHead);
   recordAt({ sourceHead, name: "review", result: null });
-  const passed = runReview(sourceHead);
+  const passed = await runReview(sourceHead);
   if (typeof passed === "string") {
     fail(passed);
   }
@@ -191,20 +192,20 @@ function review() {
   recordAt({ sourceHead, name: "review", result: passed });
 }
 // Gives the result of a passed review, or the reason of a failure.
-function runReview(sourceHead: string): ReviewResult | string {
+async function runReview(sourceHead: string): Promise<ReviewResult | string> {
   const resultFile = command(
     "rev-parse",
     "--git-path",
     "agent-review-local-result.json",
   ).stdout;
   rmSync(resultFile, { force: true });
-  const result = spawnSync("pnpm", ["run", "review:local"], {
-    stdio: "inherit",
-    env: { ...process.env, AGENT_REVIEW_RESULT: path.resolve(resultFile) },
+  const status = await runLocalStep("review:local", {
+    ...process.env,
+    AGENT_REVIEW_RESULT: path.resolve(resultFile),
   });
-  if (result.status === 1) {
+  if (status === 1) {
     return "The local review has open findings. Fix them, commit, and run the step again.";
-  } else if (result.status !== 0) {
+  } else if (status !== 0) {
     return "The local review did not finish. Read its output, then run the step again.";
   }
   const local = existsSync(resultFile)
@@ -238,10 +239,10 @@ function reviewPassed() {
   }
   return false;
 }
-function reviewIfNeeded() {
-  clean();
+async function reviewIfNeeded(sourceHead = head()) {
+  requireUnchanged(sourceHead);
   if (!reviewPassed()) {
-    review();
+    await review(sourceHead);
   }
 }
 function checkPassed() {
@@ -294,7 +295,7 @@ async function reviewAndCheck({ reuse }: { reuse: boolean }) {
     child.on("error", () => resolve(null));
     child.on("close", resolve);
   });
-  const reviewed = runReview(sourceHead);
+  const reviewed = await runReview(sourceHead);
   const status = await checked;
   requireUnchanged(sourceHead);
   const failures: string[] = [];
@@ -303,17 +304,9 @@ async function reviewAndCheck({ reuse }: { reuse: boolean }) {
   } else {
     recordAt({ sourceHead, name: "review", result: reviewed });
   }
-  const lines = readFileSync(log, "utf8").trimEnd().split("\n");
-  if (status === 0) {
-    lines
-      .filter((line) => line.includes("[render-benchmark] REVIEW "))
-      .forEach((line) => console.log(line));
-    console.log(`The local CI checks passed. Their output is in ${log}.`);
-  } else {
-    console.error(lines.slice(-80).join("\n"));
-    failures.push(
-      `The local CI checks failed. The end of their output is above, and all of it is in ${log}.`,
-    );
+  const failure = checkLogFailure(log, status, "The local CI checks");
+  if (failure) {
+    failures.push(failure);
   }
   if (failures.length > 0) {
     fail(failures.join("\n"));
@@ -513,7 +506,7 @@ if (step === "mode") {
     );
   }
   if (selected === "remote") {
-    remoteShip({
+    await remoteShip({
       update: step === "push-all",
       reviewIfNeeded,
       review: () => recordOfHead()?.checks.review,

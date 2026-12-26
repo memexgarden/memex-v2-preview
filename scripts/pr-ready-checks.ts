@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { LocalApproval } from "./agent-review-local-pass.ts";
@@ -51,6 +51,7 @@ export interface CheckRecord {
       skipped?: string[];
       hostedOnly?: string[];
     } | null;
+    project?: { status: "passed" };
     evidence?: EvidenceResult | null;
     review?: ReviewResult | null;
   };
@@ -163,6 +164,67 @@ export function hasProjectLocalCiScript(root: string): boolean {
     scripts?: Record<string, unknown>;
   };
   return typeof parsed.scripts?.["ci:local:project"] === "string";
+}
+
+// A remote ship exits on the first failure. Stop the other pnpm process
+// and its script together, including when the caller interrupts the command.
+export function runLocalStep(
+  script: "review:local" | "ci:local:project",
+  env: NodeJS.ProcessEnv,
+  output?: number,
+): Promise<number | null> {
+  const grouped = process.platform !== "win32";
+  const child = spawn("pnpm", ["run", script], {
+    env,
+    detached: grouped,
+    stdio: output === undefined ? "inherit" : ["ignore", output, output],
+  });
+  function stop() {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) {
+      return;
+    }
+    try {
+      if (grouped) {
+        process.kill(-child.pid, "SIGTERM");
+      } else {
+        child.kill();
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+        throw error;
+      }
+    }
+  }
+  const interrupt = () => process.exit(130);
+  const terminate = () => process.exit(143);
+  process.once("exit", stop);
+  process.once("SIGINT", interrupt);
+  process.once("SIGTERM", terminate);
+  return new Promise((resolve) => {
+    child.once("error", (error) => console.error(error.message));
+    child.once("close", (status) => {
+      process.off("exit", stop);
+      process.off("SIGINT", interrupt);
+      process.off("SIGTERM", terminate);
+      resolve(status);
+    });
+  });
+}
+
+export function checkLogFailure(
+  log: string,
+  status: number | null,
+  name: string,
+) {
+  const lines = readFileSync(log, "utf8").trimEnd().split("\n");
+  if (status !== 0) {
+    console.error(lines.slice(-80).join("\n"));
+    return `${name} failed. The end of the output is above, and all of it is in ${log}.`;
+  }
+  lines
+    .filter((line) => line.includes("[render-benchmark] REVIEW "))
+    .forEach((line) => console.log(line));
+  console.log(`${name} passed. The output is in ${log}.`);
 }
 
 export function runLocalCiCheck({

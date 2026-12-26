@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
   githubRepository,
@@ -7,10 +7,17 @@ import {
 } from "./github-repository.ts";
 import { fail, git } from "./template-files.ts";
 import {
+  checkLogFailure,
   hasProjectLocalCiScript,
+  runLocalStep,
   type ReviewResult,
 } from "./pr-ready-checks.ts";
-import { requireNoConflict } from "./pr-ready-state.ts";
+import {
+  recordAt,
+  recordOfHead,
+  requireNoConflict,
+  requireUnchanged,
+} from "./pr-ready-state.ts";
 const root = process.cwd();
 const command = (...args: string[]) => git({ root, args });
 export interface Pull {
@@ -120,7 +127,7 @@ function waiting(message: string): never {
   console.log(message);
   process.exit(2);
 }
-function requireCI(pull: Pull) {
+function requireCI(number: number, head: string) {
   const { owner, name } = repository();
   const repo = `repos/${owner}/${name}`;
   const { workflow_runs } = github<{
@@ -133,14 +140,14 @@ function requireCI(pull: Pull) {
       display_title: string;
     }[];
   }>(
-    `${repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${pull.head.sha}&per_page=100`,
+    `${repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${head}&per_page=100`,
   );
   const run = workflow_runs
     .filter(
       (r) =>
-        r.head_sha === pull.head.sha &&
+        r.head_sha === head &&
         r.display_title === "Draft CI" &&
-        r.pull_requests.some((p) => p.number === pull.number),
+        r.pull_requests.some((p) => p.number === number),
     )
     .toSorted((a, b) => b.run_number - a.run_number)[0];
   if (!run) {
@@ -161,7 +168,31 @@ function requireCI(pull: Pull) {
   return run.id;
 }
 
-export function remoteShip({
+async function projectCheck(sourceHead: string) {
+  if (!hasProjectLocalCiScript(root) || recordOfHead()?.checks.project) {
+    return;
+  }
+  const log = command("rev-parse", "--git-path", "pr-ready-project.log").stdout;
+  console.log(`Running ci:local:project. Its output goes to ${log}.`);
+  const output = openSync(log, "w");
+  const checked = runLocalStep(
+    "ci:local:project",
+    {
+      ...process.env,
+      GIT_OPTIONAL_LOCKS: "0",
+    },
+    output,
+  );
+  closeSync(output);
+  const failure = checkLogFailure(log, await checked, "ci:local:project");
+  if (failure) {
+    fail(failure);
+  }
+  requireUnchanged(sourceHead);
+  recordAt({ sourceHead, name: "project", result: { status: "passed" } });
+}
+
+export async function remoteShip({
   update,
   reviewIfNeeded,
   review,
@@ -169,7 +200,7 @@ export function remoteShip({
   warnings,
 }: {
   update: boolean;
-  reviewIfNeeded: () => void;
+  reviewIfNeeded: (sourceHead: string) => Promise<void>;
   review: () => ReviewResult | null | undefined;
   signOff: (input: {
     pull: Pull;
@@ -227,16 +258,11 @@ export function remoteShip({
   if (pull.head.sha !== head) {
     execute("git", "push", "origin", `${head}:refs/heads/${branch}`);
   }
-  if (needsLabel || pull.head.sha !== head) {
-    waiting(
-      `Wait for draft CI on ${head}, then repeat this command. ${pull.html_url}`,
-    );
-  }
-  const run = requireCI(pull);
-  if (hasProjectLocalCiScript(root)) {
-    execute("pnpm", "run", "ci:local:project");
-  }
-  reviewIfNeeded();
+  requireUnchanged(head);
+  await Promise.all([projectCheck(head), reviewIfNeeded(head)]);
+  requireUnchanged(head);
+  // The pull read before the push can still name the previous commit.
+  const run = requireCI(pull.number, head);
   warnings();
   // Main can move to a conflict during the wait for CI or the review.
   requireNoConflict();
@@ -250,7 +276,7 @@ export function remoteShip({
     command("status", "--porcelain").stdout ||
     !passed ||
     passed.base !== command("merge-base", "HEAD", "origin/main").stdout ||
-    requireCI(current) !== run ||
+    requireCI(current.number, current.head.sha) !== run ||
     !signOff({ pull: current, passed, checkedHead: head })
   ) {
     fail(
