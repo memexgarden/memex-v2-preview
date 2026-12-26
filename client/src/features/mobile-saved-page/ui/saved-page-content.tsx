@@ -1,5 +1,9 @@
 import { useEffect, useRef } from "react";
-import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+} from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/features/core/ui/coss/empty";
 import { Textarea } from "@/features/core/ui/coss/textarea";
@@ -156,41 +160,39 @@ export function SavedPageContent({
         {!isFailed && signInRequired ? (
           <Alert
             variant={state.signInError ? "error" : "info"}
-            className="mb-4"
+            className="mb-4 items-center"
           >
-            <AlertDescription>
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 wrap-anywhere">
-                  {state.signInError ??
-                    "This link is saved as soon as you sign in."}
-                </span>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  onClick={() => void logic.signIn()}
-                >
-                  Sign in
-                </Button>
-              </div>
+            {/* Reviewed: RX-11. */}
+            <AlertDescription className="wrap-anywhere">
+              {state.signInError ??
+                "This link is saved as soon as you sign in."}
             </AlertDescription>
+            <AlertAction className="max-sm:mt-0">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => void logic.signIn()}
+              >
+                Sign in
+              </Button>
+            </AlertAction>
           </Alert>
         ) : null}
         {!isFailed && !signInRequired && native.saveError ? (
-          <Alert variant="error" className="mb-4">
-            <AlertDescription>
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 wrap-anywhere">
-                  {state.retrySaveError ?? native.saveError}
-                </span>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  onClick={() => void logic.retrySave()}
-                >
-                  Retry save
-                </Button>
-              </div>
+          <Alert variant="error" className="mb-4 items-center">
+            {/* Reviewed: RX-11. */}
+            <AlertDescription className="wrap-anywhere">
+              {state.retrySaveError ?? native.saveError}
             </AlertDescription>
+            <AlertAction className="max-sm:mt-0">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => void logic.retrySave()}
+              >
+                Retry save
+              </Button>
+            </AlertAction>
           </Alert>
         ) : null}
         {isFailed ? (
@@ -200,21 +202,20 @@ export function SavedPageContent({
               to send them to your library.
             </p>
             {native.saveQueue.error || state.retryError ? (
-              <Alert variant="error" className="mt-4">
-                <AlertDescription>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 wrap-anywhere">
-                      {native.saveQueue.error || state.retryError}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      onClick={() => void logic.resumeQueue()}
-                    >
-                      Try again
-                    </Button>
-                  </div>
+              <Alert variant="error" className="mt-4 items-center">
+                {/* Reviewed: RX-11. */}
+                <AlertDescription className="wrap-anywhere">
+                  {native.saveQueue.error || state.retryError}
                 </AlertDescription>
+                <AlertAction className="max-sm:mt-0">
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    onClick={() => void logic.resumeQueue()}
+                  >
+                    Try again
+                  </Button>
+                </AlertAction>
               </Alert>
             ) : null}
             {!failedItems.length && !native.saveQueue.error ? (
@@ -271,21 +272,20 @@ export function SavedPageContent({
               placeholder="Search tags"
             />
             {state.tagsError ? (
-              <Alert variant="error" className="mt-4">
-                <AlertDescription>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 wrap-anywhere">
-                      {state.tagsError}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      onClick={() => void logic.loadTags()}
-                    >
-                      Try again
-                    </Button>
-                  </div>
+              <Alert variant="error" className="mt-4 items-center">
+                {/* Reviewed: RX-11. */}
+                <AlertDescription className="wrap-anywhere">
+                  {state.tagsError}
                 </AlertDescription>
+                <AlertAction className="max-sm:mt-0">
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    onClick={() => void logic.loadTags()}
+                  >
+                    Try again
+                  </Button>
+                </AlertAction>
               </Alert>
             ) : null}
             {state.loadTagsState === "running" ? (
@@ -391,17 +391,16 @@ export function SavedPageContent({
           </section>
         )}
         {!isFailed && state.loadPageError ? (
-          <Alert variant="error" className="mt-4">
-            <AlertDescription>
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 wrap-anywhere">
-                  {state.loadPageError}
-                </span>
-                <Button variant="outline" size="lg" onClick={logic.retryPage}>
-                  Try again
-                </Button>
-              </div>
+          <Alert variant="error" className="mt-4 items-center">
+            {/* Reviewed: RX-11. */}
+            <AlertDescription className="wrap-anywhere">
+              {state.loadPageError}
             </AlertDescription>
+            <AlertAction className="max-sm:mt-0">
+              <Button variant="outline" size="lg" onClick={logic.retryPage}>
+                Try again
+              </Button>
+            </AlertAction>
           </Alert>
         ) : null}
       </div>
