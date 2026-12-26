@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { Client } from "pg";
@@ -95,6 +96,18 @@ async function createRestartWorld() {
     );
   });
 
+  const generation = new AsyncLocalStorage<typeof fetch>();
+  backend.transport = (input, init) => {
+    const transport = generation.getStore();
+    if (transport) return transport(input, init);
+    const url = input instanceof Request ? input.url : String(input);
+    return (
+      stackOrigins.some((origin) => url.startsWith(origin))
+        ? stackFetch
+        : backend.fetch
+    )(input, init);
+  };
+
   function startProcess(options: { crashOnCheckpoint?: number } = {}) {
     let client: Client | undefined;
     const ownership = new PostgresWorkOwnershipService({
@@ -116,7 +129,8 @@ async function createRestartWorld() {
     const firestoreUids: string[] = [];
     const contentPosts: string[] = [];
 
-    backend.transport = async (input, init) => {
+    let lateRead: (() => Promise<Response>) | undefined;
+    const transport: typeof fetch = async (input, init) => {
       const request = describeRequest(input, init);
       const url = new URL(
         typeof input === "string"
@@ -131,6 +145,7 @@ async function createRestartWorld() {
         ++checkpointCalls === options.crashOnCheckpoint
       ) {
         disconnected = true;
+        lateRead = AsyncLocalStorage.bind(() => globalThis.fetch(stack.apiUrl));
       }
       if (disconnected) {
         throw new TypeError("Database connection lost");
@@ -160,6 +175,8 @@ async function createRestartWorld() {
     };
 
     return {
+      lateRead: () => lateRead!(),
+      run: <T>(task: () => Promise<T>) => generation.run(transport, task),
       ownership,
       worker: createMemexV1MigrationWorker(workerOptions),
       firestoreUids,
@@ -188,10 +205,12 @@ async function createRestartWorld() {
     crashAtCheckpoint: async (runId: string, checkpointNumber: number) => {
       const proc = startProcess({ crashOnCheckpoint: checkpointNumber });
       await expect(
-        Effect.runPromise(
-          proc.ownership.hold(
-            `user-data-migration:${runId}`,
-            proc.worker.importRun(runId, { recovering: false }),
+        proc.run(() =>
+          Effect.runPromise(
+            proc.ownership.hold(
+              `user-data-migration:${runId}`,
+              proc.worker.importRun(runId, { recovering: false }),
+            ),
           ),
         ),
       ).rejects.toThrow("Database connection lost");
@@ -200,17 +219,19 @@ async function createRestartWorld() {
     },
     recoverWithNewOwner: async (runId: string, proc = startProcess()) => {
       const key = `user-data-migration:${runId}`;
-      const result = await Effect.runPromise(
-        proc.ownership
-          .waitUntilFree(key)
-          .pipe(
-            Effect.andThen(
-              proc.ownership.runIfFree(
-                key,
-                proc.worker.importRun(runId, { recovering: true }),
+      const result = await proc.run(() =>
+        Effect.runPromise(
+          proc.ownership
+            .waitUntilFree(key)
+            .pipe(
+              Effect.andThen(
+                proc.ownership.runIfFree(
+                  key,
+                  proc.worker.importRun(runId, { recovering: true }),
+                ),
               ),
             ),
-          ),
+        ),
       );
       await proc.endSession();
       return { next: proc, result };
@@ -320,6 +341,7 @@ it(
     expect(await world.queryUserLibrary(world.userB.id)).toEqual([]);
 
     const secondProcess = world.startProcess();
+    await expect(first.lateRead()).rejects.toThrow("Database connection lost");
     const runsToResume = await Effect.runPromise(
       createMigrationRecoveryLogic().findRunsToResume(),
     );
