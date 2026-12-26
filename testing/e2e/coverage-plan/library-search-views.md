@@ -154,9 +154,8 @@ Stability: stable for library/search shell; unstable for mobile chrome
 - Steps: drop the file, confirm import.
 - Acceptance: book/highlight cards appear; book rows exist.
 - Layer: black-box E2E (web)
-- Real data needed: a real Kindle clippings export.
-- Blockers: needs a real clippings file (Oliver's own or a public sample);
-  import area likely owns it.
+- Real data: `testing/e2e/files/walden-tom-sawyer-my-clippings.txt`.
+- Blockers: import area likely owns it.
 - Priority: P2
 
 ### Workflow: save-anywhere-prompt
@@ -780,12 +779,6 @@ Surfaces: Settings → Appearance "hide scrollbars" switch.
 - Layer: black-box E2E (web) — settings area may own.
 - Priority: P2
 
-## favicons (client/src/features/favicons)
-
-Not-applicable: background favicon lookup for cards; missing favicons are
-cosmetic and fall back to an icon. Server side (`favicon-fetcher`) can get a
-backend-entry test with a real domain if wanted.
-
 ## icons (client/src/features/icons)
 
 Not-applicable: icon registry and source icons (presentation only).
@@ -911,10 +904,6 @@ Not-applicable: icon registry and source icons (presentation only).
   "window-scroll": {
     "status": "not-applicable",
     "reason": "Scroll service; covered by search infinite-scroll and keyword-search."
-  },
-  "favicons": {
-    "status": "not-applicable",
-    "reason": "Cosmetic favicon lookup for cards with an icon fallback."
   },
   "icons": {
     "status": "not-applicable",

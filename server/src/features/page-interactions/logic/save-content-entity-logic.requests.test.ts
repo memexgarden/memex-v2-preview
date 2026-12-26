@@ -9,10 +9,11 @@ import {
 import {
   createTestSaveContentBackend,
   TEST_REQUEST_ID,
-  TEST_STORED_CONTENT_ID,
   TEST_USER_ID,
 } from "./test-save-content-backend";
+import { useSaveContentDatabase } from "./test-save-content-database";
 
+const content = useSaveContentDatabase();
 const page = { type: "web", url: "https://en.wikipedia.org/wiki/Sourdough" };
 const book = {
   type: "book",
@@ -38,20 +39,15 @@ describe("a save request", () => {
       externalId: "dQw4w9WgXcQ",
     });
     const video = {
-      id,
-      type: "youtube",
       media: [
         { type: "video", transcript: { en: [{ text: "Hello", start: 0 }] } },
       ],
     };
     const respond = {
-      "storage.pageInteractions.getUserLibraryEntryIdForContentId": async () =>
-        "library-1",
-      "storage.pageInteractions.getDirectContentEntitiesByIds": async () => [
-        video,
-      ],
       "youtube.getYoutubeMetadataAndTranscriptForSave": async () => ({
         ...video,
+        type: "youtube",
+        external_id: "dQw4w9WgXcQ",
         title: "Never Gonna Give You Up",
       }),
     };
@@ -59,27 +55,41 @@ describe("a save request", () => {
       type: "youtube",
       url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     };
-    const backend = createTestSaveContentBackend({ respond });
+    const backend = content.createBackend({ respond });
+    await content.addContent({
+      id,
+      type: "youtube",
+      externalId: "dQw4w9WgXcQ",
+      metadata: await backend.deps.storage.contentBodies.offloadMetadataBodies(
+        id,
+        video,
+      ),
+      inLibrary: true,
+    });
 
     const saved = await saveContentEntity({ data } as never, backend.deps);
 
     expect(saved).toMatchObject({ isNew: false, entity: { id } });
     expect(backend.namesOf(/^workflow/)).toEqual([]);
+    const files = await content.readFiles();
+    expect(files.map(({ text }) => JSON.parse(text))).toEqual([
+      video.media[0].transcript,
+    ]);
 
-    const tagged = createTestSaveContentBackend({ respond });
-    await saveContentEntity({ data, tags: ["music"] } as never, tagged.deps);
-    expect(tagged.inputsOf(CREATE)).toHaveLength(1);
+    await saveContentEntity({ data, tags: ["music"] } as never, backend.deps);
+    expect(backend.inputsOf(CREATE)).toHaveLength(1);
   });
 
   test("clears the earlier failure of the content after a save", async () => {
-    const backend = createTestSaveContentBackend();
+    const backend = content.createBackend();
 
     await request(backend, { data: book });
+    const [stored] = await content.readContent();
 
     expect(backend.inputsOf(CLEAR)).toEqual([
       expect.objectContaining({
-        entityId: TEST_STORED_CONTENT_ID,
-        userId: TEST_USER_ID,
+        entityId: stored.id,
+        userId: content.userId,
       }),
     ]);
   });
@@ -124,8 +134,8 @@ describe("a save request", () => {
 
   test("lets only a backend service skip the billing", async () => {
     const payload = { data: book, skipBilling: true };
-    const user = createTestSaveContentBackend();
-    const service = createTestSaveContentBackend({ isServiceRequest: true });
+    const user = content.createBackend();
+    const service = content.createBackend({ isServiceRequest: true });
 
     await request(user, payload);
     await request(service, payload);
@@ -169,15 +179,19 @@ describe("a repeated save request", () => {
   };
 
   test("retries a failed request in place", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: { [LOAD]: async () => stored, [RESTART]: async () => undefined },
+    const ownStored = { ...stored, user_id: content.userId };
+    const backend = content.createBackend({
+      respond: {
+        [LOAD]: async () => ownStored,
+        [RESTART]: async () => undefined,
+      },
     });
 
     const saved = await request(backend, retry);
 
     expect(saved).toMatchObject({ jobId: "request-1" });
     expect(backend.inputsOf(RESTART)).toEqual([
-      { request: stored, userId: TEST_USER_ID, shouldSkipAutoTagging: false },
+      { request: ownStored, userId: content.userId },
     ]);
     expect(backend.inputsOf(CREATE)).toEqual([]);
   });

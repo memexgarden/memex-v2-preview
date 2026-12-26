@@ -1,4 +1,7 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
@@ -14,7 +17,8 @@ import {
   type SignUpProvider,
 } from "../sign-up-providers";
 import type { SetupConnection } from "../provider-credentials-dialog";
-import { verifyProviderCredentials } from "../verify-provider-credentials";
+import { attempt } from "../../utils/attempt";
+import { verifyProviderCredentialsEffect } from "../verify-provider-credentials";
 
 const SETUP_STEPS = [
   "ai-search",
@@ -46,6 +50,8 @@ type State = {
   verifiedCredentials: boolean;
   isMobile: boolean;
   submitting: boolean;
+  saveFeaturesState: TaskState;
+  saveFeaturesError: string | null;
   error: string | null;
 };
 
@@ -78,8 +84,12 @@ export class InstanceSetupLogic extends Logic<
 > {
   private readonly service: AdminUpdateServiceInterface | null;
   private readonly setupOrigin: string;
-  private cancelVerification: (() => void) | null = null;
-  private checkedUserId: string | null | undefined = undefined;
+  private readonly checkRequest = new LatestRequest(() => this.signal);
+  private verification: AbortController | null = null;
+  private checkedUserId: string | null = null;
+  private isSaving = false;
+  /** The instance accepted the setup, and this page did not see it come back yet. */
+  private isRestarting = false;
 
   constructor(deps: Dependencies) {
     const setupOrigin = getInstanceSetupOrigin();
@@ -101,6 +111,8 @@ export class InstanceSetupLogic extends Logic<
         verifiedCredentials: false,
         isMobile: window.matchMedia("(width < 768px)").matches,
         submitting: false,
+        saveFeaturesState: "pristine",
+        saveFeaturesError: null,
         error: null,
       },
     });
@@ -114,9 +126,13 @@ export class InstanceSetupLogic extends Logic<
     mobile.addEventListener("change", syncViewport);
     this.registerCleanup(() => {
       mobile.removeEventListener("change", syncViewport);
-      this.cancelVerification?.();
+      this.verification?.abort();
+      this.checkedUserId = null;
     });
-    await this.check();
+    // The page can show again after it stopped in the middle of one of these.
+    this.setState({ verifyingCredentials: false, submitting: this.isSaving });
+    if (this.isRestarting) void this.waitForInstance();
+    else await this.check();
   }
 
   protected onInputsChange(previous: Inputs) {
@@ -141,56 +157,62 @@ export class InstanceSetupLogic extends Logic<
     });
   }
 
-  private async credentials(): Promise<AdminUpdateCredentials> {
-    return {
-      publicOrigin: this.setupOrigin,
-      accessToken: (await this.deps.bgModules.auth.refreshIdToken())
-        .accessToken,
-    };
+  private credentials(): Effect.Effect<AdminUpdateCredentials, unknown> {
+    return attempt(() => this.deps.bgModules.auth.refreshIdToken()).pipe(
+      Effect.map(({ accessToken }) => ({
+        publicOrigin: this.setupOrigin,
+        accessToken,
+      })),
+    );
   }
 
   /** Shows the instance steps only while setup is pending and this user is its admin. */
-  private async check() {
+  private check(): Promise<void> {
     const service = this.service;
     const { userId, hasAuthSession } = this.currentInputs;
-    if (!service || this.state.phase !== "checking") return;
-    // Signed out: the personal flow sends the person to sign in first.
-    if (hasAuthSession === false) {
-      this.setState({ phase: "personal" });
-      return;
+    if (!service || this.state.phase !== "checking") return Promise.resolve();
+    if (hasAuthSession === false || !userId) {
+      this.checkRequest.cancel();
+      this.checkedUserId = null;
+      // Signed out: the personal flow sends the person to sign in first.
+      // Otherwise the session is still loading its user.
+      if (hasAuthSession === false) this.setState({ phase: "personal" });
+      return Promise.resolve();
     }
-    // The session is still loading its user.
-    if (!userId || this.checkedUserId === userId) return;
+    if (this.checkedUserId === userId) return Promise.resolve();
     this.checkedUserId = userId;
-    try {
-      const setup = await service.setupState({
-        publicOrigin: this.setupOrigin,
-        signal: this.signal,
-      });
-      if (this.signal.aborted) return;
+    return runTask({
+      task: () => this.checkEffect(service),
+      signal: this.checkRequest.start(),
+      deps: this.deps,
+      name: "check",
+    }).then(() => undefined);
+  }
+
+  private checkEffect(
+    service: AdminUpdateServiceInterface,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const setup = yield* service.setupState(this.setupOrigin);
       if (!setup.instanceSetupPending) {
         this.setState({ phase: "personal" });
         return;
       }
-      const status = await service.status({
-        ...(await this.credentials()),
-        signal: this.signal,
-      });
-      if (this.signal.aborted || userId !== this.currentInputs.userId) return;
-      if (!status) {
-        this.setState({ phase: "personal" });
-        return;
-      }
-      this.setState({
-        phase: "setup",
-        publicOrigin: setup.publicOrigin,
-        values: {},
-      });
-    } catch (error) {
-      if (this.signal.aborted) return;
-      this.showError(error, "load");
-      this.checkedUserId = undefined;
-    }
+      const credentials = yield* this.credentials();
+      const status = yield* service.status(credentials);
+      this.setState(
+        status
+          ? { phase: "setup", publicOrigin: setup.publicOrigin, values: {} }
+          : { phase: "personal" },
+      );
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          this.checkedUserId = null;
+          this.showError(error, "load");
+        }),
+      ),
+    );
   }
 
   /** Loads the setup state again after a failed check. */
@@ -211,7 +233,7 @@ export class InstanceSetupLogic extends Logic<
 
   openConnection = (connection: SetupConnection) => {
     if (this.state.submitting) return;
-    this.cancelVerification?.();
+    this.verification?.abort();
     const provider =
       connection === "social" ? null : SIGN_UP_PROVIDERS[connection];
     const { values } = this.state;
@@ -253,7 +275,7 @@ export class InstanceSetupLogic extends Logic<
   };
 
   private closeConnection = () => {
-    this.cancelVerification?.();
+    this.verification?.abort();
     this.setState({
       connection: null,
       connectionClientId: "",
@@ -276,49 +298,57 @@ export class InstanceSetupLogic extends Logic<
   };
 
   /** Opens the provider's sign-in with the draft credentials; the instance reports whether it completed. */
-  private async verifyDraftCredentials(provider: SignUpProvider) {
+  private verifyDraftCredentials(provider: SignUpProvider): Promise<void> {
     const service = this.service;
     const clientId = this.state.connectionClientId.trim();
     const clientSecret = this.state.connectionKey.trim();
-    if (!service || !clientId || !clientSecret) return;
-    const controller = new AbortController();
-    const cancel = () => controller.abort();
-    this.cancelVerification = cancel;
+    if (!service || !clientId || !clientSecret) return Promise.resolve();
+    const verification = new AbortController();
+    const { signal } = verification;
+    this.verification = verification;
     this.setState({
       verifyingCredentials: true,
       verifiedCredentials: false,
       error: null,
     });
-    try {
-      await verifyProviderCredentials({
-        service,
-        getCredentials: () => this.credentials(),
-        input: { provider, clientId, clientSecret },
-        signal: controller.signal,
-      });
-      const fields = SIGN_UP_PROVIDERS[provider];
-      this.setState({
-        values: {
-          ...this.state.values,
-          [fields.clientId]: clientId,
-          [fields.secret]: clientSecret,
-        },
-        connectionClientId: clientId,
-        connectionKey: clientSecret,
-        verifiedCredentials: true,
-      });
-    } catch (error) {
-      if (!controller.signal.aborted && !this.signal.aborted) {
-        this.showError(error, "verify-credentials");
-      }
-    } finally {
-      if (this.cancelVerification === cancel) {
-        this.cancelVerification = null;
-        if (!this.signal.aborted) {
-          this.setState({ verifyingCredentials: false });
-        }
-      }
-    }
+    return runTask({
+      task: () =>
+        verifyProviderCredentialsEffect({
+          service,
+          getCredentials: () => this.credentials(),
+          input: { provider, clientId, clientSecret },
+          signal,
+        }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              const fields = SIGN_UP_PROVIDERS[provider];
+              this.setState({
+                values: {
+                  ...this.state.values,
+                  [fields.clientId]: clientId,
+                  [fields.secret]: clientSecret,
+                },
+                connectionClientId: clientId,
+                connectionKey: clientSecret,
+                verifiedCredentials: true,
+              });
+            }),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() => this.showError(error, "verify-credentials")),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (this.verification !== verification) return;
+              this.verification = null;
+              this.setState({ verifyingCredentials: false });
+            }),
+          ),
+        ),
+      signal,
+      deps: this.deps,
+      name: "verifyCredentials",
+    }).then(() => undefined);
   }
 
   setConnectionClientId = (connectionClientId: string) =>
@@ -401,26 +431,53 @@ export class InstanceSetupLogic extends Logic<
     };
   }
 
-  /** Saves the instance features (Rule W: it finishes after unmount), then waits for the restart. */
-  private async saveFeatures() {
+  private saveFeatures(): Promise<void> {
     const service = this.service;
-    if (!service) return;
+    if (!service) return Promise.resolve();
+    const features = this.featureValues();
+    this.isSaving = true;
     this.setState({ submitting: true, error: null });
-    try {
-      await service.saveSetupFeatures({
-        ...(await this.credentials()),
-        features: this.featureValues(),
-      });
-    } catch (error) {
-      if (!this.signal.aborted) {
-        this.showError(error, "save-features");
-        this.setState({ submitting: false });
-      }
-      return;
-    }
-    if (this.signal.aborted) return;
-    this.setState({ phase: "restarting", submitting: false });
-    await this.waitForInstance(service);
+    return this.executeTask("saveFeatures", () =>
+      this.saveFeaturesEffect(service, features),
+    );
+  }
+
+  /** Rule W: the admin submitted the setup, so the save finishes and reports a failure after the page closes. */
+  private saveFeaturesEffect(
+    service: AdminUpdateServiceInterface,
+    features: InstanceSetupFeatures,
+  ): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const credentials = yield* this.credentials();
+        yield* service.saveSetupFeatures({ ...credentials, features });
+        this.isRestarting = true;
+        // A closed page starts the wait when it shows again.
+        if (!this.signal.aborted) void this.waitForInstance();
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.showError(error, "save-features")),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.isSaving = false;
+            this.setState({ submitting: false });
+          }),
+        ),
+      ),
+    );
+  }
+
+  private waitForInstance(): Promise<void> {
+    const { service, signal } = this;
+    if (!service) return Promise.resolve();
+    this.setState({ phase: "restarting", submitting: false, error: null });
+    return runTask({
+      task: () => this.waitForInstanceEffect(service),
+      signal,
+      deps: this.deps,
+      name: "waitForInstance",
+    }).then(() => undefined);
   }
 
   /**
@@ -428,35 +485,35 @@ export class InstanceSetupLogic extends Logic<
    * done. Requests fail while the services restart; only the last failure
    * is shown, once the wait times out.
    */
-  private async waitForInstance(service: AdminUpdateServiceInterface) {
-    const deadline = Date.now() + RESTART_TIMEOUT_MS;
-    let lastError: unknown = null;
-    while (Date.now() < deadline) {
-      try {
-        const setup = await service.setupState({
-          publicOrigin: this.setupOrigin,
-          signal: this.signal,
-        });
-        if (this.signal.aborted) return;
-        if (!setup.instanceSetupPending) {
+  private waitForInstanceEffect(
+    service: AdminUpdateServiceInterface,
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const deadline = Date.now() + RESTART_TIMEOUT_MS;
+      let lastError: unknown = null;
+      while (Date.now() < deadline) {
+        const setup = yield* service.setupState(this.setupOrigin).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              lastError = error;
+              return null;
+            }),
+          ),
+        );
+        if (setup && !setup.instanceSetupPending) {
+          this.isRestarting = false;
           this.setState({ phase: "personal" });
           return;
         }
-      } catch (error) {
-        if (this.signal.aborted) return;
-        lastError = error;
+        yield* Effect.sleep(RESTART_POLL_MS);
       }
-      await new Promise<void>((resolve) =>
-        window.setTimeout(resolve, RESTART_POLL_MS),
+      this.showError(
+        new Error(
+          "Memex did not come back after applying the setup. Reload this page to check again.",
+          { cause: lastError },
+        ),
+        "restart",
       );
-      if (this.signal.aborted) return;
-    }
-    this.showError(
-      new Error(
-        "Memex did not come back after applying the setup. Reload this page to check again.",
-        { cause: lastError },
-      ),
-      "restart",
-    );
+    });
   }
 }

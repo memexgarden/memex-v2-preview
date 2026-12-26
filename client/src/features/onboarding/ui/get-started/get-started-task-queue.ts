@@ -1,9 +1,14 @@
+import { Effect, Exit } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { GetStartedPageLogicState } from "./get-started-types";
 
 type OnboardingTaskName = TaskName<GetStartedPageLogicState>;
 
-/** Runs the tasks of one name one after the other, and gives the caller their result or error. */
+/**
+ * Runs the tasks of one name one after the other, and gives the caller their
+ * result or error. A task finishes, also when its page closes.
+ */
 export class OnboardingTaskQueue {
   private readonly pendingTasks = new Map<OnboardingTaskName, Promise<void>>();
 
@@ -13,32 +18,24 @@ export class OnboardingTaskQueue {
       isStopped: () => boolean;
       executeTask: (
         name: OnboardingTaskName,
-        task: () => Promise<void>,
+        task: () => Effect.Effect<void, unknown>,
       ) => Promise<unknown>;
     },
   ) {}
 
   run<Result>(
     name: OnboardingTaskName,
-    task: () => Promise<Result>,
+    task: () => Effect.Effect<Result, unknown>,
   ): Promise<Result> {
-    const run = async (): Promise<Result> => {
-      if (this.deps.isStopped()) return task();
-      let result!: Result;
-      let failure: { error: unknown } | undefined;
-      await this.deps.executeTask(name, async () => {
-        try {
-          result = await task();
-        } catch (error) {
-          failure = { error };
-          throw error;
-        }
-      });
-      if (failure) throw failure.error;
-      return result;
-    };
     const previous = this.pendingTasks.get(name);
-    const current = previous ? previous.then(run) : run();
+    const current = runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        if (previous) yield* Effect.promise(() => previous);
+        return yield* this.deps.isStopped()
+          ? task()
+          : this.executeTask(name, task);
+      }),
+    );
     const settled = current.then(
       () => undefined,
       () => undefined,
@@ -50,5 +47,28 @@ export class OnboardingTaskQueue {
       }
     });
     return current;
+  }
+
+  private executeTask<Result>(
+    name: OnboardingTaskName,
+    task: () => Effect.Effect<Result, unknown>,
+  ): Effect.Effect<Result, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      let exit: Exit.Exit<Result, unknown> = Exit.interrupt();
+      yield* Effect.promise(() =>
+        this.deps.executeTask(name, () =>
+          Effect.suspend(task).pipe(
+            Effect.onExit((taskExit) =>
+              Effect.sync(() => {
+                exit = taskExit;
+              }),
+            ),
+            Effect.asVoid,
+            Effect.uninterruptible,
+          ),
+        ),
+      );
+      return yield* exit;
+    });
   }
 }

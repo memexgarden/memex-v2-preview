@@ -79,7 +79,9 @@ export class PdfDocumentRendererLogic extends Logic<
 > {
   private stopViewerEvents: (() => void) | null = null;
   private loadRequest = new LatestRequest(this.signal);
+  private readonly scrollRequest = new LatestRequest(() => this.signal);
   private ready = false;
+  private renderedTimeout: number | null = null;
   private objectUrl: {
     url: string;
     browserFile: BrowserFileServiceInterface;
@@ -120,6 +122,7 @@ export class PdfDocumentRendererLogic extends Logic<
   pdfAnnotationColorRef = createRef(this.currentInputs.pdfAnnotationColor);
 
   disposeEmbedPdfIntegrationResources(): void {
+    this.scrollRequest.cancel();
     this.embedPdfTextSelectionCleanupRef.current?.();
     this.embedPdfTextSelectionCleanupRef.current = null;
     this.embedPdfDocumentCleanupRef.current?.();
@@ -140,11 +143,20 @@ export class PdfDocumentRendererLogic extends Logic<
     this.pendingEmbedPdfTextMarkupRecolorsRef.current.clear();
   }
 
+  /** The signal aborts when the reader opens another highlight or the document closes. */
+  startScrollRequest(): AbortSignal {
+    return this.scrollRequest.start();
+  }
+
   setShiftKeyDown(shiftKeyDown: boolean): void {
     this.shiftKeyDownRef.current = shiftKeyDown;
   }
 
-  rememberEmbedPdfRegistry(registry: PluginRegistry | null): void {
+  private replaceRegistry(registry: PluginRegistry | null): void {
+    if (this.renderedTimeout !== null) {
+      window.clearTimeout(this.renderedTimeout);
+      this.renderedTimeout = null;
+    }
     this.registryRef.current = registry;
   }
 
@@ -268,9 +280,13 @@ export class PdfDocumentRendererLogic extends Logic<
     });
   }
 
-  handleEmbedPdfReady = (registry: PluginRegistry): void => {
+  handleEmbedPdfReady(registry: PluginRegistry, url: string | null): void {
+    if (this.signal.aborted || !url || this.objectUrl?.url !== url) {
+      return;
+    }
+    this.replaceRegistry(registry);
     this.deps.viewerActions.handleReady(this, registry);
-  };
+  }
 
   private listenForViewerEvents(): void {
     this.stopViewerEvents?.();
@@ -384,16 +400,27 @@ export class PdfDocumentRendererLogic extends Logic<
     );
   }
 
-  scheduleDocumentRendered(callback?: () => void): void {
-    const timeout = window.setTimeout(() => {
-      if (!this.signal.aborted) {
-        callback?.();
+  scheduleDocumentRendered(
+    registry: PluginRegistry,
+    callback?: () => void,
+  ): void {
+    if (
+      this.signal.aborted ||
+      registry !== this.registryRef.current ||
+      !callback
+    ) {
+      return;
+    }
+    this.renderedTimeout = window.setTimeout(() => {
+      if (!this.signal.aborted && registry === this.registryRef.current) {
+        this.renderedTimeout = null;
+        callback();
       }
     }, 0);
-    this.registerCleanup(() => window.clearTimeout(timeout));
   }
 
   private revokeObjectUrl(): void {
+    this.replaceRegistry(null);
     if (!this.objectUrl) {
       return;
     }

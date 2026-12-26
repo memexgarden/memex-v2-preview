@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type {
   MediaTranscriptionResponse,
   MediaTranscriptionServiceInterface,
@@ -148,7 +150,16 @@ export class TestMediaTranscriptionService implements MediaTranscriptionServiceI
     this.transcriptionErrorsByUrl.set(params.url, params.errorMessage);
   }
 
-  async transcribeMediaUrl(
+  transcribeMediaUrl(
+    url: string,
+    options?: Parameters<
+      MediaTranscriptionServiceInterface["transcribeMediaUrl"]
+    >[1],
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return attempt(() => this.answerMediaUrl(url, options));
+  }
+
+  private async answerMediaUrl(
     url: string,
     options?: Parameters<
       MediaTranscriptionServiceInterface["transcribeMediaUrl"]
@@ -179,7 +190,20 @@ export class TestMediaTranscriptionService implements MediaTranscriptionServiceI
     return buildDefaultMediaTranscription(url);
   }
 
-  async transcribeMediaBytes(
+  transcribeMediaBytes(
+    media: {
+      bytes: Uint8Array;
+      mimeType: string;
+      fileName?: string;
+    },
+    options?: Parameters<
+      MediaTranscriptionServiceInterface["transcribeMediaBytes"]
+    >[1],
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return attempt(() => this.answerMediaBytes(media, options));
+  }
+
+  private async answerMediaBytes(
     media: {
       bytes: Uint8Array;
       mimeType: string;
@@ -233,7 +257,16 @@ export class TestXaiSpeechToTextService implements XaiSpeechToTextServiceInterfa
     this.transcriptionErrorsByUrl.set(params.url, params.errorMessage);
   }
 
-  async transcribeMediaUrl(
+  transcribeMediaUrl(
+    url: string,
+    options?: {
+      language?: string;
+    },
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return attempt(() => this.answerMediaUrl(url, options));
+  }
+
+  private async answerMediaUrl(
     url: string,
     options?: {
       language?: string;
@@ -299,35 +332,41 @@ export class TestAssemblyAIService implements AssemblyAIServiceInterface {
     this.transcriptsByAudioUrl.set(params.audioUrl, params.transcription);
   }
 
-  async transcribeAudioFile(audioUrl: string) {
-    if (this.options.transcribeAudioFile) {
-      return this.options.transcribeAudioFile(audioUrl);
-    }
+  transcribeAudioFile(audioUrl: string) {
+    return attempt(async () => {
+      if (this.options.transcribeAudioFile) {
+        return this.options.transcribeAudioFile(audioUrl);
+      }
 
-    return (
-      this.transcriptsByAudioUrl.get(audioUrl) ??
-      buildDefaultAssemblyAITranscription(audioUrl)
-    );
+      return (
+        this.transcriptsByAudioUrl.get(audioUrl) ??
+        buildDefaultAssemblyAITranscription(audioUrl)
+      );
+    });
   }
 
-  async transcribeAudioBuffer(audioBuffer: Buffer) {
-    if (this.options.transcribeAudioBuffer) {
-      return this.options.transcribeAudioBuffer(audioBuffer);
-    }
+  transcribeAudioBuffer(audioBuffer: Buffer) {
+    return attempt(async () => {
+      if (this.options.transcribeAudioBuffer) {
+        return this.options.transcribeAudioBuffer(audioBuffer);
+      }
 
-    return buildDefaultAssemblyAITranscription(
-      `buffer:${audioBuffer.toString("base64").slice(0, 16)}`,
-    );
+      return buildDefaultAssemblyAITranscription(
+        `buffer:${audioBuffer.toString("base64").slice(0, 16)}`,
+      );
+    });
   }
 
-  async getTranscriptStatus(transcriptId: string): Promise<unknown> {
-    if (this.options.getTranscriptStatus) {
-      return this.options.getTranscriptStatus(transcriptId);
-    }
+  getTranscriptStatus(transcriptId: string): Effect.Effect<unknown, unknown> {
+    return attempt(async () => {
+      if (this.options.getTranscriptStatus) {
+        return this.options.getTranscriptStatus(transcriptId);
+      }
 
-    return {
-      id: transcriptId,
-      status: "completed",
-    };
+      return {
+        id: transcriptId,
+        status: "completed",
+      };
+    });
   }
 }

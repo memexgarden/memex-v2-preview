@@ -113,3 +113,83 @@ it.each([
     expect(countLast(beforeLast)).toBe(countLast(steps));
   },
 );
+
+it("does not run or replay a finished write when the client reconnects", async () => {
+  const {
+    backend,
+    user,
+    requests,
+    serverOrigin,
+    send,
+    sendAndLeaveDuring,
+    toRequest,
+  } = await setup();
+  const title = `Web pages ${crypto.randomUUID()}`;
+  const countViews = async () => {
+    const { rows } = await backend.db.query(
+      "select title from public.views where user_id = $1 and title = $2",
+      [user.id, title],
+    );
+    return rows.length;
+  };
+  await sendAndLeaveDuring(
+    toRequest(
+      toolCall("write", "views.create", {
+        title,
+        scope: {
+          version: 1,
+          expression: { type: "contentType", contentType: "web" },
+        },
+      }),
+    ),
+    SIGN_IN,
+  );
+  await backend.waitFor(async () => (await countViews()) || null, {
+    description: "view created after disconnect",
+  });
+  const list = toRequest(toolCall("read", "views.list", {}));
+  const complete = async () => {
+    const start = requests.length;
+    const response = await send(list);
+    expect(response.status).toBe(200);
+    await response.json();
+    return requests.slice(start);
+  };
+  const readSteps = (paths: string[]) =>
+    paths.filter((path) => !path.endsWith(SIGN_IN)).sort();
+  // A complete request takes longer than the rest of the released write.
+  await complete();
+  const listSteps = readSteps(await complete());
+
+  const start = requests.length;
+  const stream = new AbortController();
+  onTestFinished(() => stream.abort());
+  let replayed = "";
+  let status: number | undefined;
+  const reconnected = fetch(`${serverOrigin}${list.path}`, {
+    headers: { ...list.headers, "last-event-id": "1" },
+    signal: stream.signal,
+  })
+    .then(async (response) => {
+      ({ status } = response);
+      for await (const chunk of response.body!) {
+        replayed += new TextDecoder().decode(chunk);
+      }
+    })
+    .catch((error: Error) => {
+      if (error.name !== "AbortError") throw error;
+    });
+  await backend.waitFor(
+    async () => requests.slice(start).some((path) => path.endsWith(SIGN_IN)),
+    { description: "sign-in of the reconnected client" },
+  );
+  await complete();
+  // The stream has no event, but its headers arrive.
+  await expect.poll(() => status, { timeout: 10_000 }).toBe(200);
+  stream.abort();
+  await reconnected;
+
+  expect(replayed).toBe("");
+  expect(readSteps(requests.slice(start))).toEqual(listSteps);
+  expect(await countViews()).toBe(1);
+});

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   MEMEX_PROTOCOL_VERSION,
   createMemexClientRequestHeaders,
@@ -6,10 +7,11 @@ import {
 } from "@app/common/features/self-hosting/utils/contracts";
 import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import { memexExchangePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
+import { attempt } from "../utils/attempt";
 import type { BackendProfileHttpServiceInterface } from "./types";
 
 export class BackendProfileHttpService implements BackendProfileHttpServiceInterface {
-  async getCompatibility({
+  getCompatibility({
     publicOrigin,
     extensionVersion,
     instanceId,
@@ -18,26 +20,34 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     extensionVersion: string;
     instanceId: string;
   }) {
-    const response = await fetch(
-      resolveMemexApiUrl(publicOrigin, "compatibility"),
-      {
-        cache: "no-store",
-        headers: createMemexClientRequestHeaders({
-          clientType: "extension",
-          clientVersion: extensionVersion,
-          protocolMin: MEMEX_PROTOCOL_VERSION,
-          protocolMax: MEMEX_PROTOCOL_VERSION,
-          instanceId,
+    return Effect.gen(function* () {
+      // The own signal of an attempt ends with the headers, before the body.
+      const signal = yield* Effect.abortSignal;
+      const response = yield* attempt(() =>
+        fetch(resolveMemexApiUrl(publicOrigin, "compatibility"), {
+          cache: "no-store",
+          signal,
+          headers: createMemexClientRequestHeaders({
+            clientType: "extension",
+            clientVersion: extensionVersion,
+            protocolMin: MEMEX_PROTOCOL_VERSION,
+            protocolMax: MEMEX_PROTOCOL_VERSION,
+            instanceId,
+          }),
         }),
-      },
-    );
-    const raw = await response.json();
-    return response.status === 426
-      ? memexCompatibilityErrorEnvelopeSchema.parse(raw)
-      : memexCompatibilityResponseSchema.parse(raw);
+      );
+      const raw = yield* attempt((): Promise<unknown> => response.json());
+      return yield* Effect.try({
+        try: () =>
+          response.status === 426
+            ? memexCompatibilityErrorEnvelopeSchema.parse(raw)
+            : memexCompatibilityResponseSchema.parse(raw),
+        catch: (error) => error,
+      });
+    }).pipe(Effect.scoped);
   }
 
-  async exchangePairingCode({
+  exchangePairingCode({
     publicOrigin,
     instanceId,
     nonce,
@@ -48,17 +58,30 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     nonce: string;
     code: string;
   }) {
-    const exchange = await fetch(
-      `${publicOrigin}/api/auth/extension-pairing/exchange`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ instanceId, nonce, code }),
-      },
-    );
-    if (!exchange.ok) {
-      throw new Error(`Pairing exchange failed with HTTP ${exchange.status}`);
-    }
-    return memexExchangePairingCodeResponseSchema.parse(await exchange.json());
+    return Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      const response = yield* attempt(() =>
+        fetch(`${publicOrigin}/api/auth/extension-pairing/exchange`, {
+          method: "POST",
+          signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ instanceId, nonce, code }),
+        }),
+      );
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(`Pairing exchange failed with HTTP ${response.status}`),
+        );
+      }
+      const raw = yield* attempt((): Promise<unknown> => response.json());
+      return yield* Effect.try({
+        try: () => memexExchangePairingCodeResponseSchema.parse(raw),
+        catch: (cause) =>
+          new Error(
+            "The Memex server sent an invalid answer to the sign-in. Try again.",
+            { cause },
+          ),
+      });
+    }).pipe(Effect.scoped);
   }
 }

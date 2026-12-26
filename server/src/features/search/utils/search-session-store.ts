@@ -1,4 +1,10 @@
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import {
+  startSharedWork,
+  waitForSharedWork,
+  type SharedWork,
+} from "./shared-work";
 import type {
   SharedSearchExecution,
   SearchSessionSnapshotPayloadV2,
@@ -57,12 +63,7 @@ export class SearchSessionStore {
   private readonly byUser = new Map<string, Set<string>>();
   private readonly requests = new Map<
     string,
-    {
-      promise: Promise<SharedSearchExecution>;
-      controller: AbortController;
-      waiters: number;
-      settled: boolean;
-    }
+    SharedWork<SharedSearchExecution>
   >();
   private readonly observedMarkers = new Map<string, string>();
 
@@ -139,42 +140,37 @@ export class SearchSessionStore {
     this.listBuilds.delete(userId);
   }
 
-  async coalesce(
+  /**
+   * Equal searches of one user share one execution. It belongs to none of the
+   * requests, so it stops only when the last of them leaves.
+   */
+  coalesce(
     userId: string,
     hash: string,
-    signal: AbortSignal,
-    execute: (signal: AbortSignal) => Promise<SharedSearchExecution>,
-  ) {
-    signal.throwIfAborted();
+    execute: (
+      signal: AbortSignal,
+    ) => Effect.Effect<SharedSearchExecution, unknown>,
+  ): Effect.Effect<SharedSearchExecution, unknown> {
     const key = userId + ":" + hash;
-    let flight = this.requests.get(key);
-    if (!flight) {
-      const controller = new AbortController();
-      const promise = Promise.resolve().then(() => execute(controller.signal));
-      const created = { controller, promise, waiters: 0, settled: false };
-      const finish = () => {
-        created.settled = true;
-        if (this.requests.get(key) === created) this.requests.delete(key);
-      };
-      void promise.then(finish, finish);
-      this.requests.set(key, created);
-      flight = created;
-    }
-    flight.waiters++;
-    let onAbort: (() => void) | undefined;
-    const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => reject(signal.reason);
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      return await Promise.race([flight.promise, aborted]);
-    } finally {
-      if (onAbort) signal.removeEventListener("abort", onAbort);
-      if (--flight.waiters === 0 && !flight.settled) {
+    return waitForSharedWork(
+      () => this.requests.get(key) ?? this.startRequest(key, execute),
+    );
+  }
+
+  private startRequest(
+    key: string,
+    execute: (
+      signal: AbortSignal,
+    ) => Effect.Effect<SharedSearchExecution, unknown>,
+  ): SharedWork<SharedSearchExecution> {
+    const flight = startSharedWork({
+      execute,
+      onEnd: () => {
         if (this.requests.get(key) === flight) this.requests.delete(key);
-        flight.controller.abort(signal.reason);
-      }
-    }
+      },
+    });
+    this.requests.set(key, flight);
+    return flight;
   }
 
   isCurrent(entry: MemorySearchSession) {

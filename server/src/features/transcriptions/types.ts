@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   MediaTranscription,
   VideoMetadata,
@@ -14,5 +15,5 @@ export interface TranscriptionsWorkflow {
   transcribeMedia(
     payload: TranscribeMediaInput,
     userId: string | null,
-  ): Promise<MediaTranscription>;
+  ): Effect.Effect<MediaTranscription, unknown>;
 }

@@ -456,10 +456,10 @@ export async function loadRegisteredFunctionOptions(
         await import("../../auto-tagging/handlers/list-auto-tagging-backfill-queue.js");
       return module.listAutoTaggingBackfillQueueOptions;
     }
-    case "sweep-auto-tagging-backfill": {
+    case "retry-connection-failed-auto-tagging": {
       const module =
-        await import("../../auto-tagging/handlers/sweep-auto-tagging-backfill.js");
-      return module.sweepAutoTaggingBackfillOptions;
+        await import("../../auto-tagging/handlers/retry-connection-failed-auto-tagging.js");
+      return module.retryConnectionFailedAutoTaggingOptions;
     }
     case "process-pdf-embeddings": {
       const module =
@@ -498,10 +498,24 @@ export async function loadRegisteredFunctionOptions(
       const module = await import("../../ai-billing/handlers/model-billing.js");
       return module.authenticatedModelBillingOptions;
     }
+    case "index-chat-thread": {
+      const module =
+        await import("../../ai-chat/handlers/index-chat-thread.js");
+      return module.indexChatThreadOptions;
+    }
+    case "save-chat-thread": {
+      const module = await import("../../ai-chat/handlers/save-chat-thread.js");
+      return module.saveChatThreadOptions;
+    }
     case "manage-openrouter-key": {
       const module =
         await import("../../ai-chat/handlers/manage-openrouter-key.js");
       return module.manageOpenRouterKeyOptions;
+    }
+    case "refresh-openrouter-models": {
+      const module =
+        await import("../../ai-model-catalog/handlers/refresh-openrouter-models.js");
+      return module.refreshOpenRouterModelsOptions;
     }
     case "manage-x-developer-credentials": {
       const module =

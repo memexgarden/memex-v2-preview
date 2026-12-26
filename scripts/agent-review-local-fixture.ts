@@ -12,6 +12,7 @@ import {
   git,
   repoRoot,
   repository,
+  writeFakeSettings,
   type Call,
   type Repo,
 } from "./agent-review-fixtures.ts";
@@ -85,8 +86,10 @@ export async function localReview({
   env = {},
   args = [],
   answers = {},
+  script = "agent-review-local.ts",
 }: {
   repo: Setup;
+  script?: string;
   args?: string[];
   body?: string;
   claude?: Record<string, unknown>;
@@ -100,25 +103,23 @@ export async function localReview({
     JSON.stringify({ [PULLS]: pullAnswer(body), ...answers }),
   );
   await writeFile(path.join(directory, "calls.txt"), "");
-  const result = spawnSync(
-    process.execPath,
-    ["scripts/agent-review-local.ts", ...args],
-    {
-      cwd: directory,
-      encoding: "utf8",
-      env: {
-        PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}`,
-        HOME: process.env.HOME,
-        CODEX_HOME: repo.codexHome,
-        RUNNER_TEMP: directory,
-        FAKE_GH_ANSWERS: path.join(directory, "answers.json"),
-        FAKE_CALLS: path.join(directory, "calls.txt"),
-        FAKE_CLAUDE_OUTPUT: JSON.stringify({ structured_output: claude }),
-        FAKE_CODEX_MESSAGE: JSON.stringify(codex),
-        ...env,
-      },
-    },
-  );
+  const environment = {
+    PATH: `${path.join(directory, "bin")}${path.delimiter}${process.env.PATH}`,
+    HOME: process.env.HOME,
+    CODEX_HOME: repo.codexHome,
+    RUNNER_TEMP: directory,
+    FAKE_GH_ANSWERS: path.join(directory, "answers.json"),
+    FAKE_CALLS: path.join(directory, "calls.txt"),
+    FAKE_CLAUDE_OUTPUT: JSON.stringify({ structured_output: claude }),
+    FAKE_CODEX_MESSAGE: JSON.stringify(codex),
+    ...env,
+  };
+  await writeFakeSettings(directory, environment);
+  const result = spawnSync(process.execPath, [`scripts/${script}`, ...args], {
+    cwd: directory,
+    encoding: "utf8",
+    env: environment,
+  });
   const calls = (await readFile(path.join(directory, "calls.txt"), "utf8"))
     .split("\n")
     .filter(Boolean)

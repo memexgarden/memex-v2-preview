@@ -1,6 +1,9 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
+import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -10,10 +13,7 @@ import {
 } from "@app/common/features/search/utils/search-constants";
 import { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  NamedEntityFeedbackType,
-  NamedEntityFilterCursor,
-} from "@app/common/features/named-entities/types";
+import type { NamedEntityFilterCursor } from "@app/common/features/named-entities/types";
 import type {
   SearchBackgroundContentInput,
   SearchBackgroundRemoteInterface,
@@ -23,23 +23,11 @@ import type {
   SearchResultNotePresenceResult,
 } from "./types";
 import { LogicWithRPC } from "../../core/utils/rpc/logic-with-rpc";
-import type {
-  SearchContentRawOutput,
-  SearchStreamEvent,
-} from "@app/common/features/cloud-functions/services/types";
-import { collectStreamedSearch } from "../utils/collect-streamed-search";
+import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 import { loadSearchResultsRelatedContent } from "../utils/load-search-results-related-content";
-import {
-  buildSearchFunctionInput,
-  toSearchContentOutput,
-} from "../utils/search-function-request";
+import { searchContent } from "../utils/search-content";
 import { createSharedLinkRequests } from "../utils/shared-link-requests";
 import { streamSearchContent } from "../utils/stream-search-content";
-import {
-  isAnonymousDashboardStreamSearch,
-  isDirectAuthenticatedLexicalSearch,
-  withExperimentalCoverageRanking,
-} from "../utils/stream-search-request";
 import { createViewRequests } from "../utils/view-requests";
 
 type Input<Name extends keyof SearchBackgroundRemoteInterface> = Parameters<
@@ -130,13 +118,13 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   updateView = this.viewRequests.updateView;
   deleteView = this.viewRequests.deleteView;
   getView(params: Input<"getView">) {
-    return this.withRpcReadSignal((signal) =>
+    return this.withRpcReadEffect((signal) =>
       this.viewRequests.getView(params, signal),
     );
   }
   joinView = this.viewRequests.joinView;
   listViews(_params: Input<"listViews">) {
-    return this.withRpcReadSignal((signal) =>
+    return this.withRpcReadEffect((signal) =>
       this.viewRequests.listViews(signal),
     );
   }
@@ -216,28 +204,25 @@ export class SearchBackgroundLogic extends LogicWithRPC<
           this.setState({ loadState: "success" });
         });
     }
-    await this.executeTask("initializeAuth", async () => {
-      try {
-        const user = await this.deps.services.auth.getCurrentUser();
-        if (!user || this.signal.aborted) {
-          return;
-        }
-
-        this.unsubscribeFromAuthState?.();
-        this.unsubscribeFromAuthState = null;
-        this.setState({ loadState: "success" });
-      } catch (error) {
-        if (this.signal.aborted) {
-          return;
-        }
-        this.deps.services.logger.error(
-          "Failed to initialize search auth state",
-          { error },
-        );
-        this.setState({ loadState: "error" });
-        throw error;
-      }
-    });
+    await this.executeTask("initializeAuth", () =>
+      cacheRead(() => this.deps.services.auth.getCurrentUser()).pipe(
+        Effect.map((user) => {
+          if (!user) return;
+          this.unsubscribeFromAuthState?.();
+          this.unsubscribeFromAuthState = null;
+          this.setState({ loadState: "success" });
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.deps.services.logger.error(
+              "Failed to initialize search auth state",
+              { error },
+            );
+            this.setState({ loadState: "error" });
+          }),
+        ),
+      ),
+    );
   }
 
   protected async onCleanup() {
@@ -245,22 +230,16 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     this.unsubscribeFromAuthState = null;
   }
 
-  async getLatestEntities(params: {
+  getLatestEntities(params: {
     limit?: number;
     startAfterTime?: number;
     filters?: SearchEntitiesFilters;
     twitterBotDashboardTid?: string;
     demoSlug?: string;
   }): Promise<ContentEntity[]> {
-    const user = await this.deps.services.auth.getCurrentUser();
     const twitterBotDashboardTid =
       params.twitterBotDashboardTid?.trim() || undefined;
     const demoSlug = params.demoSlug?.trim() || undefined;
-
-    if (!user && !twitterBotDashboardTid && !demoSlug) {
-      return [];
-    }
-
     const filters = params.filters ?? DEFAULT_SEARCH_FILTERS;
     const timeRange = { ...filters.timeRange };
 
@@ -274,7 +253,7 @@ export class SearchBackgroundLogic extends LogicWithRPC<
           : cursorEndTime;
     }
 
-    const { results } = await this.searchContent({
+    const search = this.searchContentEffect({
       tag_ids: filters.tag_ids,
       tagMatchStrategy: filters.tagMatchStrategy,
       contentTypes: filters.contentTypes,
@@ -290,7 +269,18 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       demoSlug,
     });
 
-    return results;
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user && !twitterBotDashboardTid && !demoSlug) return [];
+          return (yield* search).results;
+        }),
+        signal,
+      ),
+    );
   }
 
   async loadSearchExtraEntities(params: {
@@ -310,26 +300,35 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     includeNotes?: boolean;
     includeNamedEntities?: boolean;
   }): Promise<SearchResultsRelatedContent> {
-    const { auth } = this.deps.services;
     const storage = this.deps.storage.pageInteractions;
+    const empty = createEmptySearchResultsRelatedContent();
+    return this.readForUser(
+      (user) =>
+        params.results.length === 0
+          ? Effect.succeed(empty)
+          : loadSearchResultsRelatedContent({
+              ...params,
+              storage,
+              userId: user.uid,
+            }),
+      empty,
+    );
+  }
+
+  /**
+   * Runs one read for the signed-in user and stops when the caller cancels
+   * it. Without a user the result is `signedOut`.
+   */
+  private readForUser<Value>(
+    read: (user: { uid: string }) => Effect.Effect<Value, unknown>,
+    signedOut: Value,
+  ): Promise<Value> {
+    const { auth } = this.deps.services;
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
         Effect.gen(function* () {
-          const user = yield* Effect.tryPromise({
-            try: () => auth.getCurrentUser(),
-            catch: (error) => error,
-          });
-          if (!user || params.results.length === 0)
-            return createEmptySearchResultsRelatedContent();
-          return yield* Effect.tryPromise({
-            try: () =>
-              loadSearchResultsRelatedContent({
-                ...params,
-                storage,
-                userId: user.uid,
-              }),
-            catch: (error) => error,
-          });
+          const user = yield* cacheRead(() => auth.getCurrentUser());
+          return user ? yield* read(user) : signedOut;
         }),
         signal,
       ),
@@ -341,17 +340,21 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     limit?: number;
     cursor?: NamedEntityFilterCursor;
   }) {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return { options: [], hasMore: false };
-    }
-    return this.deps.services.cloudFunctions.callFunction(
-      "search-named-entity-filter-options",
-      {
-        query: params.query,
-        limit: params.limit,
-        cursor: params.cursor,
-      },
+    const { cloudFunctions } = this.deps.services;
+    return this.readForUser(
+      () =>
+        cacheRead((signal) =>
+          cloudFunctions.callFunction(
+            "search-named-entity-filter-options",
+            {
+              query: params.query,
+              limit: params.limit,
+              cursor: params.cursor,
+            },
+            { signal },
+          ),
+        ),
+      { options: [], hasMore: false },
     );
   }
 
@@ -360,32 +363,25 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     limit?: number;
     offset?: number;
   }) {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return [];
-    }
-    return this.deps.storage.pageInteractions.getWebDomainFilterOptions({
-      user_id: user.uid,
-      query: params.query,
-      limit: params.limit,
-      offset: params.offset,
-    });
+    const { pageInteractions } = this.deps.storage;
+    return this.readForUser(
+      (user) =>
+        cacheRead(() =>
+          pageInteractions.getWebDomainFilterOptions({
+            user_id: user.uid,
+            query: params.query,
+            limit: params.limit,
+            offset: params.offset,
+          }),
+        ),
+      [],
+    );
   }
 
-  async submitNamedEntityFeedback(params: {
-    contentEntityId: string;
-    namedEntityId: string;
-    feedbackType: NamedEntityFeedbackType;
-    details?: string;
-  }): Promise<void> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-    await this.deps.storage.pageInteractions.submitNamedEntityFeedback({
-      user_id: user.uid,
-      ...params,
-    });
+  submitNamedEntityFeedback(
+    params: Input<"submitNamedEntityFeedback">,
+  ): Promise<void> {
+    return runBoundaryEffect(submitNamedEntityFeedback(params, this.deps));
   }
 
   async loadSearchRelatedAnnotationsForResults(params: {
@@ -413,43 +409,35 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       return {};
     }
 
-    const { auth } = this.deps.services;
     const storage = this.deps.storage.pageInteractions;
-    return this.withRpcReadSignal((signal) =>
-      runRpcRead(
-        Effect.gen(function* () {
-          const user = yield* Effect.tryPromise({
-            try: () => auth.getCurrentUser(),
-            catch: (error) => error,
-          });
-          if (!user || params.results.length === 0) return {};
-          return yield* Effect.tryPromise({
-            try: () =>
+    return this.readForUser<SearchResultNotePresenceResult>(
+      (user) =>
+        params.results.length === 0
+          ? Effect.succeed({})
+          : cacheRead(() =>
               storage.loadSearchResultNotePresence({
                 results: params.results,
                 user_id: user.uid,
               }),
-            catch: (error) => error,
-          });
-        }),
-        signal,
-      ),
+            ),
+      {},
     );
   }
 
   async getNonPrivateContentEntitiesByIds(params: {
     ids: string[];
   }): Promise<ContentEntity[]> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user || params.ids.length === 0) {
-      return [];
-    }
-
-    return this.deps.storage.pageInteractions.getNonPrivateContentEntitiesByIds(
-      params.ids,
-      {
-        user_id: user.uid,
-      },
+    const { pageInteractions } = this.deps.storage;
+    return this.readForUser<ContentEntity[]>(
+      (user) =>
+        params.ids.length === 0
+          ? Effect.succeed([])
+          : cacheRead(() =>
+              pageInteractions.getNonPrivateContentEntitiesByIds(params.ids, {
+                user_id: user.uid,
+              }),
+            ),
+      [],
     );
   }
 
@@ -472,49 +460,18 @@ export class SearchBackgroundLogic extends LogicWithRPC<
    * Runs content search in the requested mode, including lexical-only and
    * combined full-text and vector search.
    */
-  async searchContent(
-    params: SearchBackgroundContentInput,
-  ): Promise<SearchContentRawOutput> {
-    const resolvedParams = await withExperimentalCoverageRanking(params, () =>
-      this.isCoverageRankingEnabled(),
+  searchContent(params: SearchBackgroundContentInput) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.searchContentEffect(params), signal),
     );
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (isAnonymousDashboardStreamSearch(resolvedParams, user)) {
-      return collectStreamedSearch({
-        events: this.streamSearchContent(resolvedParams),
-        params: resolvedParams,
-      });
-    }
-    if (isDirectAuthenticatedLexicalSearch(resolvedParams, user)) {
-      return collectStreamedSearch({
-        events: this.streamSearchContent(resolvedParams),
-        params: resolvedParams,
-      });
-    }
+  }
 
-    const response = (await this.deps.services.cloudFunctions.callFunction(
-      "search",
-      buildSearchFunctionInput(params, resolvedParams),
-      {
-        skipJwtCheck: params.demoSlug != null,
-      },
-    )) as SearchContentRawOutput;
-
-    if (response.error) {
-      if (
-        params.enableRerank &&
-        response.errorCode === "INSUFFICIENT_CREDITS"
-      ) {
-        return this.searchContent({
-          ...params,
-          enableRerank: false,
-          rerankWindow: undefined,
-        });
-      }
-      throw new Error(response.error);
-    }
-
-    return toSearchContentOutput(response, user?.uid);
+  private searchContentEffect(params: SearchBackgroundContentInput) {
+    return searchContent(params, {
+      services: this.deps.services,
+      isCoverageRankingEnabled: () => this.isCoverageRankingEnabled(),
+      streamSearchContent: (request) => this.streamSearchContent(request),
+    });
   }
 
   streamSearchContent(
@@ -533,43 +490,41 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     );
   }
 
+  /** Calls during a warm-up share it. */
   async warmUpSearch(): Promise<void> {
+    const { cloudFunctions, errorHandling } = this.deps.services;
     if (
       this.signal.aborted ||
-      typeof this.deps.services.cloudFunctions.warmUpFunction !== "function"
+      typeof cloudFunctions.warmUpFunction !== "function"
     ) {
       return;
     }
-    if (this.warmUpSearchPromise) {
-      return this.warmUpSearchPromise;
-    }
-    const run = (async () => {
-      try {
-        await this.deps.services.cloudFunctions.warmUpFunction?.(
+    const { signal } = this;
+    this.warmUpSearchPromise ??= runBoundaryEffect(
+      cacheRead(async () =>
+        cloudFunctions.warmUpFunction?.(
           "stream-search",
           { warmUp: true, warmConnections: true },
-          {
-            signal: this.signal,
-            timeoutMs: 5_000,
-          },
-        );
-      } catch (error) {
-        if (this.signal.aborted) {
-          return;
-        }
-        this.deps.services.errorHandling.captureError(error, {
-          errorClass: "yellow",
-          context: "search:warm-up-failed",
-        });
-      }
-    })();
-    this.warmUpSearchPromise = run;
-    try {
-      await run;
-    } finally {
-      if (this.warmUpSearchPromise === run) {
-        this.warmUpSearchPromise = null;
-      }
-    }
+          { signal, timeoutMs: 5_000 },
+        ),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            errorHandling.captureError(error, {
+              errorClass: "yellow",
+              context: "search:warm-up-failed",
+            });
+          }),
+        ),
+        Effect.asVoid,
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.warmUpSearchPromise = null;
+          }),
+        ),
+      ),
+    );
+    return this.warmUpSearchPromise;
   }
 }

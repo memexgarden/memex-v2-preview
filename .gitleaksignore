@@ -61,3 +61,7 @@ fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:cu
 
 # The name of a browser storage key in a test
 c7684d06b11b0e4f19321106281ccf803742bc52:client/src/features/global-ui-state/ui/global-ui-annotation-save.unit.test.ts:generic-api-key:110
+1aaac0ed834870d24318c36ba4efb78c799cf719:client/src/features/global-ui-state/ui/note-edit-account-change.unit.test.ts:generic-api-key:16
+
+# An invented refresh token in a unit test: base64 of the words "session" and "signature"
+2b7bfc62c541eddbe23acb92c73246e86374c37c:client/src/features/auth/services/session-lock-limit.unit.test.ts:generic-api-key:15

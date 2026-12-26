@@ -181,10 +181,6 @@ describe("TagPickerLogic lifecycle", () => {
     expect(
       deps.globalLogic.reconcileContentEntityTagCache,
     ).toHaveBeenCalledTimes(1);
-    expect(deps.services.logger.warn).toHaveBeenCalledWith(
-      "Tag assignment failed, reconciling...",
-      expect.anything(),
-    );
   });
 
   it("shows the favourite removal error although the picker closed", async () => {

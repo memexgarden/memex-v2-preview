@@ -1,4 +1,5 @@
 import { ContentSummaryLogic } from "~/features/content-enrichment/logic/content-summary-logic";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { BackendLogicProps } from "../handlers/types";
 import type { ContentSummaryWorkflow } from "../handlers/content-enrichment-workflow-types";
 
@@ -21,7 +22,7 @@ export function createContentSummaryWorkflow({
     | "recordSummaryAiConnectionUnavailable"
     | "services"
   >): ContentSummaryWorkflow {
-  return new ContentSummaryLogic({
+  const logic = new ContentSummaryLogic({
     storage,
     services,
     aiBillingWorkflow,
@@ -34,4 +35,12 @@ export function createContentSummaryWorkflow({
       });
     },
   });
+  return {
+    enrichDefaultContentSummary: ({ signal, ...input }) =>
+      runBoundaryEffect(logic.enrichDefaultContentSummary(input), { signal }),
+    summarizeForIndexing: ({ signal, ...input }) =>
+      runBoundaryEffect(logic.summarizeForIndexing(input), { signal }),
+    summarizeForDiscovery: ({ signal, ...input }) =>
+      runBoundaryEffect(logic.summarizeForDiscovery(input), { signal }),
+  };
 }

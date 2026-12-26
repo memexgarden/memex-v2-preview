@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type {
   AnnotationEntity,
@@ -38,7 +40,8 @@ type RelatedContentStorage = Pick<
   | "getNamedEntityAssociationsForContent"
 >;
 
-export async function loadSearchResultsRelatedContent({
+/** A cancelled caller starts no further database read. */
+export const loadSearchResultsRelatedContent = Effect.fnUntraced(function* ({
   storage,
   userId,
   results,
@@ -52,7 +55,7 @@ export async function loadSearchResultsRelatedContent({
   includeTags?: boolean;
   includeNotes?: boolean;
   includeNamedEntities?: boolean;
-}): Promise<SearchResultsRelatedContent> {
+}): Effect.fn.Return<SearchResultsRelatedContent, unknown> {
   if (results.length === 0) {
     return createEmptySearchResultsRelatedContent();
   }
@@ -60,29 +63,38 @@ export async function loadSearchResultsRelatedContent({
   const quotedTweetContentIds = extractQuotedTweetContentIds(results);
   const resultContentIds = results.map(getCanonicalContentEntityId);
   const [relatedAnnotations, quotedTweetEntities, namedEntitiesByResultId] =
-    await Promise.all([
-      includeNotes
-        ? storage.loadSearchRelatedAnnotationsForResults(
-            { results, user_id: userId },
-            { projection: buildSearchResultProjection({}) },
-          )
-        : Promise.resolve({
-            annotationEntities: [],
-            referencedEntities: [],
-            referencesByContentEntityId: {},
-          }),
-      quotedTweetContentIds.length > 0
-        ? storage.getDirectContentEntitiesByIds(quotedTweetContentIds, {
-            user_id: userId,
-          })
-        : Promise.resolve([]),
-      includeNamedEntities
-        ? storage.getNamedEntityAssociationsForContent({
-            user_id: userId,
-            contentEntityIds: resultContentIds,
-          })
-        : Promise.resolve({}),
-    ]);
+    yield* Effect.all(
+      [
+        includeNotes
+          ? cacheRead(() =>
+              storage.loadSearchRelatedAnnotationsForResults(
+                { results, user_id: userId },
+                { projection: buildSearchResultProjection({}) },
+              ),
+            )
+          : Effect.succeed({
+              annotationEntities: [],
+              referencedEntities: [],
+              referencesByContentEntityId: {},
+            }),
+        quotedTweetContentIds.length > 0
+          ? cacheRead(() =>
+              storage.getDirectContentEntitiesByIds(quotedTweetContentIds, {
+                user_id: userId,
+              }),
+            )
+          : Effect.succeed([]),
+        includeNamedEntities
+          ? cacheRead(() =>
+              storage.getNamedEntityAssociationsForContent({
+                user_id: userId,
+                contentEntityIds: resultContentIds,
+              }),
+            )
+          : Effect.succeed({}),
+      ],
+      { concurrency: "unbounded" },
+    );
 
   const extraEntities = [
     ...new Map(
@@ -135,90 +147,97 @@ export async function loadSearchResultsRelatedContent({
     mergeReferences([ownerId], references);
   }
 
-  const addReferencedContentEntities = async (
+  const addReferencedContentEntities = (
     ownerIds: string[],
     contentIds: string[],
-  ) => {
-    if (contentIds.length === 0) {
-      return;
-    }
-
-    mergeReferences(ownerIds, {
-      contentEntityIds: toContentEntityReferences(contentIds),
-    });
-
-    const uncachedContentIds = contentIds.filter(
-      (contentId) =>
-        !knownEntityIds.has(contentId) && !referencedEntityMap.has(contentId),
-    );
-    if (uncachedContentIds.length === 0) {
-      return;
-    }
-
-    const contentEntities = await storage.getContentEntitiesByIds(
-      uncachedContentIds,
-      { user_id: userId, includeSelectors: true },
-    );
-
-    for (const entity of contentEntities) {
-      if (!knownEntityIds.has(entity.id)) {
-        referencedEntityMap.set(entity.id, entity);
-      }
-    }
-  };
-
-  await Promise.all(
-    results.map(async (result) => {
-      if (result.type !== "chatThread") {
+  ) =>
+    Effect.gen(function* () {
+      if (contentIds.length === 0) {
         return;
       }
 
-      const directReferenceIds = extractDirectReferenceContentIds(result);
-      const referenceOwnerIds = getReferenceOwnerContentIds(result);
+      mergeReferences(ownerIds, {
+        contentEntityIds: toContentEntityReferences(contentIds),
+      });
 
-      if (directReferenceIds.length > 0) {
-        await addReferencedContentEntities(
-          referenceOwnerIds,
-          directReferenceIds,
-        );
+      const uncachedContentIds = contentIds.filter(
+        (contentId) =>
+          !knownEntityIds.has(contentId) && !referencedEntityMap.has(contentId),
+      );
+      if (uncachedContentIds.length === 0) {
         return;
       }
 
-      const directReferences =
-        await storage.getReferencedContentForUserLibraryEntry(
-          userId,
-          result.id,
-        );
-      const directReferenceEntities = directReferences.contentEntities.filter(
-        (entity) => entity.type !== "selector",
+      const contentEntities = yield* cacheRead(() =>
+        storage.getContentEntitiesByIds(uncachedContentIds, {
+          user_id: userId,
+          includeSelectors: true,
+        }),
       );
 
-      if (directReferenceEntities.length === 0) {
-        return;
-      }
-
-      await addReferencedContentEntities(
-        referenceOwnerIds,
-        directReferenceEntities.map((entity) => entity.id),
-      );
-
-      for (const entity of directReferenceEntities) {
+      for (const entity of contentEntities) {
         if (!knownEntityIds.has(entity.id)) {
           referencedEntityMap.set(entity.id, entity);
         }
       }
-    }),
+    });
+
+  yield* Effect.forEach(
+    results,
+    (result) =>
+      Effect.gen(function* () {
+        if (result.type !== "chatThread") {
+          return;
+        }
+
+        const directReferenceIds = extractDirectReferenceContentIds(result);
+        const referenceOwnerIds = getReferenceOwnerContentIds(result);
+
+        if (directReferenceIds.length > 0) {
+          yield* addReferencedContentEntities(
+            referenceOwnerIds,
+            directReferenceIds,
+          );
+          return;
+        }
+
+        const directReferences = yield* cacheRead(() =>
+          storage.getReferencedContentForUserLibraryEntry(userId, result.id),
+        );
+        const directReferenceEntities = directReferences.contentEntities.filter(
+          (entity) => entity.type !== "selector",
+        );
+
+        if (directReferenceEntities.length === 0) {
+          return;
+        }
+
+        yield* addReferencedContentEntities(
+          referenceOwnerIds,
+          directReferenceEntities.map((entity) => entity.id),
+        );
+
+        for (const entity of directReferenceEntities) {
+          if (!knownEntityIds.has(entity.id)) {
+            referencedEntityMap.set(entity.id, entity);
+          }
+        }
+      }),
+    { concurrency: "unbounded", discard: true },
   );
 
   if (includeTags || includeNotes) {
-    const relatedReferences = await Promise.all(
-      results.map(async (result) => ({
-        result,
-        references: await storage.getReferencesForUserLibraryEntry(
-          userId,
-          result.id,
-        ),
-      })),
+    const relatedReferences = yield* Effect.forEach(
+      results,
+      (result) =>
+        cacheRead(async () => ({
+          result,
+          references: await storage.getReferencesForUserLibraryEntry(
+            userId,
+            result.id,
+          ),
+        })),
+      { concurrency: "unbounded" },
     );
 
     for (const { result, references } of relatedReferences) {
@@ -280,4 +299,4 @@ export async function loadSearchResultsRelatedContent({
     noteEntitiesByResultId,
     namedEntitiesByResultId,
   };
-}
+});

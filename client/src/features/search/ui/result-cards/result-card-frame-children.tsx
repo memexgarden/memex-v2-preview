@@ -1,5 +1,5 @@
 import { ResultCardHeightStabilizedBody } from "./result-card-body-content";
-import { ResultCardExpandedCollapseFooter } from "./result-card-collapse-footers";
+import { ResultCardExpandedFooter } from "./result-card-expanded-footer";
 import { ResultCardFooterActionCluster } from "./result-card-footer-action-cluster";
 import { ResultCardTagPickerHost } from "./result-card-tag-picker-host";
 import { ResultCardMobileActionSheetHost } from "./result-card-mobile-action-sheet-host";
@@ -54,7 +54,7 @@ export const ResultCardFrameChildren = ({
   shouldRenderInlineMetadataFooter,
   metadataFooter,
   stickyMetadataFooter,
-  useOverlayCollapseControl,
+  hasCollapseButton,
   forceExpanded,
   isShrinkable,
   shouldRenderExpandedMetadataFooter,
@@ -84,7 +84,6 @@ export const ResultCardFrameChildren = ({
   services,
   isObsidianHostedSurface,
   saveResultTemplate,
-  hasFullscreenTagPicker,
   tagPickerContentId,
   shouldRenderTagPickerAsBottomSheet,
   mobileActionSheetPortalContainer,
@@ -159,7 +158,7 @@ export const ResultCardFrameChildren = ({
   | "shouldRenderInlineMetadataFooter"
   | "metadataFooter"
   | "stickyMetadataFooter"
-  | "useOverlayCollapseControl"
+  | "hasCollapseButton"
   | "forceExpanded"
   | "isShrinkable"
   | "shouldRenderExpandedMetadataFooter"
@@ -189,7 +188,6 @@ export const ResultCardFrameChildren = ({
   | "services"
   | "isObsidianHostedSurface"
   | "saveResultTemplate"
-  | "hasFullscreenTagPicker"
   | "tagPickerContentId"
   | "shouldRenderTagPickerAsBottomSheet"
   | "mobileActionSheetPortalContainer"
@@ -301,16 +299,18 @@ export const ResultCardFrameChildren = ({
         {metadataFooter}
       </div>
     ) : null}
-    {!useOverlayCollapseControl &&
+    {expandedCollapseFooter == null &&
       !forceExpanded &&
       state.isCardExpanded &&
       isShrinkable && (
-        <ResultCardExpandedCollapseFooter
-          shouldRenderExpandedMetadataFooter={
-            shouldRenderExpandedMetadataFooter
-          }
+        <ResultCardExpandedFooter
+          hasMedia={hasMedia}
+          isOverlay={false}
+          hasCollapseButton={hasCollapseButton}
           logic={logic}
-          expandedMetadataFooter={expandedMetadataFooter}
+          metadataFooter={
+            shouldRenderExpandedMetadataFooter ? expandedMetadataFooter : null
+          }
           viewMode={viewMode}
         />
       )}
@@ -373,7 +373,6 @@ export const ResultCardFrameChildren = ({
     )}
     {state.isTagPickerOpen && (
       <ResultCardTagPickerHost
-        hasFullscreenTagPicker={hasFullscreenTagPicker}
         tagPickerContentId={tagPickerContentId}
         entity={entity}
         shouldRenderTagPickerAsBottomSheet={shouldRenderTagPickerAsBottomSheet}

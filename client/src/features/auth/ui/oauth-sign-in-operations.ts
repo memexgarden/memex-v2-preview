@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import type {
   ChatgptLoginServiceInterface,
@@ -6,9 +7,11 @@ import type {
 } from "@/features/auth/services/types";
 import {
   formatAuthError,
+  SIGN_IN_WINDOW_CLOSED,
   type AuthError,
 } from "@/features/auth/utils/auth-form-errors";
 import { captureLoginHashInFrame } from "@/features/auth/utils/capture-login-hash-in-frame";
+import type { ConfirmationRequest } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import type { SubscriptionLoginProvider } from "@/features/auth/utils/subscription-login-provider";
 import type {
   AuthPageLogicDependencies,
@@ -16,11 +19,22 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+const LEAVE_GUEST_QUESTION: ConfirmationRequest = {
+  title: "Continue without your guest notes?",
+  description:
+    "Your guest notes do not move to the account that you sign in to. After the sign-in, you cannot open them again. To keep them, cancel and sign up with your email address.",
+  confirmLabel: "Continue",
+};
+
 type SetState = (updates: Partial<AuthPageLogicState>) => void;
 type FormInputs = Pick<
   AuthPageLogicDependencies,
   | "authService"
   | "oauthMode"
+  | "providerLeavesGuest"
   | "mobileOAuthBridge"
   | "chatgptLogin"
   | "claudeLogin"
@@ -62,7 +76,7 @@ function setSubscriptionPairingPending({
  * redirects in a hidden frame, so the page never reloads between the
  * click and the sign-in code.
  */
-export async function startSubscriptionLoginInFrame({
+export function startSubscriptionLoginInFrame({
   providerId,
   loginUrl,
   loginFrame,
@@ -82,79 +96,111 @@ export async function startSubscriptionLoginInFrame({
   >;
   setState: SetState;
   resumeLogin: (providerId: SubscriptionLoginProvider) => void;
-}): Promise<void> {
-  loginFrame.current?.abort();
-  const frame = new AbortController();
-  loginFrame.current = frame;
-  setSubscriptionPairingPending({ providerId, isPending: true, setState });
-  setState({
-    isLoading: true,
-    pendingOAuthProvider: providerId,
-    error: null,
-  });
-  try {
-    const hash = await captureLoginHashInFrame({
-      url: loginUrl,
-      hashKey: `${providerId}_login`,
-      signal: frame.signal,
-    });
-    if (getSignal().aborted || frame.signal.aborted) return;
-    getSubscriptionLoginService(getInputs(), providerId)!.resume(hash);
-  } catch (error) {
-    if (getSignal().aborted || frame.signal.aborted) return;
-    setSubscriptionPairingPending({ providerId, isPending: false, setState });
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    loginFrame.current?.abort();
+    const frame = new AbortController();
+    loginFrame.current = frame;
+    const pageSignal = getSignal();
+    const hasEnded = () => pageSignal.aborted || frame.signal.aborted;
+    setSubscriptionPairingPending({ providerId, isPending: true, setState });
     setState({
-      isLoading: false,
-      pendingOAuthProvider: null,
-      error: formatAuthError(error),
+      isLoading: true,
+      pendingOAuthProvider: providerId,
+      error: null,
     });
-    throw error;
-  } finally {
-    if (loginFrame.current === frame) {
-      loginFrame.current = null;
-    }
-  }
-  resumeLogin(providerId);
+    const didStart = yield* Effect.gen(function* () {
+      const hash = yield* captureLoginHashInFrame({
+        url: loginUrl,
+        hashKey: `${providerId}_login`,
+        signal: frame.signal,
+      });
+      if (hasEnded()) return false;
+      yield* Effect.try({
+        try: () =>
+          getSubscriptionLoginService(getInputs(), providerId)!.resume(hash),
+        catch: (error) => error,
+      });
+      return true;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.suspend(() => {
+          if (hasEnded()) return Effect.succeed(false);
+          setSubscriptionPairingPending({
+            providerId,
+            isPending: false,
+            setState,
+          });
+          setState({
+            isLoading: false,
+            pendingOAuthProvider: null,
+            error: formatAuthError(error),
+          });
+          return Effect.fail(error);
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (loginFrame.current === frame) loginFrame.current = null;
+        }),
+      ),
+    );
+    if (didStart) resumeLogin(providerId);
+  });
 }
 
-export async function performOAuthSignIn({
+/** Rule W: a started sign-in and its result finish also when the page closes. */
+export function performOAuthSignIn({
   providerId,
   signal,
   getInputs,
   setState,
+  confirmLeavingGuest,
   startLoginInFrame,
   setSuccessAndClose,
+  onWindowClosed,
 }: {
   providerId: OAuthProviderId;
   signal: AbortSignal;
   getInputs: () => FormInputs;
   setState: SetState;
+  /** Asks a guest, whose notes a provider sign-in can leave behind. */
+  confirmLeavingGuest?: (question: ConfirmationRequest) => Promise<boolean>;
   startLoginInFrame: (
     providerId: SubscriptionLoginProvider,
     loginUrl: string,
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
   setSuccessAndClose: (params?: AuthSuccessPayload) => void;
-}): Promise<void> {
+  onWindowClosed: (message: string) => void;
+}): Effect.Effect<void, Error> {
   let shouldKeepPendingOAuthState = false;
-
-  setState({
-    pendingOAuthProvider: providerId,
-    error: null,
-  });
-  try {
+  return Effect.gen(function* () {
+    setState({
+      pendingOAuthProvider: providerId,
+      error: null,
+    });
+    if (confirmLeavingGuest && getInputs().providerLeavesGuest) {
+      const isConfirmed = yield* call(() =>
+        confirmLeavingGuest(LEAVE_GUEST_QUESTION),
+      );
+      if (!isConfirmed || signal.aborted) return;
+      setState({ isLeavingGuest: true });
+    }
     if (
       providerId === "chatgpt" ||
       providerId === "claude" ||
       providerId === "grok"
     ) {
+      const { authService } = getInputs();
       const loginUrl = getSubscriptionLoginService(getInputs(), providerId)
-        ? await getInputs().authService.getSubscriptionLoginUrl?.(providerId)
+        ? yield* call(async () =>
+            authService.getSubscriptionLoginUrl?.(providerId),
+          )
         : null;
       if (loginUrl) {
         // The pairing card owns the loading state from here on.
         shouldKeepPendingOAuthState = true;
-        await startLoginInFrame(providerId, loginUrl);
-        return;
+        return yield* startLoginInFrame(providerId, loginUrl);
       }
     }
     if (
@@ -165,86 +211,105 @@ export async function performOAuthSignIn({
     ) {
       const { mobileOAuthBridge } = getInputs();
       if (!mobileOAuthBridge) {
-        throw new Error("Missing mobile OAuth bridge");
+        return yield* Effect.fail(new Error("Missing mobile OAuth bridge"));
       }
       if (signal.aborted) return;
-      const result = await mobileOAuthBridge.requestOAuth(providerId);
-      setSuccessAndClose(result ?? undefined);
+      const result = yield* call(() =>
+        mobileOAuthBridge.requestOAuth(providerId),
+      );
+      yield* call(async () => setSuccessAndClose(result ?? undefined));
       return;
     }
 
     if (signal.aborted) return;
-    const result = await getInputs().authService.signInWithOAuth(providerId);
+    const result = yield* call(() =>
+      getInputs().authService.signInWithOAuth(providerId),
+    );
     if (!result) {
       // Keep the clicked button pending until the browser leaves the page.
       shouldKeepPendingOAuthState = true;
       setState({ isLoading: true });
       return;
     }
-    setSuccessAndClose(result);
-  } catch (error) {
-    const authError = error as AuthError;
-    if (authError.code === "auth/account-exists-with-different-credential") {
-      try {
-        await handleAccountLinking(authError, getInputs().authService);
-      } catch (linkingError) {
+    yield* call(async () => setSuccessAndClose(result));
+  }).pipe(
+    // The person is still the guest, who can sign up to keep the notes.
+    Effect.tapError(() =>
+      Effect.sync(() => setState({ isLeavingGuest: false })),
+    ),
+    Effect.catch((error) =>
+      (error as AuthError).code ===
+      "auth/account-exists-with-different-credential"
+        ? explainAccountConflict(error as AuthError, getInputs().authService)
+        : Effect.fail(error),
+    ),
+    Effect.catch((error) =>
+      (error as AuthError).code === SIGN_IN_WINDOW_CLOSED
+        ? Effect.sync(() => onWindowClosed(formatAuthError(error)))
+        : Effect.fail(error),
+    ),
+    Effect.mapError((error) => new Error(formatAuthError(error))),
+    Effect.tapError(({ message }) =>
+      Effect.sync(() => setState({ error: message, isLoading: false })),
+    ),
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (shouldKeepPendingOAuthState) return;
         setState({
-          error: formatAuthError(linkingError),
           isLoading: false,
+          pendingOAuthProvider: null,
         });
-        throw new Error(formatAuthError(linkingError));
-      }
-    } else {
-      setState({
-        error: formatAuthError(error),
-        isLoading: false,
-      });
-      throw new Error(formatAuthError(error));
-    }
-  } finally {
-    if (!shouldKeepPendingOAuthState) {
-      setState({
-        isLoading: false,
-        pendingOAuthProvider: null,
-      });
-    }
-  }
+      }),
+    ),
+    Effect.uninterruptible,
+  );
 }
 
-async function handleAccountLinking(
+/** Fails with the sign-in methods that the account has. */
+function explainAccountConflict(
   error: AuthError,
   authService: Pick<FormInputs["authService"], "fetchSignInMethodsForEmail">,
-) {
-  const errorWithCustomData = error as { customData?: { email?: string } };
-  const email = errorWithCustomData.customData?.email;
+): Effect.Effect<never, unknown> {
+  return Effect.gen(function* () {
+    const errorWithCustomData = error as { customData?: { email?: string } };
+    const email = errorWithCustomData.customData?.email;
 
-  if (!email) {
-    throw new Error(
-      "This account is already registered with a different sign-in method. Please use the original sign-in method.",
+    if (!email) {
+      return yield* Effect.fail(
+        new Error(
+          "This account is already registered with a different sign-in method. Please use the original sign-in method.",
+        ),
+      );
+    }
+
+    const signInMethods = yield* call(() =>
+      authService.fetchSignInMethodsForEmail(email),
     );
-  }
 
-  const signInMethods = await authService.fetchSignInMethodsForEmail(email);
+    if (signInMethods.length === 0) {
+      return yield* Effect.fail(
+        new Error(
+          "Unable to determine existing sign-in methods for this account.",
+        ),
+      );
+    }
 
-  if (signInMethods.length === 0) {
-    throw new Error(
-      "Unable to determine existing sign-in methods for this account.",
+    const methodNames = signInMethods
+      .map((method) => {
+        if (method === "apple.com") return "Apple";
+        if (method === "google.com") return "Google";
+        if (method === "twitter.com") return "Twitter";
+        if (method === "facebook.com") return "Facebook";
+        if (method === "github.com") return "GitHub";
+        if (method === "password") return "Email/Password";
+        return method;
+      })
+      .join(", ");
+
+    return yield* Effect.fail(
+      new Error(
+        `An account with this email already exists using: ${methodNames}. Please sign in with that method first, then you can link additional sign-in methods in your account settings.`,
+      ),
     );
-  }
-
-  const methodNames = signInMethods
-    .map((method) => {
-      if (method === "apple.com") return "Apple";
-      if (method === "google.com") return "Google";
-      if (method === "twitter.com") return "Twitter";
-      if (method === "facebook.com") return "Facebook";
-      if (method === "github.com") return "GitHub";
-      if (method === "password") return "Email/Password";
-      return method;
-    })
-    .join(", ");
-
-  throw new Error(
-    `An account with this email already exists using: ${methodNames}. Please sign in with that method first, then you can link additional sign-in methods in your account settings.`,
-  );
+  });
 }

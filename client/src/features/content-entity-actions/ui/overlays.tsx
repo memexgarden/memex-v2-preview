@@ -208,7 +208,7 @@ export const ContentEntityTagPickerOverlay = (
   const tagPicker = (
     <TagPicker
       noPopout
-      fullscreen={props.fullscreen || props.renderAsBottomSheet}
+      fullscreen={props.renderAsBottomSheet}
       fullscreenTitle={props.title ?? "Tags"}
       fullscreenHeaderMode="rightClose"
       hideFullscreenHeader={props.renderAsBottomSheet}
@@ -283,16 +283,8 @@ export const ContentEntityTagPickerOverlay = (
         portalProps={dialogOverlay2.portalProps}
         aria-label={props.title ?? "Tags"}
         showCloseButton={false}
-        className={cn(props.fullscreen && "h-full")}
       >
-        {props.fullscreen ? (
-          // The picker's list needs a height limit, or it renders every tag.
-          <div className="relative min-h-0 flex-1">
-            <div className="absolute inset-0">{tagPicker}</div>
-          </div>
-        ) : (
-          <DialogPanel>{tagPicker}</DialogPanel>
-        )}
+        <DialogPanel>{tagPicker}</DialogPanel>
       </DialogPopup>
     </Dialog>
   );

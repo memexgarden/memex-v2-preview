@@ -17,6 +17,7 @@ import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
   X_SYNC_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags/types";
+import { isNativePhoneApp } from "@/features/core/utils/device-info";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -40,7 +41,14 @@ import { SettingsShell } from "./shell";
 import { SettingsViewLogic } from "./settings-view-logic";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
-import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+} from "@/features/core/ui/coss/alert";
+import { Button } from "@/features/core/ui/coss/button";
+import { CircleXIcon } from "@/features/icons/ui";
+import { hasSettingsLoadFailed } from "../utils/settings-load-state";
 
 const loadShortcutsPage = () =>
   import("./pages/shortcuts").then((module) => ({
@@ -145,10 +153,13 @@ export const SettingsComponent = forwardRef<
     user && runtime && runtime.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN
       ? { publicOrigin: runtime.publicOrigin, userId: user.id }
       : undefined;
-  const settingsPluginState = useLogicState(
-    context.globalLogic.plugins.settings,
+  const settingsPlugin = context.globalLogic.plugins.settings;
+  const settingsPluginState = useLogicState(settingsPlugin);
+  // The plugin keeps the settings of the previous account until a new load.
+  const storedSettings = settingsPlugin.getSettingsOf(
+    user?.id,
+    settingsPluginState,
   );
-  const storedSettings = settingsPluginState.settings;
   const { logic, state } = useLogic({
     LogicClass: SettingsLogic,
     deps: {
@@ -171,8 +182,6 @@ export const SettingsComponent = forwardRef<
       ? hydrateUserSettingsFromStorage(storedSettings)
       : storedSettings;
   const entitlements = user?.entitlements ?? null;
-  const openRouterApiKeyStatus =
-    storedSettings?.aiChat.config.openRouterApiKeyStatus ?? null;
   const featureFlagAccessContext = createFeatureFlagAccessContext({
     user: {
       isAdmin: user?.isAdmin,
@@ -203,6 +212,7 @@ export const SettingsComponent = forwardRef<
     });
   const showBetaFeatures =
     import.meta.env.DEV || isFeatureFlagAdmin({ isAdmin: user?.isAdmin });
+  const isPhoneApp = isNativePhoneApp(globalState.deviceInfo);
   const showAccountOverview = user != null || entitlements != null;
   const searchItems = settings
     ? getSettingsSearchItems({
@@ -217,6 +227,7 @@ export const SettingsComponent = forwardRef<
         showBetaFeatures,
         showInstanceAdmin:
           !!instanceAdminContext && state.instanceAdminAccess === true,
+        isPhoneApp,
       })
     : null;
   const { logic: viewLogic, state: viewState } = useLogic({
@@ -248,7 +259,6 @@ export const SettingsComponent = forwardRef<
       shortDatePattern:
         settings?.searchResultDateFormat.config.shortDatePattern,
       longDatePattern: settings?.searchResultDateFormat.config.longDatePattern,
-      openRouterMaskedKey: openRouterApiKeyStatus?.maskedKey ?? undefined,
       masterPrompt: settings?.aiChat.config.masterPrompt,
       xDeveloperCredentialFieldHints:
         state.xDeveloperCredentialStatus?.fieldHints,
@@ -263,7 +273,19 @@ export const SettingsComponent = forwardRef<
     [],
   );
   if (!settings || !searchItems) {
-    return (
+    return hasSettingsLoadFailed(state, settingsPluginState) ? (
+      <div className="flex h-full box-border items-center justify-center p-8">
+        <Alert variant="error" role="alert">
+          <CircleXIcon aria-hidden="true" />
+          <AlertDescription>Could not load your settings.</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" onClick={logic.retryLoad}>
+              Try again
+            </Button>
+          </AlertAction>
+        </Alert>
+      </div>
+    ) : (
       <div className="flex h-full box-border items-center justify-center p-8">
         <Spinner role={"status"} aria-label={"Loading"} />
       </div>
@@ -276,6 +298,7 @@ export const SettingsComponent = forwardRef<
     viewLogic,
     viewState,
     settings,
+    isPhoneApp,
   };
   const navGroups = getVisibleSettingsNavGroups(searchItems);
   const visiblePages = navGroups.flatMap((group) => group.pages);
@@ -352,6 +375,7 @@ export const SettingsComponent = forwardRef<
           <agentChat.ProviderConnectionOverlay
             {...state.aiProviderConnectionDialog}
             bgModules={context.bgModules}
+            globalLogic={context.globalLogic}
             services={context.services}
             isDashboard={context.shadowRoot == null}
             title="Add AI provider"

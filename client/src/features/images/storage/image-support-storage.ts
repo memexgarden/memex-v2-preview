@@ -63,59 +63,30 @@ export class ImageSupportStorage {
     });
   }
 
-  async cacheImage(image: CachedImage): Promise<void> {
-    try {
-      const db = await this.db.open();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.put(image);
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = (event) => {
-          this.deps.logger.error("Transaction error in cacheImage", {
-            error: transaction.error,
-          });
-          reject(transaction.error);
-        };
-
-        request.onerror = () => {
-          this.deps.logger.error("Put request error in cacheImage", {
-            error: request.error,
-          });
-        };
-      });
-    } catch (e) {
-      if (!this.db.isUnavailableError(e)) {
-        this.deps.logger.error("Failed to cache image", { error: e });
-      }
-    }
+  cacheImage(image: CachedImage): Effect.Effect<void> {
+    return this.db.put(this.storeName, image).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) {
+            this.deps.logger.error("Failed to cache image", { error });
+          }
+        }),
+      ),
+      Effect.uninterruptible,
+    );
   }
 
-  async deleteImage(url: string): Promise<void> {
-    try {
-      const db = await this.db.open();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.delete(url);
-
-        request.onsuccess = () => {
-          resolve();
-        };
-
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
-    } catch (e) {
-      if (!this.db.isUnavailableError(e)) {
-        this.deps.logger.error("Error deleting image", { error: e });
-      }
-    }
+  deleteImage(url: string): Effect.Effect<void> {
+    return this.db.delete(this.storeName, url).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) {
+            this.deps.logger.error("Error deleting image", { error });
+          }
+        }),
+      ),
+      Effect.uninterruptible,
+    );
   }
 
   getOldestImages(limit: number): Effect.Effect<CachedImage[]> {
@@ -138,74 +109,105 @@ export class ImageSupportStorage {
     });
   }
 
+  /** An interruption aborts the request. */
   upload(params: {
     signedUploadUrl: string;
     bytes: Uint8Array;
     mimeType: string;
     fileName?: string;
     onProgress?: (progress: number) => void;
-  }): Promise<void> {
-    if (params.bytes.byteLength === 0) {
-      throw new Error("Image bytes are empty");
-    }
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (params.bytes.byteLength === 0) {
+        return yield* Effect.fail(new Error("Image bytes are empty"));
+      }
+      const body = yield* Effect.try({
+        try: () => createUploadBody(params),
+        catch: (error) => error,
+      });
+      const createRequest = this.deps.createUploadRequest;
+      yield* createRequest
+        ? uploadWithProgress(createRequest, params, body)
+        : this.uploadWithFetch(params.signedUploadUrl, body);
+      params.onProgress?.(1);
+    });
+  }
 
-    const body = new FormData();
-    body.append("cacheControl", "3600");
-    body.append(
-      "",
-      new Blob(
-        [
-          params.bytes.buffer.slice(
-            params.bytes.byteOffset,
-            params.bytes.byteOffset + params.bytes.byteLength,
-          ) as ArrayBuffer,
-        ],
-        { type: params.mimeType },
-      ),
-      params.fileName || "image",
-    );
-
-    const createRequest = this.deps.createUploadRequest;
-    if (!createRequest) {
-      return this.deps
-        .fetch(params.signedUploadUrl, {
+  private uploadWithFetch(
+    signedUploadUrl: string,
+    body: FormData,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await this.deps.fetch(signedUploadUrl, {
           method: "PUT",
           headers: { "x-upsert": "true" },
           body,
-        })
-        .then(async (response) => {
-          if (!response.ok) {
-            throw (
-              getUploadLimitError(response.status, await response.text()) ??
-              new Error(`Failed to upload image: ${response.status}`)
-            );
-          }
-          params.onProgress?.(1);
+          signal,
         });
-    }
-
-    return new Promise((resolve, reject) => {
-      const request = createRequest();
-      request.upload.onprogress = (event) => {
-        if (!event.lengthComputable || event.total <= 0) return;
-        params.onProgress?.(event.loaded / event.total);
-      };
-      request.onload = () => {
-        if (request.status < 200 || request.status >= 300) {
-          reject(
-            getUploadLimitError(request.status, request.responseText) ??
-              new Error(`Failed to upload image: ${request.status}`),
+        if (!response.ok) {
+          throw (
+            getUploadLimitError(response.status, await response.text()) ??
+            new Error(`Failed to upload image: ${response.status}`)
           );
-          return;
         }
-        params.onProgress?.(1);
-        resolve();
-      };
-      request.onerror = () => reject(new Error("Failed to upload image"));
-      request.onabort = () => reject(new Error("Image upload was aborted"));
-      request.open("PUT", params.signedUploadUrl);
-      request.setRequestHeader("x-upsert", "true");
-      request.send(body);
+      },
+      catch: (error) => error,
     });
   }
+}
+
+function createUploadBody(params: {
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName?: string;
+}): FormData {
+  const body = new FormData();
+  body.append("cacheControl", "3600");
+  body.append(
+    "",
+    new Blob(
+      [
+        params.bytes.buffer.slice(
+          params.bytes.byteOffset,
+          params.bytes.byteOffset + params.bytes.byteLength,
+        ) as ArrayBuffer,
+      ],
+      { type: params.mimeType },
+    ),
+    params.fileName || "image",
+  );
+  return body;
+}
+
+function uploadWithProgress(
+  createRequest: () => XMLHttpRequest,
+  params: { signedUploadUrl: string; onProgress?: (progress: number) => void },
+  body: FormData,
+): Effect.Effect<void, unknown> {
+  return Effect.callback<void, unknown>((resume) => {
+    const request = createRequest();
+    request.upload.onprogress = (event) => {
+      if (!event.lengthComputable || event.total <= 0) return;
+      params.onProgress?.(event.loaded / event.total);
+    };
+    request.onload = () => {
+      resume(
+        request.status < 200 || request.status >= 300
+          ? Effect.fail(
+              getUploadLimitError(request.status, request.responseText) ??
+                new Error(`Failed to upload image: ${request.status}`),
+            )
+          : Effect.void,
+      );
+    };
+    request.onerror = () =>
+      resume(Effect.fail(new Error("Failed to upload image")));
+    request.onabort = () =>
+      resume(Effect.fail(new Error("Image upload was aborted")));
+    request.open("PUT", params.signedUploadUrl);
+    request.setRequestHeader("x-upsert", "true");
+    request.send(body);
+    return Effect.sync(() => request.abort());
+  });
 }

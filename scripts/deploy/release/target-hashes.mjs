@@ -2,13 +2,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  COMPONENT_NAMES,
+  COMPONENT_SPECS,
   computeStagingStateInputsWithIndex,
   hashSpec,
   withRefIndex,
@@ -29,20 +29,159 @@ const MOBILE_FINGERPRINT_ARCHIVE_PATHS = [
   "pnpm-workspace.yaml",
 ];
 
+const LAUNCHER_PATHS = [
+  "server/launcher",
+  ":(exclude)server/launcher/bench-machine*",
+  ":(exclude)server/launcher/migrate-from-compose*",
+];
+
 export const TARGET_SPECS = {
-  backendExtra: {
+  web: {
     paths: [
-      "server/services/cloudflare",
-      "server/services/railway",
-      ":(exclude)server/services/railway/staging/export.sh",
-      ":(exclude)server/services/railway/search-speed",
-      ":(exclude)server/services/railway/auth/node_modules",
-      ":(exclude)server/services/railway/storage-gateway/node_modules",
+      ...COMPONENT_SPECS.web.paths,
       "scripts/build-tools/finalize-hosted-app-web.ts",
       "scripts/build-tools/build-website-seo.ts",
       "scripts/build-tools/website-seo-utils.ts",
       "scripts/build-tools/website-images.ts",
       "scripts/build-tools/tsconfig.website-seo.json",
+    ],
+    packageFields: COMPONENT_SPECS.web.packageFields,
+    envNames: COMPONENT_SPECS.web.envNames,
+    envPrefixes: COMPONENT_SPECS.web.envPrefixes,
+  },
+  edge: {
+    paths: [
+      "server/services/cloudflare/edge-router",
+      ".nvmrc",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+    ],
+    packageFields: ["package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  functionsRuntimeBase: {
+    paths: [
+      ...LAUNCHER_PATHS,
+      "server/services/railway/auth/credential.mjs",
+      "client/touchpoints/self-hosting/runtime-dependencies/pnpm-lock.yaml",
+      "scripts/deploy/release/build-hosted-artifacts.mjs",
+      ".nvmrc",
+    ],
+    packageFields: ["package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-background-workers": {
+    paths: [
+      "server/src",
+      "server/tsconfig.json",
+      "server/package.json",
+      "server/services/railway/background-workers",
+      "server/services/railway/auth/credential.mjs",
+      ...LAUNCHER_PATHS,
+      "common",
+      "config",
+      "patches",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "tsconfig.json",
+      "tsconfig.base.json",
+      ".nvmrc",
+    ],
+    packageFields: ["package.json", "server/package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-provider-runtime": {
+    paths: [
+      "server/services/railway/provider-runtime",
+      "server/services/railway/auth/credential.mjs",
+      ...LAUNCHER_PATHS,
+      "common",
+      "config",
+      "patches",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "tsconfig.json",
+      "tsconfig.base.json",
+      ".nvmrc",
+    ],
+    packageFields: [
+      "package.json",
+      "server/services/railway/provider-runtime/package.json",
+    ],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-user-data-migration-worker": {
+    paths: [
+      "server/src",
+      "server/tsconfig.json",
+      "server/package.json",
+      "server/launcher/network-defaults.mjs",
+      "server/services/railway/user-data-migration-worker",
+      "common",
+      "tsconfig.json",
+      "tsconfig.base.json",
+      ".nvmrc",
+    ],
+    packageFields: ["package.json", "server/package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-auth": {
+    paths: [
+      "server/services/railway/auth",
+      ":(exclude)server/services/railway/auth/node_modules",
+      ...LAUNCHER_PATHS,
+      ".nvmrc",
+    ],
+    packageFields: ["package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-rest": {
+    paths: [
+      "server/services/railway/rest",
+      "server/database/local.config.json",
+      "server/services/railway/auth/credential.mjs",
+      ...LAUNCHER_PATHS,
+      ".nvmrc",
+    ],
+    packageFields: ["package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-rest-gateway": {
+    paths: [
+      "server/services/railway/rest-gateway",
+      "server/services/railway/auth/credential.mjs",
+      ...LAUNCHER_PATHS,
+      ".nvmrc",
+    ],
+    packageFields: ["package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-storage-gateway": {
+    paths: [
+      "server/services/railway/storage-gateway",
+      ":(exclude)server/services/railway/storage-gateway/node_modules",
+      "server/services/railway/auth/credential.mjs",
+      ...LAUNCHER_PATHS,
+      ".nvmrc",
+    ],
+    packageFields: ["package.json"],
+    envNames: [],
+    envPrefixes: [],
+  },
+  "backend-realtime": {
+    paths: [
+      "server/services/railway/realtime",
+      "server/services/railway/auth/credential.mjs",
+      ...LAUNCHER_PATHS,
+      ".nvmrc",
     ],
     packageFields: ["package.json"],
     envNames: [],
@@ -285,16 +424,31 @@ async function computeMobileNativeFingerprints(repoRoot, commit) {
   }
 }
 
-export function combineBackendHashes(stagingInputs, backendExtraHash) {
+async function readAlwaysOnFunctionSlugs(repoRoot, commit) {
+  const relPath = "server/services/railway/functions/always-on.json";
+  const raw = commit
+    ? git(repoRoot, ["show", `${commit}:${relPath}`])
+    : await readFile(path.join(repoRoot, relPath), "utf8");
+  return new Set(JSON.parse(raw));
+}
+
+export function combineFunctionsTierHash({
+  tier,
+  functionsSharedHash,
+  functionsRuntimeBaseHash,
+  slugHashes,
+}) {
   const hash = createHash("sha256");
-  for (const name of COMPONENT_NAMES) {
-    hash.update(`${name}=${stagingInputs.componentHashes[name]}\0`);
+  hash.update(`tier=${tier}\0`);
+  hash.update(`shared=${functionsSharedHash}\0`);
+  hash.update(`runtimeBase=${functionsRuntimeBaseHash}\0`);
+  for (const slug of Object.keys(slugHashes).sort()) {
+    hash.update(`fn:${slug}=${slugHashes[slug]}\0`);
   }
-  hash.update(`infra=${stagingInputs.infraHash}\0`);
-  hash.update(`backendExtra=${backendExtraHash}\0`);
   return hash.digest("hex");
 }
 
+/** @param {{ repoRoot?: string, ref?: string | null }} [options] */
 export async function computeReleaseTargetHashes({
   repoRoot = defaultRepoRoot,
   ref = null,
@@ -303,7 +457,18 @@ export async function computeReleaseTargetHashes({
     const options = { ref: commit, indexFile };
     const [
       stagingInputs,
-      backendExtraHash,
+      alwaysOnSlugs,
+      web,
+      edge,
+      functionsRuntimeBase,
+      backendBackgroundWorkers,
+      backendProviderRuntime,
+      backendUserDataMigrationWorker,
+      backendAuth,
+      backendRest,
+      backendRestGateway,
+      backendStorageGateway,
+      backendRealtime,
       mobileOtaIos,
       mobileOtaAndroid,
       extension,
@@ -314,7 +479,63 @@ export async function computeReleaseTargetHashes({
       pluginGrok,
     ] = await Promise.all([
       computeStagingStateInputsWithIndex(repoRoot, options),
-      hashSpec(repoRoot, "backendExtra", TARGET_SPECS.backendExtra, options),
+      readAlwaysOnFunctionSlugs(repoRoot, commit),
+      hashSpec(repoRoot, "web", TARGET_SPECS.web, options),
+      hashSpec(repoRoot, "edge", TARGET_SPECS.edge, options),
+      hashSpec(
+        repoRoot,
+        "functionsRuntimeBase",
+        TARGET_SPECS.functionsRuntimeBase,
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-background-workers",
+        TARGET_SPECS["backend-background-workers"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-provider-runtime",
+        TARGET_SPECS["backend-provider-runtime"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-user-data-migration-worker",
+        TARGET_SPECS["backend-user-data-migration-worker"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-auth",
+        TARGET_SPECS["backend-auth"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-rest",
+        TARGET_SPECS["backend-rest"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-rest-gateway",
+        TARGET_SPECS["backend-rest-gateway"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-storage-gateway",
+        TARGET_SPECS["backend-storage-gateway"],
+        options,
+      ),
+      hashSpec(
+        repoRoot,
+        "backend-realtime",
+        TARGET_SPECS["backend-realtime"],
+        options,
+      ),
       hashSpec(
         repoRoot,
         "mobile-ota-ios",
@@ -340,13 +561,50 @@ export async function computeReleaseTargetHashes({
       hashSpec(repoRoot, "plugin-grok", TARGET_SPECS["plugin-grok"], options),
     ]);
 
+    const alwaysOnSlugHashes = {};
+    const serverlessSlugHashes = {};
+    for (const [slug, slugHash] of Object.entries(
+      stagingInputs.functionSlugHashes,
+    )) {
+      if (alwaysOnSlugs.has(slug)) {
+        alwaysOnSlugHashes[slug] = slugHash;
+      } else {
+        serverlessSlugHashes[slug] = slugHash;
+      }
+    }
+
+    const backendFunctionsAlwaysOn = combineFunctionsTierHash({
+      tier: "always-on",
+      functionsSharedHash: stagingInputs.functionsSharedHash,
+      functionsRuntimeBaseHash: functionsRuntimeBase,
+      slugHashes: alwaysOnSlugHashes,
+    });
+    const backendFunctionsServerless = combineFunctionsTierHash({
+      tier: "serverless",
+      functionsSharedHash: stagingInputs.functionsSharedHash,
+      functionsRuntimeBaseHash: functionsRuntimeBase,
+      slugHashes: serverlessSlugHashes,
+    });
+
     const mobileNative = await computeMobileNativeFingerprints(
       repoRoot,
       commit,
     );
 
     return {
-      backend: combineBackendHashes(stagingInputs, backendExtraHash),
+      web,
+      edge,
+      "backend-migrations": stagingInputs.componentHashes.migrations,
+      "backend-functions-always-on": backendFunctionsAlwaysOn,
+      "backend-functions-serverless": backendFunctionsServerless,
+      "backend-background-workers": backendBackgroundWorkers,
+      "backend-provider-runtime": backendProviderRuntime,
+      "backend-user-data-migration-worker": backendUserDataMigrationWorker,
+      "backend-auth": backendAuth,
+      "backend-rest": backendRest,
+      "backend-rest-gateway": backendRestGateway,
+      "backend-storage-gateway": backendStorageGateway,
+      "backend-realtime": backendRealtime,
       "mobile-ota-ios": mobileOtaIos,
       "mobile-ota-android": mobileOtaAndroid,
       "mobile-native-ios": mobileNative["mobile-native-ios"],

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   AvatarMediaEntry,
   BannerMediaEntry,
@@ -5,7 +6,13 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import {
+  runEnrichment,
+  type EnrichContentResult,
+  type EnrichmentPlan,
+  type EnrichmentStopOptions,
+} from "../../core/utils/deferred-enrichment";
 import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
 
 type EnrichSubredditContentInput = {
@@ -231,272 +238,241 @@ function buildSubredditOutput(params: {
   };
 }
 
-async function analyzeSubredditMedia(params: {
+function analyzeSubredditMedia(params: {
   deps: FunctionHandlerDeps;
   contentEnrichment: RedditContentEnrichmentCollaborators;
   media: SubredditProfileMediaEntry[];
   subredditId: string;
   entityId: string;
-}): Promise<{
-  media: SubredditProfileMediaEntry[];
-  updated: boolean;
-}> {
-  if (!params.deps.services.openRouter) {
-    const media = params.media.map((entry) =>
-      normalizeSubredditProfileMediaEntry({
-        entry,
-        subredditId: params.subredditId,
-      }),
-    );
-
-    return {
-      media,
-      updated: media.some((entry, index) =>
-        hasSubredditProfileMediaChanged({
-          before: params.media[index]!,
-          after: entry,
-        }),
-      ),
-    };
-  }
-
-  let updated = false;
-
-  const media = await Promise.all(
-    params.media.map(async (entry) => {
-      const nextEntry = normalizeSubredditProfileMediaEntry({
-        entry,
-        subredditId: params.subredditId,
+}): Effect.Effect<{ media: SubredditProfileMediaEntry[]; updated: boolean }> {
+  const { deps, contentEnrichment, subredditId } = params;
+  return Effect.gen(function* () {
+    let updated = false;
+    const describe = (
+      before: SubredditProfileMediaEntry,
+    ): Effect.Effect<SubredditProfileMediaEntry> => {
+      const entry = normalizeSubredditProfileMediaEntry({
+        entry: before,
+        subredditId,
       });
-      if (
-        hasSubredditProfileMediaChanged({
-          before: entry,
-          after: nextEntry,
-        })
-      ) {
+      if (hasSubredditProfileMediaChanged({ before, after: entry })) {
         updated = true;
       }
-
+      const sourceUrl = entry.original_url;
       if (
-        nextEntry.description?.trim().length ||
-        !nextEntry.original_url?.trim()
+        !deps.services.openRouter ||
+        entry.description?.trim().length ||
+        !sourceUrl?.trim()
       ) {
-        return nextEntry;
+        return Effect.succeed(entry);
       }
+      return attempt(async (signal) =>
+        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+          { sourceUrl },
+          { signal },
+        ),
+      ).pipe(
+        Effect.map((description) => {
+          if (!description) return entry;
+          updated = true;
+          return { ...entry, description };
+        }),
+        // One image that fails does not lose the paid result of another.
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            deps.services.logger.error("Failed to analyze subreddit image", {
+              imageType: entry.type,
+              subredditId,
+              error,
+            });
+            contentEnrichment.reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              contentType: "subreddit",
+              stage: "analyze-image",
+              entityId: params.entityId,
+              userId: deps.userId,
+              extras: { subredditId, mediaType: entry.type },
+            });
+            return entry;
+          }),
+        ),
+      );
+    };
 
-      try {
-        const description =
-          await params.deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
-            {
-              sourceUrl: nextEntry.original_url,
-            },
-          );
-        if (!description) {
-          return nextEntry;
-        }
-
-        updated = true;
-        return {
-          ...nextEntry,
-          description,
-        };
-      } catch (error) {
-        params.deps.services.logger.error("Failed to analyze subreddit image", {
-          imageType: entry.type,
-          subredditId: params.subredditId,
-          error,
-        });
-        params.contentEnrichment.reportAsyncEnrichmentIssue({
-          backendSentry: params.deps.services.backendSentry,
-          error,
-          contentType: "subreddit",
-          stage: "analyze-image",
-          entityId: params.entityId,
-          userId: params.deps.userId,
-          extras: {
-            subredditId: params.subredditId,
-            mediaType: entry.type,
-          },
-        });
-        return nextEntry;
-      }
-    }),
-  );
-
-  return { media, updated };
+    const media = yield* Effect.forEach(params.media, describe, {
+      concurrency: "unbounded",
+    });
+    return { media, updated };
+  });
 }
 
-async function persistSubredditMedia(params: {
+function persistSubredditMedia(params: {
   deps: FunctionHandlerDeps;
   media: SubredditProfileMediaEntry[];
   subredditId: string;
   avatarFallbackUrl?: string;
-}): Promise<boolean> {
-  let uploaded = false;
-
-  await Promise.all(
-    params.media.map(async (media) => {
-      const assetPath = getSubredditImageAssetPath({
-        subredditId: params.subredditId,
-        mediaType: media.type,
+}): Effect.Effect<boolean> {
+  const { deps, subredditId } = params;
+  const profileAssets = deps.socialProfileAssetsWorkflow;
+  const store = (media: SubredditProfileMediaEntry): Effect.Effect<boolean> => {
+    if (!trimToUndefined(media.original_url)) return Effect.succeed(false);
+    const assetPath = getSubredditImageAssetPath({
+      subredditId,
+      mediaType: media.type,
+    });
+    return Effect.gen(function* () {
+      const isStored = yield* profileAssets.hasStoredImageAssetPath({
+        deps,
+        assetPath,
+        contentType: "image/webp",
       });
-      const alreadyUploaded =
-        await params.deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-          deps: params.deps,
-          assetPath,
-          contentType: "image/webp",
-        });
-
-      if (!alreadyUploaded && trimToUndefined(media.original_url)) {
-        try {
-          await params.deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-            {
-              deps: params.deps,
-              sourceUrls: [
-                media.original_url,
-                media.type === "avatar" ? params.avatarFallbackUrl : undefined,
-              ],
-              assetPath,
-              processing: { format: "webp" },
-            },
-          );
-          uploaded = true;
-        } catch (error) {
-          params.deps.services.logger.error(
-            "Failed to upload subreddit image",
-            {
-              imageType: media.type,
-              subredditId: params.subredditId,
-              error,
-            },
-          );
-        }
-      }
-    }),
+      if (isStored) return false;
+      yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: [
+          media.original_url,
+          media.type === "avatar" ? params.avatarFallbackUrl : undefined,
+        ],
+        assetPath,
+        processing: { format: "webp" },
+      });
+      return true;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          deps.services.logger.error("Failed to upload subreddit image", {
+            imageType: media.type,
+            subredditId,
+            error,
+          });
+          return false;
+        }),
+      ),
+    );
+  };
+  return Effect.map(
+    Effect.forEach(params.media, store, { concurrency: "unbounded" }),
+    (stored) => stored.some(Boolean),
   );
-
-  return uploaded;
 }
 
 export async function enrichSubredditContent(
   payload: EnrichSubredditContentInput & { waitForEnrichment: true },
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult>;
 export async function enrichSubredditContent(
   payload: EnrichSubredditContentInput,
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput>;
 export async function enrichSubredditContent(
   payload: EnrichSubredditContentInput,
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult> {
-  const entityId = payload.entity_id?.trim();
-  if (!entityId) {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: missing entity_id",
-    };
-  }
-
-  const row = await deps.storage.reddit.getSubredditContentEntity(entityId);
-
-  if (!row || row.type !== "subreddit") {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: subreddit entity not found",
-    };
-  }
-
-  const metadata = toSubredditMetadata(row.metadata);
-  const subredditId = resolveSubredditAssetId({ metadata });
-  if (!subredditId) {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: missing subreddit_id",
-    };
-  }
-
-  const avatarFallbackUrl = buildSubredditUnavatarUrl(
-    deps.socialProfileAssetsWorkflow.buildUnavatarUrl,
-    metadata,
+  return runEnrichment(
+    prepareSubredditEnrichment(payload, deps, contentEnrichment),
+    {
+      waitForEnrichment: payload.waitForEnrichment,
+      ...options,
+      createResult: contentEnrichment.createDeferredEnrichContentResult,
+    },
   );
-  const mediaEntries = addSubredditAvatarFallback({
-    media: toSubredditProfileMediaEntries(metadata.media),
-    subredditId,
-    avatarUrl: avatarFallbackUrl,
-  });
-  if (mediaEntries.length === 0) {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: missing subreddit media",
-    };
-  }
+}
 
-  const analysis = await analyzeSubredditMedia({
-    deps,
-    contentEnrichment,
-    media: mediaEntries,
-    subredditId,
-    entityId: row.id,
-  });
-  const awaitedMetadata: Partial<SubredditContentEntity> = {
-    ...metadata,
-    media: analysis.media,
-  };
-  const requiredOutput = buildSubredditOutput({
-    rowId: row.id,
-    metadata: awaitedMetadata,
-    updated: analysis.updated,
-    message: analysis.updated ? undefined : "No-op: subreddit already enriched",
-    includeEntity: payload.waitForEnrichment,
-  });
-
-  const requiredPromise = (async (): Promise<EnrichContentOutput> => {
-    if (analysis.updated) {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: {
-          media: analysis.media,
-        },
-      });
+function prepareSubredditEnrichment(
+  payload: EnrichSubredditContentInput,
+  deps: FunctionHandlerDeps,
+  contentEnrichment: RedditContentEnrichmentCollaborators,
+): Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown> {
+  return Effect.gen(function* () {
+    const entityId = payload.entity_id?.trim();
+    if (!entityId) {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: missing entity_id",
+      };
     }
 
-    return requiredOutput;
-  })();
+    const row = yield* attempt(async () =>
+      deps.storage.reddit.getSubredditContentEntity(entityId),
+    );
+    if (!row || row.type !== "subreddit") {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: subreddit entity not found",
+      };
+    }
 
-  const backgroundPromise = (async (): Promise<EnrichContentOutput> => {
-    const uploaded = await persistSubredditMedia({
-      deps,
-      media: analysis.media,
+    const metadata = toSubredditMetadata(row.metadata);
+    const subredditId = resolveSubredditAssetId({ metadata });
+    if (!subredditId) {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: missing subreddit_id",
+      };
+    }
+
+    const avatarFallbackUrl = buildSubredditUnavatarUrl(
+      deps.socialProfileAssetsWorkflow.buildUnavatarUrl,
+      metadata,
+    );
+    const mediaEntries = addSubredditAvatarFallback({
+      media: toSubredditProfileMediaEntries(metadata.media),
       subredditId,
-      avatarFallbackUrl,
+      avatarUrl: avatarFallbackUrl,
     });
-    await requiredPromise;
+    if (mediaEntries.length === 0) {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: missing subreddit media",
+      };
+    }
 
-    return buildSubredditOutput({
-      rowId: row.id,
-      metadata: awaitedMetadata,
-      updated: analysis.updated || uploaded,
-      message:
-        analysis.updated || uploaded
-          ? undefined
-          : "No-op: subreddit already enriched",
+    const { media, updated } = yield* analyzeSubredditMedia({
+      deps,
+      contentEnrichment,
+      media: mediaEntries,
+      subredditId,
+      entityId: row.id,
     });
-  })();
+    const buildOutput = (hasWork: boolean, includeEntity?: boolean) =>
+      buildSubredditOutput({
+        rowId: row.id,
+        metadata: { ...metadata, media },
+        updated: hasWork,
+        message: hasWork ? undefined : "No-op: subreddit already enriched",
+        includeEntity,
+      });
+    const store = databaseStep(async () =>
+      deps.storage.pageInteractions.patchContentEntityMetadata({
+        contentEntityId: row.id,
+        patch: { media },
+      }),
+    );
 
-  if (!payload.waitForEnrichment) {
-    return backgroundPromise;
-  }
-
-  return contentEnrichment.createDeferredEnrichContentResult({
-    requiredResult: requiredPromise,
-    backgroundResult: backgroundPromise,
+    return {
+      required: (updated ? store : Effect.void).pipe(
+        Effect.map(() => buildOutput(updated, payload.waitForEnrichment)),
+      ),
+      background: () =>
+        persistSubredditMedia({
+          deps,
+          media,
+          subredditId,
+          avatarFallbackUrl,
+        }).pipe(
+          Effect.map((hasNewImage) => buildOutput(updated || hasNewImage)),
+        ),
+    };
   });
 }

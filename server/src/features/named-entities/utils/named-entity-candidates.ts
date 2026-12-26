@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import {
   normalizeNamedEntityText,
   type NamedEntityExtractionCertainty,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
+import { attempt } from "../../core/utils/attempt";
 import type { ExtractedMention } from "../types";
 import type { NamedEntityCandidate } from "./named-entities-resolution-types";
 import type {
@@ -15,10 +17,10 @@ type NamedEntityAliasIndex = Pick<
   "upsertAliases"
 >;
 
-export async function loadCandidatesForMentions(params: {
+export const loadCandidatesForMentions = Effect.fnUntraced(function* (params: {
   storage: Pick<NamedEntitiesStorageInterface, "findCandidatesByAliases">;
   mentions: ExtractedMention[];
-}): Promise<Map<string, NamedEntityCandidate[]>> {
+}): Effect.fn.Return<Map<string, NamedEntityCandidate[]>, unknown> {
   const lookupValues = Array.from(
     new Set(
       params.mentions.flatMap((mention) => [
@@ -27,8 +29,9 @@ export async function loadCandidatesForMentions(params: {
       ]),
     ),
   ).filter((value) => value.length > 0);
-  const candidatesByLookup =
-    await params.storage.findCandidatesByAliases(lookupValues);
+  const candidatesByLookup = yield* attempt(() =>
+    params.storage.findCandidatesByAliases(lookupValues),
+  );
 
   const candidatesByMentionKey = new Map<string, NamedEntityCandidate[]>();
   for (const mention of params.mentions) {
@@ -46,7 +49,7 @@ export async function loadCandidatesForMentions(params: {
   }
 
   return candidatesByMentionKey;
-}
+});
 
 export function getMentionLookupKey(mention: ExtractedMention): string {
   return `${mention.unitId}:${normalizeNamedEntityText(mention.mentionText)}:${mention.kind}`;
@@ -126,64 +129,78 @@ function getCandidateSetKey(candidates: NamedEntityCandidate[]): string {
     .join(",");
 }
 
-export async function findOrCreateNamedEntityByPrimaryAlias(params: {
-  storage: Pick<
-    NamedEntitiesStorageInterface,
-    "findOrCreateByPrimaryAlias" | "findPrimaryAliasRecords"
-  >;
-  aliases: NamedEntityAliasIndex | undefined;
-  canonicalName: string;
-  kind: NamedEntityKind;
-  extractionCertainty: NamedEntityExtractionCertainty;
-}): Promise<NamedEntityCandidate[]> {
-  const normalizedPrimaryAlias = normalizeNamedEntityText(params.canonicalName);
-  if (normalizedPrimaryAlias.length === 0) {
-    return [];
-  }
-
-  const candidates = await params.storage.findOrCreateByPrimaryAlias({
-    canonicalName: params.canonicalName,
-    kind: params.kind,
-    normalizedPrimaryAlias,
-    extractionCertainty: params.extractionCertainty,
-  });
-  if (params.aliases && candidates.length > 0) {
-    const records = await params.storage.findPrimaryAliasRecords({
-      candidates,
-      normalizedPrimaryAlias,
-      kind: params.kind,
-    });
-    if (records.length > 0) {
-      await params.aliases.upsertAliases(records);
+/** A stop waits until a new entity is also in the alias index. */
+export const findOrCreateNamedEntityByPrimaryAlias = Effect.fnUntraced(
+  function* (params: {
+    storage: Pick<
+      NamedEntitiesStorageInterface,
+      "findOrCreateByPrimaryAlias" | "findPrimaryAliasRecords"
+    >;
+    aliases: NamedEntityAliasIndex | undefined;
+    canonicalName: string;
+    kind: NamedEntityKind;
+    extractionCertainty: NamedEntityExtractionCertainty;
+  }): Effect.fn.Return<NamedEntityCandidate[], unknown> {
+    const normalizedPrimaryAlias = normalizeNamedEntityText(
+      params.canonicalName,
+    );
+    if (normalizedPrimaryAlias.length === 0) {
+      return [];
     }
-  }
-  return candidates;
-}
 
-export async function findOrCreateSingleNamedEntityByPrimaryAlias(params: {
-  storage: Pick<
-    NamedEntitiesStorageInterface,
-    "findOrCreateByPrimaryAlias" | "findPrimaryAliasRecords"
-  >;
-  aliases: NamedEntityAliasIndex | undefined;
-  mention: ExtractedMention;
-}): Promise<NamedEntityCandidate> {
-  const candidates = await findOrCreateNamedEntityByPrimaryAlias({
-    storage: params.storage,
-    aliases: params.aliases,
-    canonicalName: params.mention.canonicalNameGuess,
-    kind: params.mention.kind,
-    extractionCertainty: params.mention.extractionCertainty,
-  });
-  const candidate = candidates[0];
-  if (!candidate) {
-    throw new Error("Named entity find-or-create returned no entity");
-  }
-  return candidate;
-}
+    const candidates = yield* attempt(() =>
+      params.storage.findOrCreateByPrimaryAlias({
+        canonicalName: params.canonicalName,
+        kind: params.kind,
+        normalizedPrimaryAlias,
+        extractionCertainty: params.extractionCertainty,
+      }),
+    );
+    if (params.aliases && candidates.length > 0) {
+      const records = yield* attempt(() =>
+        params.storage.findPrimaryAliasRecords({
+          candidates,
+          normalizedPrimaryAlias,
+          kind: params.kind,
+        }),
+      );
+      if (records.length > 0) {
+        yield* params.aliases.upsertAliases(records);
+      }
+    }
+    return candidates;
+  },
+  Effect.uninterruptible,
+);
+
+export const findOrCreateSingleNamedEntityByPrimaryAlias = Effect.fnUntraced(
+  function* (params: {
+    storage: Pick<
+      NamedEntitiesStorageInterface,
+      "findOrCreateByPrimaryAlias" | "findPrimaryAliasRecords"
+    >;
+    aliases: NamedEntityAliasIndex | undefined;
+    mention: ExtractedMention;
+  }): Effect.fn.Return<NamedEntityCandidate, unknown> {
+    const candidates = yield* findOrCreateNamedEntityByPrimaryAlias({
+      storage: params.storage,
+      aliases: params.aliases,
+      canonicalName: params.mention.canonicalNameGuess,
+      kind: params.mention.kind,
+      extractionCertainty: params.mention.extractionCertainty,
+    });
+    const candidate = candidates[0];
+    if (!candidate) {
+      return yield* Effect.fail(
+        new Error("Named entity find-or-create returned no entity"),
+      );
+    }
+    return candidate;
+  },
+);
 
 /** Stores the names in the mention that differ from the name of the entity. */
-export async function upsertMentionAliases({
+export const upsertMentionAliases = Effect.fnUntraced(function* ({
   storage,
   aliases,
   mention,
@@ -193,12 +210,12 @@ export async function upsertMentionAliases({
   aliases: NamedEntityAliasIndex | undefined;
   mention: ExtractedMention;
   entity: NamedEntityCandidate;
-}): Promise<void> {
+}): Effect.fn.Return<void, unknown> {
   if (
     normalizeNamedEntityText(mention.mentionText) !==
     normalizeNamedEntityText(entity.canonicalName)
   ) {
-    await upsertNamedEntityAlias({
+    yield* upsertNamedEntityAlias({
       storage,
       aliases,
       namedEntityId: entity.id,
@@ -212,7 +229,7 @@ export async function upsertMentionAliases({
     normalizeNamedEntityText(mention.canonicalNameGuess) !==
       normalizeNamedEntityText(entity.canonicalName)
   ) {
-    await upsertNamedEntityAlias({
+    yield* upsertNamedEntityAlias({
       storage,
       aliases,
       namedEntityId: entity.id,
@@ -220,29 +237,31 @@ export async function upsertMentionAliases({
       extractionCertainty: mention.extractionCertainty,
     });
   }
-}
+});
 
-async function upsertNamedEntityAlias(params: {
+const upsertNamedEntityAlias = Effect.fnUntraced(function* (params: {
   storage: Pick<NamedEntitiesStorageInterface, "upsertAlias">;
   aliases: NamedEntityAliasIndex | undefined;
   namedEntityId: string;
   alias: string;
   extractionCertainty: NamedEntityExtractionCertainty;
   isPrimary?: boolean;
-}): Promise<void> {
+}): Effect.fn.Return<void, unknown> {
   const normalizedAlias = normalizeNamedEntityText(params.alias);
   if (normalizedAlias.length === 0) {
     return;
   }
 
-  const record = await params.storage.upsertAlias({
-    namedEntityId: params.namedEntityId,
-    alias: params.alias,
-    normalizedAlias,
-    extractionCertainty: params.extractionCertainty,
-    isPrimary: params.isPrimary ?? false,
-  });
+  const record = yield* attempt(() =>
+    params.storage.upsertAlias({
+      namedEntityId: params.namedEntityId,
+      alias: params.alias,
+      normalizedAlias,
+      extractionCertainty: params.extractionCertainty,
+      isPrimary: params.isPrimary ?? false,
+    }),
+  );
   if (params.aliases && record) {
-    await params.aliases.upsertAliases([record]);
+    yield* params.aliases.upsertAliases([record]);
   }
-}
+}, Effect.uninterruptible);

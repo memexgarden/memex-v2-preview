@@ -283,10 +283,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     changefreq: "weekly",
     surface: "app",
     renderStrategy: "runtime-ssr",
-    lastmodSources: [
-      "client/touchpoints/web/app-routes.tsx",
-      "client/touchpoints/web/website/mobile-content-script-bridge.tsx",
-    ],
+    lastmodSources: ["client/build-config/web/mobile-content-script-bridge.ts"],
   },
   {
     path: "/get-started",

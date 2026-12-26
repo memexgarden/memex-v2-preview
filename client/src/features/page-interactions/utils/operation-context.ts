@@ -1,4 +1,5 @@
 import type { Effect } from "effect";
+import type { ConnectionServiceInterface } from "@/features/connection/services/types";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   PageInteractionsBrowserServiceInterface,
@@ -33,6 +34,7 @@ export interface PageInteractionsBackgroundDeps extends BackgroundModuleDeps {
     }): Effect.Effect<void, unknown>;
   };
   browser: PageInteractionsBrowserServiceInterface;
+  connection: ConnectionServiceInterface;
   recentlyUsedTagsStorage: RecentlyUsedTagsStorageInterface;
   remoteMediaService: RemoteMediaServiceInterface;
   signedObjectUploadStorage: SignedObjectUploadStorageInterface;

@@ -1,21 +1,27 @@
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { RuntimeEncryption } from "../../core/utils/encryption";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import type { CreateConnectionParams } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
-import {
-  connectionRow,
-  createRecordedDatabase,
-  testEncryption,
-} from "../../provider-state/utils/test-recorded-database";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { SubscriptionCredentialLogic } from "./subscription-credential-logic";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
-const USER_ID = randomUUID();
-const CONNECTION_ID = randomUUID();
+const encryption = new RuntimeEncryption("incomplete-file-test");
 const expiresAt = Date.now() + 10 * 60 * 60_000;
 const claudeFile = (refreshToken: string) =>
   JSON.stringify({
@@ -26,34 +32,47 @@ const bundle = (path: string, content: string) =>
     version: 1,
     files: [{ path, content: Buffer.from(content).toString("base64") }],
   });
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 let root: string;
 
-/** A lease on a stored credential, and the writes that reach the database. */
-async function acquire(provider: string, credential: string) {
-  const encrypted = testEncryption.encryptText(credential);
-  const { db, requests, bodies } = createRecordedDatabase([
-    {
-      table: "ai_runtime_connections",
-      data: connectionRow({
-        id: CONNECTION_ID,
-        user_id: USER_ID,
-        provider,
-        credential_ciphertext: encrypted.ciphertext,
-        credential_iv: encrypted.iv,
-        runtime_metadata: { credentialVersion: 3 },
-      }),
-    },
-    { table: "rpc/update_ai_runtime_subscription_auth", data: 4 },
-  ]);
-  const lease = await new SubscriptionCredentialLogic({
-    storage: new AiRuntimeStorage({ db, encryption: testEncryption }),
-    files: new SubscriptionCredentialFiles(root, testEncryption),
-    refresher: { refresh: vi.fn() },
-  }).acquire({ userId: USER_ID, connectionId: CONNECTION_ID });
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+
+/** A lease on a stored credential, and the credential that the database has. */
+async function acquire(
+  provider: CreateConnectionParams["provider"],
+  credential: string,
+) {
+  const storage = new AiRuntimeStorage({ db: database.db, encryption });
+  const userId = await database.createUser();
+  const { id: connectionId } = await runRuntimeEffect(
+    storage.createConnection({
+      userId,
+      provider,
+      authMode: "subscription",
+      displayName: provider,
+      credential,
+      capabilities: {} as CreateConnectionParams["capabilities"],
+    }),
+  );
+  const lease = await runRuntimeEffect(
+    new SubscriptionCredentialLogic({
+      storage,
+      files: new SubscriptionCredentialFiles(root, encryption),
+      refresher: { refresh: vi.fn() },
+    }).acquire({ userId, connectionId }),
+  );
   return {
     lease,
-    writes: () =>
-      bodies.filter((_body, index) => requests[index].startsWith("POST rpc/")),
+    stored: async () => {
+      const [row] = await database.query<{ ciphertext: string; iv: string }>(
+        "select credential_ciphertext as ciphertext, credential_iv as iv from public.ai_runtime_connections where id = $1 and user_id = $2",
+        [connectionId, userId],
+      );
+      return encryption.decryptText(row);
+    },
   };
 }
 
@@ -83,10 +102,8 @@ describe("a credential file that is not complete", () => {
   ] as const)(
     "keeps the lease while a tool writes the %s file (case %#)",
     async (provider, fileName, complete, writtenLength) => {
-      const { lease, writes } = await acquire(
-        provider,
-        bundle(fileName, complete.replace("second", "first")),
-      );
+      const first = bundle(fileName, complete.replace("second", "first"));
+      const { lease, stored } = await acquire(provider, first);
       const path = join(lease.path, fileName);
 
       await writeFile(path, complete.slice(0, writtenLength));
@@ -104,41 +121,37 @@ describe("a credential file that is not complete", () => {
         { timeout: 3_000 },
       );
       expect(lease.signal.aborted).toBe(false);
-      expect(writes()).toEqual([]);
+      expect(await stored()).toBe(first);
 
       await writeFile(path, complete);
-      await vi.waitFor(() => expect(writes()).toHaveLength(1), {
-        timeout: 3_000,
-      });
-      expect(writes()).toMatchObject([
-        {
-          p_action: "commit",
-          p_expected_version: 3,
-          p_ciphertext: `encrypted:${bundle(fileName, complete)}`,
-        },
-      ]);
-      await lease.close();
+      await vi.waitFor(
+        async () => expect(await stored()).toBe(bundle(fileName, complete)),
+        { timeout: 3_000 },
+      );
+      await runRuntimeEffect(lease.close);
     },
   );
 
   it("reports a file that stays incomplete", async () => {
-    const { lease, writes } = await acquire(
-      "claude",
-      bundle(".credentials.json", claudeFile("first")),
-    );
+    const first = bundle(".credentials.json", claudeFile("first"));
+    const { lease, stored } = await acquire("claude", first);
     const path = join(lease.path, ".credentials.json");
     const message = "Claude subscription credentials file is not complete JSON";
     await writeFile(path, claudeFile(""));
-    await lease.flush();
+    await runRuntimeEffect(lease.flush);
     await writeFile(path, "access-secret");
 
-    await expect(lease.flush()).rejects.toThrow(message);
-    await expect(lease.confirmValidation()).rejects.toThrow(message);
-    await expect(lease.requireReauthentication()).rejects.toThrow(message);
-    await expect(lease.close()).rejects.toThrow(message);
+    await expect(runRuntimeEffect(lease.flush)).rejects.toThrow(message);
+    await expect(runRuntimeEffect(lease.confirmValidation)).rejects.toThrow(
+      message,
+    );
+    await expect(
+      runRuntimeEffect(lease.requireReauthentication),
+    ).rejects.toThrow(message);
+    await expect(runRuntimeEffect(lease.close)).rejects.toThrow(message);
 
     expect(lease.signal.aborted).toBe(false);
-    expect(writes()).toEqual([]);
+    expect(await stored()).toBe(first);
     expect(existsSync(lease.path)).toBe(false);
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(
       "access-secret",

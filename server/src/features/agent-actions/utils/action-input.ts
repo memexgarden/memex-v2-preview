@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import { ActionInputError } from "./action-input-error";
 
 export function requireUserId(deps: FunctionHandlerDeps): string {
@@ -9,15 +10,23 @@ export function requireUserId(deps: FunctionHandlerDeps): string {
   return deps.userId;
 }
 
-export async function invoke(params: {
+/** A nested write. It gets no signal, so it finishes when the caller leaves. */
+export function invoke({
+  deps,
+  name,
+  input,
+}: {
   deps: FunctionHandlerDeps;
   name: string;
   input: Record<string, unknown>;
-}): Promise<unknown> {
-  if (!params.deps.invokeRegisteredFunction) {
-    throw new Error("Action execution is unavailable in this runtime");
+}): Effect.Effect<unknown, unknown> {
+  const { invokeRegisteredFunction } = deps;
+  if (!invokeRegisteredFunction) {
+    return Effect.fail(
+      new Error("Action execution is unavailable in this runtime"),
+    );
   }
-  return params.deps.invokeRegisteredFunction(params.name, params.input);
+  return attempt(() => invokeRegisteredFunction(name, input));
 }
 
 /** A nested read that stops with the action that needs it. */

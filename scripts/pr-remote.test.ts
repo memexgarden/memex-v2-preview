@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { git, setup, pullRequest, withPull } from "./pr-ship-fixture.ts";
+import {
+  assertOnlyCheckedHead,
+  git,
+  setup,
+  pullRequest,
+  withPull,
+} from "./pr-ship-fixture.ts";
 
 function draft(root: string) {
   const head = git(root, "rev-parse", "HEAD");
@@ -81,15 +87,136 @@ test("remote publication reviews locally and requires sign-off before readiness"
   assert.doesNotMatch(x.calls(), /run ci:checks|run test:/);
 });
 
-test("repository visibility never opts a project into hosted checks", (t) => {
-  const x = setup(t);
-  for (const visibility of ["PUBLIC", "PRIVATE", "INTERNAL", ""]) {
+test("remote publication never signs off a commit made during its GitHub calls", (t) => {
+  // The second read of the jobs comes after the last check of HEAD.
+  for (const during of [
+    { COMMIT_GH: "/jobs?", COMMIT_GH_CALL: "2" },
+    { COMMIT_GH: "/comments " },
+  ]) {
+    const x = setup(t);
+    const checked = git(x.root, "rev-parse", "HEAD");
+    git(x.root, "push", "origin", "HEAD:refs/heads/feature/trial");
+    const result = x.run("ship-all --remote", { ...draft(x.root), ...during });
+    assertOnlyCheckedHead({
+      x,
+      result,
+      checked,
+      refused: during.COMMIT_GH === "/jobs?",
+      published: checked,
+    });
     assert.equal(
-      x.run("mode", { VISIBILITY: visibility }).output.trim(),
-      "local",
+      /gh pr ready 7/.test(x.calls()),
+      during.COMMIT_GH === "/comments ",
     );
   }
 });
+
+test("only a public repository with active draft CI selects hosted checks", (t) => {
+  const x = setup(t);
+  const mode = (extra: NodeJS.ProcessEnv) => {
+    const result = x.run("mode", extra);
+    assert.equal(result.status, 0, result.output);
+    return result.output.trim();
+  };
+  assert.equal(mode({ VISIBILITY: "PUBLIC" }), "local");
+  x.addDraftCI();
+  assert.equal(mode({ VISIBILITY: "PUBLIC" }), "remote");
+  for (const extra of [
+    { VISIBILITY: "PRIVATE" },
+    { VISIBILITY: "INTERNAL" },
+    { VISIBILITY: "" },
+    { VISIBILITY: "OTHER" },
+    { VISIBILITY: "PUBLIC", FAIL_VISIBILITY: "1" },
+    { VISIBILITY: "PUBLIC", CI_STATE: "disabled_manually" },
+    { VISIBILITY: "PUBLIC", CI_STATE: "" },
+  ]) {
+    assert.equal(mode(extra), "local", JSON.stringify(extra));
+  }
+  // A comment about the label does not make drafts run the workflow.
+  const file = path.join(x.root, ".github/workflows/ci.yml");
+  const workflow = readFileSync(file, "utf8");
+  for (const name of ["CI", "CI # 'remote-babysit' selects 'Draft CI'"]) {
+    writeFileSync(
+      file,
+      workflow.replace(/^run-name:.*$/m, `run-name: ${name}`),
+    );
+    assert.equal(mode({ VISIBILITY: "PUBLIC" }), "local", name);
+  }
+  git(x.root, "remote", "set-url", "origin", "git@example.test:acme/app.git");
+  git(x.root, "checkout", "--", ".github");
+  assert.equal(mode({ VISIBILITY: "PUBLIC" }), "local");
+});
+
+test("the first publication uses the selected checks", (t) => {
+  const x = setup(t);
+  x.addDraftCI();
+  const PULLS = pullRequest(true, "old");
+  const hosted = x.run("ship-all", { PULLS, VISIBILITY: "PUBLIC" });
+  assert.equal(hosted.status, 2, hosted.output);
+  assert.match(hosted.output, /Use --local/);
+  assert.match(x.calls(), /labels\[\]=remote-babysit/);
+  assert.doesNotMatch(x.calls(), /run ci:checks|run review|gh pr ready/);
+  const again = x.run("ship-all", {
+    PULLS: pullRequest(false, "old"),
+    VISIBILITY: "PUBLIC",
+  });
+  assert.equal(again.status, 1);
+  assert.match(again.output, /requires a draft.*Use --local/);
+  const done = x.run("ship-all", { ...draft(x.root), VISIBILITY: "PUBLIC" });
+  assert.equal(done.status, 0, done.output);
+  assert.match(x.calls(), /agent-review-local-pass[\s\S]*gh pr ready 7/);
+  assert.doesNotMatch(x.calls(), /run ci:checks/);
+});
+
+test("an update of a ready pull request uses the selected checks", (t) => {
+  const x = setup(t);
+  x.addDraftCI();
+  const ready = {
+    ...withPull,
+    PULLS: pullRequest(false, "old"),
+  };
+  const local = x.run("push-all", { ...ready, VISIBILITY: "PRIVATE" });
+  assert.equal(local.status, 0, local.output);
+  assert.match(x.calls(), /run ci:checks/);
+  assert.doesNotMatch(x.calls(), /--undo|remote-babysit/);
+  const dir = path.join(x.root, ".git");
+  writeFileSync(path.join(dir, "1"), ready.PULLS);
+  const hosted = x.run("push-all", {
+    VISIBILITY: "PUBLIC",
+    PULLS: pullRequest(true, "old"),
+    PULLS_SEQ: dir,
+  });
+  assert.equal(hosted.status, 2, hosted.output);
+  assert.match(x.calls(), /gh pr ready 7 --undo[\s\S]*remote-babysit/);
+});
+
+test("an explicit choice wins and local publication adds no label", (t) => {
+  const x = setup(t);
+  x.addDraftCI();
+  const local = x.run("ship-all --local", {
+    ...withPull,
+    VISIBILITY: "PUBLIC",
+  });
+  assert.equal(local.status, 0, local.output);
+  assert.match(x.calls(), /run ci:checks/);
+  assert.doesNotMatch(x.calls(), /remote-babysit|repo view/);
+  const remote = x.run("ship-all --remote", {
+    PULLS: pullRequest(true, "old"),
+    VISIBILITY: "PRIVATE",
+  });
+  assert.equal(remote.status, 2, remote.output);
+  assert.match(x.calls(), /labels\[\]=remote-babysit/);
+  assert.doesNotMatch(x.calls(), /repo view/);
+  for (const step of [
+    "ship-all --other",
+    "ship-all --local --remote",
+    "mode --remote",
+    "check --local",
+  ]) {
+    assert.match(x.run(step).output, /Use one of --local or --remote/);
+  }
+});
+
 test("a changed description blocks remote publication", (t) => {
   const x = setup(t);
   const input = draft(x.root);

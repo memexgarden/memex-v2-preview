@@ -69,6 +69,7 @@ export function createSearchScopedContentSet(
     if (params.mode === "replace") {
       ctx.setState({
         filteredResults: processed.results,
+        goodMatchResultIds: undefined,
         snippets: processed.snippets,
         selectedIndex: undefined,
         canLoadMore: results.length > params.offset + page.length,

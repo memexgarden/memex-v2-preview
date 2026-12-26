@@ -19,7 +19,10 @@ export function createSiteTools({
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: Pick<
     ContentScriptGlobalUILogic,
-    "addContentEntitiesToCache" | "plugins" | "saveUnsavedContentEntity"
+    | "addContentEntitiesToCache"
+    | "plugins"
+    | "saveUnsavedContentEntity"
+    | "state"
   >;
   services: ContentScriptServices & {
     webMcpToolRegistration: WebMcpToolRegistrationServiceInterface;
@@ -31,6 +34,7 @@ export function createSiteTools({
     window,
     services,
     bgModules,
+    getUserId: () => globalLogic.state.user?.id,
     videoMetadata: {
       extractVideoMetadata,
       findCurrentTweetVideoElement,

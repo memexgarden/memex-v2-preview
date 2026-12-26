@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   ClaimSharedResourceInviteInput,
   ClaimSharedResourceInviteOutput,
@@ -11,17 +13,15 @@ export const claimSharedResourceInviteOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function claimSharedResourceInvite(
+export function claimSharedResourceInvite(
   input: ClaimSharedResourceInviteInput,
   deps: FunctionHandlerDeps,
-): Promise<ClaimSharedResourceInviteOutput> {
-  if (!deps.userId) {
-    throw new Error("User not authenticated");
+): Effect.Effect<ClaimSharedResourceInviteOutput, unknown> {
+  const { userId } = deps;
+  if (!userId) {
+    return Effect.fail(new Error("User not authenticated"));
   }
-
-  const inviteClaim = await deps.sharedInviteClaimWorkflow.createLogic(deps);
-  return inviteClaim.execute({
-    input,
-    userId: deps.userId,
-  });
+  return readEffect(() =>
+    deps.sharedInviteClaimWorkflow.createLogic(deps),
+  ).pipe(Effect.flatMap((claim) => claim.execute({ input, userId })));
 }

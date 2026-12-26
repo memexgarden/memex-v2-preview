@@ -1,6 +1,7 @@
 import { getEnv } from "~/features/core/utils/env";
 import { JevSearchQueryClassificationLogic } from "~/features/search/logic/jev-search-query-classification-logic";
 import { JevNamedEntityAmbiguityLogic } from "~/features/search/logic/jev-named-entity-ambiguity-logic";
+import { JevSearchMatchLogic } from "~/features/search/logic/jev-search-match-logic";
 import { JevSearchRerankLogic } from "~/features/search/logic/jev-search-rerank-logic";
 import { SearchRerankLogic } from "~/features/search/logic/search-rerank-logic";
 import type { JevSearchDeps } from "~/features/search/logic/types";
@@ -81,6 +82,7 @@ export function createSearchWorkflow({
   const jevClassifier = new JevSearchQueryClassificationLogic(jevSearchDeps);
   const jevAmbiguity = new JevNamedEntityAmbiguityLogic(jevSearchDeps);
   const jevRerank = new JevSearchRerankLogic(jevSearchDeps);
+  const jevMatch = new JevSearchMatchLogic(jevSearchDeps);
   const searchRerank = new SearchRerankLogic({
     storage: {},
     services,
@@ -96,6 +98,7 @@ export function createSearchWorkflow({
     classifyJev: (input) => jevClassifier.classify(input),
     resolveNamedEntityAmbiguityJev: (input) => jevAmbiguity.resolve(input),
     rerankJev: (input) => jevRerank.rerank(input),
+    findGoodMatchesJev: (input) => jevMatch.findGoodMatches(input),
     rerankCandidates: (input) => searchRerank.rerankCandidates(input),
     resolveSearchFilterViewKeywords: (input) =>
       getBoundSearchWorkflow().resolveSearchFilterViewKeywords(input),

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   detectContentType,
   getContentIdForUrl,
@@ -5,419 +7,252 @@ import {
 import { classifyPublicWebContent } from "@app/common/features/core/utils/content/public-web-detection";
 import type {
   ContentEntity,
+  ContentType,
   FailedUrlInboxEntry,
   PageEntity,
-  RedditContentEntity,
   SubredditContentEntity,
   SubstackPostEntity,
-  TweetContentEntity,
-  TwitterProfileContentEntity,
-  YoutubeChannelContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { isUnsupportedFacebookStoryUrl } from "@app/common/features/social-media/utils/facebook-url";
 import { getTikTokVideoIdFromUrl } from "@app/common/features/social-media/utils/tiktok-url";
+import {
+  isAccountChangedError,
+  readAccountAccessToken,
+} from "@/features/core/utils/require-current-account";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { maybePersistClosedTabSaveFailure } from "./persist-closed-tab-save-failure";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { resolveClientContentEntityId } from "./resolve-client-content-entity-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
+import { publishSaveEvents } from "./save-outbox";
 import { savePageData } from "./save-page-data";
 
-export async function createPageFromData(
+type PageInput = {
+  data: Partial<ContentEntity> & { url: string };
+  html?: string;
+  failureFallbackSource?: FailedUrlInboxEntry["source"];
+  skipFetchHydration?: boolean;
+  /** The account that started the save. */
+  expectedUserId?: string;
+};
+
+/** Types that are saved without page HTML. The answer has all entities. */
+const TYPES_WITH_RELATED_ENTITIES: ReadonlySet<ContentType> = new Set([
+  "twitter",
+  "instagram",
+  "instagramProfile",
+  "linkedin",
+  "linkedinProfile",
+  "linkedinCompany",
+  "rumble",
+  "rumbleChannel",
+]);
+
+/** Types that are saved without page HTML and give one entity back. */
+const SINGLE_ENTITY_TYPES: ReadonlySet<ContentType> = new Set([
+  "twitterProfile",
+  "youtubeChannel",
+  "subreddit",
+  "tiktok",
+  "reddit",
+  "facebook",
+]);
+
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const trySync = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
+/**
+ * Saves a page for the account that started the save, or else for the account
+ * that is signed in now. Each step keeps that account: after an account change
+ * the save fails and no event is sent.
+ */
+export function createPageFromData(
   ctx: OperationContext,
-  {
-    data,
-    html,
-    failureFallbackSource,
-    skipFetchHydration,
-  }: {
-    data: Partial<ContentEntity> & { url: string };
-    html?: string;
-    failureFallbackSource?: FailedUrlInboxEntry["source"];
-    skipFetchHydration?: boolean;
-  },
+  input: PageInput,
 ): Promise<ContentEntity> {
+  const signal = ctx.getRunSignal();
+  const { url } = input.data;
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      if (typeof url !== "string" || !url.trim()) {
+        return yield* Effect.fail(new Error("A page URL is required"));
+      }
+      let userId: string | undefined;
+      return yield* Effect.gen(function* () {
+        userId = yield* tryAsync(() =>
+          requireCurrentUserId(ctx.deps, input.expectedUserId),
+        );
+        const { entity, isSaved } = yield* savePage(ctx, input, userId);
+        if (!isSaved) return entity;
+        yield* publishSaveEvents({
+          ctx,
+          signal,
+          userId,
+          expectedUserId: userId,
+          events: [{ type: "entityCreated", entity }],
+        });
+        return entity;
+      }).pipe(
+        Effect.tapError((error) =>
+          // The failed page belongs to an account that is not signed in.
+          isAccountChangedError(error)
+            ? Effect.void
+            : maybePersistClosedTabSaveFailure(ctx, {
+                url,
+                error,
+                failureFallbackSource: input.failureFallbackSource,
+                expectedUserId: userId,
+              }),
+        ),
+      );
+    }),
+  );
+}
+
+function savePage(
+  ctx: OperationContext,
+  input: PageInput,
+  userId: string,
+): Effect.Effect<{ entity: ContentEntity; isSaved: boolean }, unknown> {
+  return Effect.gen(function* () {
+    const { url } = input.data;
+    const { contentType, contentId } = yield* trySync(() => {
+      if (isUnsupportedFacebookStoryUrl(url)) {
+        throw new Error("Facebook Stories are not supported at this point");
+      }
+      const contentType = detectContentType(url);
+      if (contentType === "tiktok" && !getTikTokVideoIdFromUrl(url)) {
+        throw new Error("Only TikTok video URLs are supported");
+      }
+      return { contentType, contentId: getContentIdForUrl(url) };
+    });
+    const hasRelatedEntities = TYPES_WITH_RELATED_ENTITIES.has(contentType);
+    if (!hasRelatedEntities && !SINGLE_ENTITY_TYPES.has(contentType)) {
+      const entity = yield* saveWebPage(ctx, input, {
+        contentType,
+        contentId,
+        userId,
+      });
+      return { entity, isSaved: true };
+    }
+
+    const existingEntity = yield* tryAsync(() =>
+      ctx.deps.storage.pageInteractions.findPageEntityByExternalId(contentId, {
+        user_id: userId,
+      }),
+    );
+    if (existingEntity) return { entity: existingEntity, isSaved: false };
+
+    const id = yield* resolveClientContentEntityId(ctx.deps, {
+      contentType,
+      externalId: contentId,
+      requestedId: input.data.id,
+      userId,
+    });
+    const data = buildEntityData(input.data, { id, contentType, contentId });
+    const { auth, cloudFunctions } = ctx.deps.services;
+    const accessToken = yield* readAccountAccessToken(auth, userId);
+    const result = yield* tryAsync(() =>
+      cloudFunctions.callFunction(
+        "save-content-entity",
+        { data },
+        { accessToken },
+      ),
+    );
+    const entity = yield* trySync(() =>
+      hasRelatedEntities
+        ? normalizeSaveContentOutputForClient(result)
+        : normalizeContentEntityForClient(result.entity),
+    );
+    return { entity, isSaved: true };
+  });
+}
+
+type PageIdentity = {
+  contentType: ContentType;
+  contentId: string;
+  userId: string;
+};
+
+function buildEntityData(
+  data: PageInput["data"],
+  { id, contentType, contentId }: Omit<PageIdentity, "userId"> & { id: string },
+): ContentEntity {
+  return {
+    // The server reads the details of these two types itself.
+    ...(contentType === "tiktok" || contentType === "facebook" ? {} : data),
+    ...(contentType === "tiktok" ? {} : { url: data.url }),
+    id,
+    external_id: contentId,
+    user_id: data.user_id || "",
+    type: contentType,
+    ...(contentType === "subreddit" && {
+      subreddit_name:
+        (data as Partial<SubredditContentEntity>).subreddit_name ??
+        contentId.replace(/^subreddit:/, ""),
+    }),
+    tag_ids: data.tag_ids || [],
+    created_at: Date.now(),
+    updated_at: Date.now(),
+  } as ContentEntity;
+}
+
+function saveWebPage(
+  ctx: OperationContext,
+  { data, html, skipFetchHydration }: PageInput,
+  { contentType, contentId, userId }: PageIdentity,
+) {
   const url = data.url;
-  if (typeof url !== "string" || !url.trim()) {
-    throw new Error("A page URL is required");
-  }
-  try {
-    const userId = await requireCurrentUserId(ctx.deps);
-    if (isUnsupportedFacebookStoryUrl(url)) {
-      throw new Error("Facebook Stories are not supported at this point");
-    }
-    const contentType = detectContentType(url);
-    if (contentType === "tiktok" && !getTikTokVideoIdFromUrl(url)) {
-      throw new Error("Only TikTok video URLs are supported");
-    }
-    const contentId = getContentIdForUrl(url);
-
-    if (contentType === "twitter") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const twitterData = data as TweetContentEntity;
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            ...twitterData,
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "twitter",
-              externalId: contentId,
-              requestedId: twitterData.id,
-            }),
-            external_id: contentId,
-            user_id: twitterData.user_id || "",
-            type: "twitter",
-            tag_ids: twitterData.tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as TweetContentEntity,
-        },
-      );
-      const entity = normalizeSaveContentOutputForClient(result);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (contentType === "twitterProfile") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const twitterProfileData = data as Partial<TwitterProfileContentEntity>;
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            ...twitterProfileData,
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "twitterProfile",
-              externalId: contentId,
-              requestedId: twitterProfileData.id,
-            }),
-            external_id: contentId,
-            url,
-            user_id: twitterProfileData.user_id || "",
-            type: "twitterProfile",
-            tag_ids: twitterProfileData.tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as TwitterProfileContentEntity,
-        },
-      );
-      const entity = normalizeContentEntityForClient(result.entity);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (contentType === "youtubeChannel") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const youtubeChannelData = data as Partial<YoutubeChannelContentEntity>;
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            ...youtubeChannelData,
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "youtubeChannel",
-              externalId: contentId,
-              requestedId: youtubeChannelData.id,
-            }),
-            external_id: contentId,
-            url,
-            user_id: youtubeChannelData.user_id || "",
-            type: "youtubeChannel",
-            tag_ids: youtubeChannelData.tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as YoutubeChannelContentEntity,
-        },
-      );
-      const entity = normalizeContentEntityForClient(result.entity);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (contentType === "subreddit") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const subredditData = data as Partial<SubredditContentEntity>;
-      const subredditName = contentId.startsWith("subreddit:")
-        ? contentId.replace(/^subreddit:/, "")
-        : contentId;
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            ...subredditData,
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "subreddit",
-              externalId: contentId,
-              requestedId: subredditData.id,
-            }),
-            external_id: contentId,
-            url,
-            user_id: subredditData.user_id || "",
-            type: "subreddit",
-            subreddit_name: subredditData.subreddit_name ?? subredditName,
-            tag_ids: subredditData.tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as SubredditContentEntity,
-        },
-      );
-      const entity = normalizeContentEntityForClient(result.entity);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (contentType === "tiktok") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "tiktok",
-              externalId: contentId,
-              requestedId: (data as { id?: string }).id,
-            }),
-            external_id: contentId,
-            user_id: (data as ContentEntity).user_id || "",
-            type: "tiktok",
-            tag_ids: (data as ContentEntity).tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as ContentEntity,
-        },
-      );
-      const entity = normalizeContentEntityForClient(result.entity);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (contentType === "reddit") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const redditData = data as RedditContentEntity;
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            ...redditData,
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "reddit",
-              externalId: contentId,
-              requestedId: redditData.id,
-            }),
-            external_id: contentId,
-            url,
-            user_id: redditData.user_id || "",
-            type: "reddit",
-            tag_ids: redditData.tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as RedditContentEntity,
-        },
-      );
-      const entity = normalizeContentEntityForClient(result.entity);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (contentType === "facebook") {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType: "facebook",
-              externalId: contentId,
-              requestedId: (data as { id?: string }).id,
-            }),
-            external_id: contentId,
-            user_id: (data as ContentEntity).user_id || "",
-            type: "facebook",
-            url,
-            tag_ids: (data as ContentEntity).tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as ContentEntity,
-        },
-      );
-      const entity = normalizeContentEntityForClient(result.entity);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    if (
-      contentType === "instagram" ||
-      contentType === "instagramProfile" ||
-      contentType === "linkedin" ||
-      contentType === "linkedinProfile" ||
-      contentType === "linkedinCompany" ||
-      contentType === "rumble" ||
-      contentType === "rumbleChannel"
-    ) {
-      const existingEntity =
-        await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
-        );
-      if (existingEntity) {
-        return existingEntity;
-      }
-
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          data: {
-            ...data,
-            id: await resolveClientContentEntityId(ctx.deps, {
-              contentType,
-              externalId: contentId,
-              requestedId: data.id,
-            }),
-            external_id: contentId,
-            url,
-            user_id: data.user_id || "",
-            type: contentType,
-            tag_ids: data.tag_ids || [],
-            created_at: Date.now(),
-            updated_at: Date.now(),
-          } as ContentEntity,
-        },
-      );
-      const entity = normalizeSaveContentOutputForClient(result);
-
-      ctx.events.emitDetached({ type: "entityCreated", entity });
-      return entity;
-    }
-
-    const publicWebDetection =
-      contentType === "web" &&
-      (data as Partial<ContentEntity>).type !== "substack" &&
-      !(data as Partial<PageEntity>).public_web_scope &&
-      html?.trim()
-        ? classifyPublicWebContent({ pageUrl: url, html })
-        : null;
+  return Effect.gen(function* () {
     const pageLikeContentType =
-      (data as Partial<ContentEntity>).type === "substack" ||
-      contentType === "substack"
+      data.type === "substack" || contentType === "substack"
         ? "substack"
         : "web";
-
-    const pageData = {
-      ...data,
-      user_id: (data as ContentEntity).user_id || "",
-      type:
-        contentType === "youtube" || contentType === "youtubeShorts"
-          ? contentType
-          : contentType === "claude"
-            ? "claude"
+    const pageData = yield* trySync(() => {
+      const publicWebDetection =
+        contentType === "web" &&
+        data.type !== "substack" &&
+        !(data as Partial<PageEntity>).public_web_scope &&
+        html?.trim()
+          ? classifyPublicWebContent({ pageUrl: url, html })
+          : null;
+      return {
+        ...data,
+        user_id: data.user_id || "",
+        type:
+          contentType === "youtube" ||
+          contentType === "youtubeShorts" ||
+          contentType === "claude"
+            ? contentType
             : pageLikeContentType,
-      external_id: contentId,
-      ...(publicWebDetection
-        ? {
-            public_web_scope: publicWebDetection.scope,
-            public_web_detection_evidence: publicWebDetection.evidence,
-          }
-        : {}),
-    } as unknown as PageEntity | SubstackPostEntity;
-
-    pageData.id = await resolveClientContentEntityId(ctx.deps, {
+        external_id: contentId,
+        ...(publicWebDetection
+          ? {
+              public_web_scope: publicWebDetection.scope,
+              public_web_detection_evidence: publicWebDetection.evidence,
+            }
+          : {}),
+      } as unknown as PageEntity | SubstackPostEntity;
+    });
+    pageData.id = yield* resolveClientContentEntityId(ctx.deps, {
       contentType: pageData.type,
       externalId: contentId,
       requestedId: pageData.id,
       publicWebScope: pageData.public_web_scope,
+      userId,
     });
 
-    const pageEntity = await savePageData(
+    return yield* savePageData(
       ctx,
+      { ...pageData, ...(html != null && { html }) },
       {
-        ...pageData,
-        ...(html != null && { html }),
-      },
-      {
+        userId,
         skipFetchHydration:
-          skipFetchHydration === true ||
-          ((html?.trim().length ?? 0) > 0 &&
-            (pageLikeContentType === "web" ||
-              pageLikeContentType === "substack")),
+          skipFetchHydration === true || (html?.trim().length ?? 0) > 0,
       },
     );
-    ctx.events.emitDetached({
-      type: "entityCreated",
-      entity: pageEntity,
-    });
-
-    return pageEntity;
-  } catch (error) {
-    await maybePersistClosedTabSaveFailure(ctx, {
-      url,
-      error,
-      failureFallbackSource,
-    });
-    throw error;
-  }
+  });
 }

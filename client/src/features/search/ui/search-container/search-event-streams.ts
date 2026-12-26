@@ -147,7 +147,9 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
     includeUserLibrary?: boolean;
     searchMode?: SearchLogicState["searchMode"];
   }): AsyncIterableIterator<SearchStreamEvent> {
-    const response = await ctx.deps.bgModules.search.searchContent(params);
+    const response = await ctx.deps.bgModules.search.searchContent(params, {
+      signal: getSearchSignal(),
+    });
     const meta = buildFallbackSearchMeta({
       offset: params.offset,
       limit: params.limit,
@@ -174,6 +176,7 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
         searchSessionReused: meta.searchSessionReused,
         searchRewriteStatus: meta.searchRewriteStatus,
         searchRewriteWarning: meta.searchRewriteWarning,
+        goodMatchResultIds: meta.goodMatchResultIds,
         searchQualityWarning: meta.searchQualityWarning,
         searchPaginationWarning: meta.searchPaginationWarning,
       },
@@ -201,17 +204,20 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
 
     const publicToken = getSharedSearchToken();
     const response = publicToken
-      ? await ctx.deps.bgModules.search.searchContent({
-          publicToken,
-          tag_ids: params.tag_ids,
-          contentTypes: params.contentTypes,
-          timeRange: params.timeRange,
-          sortBy: params.sortBy,
-          offset: params.offset,
-          limit: params.limit,
-          includeNotes: sharedSearchScope.definition.includeNotes,
-          includeChunkContext: true,
-        })
+      ? await ctx.deps.bgModules.search.searchContent(
+          {
+            publicToken,
+            tag_ids: params.tag_ids,
+            contentTypes: params.contentTypes,
+            timeRange: params.timeRange,
+            sortBy: params.sortBy,
+            offset: params.offset,
+            limit: params.limit,
+            includeNotes: sharedSearchScope.definition.includeNotes,
+            includeChunkContext: true,
+          },
+          { signal: getSearchSignal() },
+        )
       : await ctx.deps.bgModules.search.executeSharedSearch(
           {
             sharedResourceId: sharedSearchScope.sharedResourceId,
@@ -252,6 +258,7 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
         searchSessionReused: meta.searchSessionReused,
         searchRewriteStatus: meta.searchRewriteStatus,
         searchRewriteWarning: meta.searchRewriteWarning,
+        goodMatchResultIds: meta.goodMatchResultIds,
         searchQualityWarning: meta.searchQualityWarning,
         searchPaginationWarning: meta.searchPaginationWarning,
       },

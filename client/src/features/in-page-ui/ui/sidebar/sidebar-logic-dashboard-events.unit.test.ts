@@ -357,6 +357,49 @@ describe("SidebarLogic sidebarOpen routing", () => {
     ]);
   });
 
+  it.each([
+    {
+      name: "opens the notes",
+      next: { type: "sidebarOpen", route: "notes" } as const,
+      expected: { mode: "sidebar", tab: "notes" },
+    },
+    {
+      name: "closes the sidebar",
+      next: { type: "sidebarClose" } as const,
+      expected: { mode: "default" },
+    },
+  ])(
+    "does not ask when the user $name before the prompt loads",
+    async ({ next, expected }) => {
+      const sidebar = createSidebar();
+      const templates = Promise.withResolvers<never[]>();
+      sidebar.bgModules.promptTemplates.getCachedPromptTemplates.mockReturnValue(
+        templates.promise,
+      );
+      await sidebar.logic.initialize();
+      await sidebar.dashboardReady();
+      await sidebar.events.emit({ type: "sidebarOpen", route: "search" });
+
+      const asking = sidebar.events.emit({
+        type: "sidebarOpen",
+        route: "agent-chat",
+        initEditor: { "memex-reference": { contentId: PAGE_ID } },
+        instantExecute: true,
+      });
+      await vi.waitFor(() =>
+        expect(
+          sidebar.bgModules.promptTemplates.getCachedPromptTemplates,
+        ).toHaveBeenCalledOnce(),
+      );
+      await sidebar.events.emit(next);
+      templates.resolve([]);
+      await asking;
+
+      expect(sidebar.logic.state).toMatchObject(expected);
+      expect(sidebar.eventsOfType("dashboardMentionRequested")).toEqual([]);
+    },
+  );
+
   it("opens floating only for that request where the page allows it", async () => {
     const sidebar = createSidebar();
     await sidebar.logic.initialize();

@@ -136,6 +136,7 @@ test("bumpMarketplaceSha updates only our entry sha and preserves other entries"
   assert.equal(result.previousSha, "1111111111111111111111111111111111111111");
   assert.equal(result.sha, NEW_SHA);
 
+  assert.ok(result.content);
   const parsed = JSON.parse(result.content);
   assert.equal(
     parsed.plugins[0].source.sha,

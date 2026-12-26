@@ -32,7 +32,7 @@ function setup() {
           Effect.sync(() => {
             recordings.push({ signal, released: false });
           }),
-        stop: () => stopped.promise,
+        stop: () => Effect.promise(() => stopped.promise),
         release: () => {
           recordings.at(-1)!.released = true;
         },

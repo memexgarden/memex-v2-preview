@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ModelCreditBalance,
   ModelCreditActivity,
@@ -11,24 +12,23 @@ import type {
 export interface AiBillingLogicInterface {
   getModelCreditBalance(
     userId: string,
-  ): Promise<{ balance: ModelCreditBalance }>;
-  getModelCreditActivity(userId: string): Promise<{
-    activity: ModelCreditActivity;
-  }>;
+  ): Effect.Effect<{ balance: ModelCreditBalance }, unknown>;
+  getModelCreditActivity(
+    userId: string,
+  ): Effect.Effect<{ activity: ModelCreditActivity }, unknown>;
   setOpenRouterCredential(input: {
     apiKey?: string;
     userId: string;
-  }): Promise<{ credential: OpenRouterCredentialStatus }>;
-  deleteOpenRouterCredential(userId: string): Promise<{
-    credential: OpenRouterCredentialStatus;
-  }>;
-  getOpenRouterCredentialStatus(params: {
-    userId: string;
-    signal: AbortSignal;
-  }): Promise<{ credential: OpenRouterCredentialStatus }>;
+  }): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown>;
+  deleteOpenRouterCredential(
+    userId: string,
+  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown>;
+  getOpenRouterCredentialStatus(
+    userId: string,
+  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown>;
   manageOpenRouterKey(
     input: OpenRouterKeyAction & { userId: string },
-  ): Promise<OpenRouterKeyChangeResult>;
+  ): Effect.Effect<OpenRouterKeyChangeResult, unknown>;
 }
 
 export interface AiProviderGatewayLogicInterface {
@@ -36,7 +36,7 @@ export interface AiProviderGatewayLogicInterface {
     body: ChatCompletionBody;
     headers: Headers;
     signal: AbortSignal;
-  }): Promise<Response>;
+  }): Effect.Effect<Response, unknown>;
 }
 
 export type ChatCompletionBody = Record<string, unknown> & { model: string };

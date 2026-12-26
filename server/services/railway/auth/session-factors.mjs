@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { parseSetCookieHeader } from "better-auth/cookies";
 import { symmetricDecodeJWT, symmetricEncodeJWT } from "better-auth/crypto";
+import { attempt } from "./operation.mjs";
 import {
   authError,
   authJson,
@@ -19,25 +21,32 @@ export function createFactors({
   // Only Better Auth's pending-factor cookie can be replayed through this
   // envelope. Better Auth checks expiry, limits attempts and consumes it
   // atomically on success. No session is issued before that happens.
-  async function challengeResponse(response, options = {}) {
-    const ctx = await auth.$context;
+  const challengeResponse = Effect.fnUntraced(function* (
+    response,
+    options = {},
+  ) {
+    const ctx = yield* attempt(() => auth.$context);
     const cookieName = ctx.createAuthCookie("two_factor").name;
     const cookie = parseSetCookieHeader(
       response.headers.get("set-cookie") || "",
     ).get(cookieName);
     if (!cookie?.value || cookie["max-age"] === 0) {
-      throw new Error("Better Auth did not issue its second-factor challenge");
+      return yield* Effect.fail(
+        new Error("Better Auth did not issue its second-factor challenge"),
+      );
     }
-    const challenge = await symmetricEncodeJWT(
-      {
-        factor: cookie.value,
-        provider: options.provider || "email",
-        providerToken: options.providerToken,
-        providerRefreshToken: options.providerRefreshToken,
-      },
-      ctx.secret,
-      purpose,
-      Math.min(cookie["max-age"] || 600, 600),
+    const challenge = yield* attempt(() =>
+      symmetricEncodeJWT(
+        {
+          factor: cookie.value,
+          provider: options.provider || "email",
+          providerToken: options.providerToken,
+          providerRefreshToken: options.providerRefreshToken,
+        },
+        ctx.secret,
+        purpose,
+        Math.min(cookie["max-age"] || 600, 600),
+      ),
     );
     return authJson(
       {
@@ -47,9 +56,9 @@ export function createFactors({
       },
       401,
     );
-  }
+  });
 
-  async function verify(request, input) {
+  const verify = Effect.fnUntraced(function* (request, input) {
     if (
       typeof input.challenge !== "string" ||
       input.challenge.length > 65_536 ||
@@ -64,11 +73,9 @@ export function createFactors({
         "A challenge, code and verification method are required.",
       );
     }
-    const ctx = await auth.$context;
-    const pending = await symmetricDecodeJWT(
-      input.challenge,
-      ctx.secret,
-      purpose,
+    const ctx = yield* attempt(() => auth.$context);
+    const pending = yield* attempt(() =>
+      symmetricDecodeJWT(input.challenge, ctx.secret, purpose),
     );
     if (!pending || typeof pending.factor !== "string") {
       return authError(
@@ -82,13 +89,13 @@ export function createFactors({
       input.method === "totp"
         ? "/two-factor/verify-totp"
         : "/two-factor/verify-backup-code";
-    const verified = await native(endpoint, {
+    const verified = yield* native(endpoint, {
       body: { code: input.code },
       request,
       cookie,
     });
-    if (!verified.ok) return nativeError(verified);
-    const session = await sessionResponse(
+    if (!verified.ok) return yield* nativeError(verified);
+    const session = yield* sessionResponse(
       verified.headers.get("set-auth-token"),
       pending.provider,
       true,
@@ -99,14 +106,14 @@ export function createFactors({
     )
       return session;
     return authJson({
-      ...(await session.json()),
+      ...(yield* attempt(() => session.json())),
       provider_token: pending.providerToken ?? null,
       provider_refresh_token: pending.providerRefreshToken ?? null,
     });
-  }
+  });
 
-  async function manage(action, request, input) {
-    const active = await accessSession(request);
+  const manage = Effect.fnUntraced(function* (action, request, input) {
+    const active = yield* accessSession(request);
     if (!active) return invalidSession();
     if (active.readOnlyDemo) return readOnlyDemoError();
     if (active.user.is_anonymous)
@@ -126,26 +133,28 @@ export function createFactors({
       action === "verify-enrollment"
         ? { code: input.code }
         : { password: input.password };
-    const response = await native(`/two-factor/${route}`, {
+    const response = yield* native(`/two-factor/${route}`, {
       request,
       bearer: active.bearer,
       body,
     });
-    if (!response.ok) return nativeError(response);
+    if (!response.ok) return yield* nativeError(response);
     if (action === "enable") {
-      const { method, totpURI, backupCodes } = await response.json();
+      const { method, totpURI, backupCodes } = yield* attempt(() =>
+        response.json(),
+      );
       return authJson({ method, totpURI, backupCodes });
     }
     const bearer = response.headers.get("set-auth-token") || active.bearer;
-    return sessionResponse(
+    return yield* sessionResponse(
       bearer,
       active.session.memexProvider,
       action === "verify-enrollment",
     );
-  }
+  });
 
-  async function status(request) {
-    const active = await accessSession(request);
+  const status = Effect.fnUntraced(function* (request) {
+    const active = yield* accessSession(request);
     if (!active) return invalidSession();
     if (active.readOnlyDemo || active.user.is_anonymous)
       return authJson({
@@ -153,16 +162,16 @@ export function createFactors({
         enabled: false,
         requiresPassword: false,
       });
-    const ctx = await auth.$context;
-    const credential = await ctx.internalAdapter.findCredentialAccount(
-      active.user.id,
+    const ctx = yield* attempt(() => auth.$context);
+    const credential = yield* attempt(() =>
+      ctx.internalAdapter.findCredentialAccount(active.user.id),
     );
     return authJson({
       available: true,
       enabled: active.twoFactorEnabled,
       requiresPassword: Boolean(credential?.password),
     });
-  }
+  });
 
   return { challengeResponse, verify, manage, status };
 }

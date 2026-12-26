@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   SpeakerIdsMap,
   TweetContentEntity,
@@ -12,6 +13,7 @@ import {
 } from "@app/common/features/core/utils/content/localized-metadata";
 import { getYoutubePrimaryTranscriptMap } from "@app/common/features/core/utils/social-media/youtube-media";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
+import type { TwitterBotYoutubeContentEntityRow } from "../storage/types";
 
 type YoutubeReferenceDeps = Pick<ProcessTwitterMentionDeps, "storage">;
 
@@ -37,68 +39,37 @@ function toFiniteOffset(value: unknown): number {
   return 0;
 }
 
+type YoutubeReferenceEntity = {
+  contentEntityId: string;
+  externalId: string | null;
+  metadata: Partial<YoutubeContentEntity> | null;
+};
+
 // Transcript replies for a referenced YouTube video read its stored
 // transcripts.
-async function hydrateYoutubeReferenceTranscripts(params: {
-  deps: YoutubeReferenceDeps;
-  metadata: unknown;
-}): Promise<Partial<YoutubeContentEntity> | null> {
-  return params.metadata && typeof params.metadata === "object"
-    ? ((await params.deps.storage.contentBodies.hydrateBodies(
-        params.metadata as Record<string, unknown>,
-        { transcripts: true },
-      )) as Partial<YoutubeContentEntity>)
-    : null;
-}
+function toYoutubeReferenceEntity(
+  deps: YoutubeReferenceDeps,
+  data: TwitterBotYoutubeContentEntityRow | null,
+): Effect.Effect<YoutubeReferenceEntity | null, unknown> {
+  return Effect.gen(function* () {
+    if (data?.type !== "youtube" || typeof data.id !== "string") {
+      return null;
+    }
 
-async function loadYoutubeReferenceEntity(params: {
-  deps: YoutubeReferenceDeps;
-  contentEntityId: string;
-}): Promise<{
-  contentEntityId: string;
-  externalId: string | null;
-  metadata: Partial<YoutubeContentEntity> | null;
-} | null> {
-  const data = await params.deps.storage.twitterBot.loadYoutubeContentEntity(
-    params.contentEntityId,
-  );
-  if (data?.type !== "youtube" || typeof data.id !== "string") {
-    return null;
-  }
-
-  return {
-    contentEntityId: params.contentEntityId,
-    externalId: typeof data.external_id === "string" ? data.external_id : null,
-    metadata: await hydrateYoutubeReferenceTranscripts({
-      deps: params.deps,
-      metadata: data.metadata,
-    }),
-  };
-}
-
-async function loadYoutubeReferenceEntityByExternalId(params: {
-  deps: YoutubeReferenceDeps;
-  youtubeVideoId: string;
-}): Promise<{
-  contentEntityId: string;
-  externalId: string | null;
-  metadata: Partial<YoutubeContentEntity> | null;
-} | null> {
-  const data = await params.deps.storage.twitterBot.findYoutubeContentEntity(
-    params.youtubeVideoId,
-  );
-  if (data?.type !== "youtube" || typeof data.id !== "string") {
-    return null;
-  }
-
-  return {
-    contentEntityId: data.id,
-    externalId: typeof data.external_id === "string" ? data.external_id : null,
-    metadata: await hydrateYoutubeReferenceTranscripts({
-      deps: params.deps,
-      metadata: data.metadata,
-    }),
-  };
+    const metadata =
+      data.metadata && typeof data.metadata === "object"
+        ? yield* deps.storage.contentBodies.hydrateBodiesEffect(
+            data.metadata as Record<string, unknown>,
+            { transcripts: true },
+          )
+        : null;
+    return {
+      contentEntityId: data.id,
+      externalId:
+        typeof data.external_id === "string" ? data.external_id : null,
+      metadata: metadata as Partial<YoutubeContentEntity> | null,
+    };
+  });
 }
 
 function selectYoutubeTranscriptSegments(
@@ -153,91 +124,94 @@ function selectYoutubeTranscriptSegments(
   };
 }
 
-export async function buildTranscriptSourceBundles(params: {
+export function buildTranscriptSourceBundles(params: {
   deps: YoutubeReferenceDeps;
   enrichedTweetEntity: TweetContentEntity;
   transcriptGroups: ReturnType<typeof extractTwitterVideoTranscriptGroups>;
-}): Promise<TranscriptSourceBundle[]> {
-  const youtubeBundles: TranscriptSourceBundle[] = [];
-  const youtubeEntries = extractTwitterYoutubeMediaEntries(
-    params.enrichedTweetEntity.media,
-  );
-
-  for (const [index, youtubeEntry] of youtubeEntries.entries()) {
-    const referencedYoutubeContentId = youtubeEntry.asset_id?.trim();
-    const parsedYoutubeVideoId = extractYoutubeIdFromUrl(
-      youtubeEntry.original_url ?? "",
+}): Effect.Effect<TranscriptSourceBundle[], unknown> {
+  const { twitterBot } = params.deps.storage;
+  return Effect.gen(function* () {
+    const youtubeBundles: TranscriptSourceBundle[] = [];
+    const youtubeEntries = extractTwitterYoutubeMediaEntries(
+      params.enrichedTweetEntity.media,
     );
-    let youtubeEntity: {
-      contentEntityId: string;
-      externalId: string | null;
-      metadata: Partial<YoutubeContentEntity> | null;
-    } | null = null;
 
-    if (referencedYoutubeContentId) {
-      youtubeEntity = await loadYoutubeReferenceEntity({
-        deps: params.deps,
-        contentEntityId: referencedYoutubeContentId,
-      });
-    }
-
-    if (!youtubeEntity && parsedYoutubeVideoId) {
-      youtubeEntity = await loadYoutubeReferenceEntityByExternalId({
-        deps: params.deps,
-        youtubeVideoId: parsedYoutubeVideoId,
-      });
-    }
-
-    if (!youtubeEntity) {
-      continue;
-    }
-    const youtubeVideoId = youtubeEntity.externalId ?? parsedYoutubeVideoId;
-    const storedYoutubeTitle =
-      typeof youtubeEntity.metadata?.title === "string"
-        ? youtubeEntity.metadata.title.trim()
-        : "";
-    if (!storedYoutubeTitle) {
-      throw new Error(
-        `Missing YouTube title metadata for referenced video ${youtubeVideoId ?? "unknown"}`,
+    for (const [index, youtubeEntry] of youtubeEntries.entries()) {
+      const referencedYoutubeContentId = youtubeEntry.asset_id?.trim();
+      const parsedYoutubeVideoId = extractYoutubeIdFromUrl(
+        youtubeEntry.original_url ?? "",
       );
-    }
-    const youtubeVideoTitle = storedYoutubeTitle;
-    const selectedTranscript = selectYoutubeTranscriptSegments(
-      youtubeEntity.metadata,
-    );
+      let youtubeEntity: YoutubeReferenceEntity | null = null;
 
-    if (!selectedTranscript) {
-      continue;
-    }
+      if (referencedYoutubeContentId) {
+        youtubeEntity = yield* toYoutubeReferenceEntity(
+          params.deps,
+          yield* twitterBot.loadYoutubeContentEntity(
+            referencedYoutubeContentId,
+          ),
+        );
+      }
 
-    youtubeBundles.push({
-      source: "youtube",
-      groups: [
-        {
-          language: selectedTranscript.language,
-          segments: selectedTranscript.segments,
-          videoIndex: index,
-          ...(selectedTranscript.speakerIds
-            ? { speakerIds: selectedTranscript.speakerIds }
-            : {}),
-        },
-      ],
-      youtubeContentEntityId: youtubeEntity.contentEntityId,
-      youtubeVideoId,
-      youtubeVideoTitle,
-      youtubeMetadata: youtubeEntity.metadata,
-    });
-  }
+      if (!youtubeEntity && parsedYoutubeVideoId) {
+        youtubeEntity = yield* toYoutubeReferenceEntity(
+          params.deps,
+          yield* twitterBot.findYoutubeContentEntity(parsedYoutubeVideoId),
+        );
+      }
 
-  return [
-    ...youtubeBundles,
-    ...(params.transcriptGroups.length > 0
-      ? [
+      if (!youtubeEntity) {
+        continue;
+      }
+      const youtubeVideoId = youtubeEntity.externalId ?? parsedYoutubeVideoId;
+      const storedYoutubeTitle =
+        typeof youtubeEntity.metadata?.title === "string"
+          ? youtubeEntity.metadata.title.trim()
+          : "";
+      if (!storedYoutubeTitle) {
+        return yield* Effect.fail(
+          new Error(
+            `Missing YouTube title metadata for referenced video ${youtubeVideoId ?? "unknown"}`,
+          ),
+        );
+      }
+      const youtubeVideoTitle = storedYoutubeTitle;
+      const selectedTranscript = selectYoutubeTranscriptSegments(
+        youtubeEntity.metadata,
+      );
+
+      if (!selectedTranscript) {
+        continue;
+      }
+
+      youtubeBundles.push({
+        source: "youtube",
+        groups: [
           {
-            source: "native" as const,
-            groups: params.transcriptGroups,
+            language: selectedTranscript.language,
+            segments: selectedTranscript.segments,
+            videoIndex: index,
+            ...(selectedTranscript.speakerIds
+              ? { speakerIds: selectedTranscript.speakerIds }
+              : {}),
           },
-        ]
-      : []),
-  ];
+        ],
+        youtubeContentEntityId: youtubeEntity.contentEntityId,
+        youtubeVideoId,
+        youtubeVideoTitle,
+        youtubeMetadata: youtubeEntity.metadata,
+      });
+    }
+
+    return [
+      ...youtubeBundles,
+      ...(params.transcriptGroups.length > 0
+        ? [
+            {
+              source: "native" as const,
+              groups: params.transcriptGroups,
+            },
+          ]
+        : []),
+    ];
+  });
 }

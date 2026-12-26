@@ -3,6 +3,7 @@ import type {
   TaskState,
 } from "@app/common/features/core/logic/logic";
 import type { ExtDependencies } from "@/features/core/live/types";
+import type { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { RemotelyCallableInterface } from "@/features/core/utils/rpc/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
 
@@ -22,6 +23,14 @@ export interface ExtUIDependencies extends ExtDependencies {
   rpcTransport: RpcTransport;
   /** Makes the global plugins when the Logic is constructed. */
   createPluginFactories: CreateGlobalUIPluginFactories;
+  /**
+   * The mobile page helper on a third-party page: no session and no
+   * background of its own. It skips the global and page loads, gets its
+   * state pushed from the sidebar view through the page helper bridge
+   * and leaves the checks of the credits and the account to the sidebar view
+   * and the server.
+   */
+  pageHelperMode?: boolean;
 }
 
 export interface ExtUIProps {
@@ -66,4 +75,6 @@ export interface ExtUIPlugins extends Record<string, LogicPluginLifecycle> {
   autoTagging: AutoTaggingGlobalPluginInterface;
   highlightAnchoring: HighlightAnchoringGlobalPluginInterface;
   onboarding: OnboardingGlobalPluginInterface;
+  /** The writes of PDF and page highlights. They can outlive their viewer. */
+  highlightSaves: KeyedSavesPlugin;
 }

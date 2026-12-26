@@ -1,7 +1,5 @@
-import type {
-  Database,
-  Json,
-} from "@app/common/features/core/database/database.types";
+import type { Effect } from "effect";
+import type { Database } from "@app/common/features/core/database/database.types";
 
 export interface McpServerStorageInterface {
   createClient(
@@ -16,17 +14,16 @@ export interface McpServerStorageInterface {
       | "scope"
       | "metadata"
     >,
-  ): Promise<OAuthClientRow>;
-  getClientByClientId(clientId: string): Promise<OAuthClientRow | null>;
+  ): Effect.Effect<OAuthClientRow, unknown>;
+  getClientByClientId(
+    clientId: string,
+  ): Effect.Effect<OAuthClientRow | null, unknown>;
   upsertConsent(
     consent: Pick<
       OAuthConsentRow,
       "client_id" | "user_id" | "resource" | "scope"
     >,
-  ): Promise<void>;
-  getConsent(
-    params: Pick<OAuthConsentRow, "client_id" | "user_id" | "resource">,
-  ): Promise<OAuthConsentRow | null>;
+  ): Effect.Effect<void, unknown>;
   createAuthorizationCode(
     code: Pick<
       OAuthAuthorizationCodeRow,
@@ -40,13 +37,13 @@ export interface McpServerStorageInterface {
       | "code_challenge_method"
       | "expires_at"
     >,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   getUnusedAuthorizationCode(
     codeHash: string,
-  ): Promise<OAuthAuthorizationCodeRow | null>;
+  ): Effect.Effect<OAuthAuthorizationCodeRow | null, unknown>;
   consumeAuthorizationCode(
     codeHash: string,
-  ): Promise<OAuthAuthorizationCodeRow | null>;
+  ): Effect.Effect<OAuthAuthorizationCodeRow | null, unknown>;
   createAccessToken(
     token: Pick<
       OAuthAccessTokenRow,
@@ -58,8 +55,10 @@ export interface McpServerStorageInterface {
       | "scope"
       | "expires_at"
     >,
-  ): Promise<void>;
-  getAccessTokenByHash(tokenHash: string): Promise<OAuthAccessTokenRow | null>;
+  ): Effect.Effect<void, unknown>;
+  getAccessTokenByHash(
+    tokenHash: string,
+  ): Effect.Effect<OAuthAccessTokenRow | null, unknown>;
   createRefreshToken(
     token: Pick<
       OAuthRefreshTokenRow,
@@ -71,20 +70,24 @@ export interface McpServerStorageInterface {
       | "scope"
       | "expires_at"
     >,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   getRefreshTokenByHash(
     tokenHash: string,
-  ): Promise<OAuthRefreshTokenRow | null>;
-  rotateRefreshToken(params: RefreshTokenRotation): Promise<string | null>;
-  revokeAccessToken(tokenHash: string): Promise<void>;
-  revokeRefreshToken(tokenHash: string): Promise<void>;
-  updateClientMetadata(clientId: string, metadata: Json): Promise<void>;
+  ): Effect.Effect<OAuthRefreshTokenRow | null, unknown>;
+  rotateRefreshToken(
+    params: RefreshTokenRotation,
+  ): Effect.Effect<string | null, unknown>;
+  revokeAccessToken(tokenHash: string): Effect.Effect<void, unknown>;
+  revokeRefreshToken(tokenHash: string): Effect.Effect<void, unknown>;
   getRuntimeMcpTokenByHash(
     tokenHash: string,
-  ): Promise<Pick<
-    RuntimeMcpTokenRow,
-    "execution_id" | "user_id" | "scopes" | "expires_at" | "revoked_at"
-  > | null>;
+  ): Effect.Effect<
+    Pick<
+      RuntimeMcpTokenRow,
+      "execution_id" | "user_id" | "scopes" | "expires_at" | "revoked_at"
+    > | null,
+    unknown
+  >;
 }
 
 export type OAuthClientRow =

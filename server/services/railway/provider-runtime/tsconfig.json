@@ -12,6 +12,5 @@
   "include": [
     "src/**/*.ts",
     "../../../../common/src/features/ai-runtime/**/*.ts"
-  ],
-  "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"]
+  ]
 }

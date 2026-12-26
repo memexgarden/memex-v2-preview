@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   isUuidString,
   type FunctionHandlerDeps,
@@ -5,50 +6,45 @@ import {
   type ProcessQueuedSaveContentBulkImportItemOutput,
 } from "./save-content-entity-shared";
 
-import { getSaveContentBulkImportDrainConfig } from "./get-save-content-bulk-import-drain-config";
 import type { SaveContentEntityWithProcessingRequestOperation } from "../logic/types";
 
-export async function processQueuedSaveContentBulkImportItemCommand(
+export function processQueuedSaveContentBulkImportItemCommand(
   input: ProcessQueuedSaveContentBulkImportItemInput,
   deps: FunctionHandlerDeps,
   saveContentEntityWithProcessingRequest: SaveContentEntityWithProcessingRequestOperation,
-): Promise<ProcessQueuedSaveContentBulkImportItemOutput> {
-  if (!isUuidString(input.processingRequestId)) {
-    throw new Error("processingRequestId must be a valid UUID");
-  }
+): Effect.Effect<ProcessQueuedSaveContentBulkImportItemOutput, unknown> {
+  return Effect.gen(function* () {
+    if (!isUuidString(input.processingRequestId)) {
+      return yield* Effect.fail(
+        new Error("processingRequestId must be a valid UUID"),
+      );
+    }
 
-  const claimUserId = deps.isServiceRequest ? undefined : deps.userId;
-  if (claimUserId === null) {
-    throw new Error("Authentication required");
-  }
+    const claimUserId = deps.isServiceRequest ? undefined : deps.userId;
+    if (claimUserId === null) {
+      return yield* Effect.fail(new Error("Authentication required"));
+    }
 
-  const config = getSaveContentBulkImportDrainConfig({
-    staleAfterMinutes: input.staleAfterMinutes,
+    const result =
+      yield* deps.pageInteractionsRuntimeWorkflow.processQueuedSaveContentBulkImportItem(
+        {
+          deps,
+          itemRequestId: input.processingRequestId,
+          claimUserId,
+          resume: input.resume === true,
+          saveContentEntityWithProcessingRequest,
+        },
+      );
+
+    if (result.parentRequestId) {
+      yield* deps.pageInteractionsRuntimeWorkflow.refreshSaveContentBulkImportParent(
+        {
+          deps,
+          parentRequestId: result.parentRequestId,
+        },
+      );
+    }
+
+    return { ok: true, ...result };
   });
-  const result =
-    await deps.pageInteractionsRuntimeWorkflow.processQueuedSaveContentBulkImportItem(
-      {
-        deps,
-        itemRequestId: input.processingRequestId,
-        claimUserId,
-        staleAfterMs: config.staleAfterMs,
-        saveContentEntityWithProcessingRequest,
-      },
-    );
-
-  if (result.parentRequestId) {
-    await deps.pageInteractionsRuntimeWorkflow.refreshSaveContentBulkImportParent(
-      {
-        deps,
-        parentRequestId: result.parentRequestId,
-      },
-    );
-  }
-
-  return {
-    ok: true,
-    claimed: result.claimed,
-    failed: result.failed,
-    parentRequestId: result.parentRequestId,
-  };
 }

@@ -1,4 +1,5 @@
-import { Effect, Result } from "effect";
+import { Deferred, Effect, Result } from "effect";
+import { getFailureReason } from "@/features/core/utils/is-fetch-transport-error";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -14,15 +15,25 @@ import type {
 } from "@/features/tag-picker/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
+  addTagForContentEntity,
   applyTagToContentEntityCache,
-  getContentEntityTagIndex,
   persistTagForContentEntity,
   persistTagRemovalForContentEntity,
+  removeTagForContentEntity,
   removeTagFromContentEntityCache,
-  restoreTagInContentEntityCache,
 } from "../ui/content-entity-tag-operations";
-import { saveNewTagOrFolder } from "../ui/new-tag-operations";
+import {
+  saveLibraryChange,
+  type LibraryChange,
+  type PendingLibraryChange,
+} from "../ui/library-change";
+import {
+  saveNewTagOrFolder,
+  saveTagOfAccount,
+  type TagSave,
+} from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
+import { prepareFolderMove } from "./folder-operations";
 import {
   addNewItemToTagLibrary,
   addViewToTagFolder,
@@ -31,11 +42,11 @@ import {
   deleteFromTagLibrary,
   getRootFolderId,
   mergeTagEntities,
-  moveInTagFolders,
   normalizeTagId,
   removeFromTagFolder,
   renameInTagLibrary,
 } from "../utils/tag-library-updates";
+import { trackAccount } from "@/features/core/utils/track-account";
 
 export type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 
@@ -46,6 +57,10 @@ export class TagsGlobalPlugin extends LogicPlugin<
   readonly reader: TagsReader = createReader(this);
 
   private loadAllTagsPromise: Promise<TagEntity[] | undefined> | null = null;
+  /** The failure of a shared load that no caller has reported yet. */
+  private unreportedLoadError: unknown;
+  private readonly pendingLibraryChanges = new Set<PendingLibraryChange>();
+  private savedLibraryChangeCount = 0;
 
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
@@ -122,24 +137,51 @@ export class TagsGlobalPlugin extends LogicPlugin<
     }
   };
 
-  /**
-   * Runs a write of the user's library. The cache already shows the change, so
-   * a failed write reads the library again.
-   *
-   * Rule W: the write and its failure log run to the end after cleanup, so
-   * this method does not check the signal.
-   */
-  private async writeOrReload<T>(params: {
-    write: () => Promise<T>;
-    logFailure: (error: unknown) => void;
-  }): Promise<T> {
-    try {
-      return await params.write();
-    } catch (error) {
-      params.logFailure(error);
-      await this.loadAllTagsIntoCache({ force: true });
-      throw error;
-    }
+  private changeLibrary<A>(params: LibraryChange<A>): Promise<A | undefined> {
+    return saveLibraryChange(
+      {
+        getUserId: () => this.deps.getGlobalState().user?.id,
+        getState: () => this.state,
+        pendingChanges: this.pendingLibraryChanges,
+        show: (shown) => this.setState(shown),
+        countSave: () => this.savedLibraryChangeCount++,
+        reload: () => this.loadAllTagsIntoCache({ force: true }),
+        showError: (message, error) => this.showWriteError(message, error),
+      },
+      params,
+    );
+  }
+
+  private getRunningLibraryChanges(): PendingLibraryChange[] {
+    const userId = this.deps.getGlobalState().user?.id;
+    return [...this.pendingLibraryChanges].filter(
+      (change) => change.userId === userId,
+    );
+  }
+
+  trackLibraryChanges = (): (() => boolean) => {
+    const count = this.savedLibraryChangeCount;
+    return () =>
+      count !== this.savedLibraryChangeCount ||
+      this.getRunningLibraryChanges().length > 0;
+  };
+
+  waitForLibraryChanges = (): Effect.Effect<void> =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        this.getRunningLibraryChanges(),
+        ({ ended }) => Deferred.await(ended),
+        { discard: true },
+      ),
+    );
+
+  private saveTag<A>(context: string, save: TagSave<A>) {
+    return saveTagOfAccount(this.deps, { context, save });
+  }
+
+  private saveFolder(save: TagSave<void>) {
+    const expectedUserId = this.deps.getGlobalState().user?.id;
+    return cacheRead(() => save(expectedUserId));
   }
 
   /** Rule W: the user learns that a change was not saved, also after cleanup. */
@@ -147,28 +189,23 @@ export class TagsGlobalPlugin extends LogicPlugin<
     this.deps.events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message: message + (error as Error).message,
+      message: message + getFailureReason(error),
     });
   }
 
-  /** Rule W: the report of a failed user write is due also after cleanup. */
-  private captureWriteError(error: unknown, context: string): void {
-    this.deps.captureError?.(error, context, "red");
-  }
+  private readonly tagCache = {
+    deps: this.deps,
+    getState: () => this.state,
+    setState: (updates: Partial<TagsGlobalLogicPluginState>) =>
+      this.setState(updates),
+  };
 
   applyTagToContentEntityCache = (params: {
     contentId: string;
     tagId: string;
     tagEntity?: TagEntity;
   }): { didChange: boolean; allowed: boolean } =>
-    applyTagToContentEntityCache(
-      {
-        deps: this.deps,
-        getState: () => this.state,
-        setState: (updates) => this.setState(updates),
-      },
-      params,
-    );
+    applyTagToContentEntityCache(this.tagCache, params);
 
   removeTagFromContentEntityCache = (params: {
     contentId: string;
@@ -187,207 +224,109 @@ export class TagsGlobalPlugin extends LogicPlugin<
     tagId: string;
   }): Promise<void> => persistTagRemovalForContentEntity(this.deps, params);
 
-  addTagForContentEntity = async (
+  addTagForContentEntity = (
     params:
       | { contentId: string; tagId: string; name?: string }
       | { contentId: string; name: string; tagId?: string },
-  ) => {
-    try {
-      let finalTagId = normalizeTagId(params.tagId);
-      if (!finalTagId && params.name) {
-        finalTagId = generateUUID();
-      }
+  ): Promise<void> => addTagForContentEntity(this.tagCache, params);
 
-      if (!finalTagId) {
-        throw new Error("No tagId or name provided");
-      }
-
-      const tagEntity =
-        params.name && !this.state.tagEntities[finalTagId]
-          ? {
-              id: finalTagId,
-              name: params.name,
-              created_at: Date.now(),
-              updated_at: Date.now(),
-            }
-          : undefined;
-      const cacheResult = this.applyTagToContentEntityCache({
-        contentId: params.contentId,
-        tagId: finalTagId,
-        tagEntity,
-      });
-      if (!cacheResult.allowed || !cacheResult.didChange) {
-        return;
-      }
-
-      return await this.persistTagForContentEntity({
-        contentId: params.contentId,
-        tagId: finalTagId,
-        name: params.name,
-      });
-    } catch (error) {
-      this.showWriteError("Error adding tag: ", error);
-    }
-  };
-
-  renameTagOrFolder = async (params: {
+  renameTagOrFolder = (params: {
     id: string;
     name: string;
     type: "tag" | "folder";
-  }) => {
-    try {
-      const { id, name, type } = params;
-      const trimmed = name.trim();
-      if (!trimmed) return;
+  }): Promise<void> =>
+    this.changeLibrary({
+      failureMessage: "Error renaming tag/folder: ",
+      prepare: () => {
+        const { id, type } = params;
+        const name = params.name.trim();
+        if (!name) return undefined;
+        return {
+          shown: renameInTagLibrary(this.state, { id, name, type }),
+          save:
+            type === "folder"
+              ? this.saveFolder((expectedUserId) =>
+                  this.deps.folders.renameFolder(id, name, expectedUserId),
+                )
+              : this.saveTag("tags-plugin:rename-tag", (expectedUserId) =>
+                  this.deps.pageInteractions.renameTag({
+                    tagId: id,
+                    name,
+                    expectedUserId,
+                  }),
+                ),
+        };
+      },
+    });
 
-      this.setState(
-        renameInTagLibrary(this.state, { id, name: trimmed, type }),
-      );
-
-      await this.writeOrReload({
-        write: async () => {
-          if (type === "folder") {
-            await this.deps.folders.renameFolder(id, trimmed);
-          } else {
-            await this.deps.pageInteractions.renameTag({
-              tagId: id,
-              name: trimmed,
-            });
-          }
-        },
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to rename tag/folder", { error }),
-      });
-    } catch (error) {
-      this.showWriteError("Error renaming tag/folder: ", error);
-    }
-  };
-
-  updateTag = async (params: {
+  updateTag = (params: {
     tagId: string;
     data: Partial<Omit<TagEntity, "id" | "created_at">>;
-  }) => {
-    try {
-      const previousTagEntities = this.state.tagEntities;
-      const existingTag = previousTagEntities[params.tagId];
-      const now = Date.now();
-
-      if (existingTag) {
-        this.setState({
-          tagEntities: {
-            ...previousTagEntities,
-            [params.tagId]: {
-              ...existingTag,
-              ...params.data,
-              updated_at: now,
+  }): Promise<void> =>
+    this.changeLibrary({
+      failureMessage: "Error updating tag: ",
+      rejects: true,
+      prepare: () => {
+        const { tagEntities } = this.state;
+        const tag = tagEntities[params.tagId];
+        return {
+          shown: tag && {
+            tagEntities: {
+              ...tagEntities,
+              [params.tagId]: {
+                ...tag,
+                ...params.data,
+                updated_at: Date.now(),
+              },
             },
           },
-        });
-      }
+          save: this.saveTag("tags-plugin:update-tag", (expectedUserId) =>
+            this.deps.pageInteractions.updateTag({
+              tagId: params.tagId,
+              data: params.data,
+              expectedUserId,
+            }),
+          ),
+        };
+      },
+    });
 
-      await this.writeOrReload({
-        write: async () => {
-          await this.deps.pageInteractions.updateTag({
-            tagId: params.tagId,
-            data: params.data,
-          });
-        },
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to update tag", { error }),
-      });
-    } catch (error) {
-      this.showWriteError("Error updating tag: ", error);
-      throw error;
-    }
-  };
-
-  moveTagOrFolder = async (params: {
+  moveTagOrFolder = (params: {
     itemId: string;
     itemType?: FolderMemberType;
     newparent_id: string | undefined;
     newPosition: number;
     oldparent_id?: string | undefined;
     isMove?: boolean;
-  }) => {
-    try {
-      const { itemId, newparent_id, newPosition, oldparent_id } = params;
-      let { isMove = true } = params;
-      const previousTagFolders = this.state.tagFolders;
-      if (!previousTagFolders) return;
+  }): Promise<void> =>
+    this.changeLibrary({
+      failureMessage: "Error moving tag/folder: ",
+      prepare: () =>
+        prepareFolderMove(this.deps, this.state.tagFolders, params),
+    });
 
-      const isFolder = !!previousTagFolders[itemId];
-      if (isFolder) {
-        isMove = true;
-      }
-      const itemType: FolderMemberType =
-        params.itemType ?? (isFolder ? "folder" : "tag");
-
-      const rootFolderId = getRootFolderId(this.state.tagFolders);
-      const targetId = newparent_id ?? rootFolderId;
-      const sourceId = oldparent_id ?? rootFolderId;
-
-      this.setState({
-        tagFolders: moveInTagFolders(previousTagFolders, {
-          itemId,
-          itemType,
-          sourceId,
-          targetId,
-          position: newPosition,
-          isMove,
-        }),
-      });
-
-      await this.writeOrReload({
-        write: async () => {
-          await this.deps.folders.reorderFolderChild({
-            sourceLocationId: oldparent_id,
-            targetLocationId: newparent_id,
-            reorderedEntity: {
-              id: itemId,
-              type: itemType,
-              newOrder: newPosition,
-            },
-            isCopy: !isMove,
-          });
-        },
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to persist reorder", { error }),
-      });
-    } catch (error) {
-      this.showWriteError("Error moving tag/folder: ", error);
-    }
-  };
-
-  addViewToFolder = async (params: {
+  addViewToFolder = (params: {
     folderId: string;
     viewId: string;
     position?: number;
-  }) => {
-    try {
-      const previousTagFolders = this.state.tagFolders;
-      const targetFolder = previousTagFolders[params.folderId];
-      if (!targetFolder) {
-        return;
-      }
-
-      this.setState({
-        tagFolders: {
-          ...previousTagFolders,
-          [params.folderId]: addViewToTagFolder(targetFolder, params),
-        },
-      });
-
-      await this.writeOrReload({
-        write: async () => {
-          await this.deps.folders.addViewToFolder(params);
-        },
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to add view to folder", { error }),
-      });
-    } catch (error) {
-      this.showWriteError("Error adding view to folder: ", error);
-    }
-  };
+  }): Promise<void> =>
+    this.changeLibrary({
+      failureMessage: "Error adding view to folder: ",
+      prepare: () => {
+        const { tagFolders } = this.state;
+        const targetFolder = tagFolders[params.folderId];
+        if (!targetFolder) return undefined;
+        return {
+          shown: {
+            tagFolders: {
+              ...tagFolders,
+              [params.folderId]: addViewToTagFolder(targetFolder, params),
+            },
+          },
+          save: cacheRead(() => this.deps.folders.addViewToFolder(params)),
+        };
+      },
+    });
 
   searchUserTags = (
     params: SearchUserTagsParams = {},
@@ -414,7 +353,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
     );
   };
 
-  ensureTagEntitiesLoaded = async (tagIds: string[]): Promise<TagEntity[]> => {
+  ensureTagEntitiesLoaded = (tagIds: string[]): Promise<TagEntity[]> => {
     const missingIds = Array.from(
       new Set(
         tagIds
@@ -423,44 +362,72 @@ export class TagsGlobalPlugin extends LogicPlugin<
       ),
     ).filter((id) => this.state.tagEntities[id] == null);
     if (missingIds.length === 0) {
-      return [];
+      return Promise.resolve([]);
     }
     const { signal } = this;
-    try {
-      const tags = await this.deps.pageInteractions.getTagEntities({
-        tag_ids: missingIds,
-      });
-      if (tags.length > 0) {
-        this.cacheTagEntities(tags);
-      }
-      return tags;
-    } catch (error) {
-      if (isExpectedLoggedOutLoadError(error)) {
-        return [];
-      }
-      if (signal.aborted) throw error;
-      this.deps.captureError?.(
-        error,
-        "tags-plugin:hydrate-tag-entities",
-        "yellow",
-      );
-      throw error;
-    }
+    const isSameAccount = trackAccount(this.deps.getGlobalState);
+    return runCacheRead(
+      cacheRead(() =>
+        this.deps.pageInteractions.getTagEntities({ tag_ids: missingIds }),
+      ).pipe(
+        Effect.map((tags) => {
+          if (!isSameAccount()) return [];
+          if (tags.length > 0) this.cacheTagEntities(tags);
+          return tags;
+        }),
+        Effect.catch((error) => {
+          if (!isSameAccount() || isExpectedLoggedOutLoadError(error)) {
+            return Effect.succeed([]);
+          }
+          if (!signal.aborted) {
+            this.deps.captureError?.(
+              error,
+              "tags-plugin:hydrate-tag-entities",
+              "yellow",
+            );
+          }
+          return Effect.fail(error);
+        }),
+      ),
+    );
   };
 
-  loadAllTagsIntoCache = async (
+  loadAllTagsIntoCache = (
     options: { force?: boolean } = {},
   ): Promise<TagEntity[] | undefined> => {
-    if (!options.force) {
-      if (this.state.loadState === "success") {
-        return Object.values(this.state.tagEntities);
-      }
-
-      if (this.loadAllTagsPromise) {
-        return this.loadAllTagsPromise;
-      }
+    if (!options.force && this.state.loadState === "success") {
+      return Promise.resolve(Object.values(this.state.tagEntities));
     }
+    const { signal } = this;
+    const load =
+      (options.force ? null : this.loadAllTagsPromise) ??
+      this.startLoadingAllTags(options);
+    return runCacheRead(
+      cacheRead(() => load).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            // A restarted plugin can wait for the load of a closed run.
+            if (signal.aborted || this.unreportedLoadError !== error) return;
+            this.unreportedLoadError = undefined;
+            this.deps.captureError?.(
+              error,
+              "tags-plugin:load-all-tags",
+              "yellow",
+            );
+            this.deps.events.emitDetached({
+              type: "showError",
+              errorCategory: "yellow",
+              message: "Error loading tags: " + (error as Error).message,
+            });
+          }),
+        ),
+      ),
+    );
+  };
 
+  private startLoadingAllTags(options: {
+    force?: boolean;
+  }): Promise<TagEntity[] | undefined> {
     // A reload keeps loaded tags in `success` until the new ones
     // replace them.
     if (this.state.loadState !== "success") {
@@ -517,159 +484,110 @@ export class TagsGlobalPlugin extends LogicPlugin<
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
-        // The current signal: a restarted plugin waits for this load too.
-        if (!this.signal.aborted) {
-          this.deps.captureError?.(
-            error,
-            "tags-plugin:load-all-tags",
-            "yellow",
-          );
-          this.deps.events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Error loading tags: " + (error as Error).message,
-          });
-        }
+        this.unreportedLoadError = error;
         return yield* Effect.fail(error);
-      }),
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.loadAllTagsPromise === loadPromise) {
+              this.loadAllTagsPromise = null;
+            }
+          }),
+        ),
+      ),
     );
 
     this.loadAllTagsPromise = loadPromise;
+    return loadPromise;
+  }
 
-    try {
-      return await loadPromise;
-    } finally {
-      if (this.loadAllTagsPromise === loadPromise) {
-        this.loadAllTagsPromise = null;
-      }
-    }
-  };
-
-  createTagOrFolder = async (params: {
+  createTagOrFolder = (params: {
     name: string;
     type: "tag" | "folder";
     parent_id: string;
     position: number;
     id?: string;
     addToFolder?: boolean;
-  }) => {
-    try {
-      const { name, type, parent_id, position } = params;
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      const shouldAddToFolder =
-        type === "folder" || params.addToFolder !== false;
+  }): Promise<string | undefined> =>
+    this.changeLibrary({
+      failureMessage: "Error creating tag/folder: ",
+      prepare: () => {
+        const { type, position } = params;
+        const name = params.name.trim();
+        if (!name) return undefined;
+        const parentId =
+          normalizeTagId(params.parent_id) ??
+          normalizeTagId(getRootFolderId(this.state.tagFolders));
+        const isInFolder = type === "folder" || params.addToFolder !== false;
+        if (isInFolder && !parentId) {
+          throw new Error("No target folder available for creating tag/folder");
+        }
 
-      const resolvedParentId =
-        normalizeTagId(parent_id) ??
-        normalizeTagId(getRootFolderId(this.state.tagFolders));
-      if (shouldAddToFolder && !resolvedParentId) {
-        throw new Error("No target folder available for creating tag/folder");
-      }
-
-      const tagId = normalizeTagId(params.id) ?? generateUUID();
-
-      this.setState(
-        addNewItemToTagLibrary(this.state, {
-          id: tagId,
-          name: trimmed,
+        const item = {
+          id: normalizeTagId(params.id) ?? generateUUID(),
+          name,
           type,
-          folderId: shouldAddToFolder ? resolvedParentId : undefined,
+          folderId: isInFolder ? parentId : undefined,
           position,
-        }),
-      );
-
-      return await this.writeOrReload({
-        write: () =>
-          saveNewTagOrFolder(this.deps, {
-            id: tagId,
-            name: trimmed,
-            type,
-            folderId: shouldAddToFolder ? resolvedParentId : undefined,
-            position,
-          }),
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to create tag/folder", { error }),
-      });
-    } catch (error) {
-      this.showWriteError("Error creating tag/folder: ", error);
-    }
-  };
-
-  deleteTagOrFolder = async (params: {
-    id: string;
-    type: "tag" | "folder";
-  }) => {
-    try {
-      const { id, type } = params;
-      this.setState(deleteFromTagLibrary(this.state, { id, type }));
-
-      await this.writeOrReload({
-        write: async () => {
-          if (type === "tag") {
-            await this.deps.pageInteractions.deleteTag({
-              tagId: id,
-            });
-          } else {
-            await this.deps.folders.deleteFolder(id);
-          }
-        },
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to delete tag/folder", { error }),
-      });
-    } catch (error) {
-      this.captureWriteError(error, "tags-plugin:delete-tag-or-folder");
-      throw error;
-    }
-  };
-
-  removeFolderMember = async (params: {
-    folderId: string;
-    memberId: string;
-  }) => {
-    try {
-      const { folderId, memberId } = params;
-      const previousTagFolders = this.state.tagFolders;
-
-      if (!previousTagFolders[folderId]) return;
-
-      this.setState({
-        tagFolders: removeFromTagFolder(previousTagFolders, params),
-      });
-
-      await this.writeOrReload({
-        write: async () => {
-          await this.deps.folders.removeFolderMember({
-            folderId,
-            memberId,
-          });
-        },
-        logFailure: (error) =>
-          this.deps.logger.error("Failed to remove folder member", { error }),
-      });
-    } catch (error) {
-      this.captureWriteError(error, "tags-plugin:remove-folder-member");
-      throw error;
-    }
-  };
-
-  removeTagForContentEntity = async (params: {
-    contentId: string;
-    tagId: string;
-  }) => {
-    const tagIndex = getContentEntityTagIndex(this.deps, params);
-    const didChange = this.removeTagFromContentEntityCache({
-      ...params,
-      emitCurrentContentEntityUpdated: true,
+        };
+        return {
+          shown: addNewItemToTagLibrary(this.state, item),
+          save: saveNewTagOrFolder(this.deps, item),
+          // The library shows an ID that does not exist.
+          needsReload: (storedId) => storedId !== item.id,
+        };
+      },
     });
 
-    if (didChange) {
-      try {
-        await this.persistTagRemovalForContentEntity(params);
-      } catch (error) {
-        restoreTagInContentEntityCache(this.deps, { ...params, tagIndex });
-        throw error;
-      }
-    }
-  };
+  deleteTagOrFolder = (params: {
+    id: string;
+    type: "tag" | "folder";
+  }): Promise<void> =>
+    this.changeLibrary({
+      rejects: true,
+      prepare: () => ({
+        shown: deleteFromTagLibrary(this.state, params),
+        save:
+          params.type === "folder"
+            ? this.saveFolder((expectedUserId) =>
+                this.deps.folders.deleteFolder(params.id, expectedUserId),
+              )
+            : this.saveTag(
+                "tags-plugin:delete-tag-or-folder",
+                (expectedUserId) =>
+                  this.deps.pageInteractions.deleteTag({
+                    tagId: params.id,
+                    expectedUserId,
+                  }),
+              ),
+      }),
+    });
+
+  removeFolderMember = (params: {
+    folderId: string;
+    memberId: string;
+  }): Promise<void> =>
+    this.changeLibrary({
+      rejects: true,
+      prepare: () => {
+        const { tagFolders } = this.state;
+        if (!tagFolders[params.folderId]) return undefined;
+        const { folderId, memberId } = params;
+        return {
+          shown: { tagFolders: removeFromTagFolder(tagFolders, params) },
+          save: this.saveFolder((expectedUserId) =>
+            this.deps.folders.removeFolderMember({
+              folderId,
+              memberId,
+              expectedUserId,
+            }),
+          ),
+        };
+      },
+    });
+
+  removeTagForContentEntity = (params: {
+    contentId: string;
+    tagId: string;
+  }): Promise<void> => removeTagForContentEntity(this.deps, params);
 }

@@ -4,7 +4,7 @@ import {
 } from "@/features/kindle-import/ui/start-login-flow";
 import { preloadSearchComponent } from "@/features/core/live/ui/app-ui-capabilities";
 import { loadDashboardModule } from "./frontend-app";
-import GetStartedPage from "./features/get-started/ui/get-started-page";
+import GetStartedPage from "@/features/app-runtime/ui/get-started-page";
 import type { GetStartedPageDeps } from "@/features/onboarding/ui/get-started/get-started-types";
 
 const startKindleImportLogin: GetStartedPageDeps["startKindleImportLogin"] = (

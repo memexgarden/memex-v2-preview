@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { ContentEnrichmentTiming } from "../types";
 import type {
   SpeakerIdentityCandidate,
@@ -277,143 +279,159 @@ function buildContextText(context: SpeakerContextInput): string {
     .slice(0, MAX_CONTEXT_CHARS);
 }
 
-async function callSpeakerJson(params: {
+function callSpeakerJson(params: {
   deps: SpeakerIdentificationDeps;
   stage: string;
   systemPrompt: string;
   userPrompt: string;
-}): Promise<Record<string, unknown> | null> {
-  if (!params.deps.userId) {
-    logSpeakerIdentificationTiming(
-      params.deps.services.logger,
-      params.deps.contentEnrichmentTiming.speakerIdentification,
-      "skipping AI provider call",
-      {
-        stage: params.stage,
-        reason: "missing-user",
-      },
-    );
-    return null;
-  }
+}): Effect.Effect<Record<string, unknown> | null, unknown> {
+  return Effect.gen(function* () {
+    const { userId } = params.deps;
+    if (!userId) {
+      logSpeakerIdentificationTiming(
+        params.deps.services.logger,
+        params.deps.contentEnrichmentTiming.speakerIdentification,
+        "skipping AI provider call",
+        {
+          stage: params.stage,
+          reason: "missing-user",
+        },
+      );
+      return null;
+    }
 
-  let lastResponseContent = "";
-  let lastParseError: string | undefined;
-  let hadJsonParseFailure = false;
+    let lastResponseContent = "";
+    let lastParseError: string | undefined;
+    let hadJsonParseFailure = false;
 
-  for (let attempt = 1; attempt <= SPEAKER_JSON_MAX_ATTEMPTS; attempt += 1) {
-    const userPrompt =
-      attempt === 1
-        ? params.userPrompt
-        : buildJsonRetryMessage({
+    for (
+      let attemptNumber = 1;
+      attemptNumber <= SPEAKER_JSON_MAX_ATTEMPTS;
+      attemptNumber += 1
+    ) {
+      const userPrompt =
+        attemptNumber === 1
+          ? params.userPrompt
+          : buildJsonRetryMessage({
+              stage: params.stage,
+              responseContent: lastResponseContent,
+              parseError: lastParseError,
+            });
+      const startedAt = Date.now();
+      logSpeakerIdentificationTiming(
+        params.deps.services.logger,
+        params.deps.contentEnrichmentTiming.speakerIdentification,
+        "starting AI provider call",
+        {
+          stage: params.stage,
+          attempt: attemptNumber,
+          promptCharacters: params.systemPrompt.length + userPrompt.length,
+        },
+      );
+
+      const answer = yield* Effect.result(
+        attempt(async (signal) => {
+          const response =
+            await params.deps.aiRuntimeWorkflow.executeProviderRuntimeTask({
+              userId,
+              taskKind: "chat",
+              input: userPrompt,
+              instructionProfile: {
+                id: `speaker_identification_${params.stage}`,
+                version: "1",
+                instructions: params.systemPrompt,
+              },
+              resultContract: {
+                type: "json",
+                schemaName: `speaker_identification_${params.stage}`,
+                schema: { type: "object" },
+              },
+              metadata: { source: "speaker_identification" },
+              signal,
+            });
+          const responseContent = JSON.stringify(response.structuredResult);
+          return { responseContent, parsed: parseJsonObject(responseContent) };
+        }),
+      );
+      if (Result.isSuccess(answer)) {
+        const { responseContent, parsed } = answer.success;
+        lastResponseContent = responseContent;
+        lastParseError = parsed
+          ? undefined
+          : getJsonParseError(responseContent);
+        hadJsonParseFailure = !parsed;
+        logSpeakerIdentificationTiming(
+          params.deps.services.logger,
+          params.deps.contentEnrichmentTiming.speakerIdentification,
+          "completed AI provider call",
+          {
             stage: params.stage,
-            responseContent: lastResponseContent,
+            attempt: attemptNumber,
+            elapsedMs: Date.now() - startedAt,
+            responseCharacters: responseContent.length,
+            parsed: Boolean(parsed),
             parseError: lastParseError,
-          });
-    const startedAt = Date.now();
-    logSpeakerIdentificationTiming(
-      params.deps.services.logger,
-      params.deps.contentEnrichmentTiming.speakerIdentification,
-      "starting AI provider call",
-      {
-        stage: params.stage,
-        attempt,
-        promptCharacters: params.systemPrompt.length + userPrompt.length,
-      },
-    );
-
-    try {
-      const response =
-        await params.deps.aiRuntimeWorkflow.executeProviderRuntimeTask({
-          userId: params.deps.userId,
-          taskKind: "chat",
-          input: userPrompt,
-          instructionProfile: {
-            id: `speaker_identification_${params.stage}`,
-            version: "1",
-            instructions: params.systemPrompt,
           },
-          resultContract: {
-            type: "json",
-            schemaName: `speaker_identification_${params.stage}`,
-            schema: { type: "object" },
+        );
+        if (parsed) {
+          return parsed;
+        }
+      } else {
+        const error = answer.failure;
+        logSpeakerIdentificationTiming(
+          params.deps.services.logger,
+          params.deps.contentEnrichmentTiming.speakerIdentification,
+          "failed AI provider call",
+          {
+            stage: params.stage,
+            attempt: attemptNumber,
+            elapsedMs: Date.now() - startedAt,
+            error: error instanceof Error ? error.message : String(error),
           },
-          metadata: { source: "speaker_identification" },
+        );
+        params.deps.services.backendSentry.captureException(error, {
+          context: "speaker-identification-provider-runtime",
+          extras: {},
         });
-      const responseContent = JSON.stringify(response.structuredResult);
-      const parsed = parseJsonObject(responseContent);
-      lastResponseContent = responseContent;
-      lastParseError = parsed ? undefined : getJsonParseError(responseContent);
-      hadJsonParseFailure = !parsed;
-      logSpeakerIdentificationTiming(
-        params.deps.services.logger,
-        params.deps.contentEnrichmentTiming.speakerIdentification,
-        "completed AI provider call",
-        {
-          stage: params.stage,
-          attempt,
-          elapsedMs: Date.now() - startedAt,
-          responseCharacters: responseContent.length,
-          parsed: Boolean(parsed),
-          parseError: lastParseError,
-        },
-      );
-      if (parsed) {
-        return parsed;
-      }
-    } catch (error) {
-      logSpeakerIdentificationTiming(
-        params.deps.services.logger,
-        params.deps.contentEnrichmentTiming.speakerIdentification,
-        "failed AI provider call",
-        {
-          stage: params.stage,
-          attempt,
-          elapsedMs: Date.now() - startedAt,
-          error: error instanceof Error ? error.message : String(error),
-        },
-      );
-      params.deps.services.backendSentry.captureException(error, {
-        context: "speaker-identification-provider-runtime",
-        extras: {},
-      });
-      if (attempt === SPEAKER_JSON_MAX_ATTEMPTS) {
-        return null;
+        if (attemptNumber === SPEAKER_JSON_MAX_ATTEMPTS) {
+          return null;
+        }
       }
     }
-  }
 
-  if (hadJsonParseFailure) {
-    const error = new SpeakerIdentificationJsonParseError({
-      stage: params.stage,
-      attempts: SPEAKER_JSON_MAX_ATTEMPTS,
-      parseError: lastParseError,
-      responseContent: lastResponseContent,
-    });
-    params.deps.services.backendSentry.captureException(error, {
-      context: "speaker-identification-json-parse",
-      extras: {
+    if (hadJsonParseFailure) {
+      const error = new SpeakerIdentificationJsonParseError({
         stage: params.stage,
         attempts: SPEAKER_JSON_MAX_ATTEMPTS,
         parseError: lastParseError,
-        responsePreview: lastResponseContent.slice(0, 2000),
-      },
-    });
-    throw error;
-  }
+        responseContent: lastResponseContent,
+      });
+      params.deps.services.backendSentry.captureException(error, {
+        context: "speaker-identification-json-parse",
+        extras: {
+          stage: params.stage,
+          attempts: SPEAKER_JSON_MAX_ATTEMPTS,
+          parseError: lastParseError,
+          responsePreview: lastResponseContent.slice(0, 2000),
+        },
+      });
+      return yield* Effect.fail(error);
+    }
 
-  return null;
+    return null;
+  });
 }
 
-async function extractSpeakerCandidatesFromContext(params: {
+function extractSpeakerCandidatesFromContext(params: {
   deps: SpeakerIdentificationDeps;
   context: SpeakerContextInput;
-}): Promise<SpeakerIdentityCandidate[]> {
+}): Effect.Effect<SpeakerIdentityCandidate[], unknown> {
   const contextText = buildContextText(params.context);
   if (!contextText) {
-    return [];
+    return Effect.succeed([]);
   }
 
-  const parsed = await callSpeakerJson({
+  return callSpeakerJson({
     deps: params.deps,
     stage: "extract-candidates",
     systemPrompt: `Extract likely conversation participants from social/video context.
@@ -434,9 +452,7 @@ Rules:
 
 Context:
 ${contextText}`,
-  });
-
-  return parseCandidates(parsed?.participants);
+  }).pipe(Effect.map((parsed) => parseCandidates(parsed?.participants)));
 }
 
 function collectSpeakerExcerpts(
@@ -499,34 +515,36 @@ function parseSpeakerMapping(
   return out;
 }
 
-export async function identifyTranscriptSpeakerIds(params: {
+/** A stop ends the open model request. */
+export function identifyTranscriptSpeakerIdsEffect(params: {
   deps: SpeakerIdentificationDeps;
   context: SpeakerContextInput;
   transcript: VideoTranscriptMap;
-}): Promise<SpeakerIdsMap | null> {
-  const speakerExcerpts = collectSpeakerExcerpts(params.transcript);
-  if (Object.keys(speakerExcerpts).length === 0) {
-    return null;
-  }
+}): Effect.Effect<SpeakerIdsMap | null, unknown> {
+  return Effect.gen(function* () {
+    const speakerExcerpts = collectSpeakerExcerpts(params.transcript);
+    if (Object.keys(speakerExcerpts).length === 0) {
+      return null;
+    }
 
-  const startedAt = Date.now();
-  logSpeakerIdentificationTiming(
-    params.deps.services.logger,
-    params.deps.contentEnrichmentTiming.speakerIdentification,
-    "starting transcript speaker id mapping",
-    {
-      contentType: params.context.contentType,
-      speakerCount: Object.keys(speakerExcerpts).length,
-    },
-  );
-  const participantCandidates = await extractSpeakerCandidatesFromContext({
-    deps: params.deps,
-    context: params.context,
-  });
-  const parsed = await callSpeakerJson({
-    deps: params.deps,
-    stage: "map-speakers",
-    systemPrompt: `Map diarized transcript speakers to participant candidates.
+    const startedAt = Date.now();
+    logSpeakerIdentificationTiming(
+      params.deps.services.logger,
+      params.deps.contentEnrichmentTiming.speakerIdentification,
+      "starting transcript speaker id mapping",
+      {
+        contentType: params.context.contentType,
+        speakerCount: Object.keys(speakerExcerpts).length,
+      },
+    );
+    const participantCandidates = yield* extractSpeakerCandidatesFromContext({
+      deps: params.deps,
+      context: params.context,
+    });
+    const parsed = yield* callSpeakerJson({
+      deps: params.deps,
+      stage: "map-speakers",
+      systemPrompt: `Map diarized transcript speakers to participant candidates.
 
 Return ONLY one valid JSON object. Do not include markdown, code fences, commentary, analysis, corrections, or text outside the JSON object.
 
@@ -540,7 +558,7 @@ Rules:
 - Also detect introductions of other people; if speaker 1 says "this is Alice", that can rule out speaker 1 being Alice.
 - Use topical context, roles, companies, organizations, and social handles from the original candidates.
 - Do not invent names or handles. If no candidate is plausible for a speaker, return an empty candidates array for that speaker.`,
-    userPrompt: `Content type: ${params.context.contentType}
+      userPrompt: `Content type: ${params.context.contentType}
 
 Context:
 ${buildContextText(params.context)}
@@ -550,18 +568,19 @@ ${JSON.stringify(participantCandidates)}
 
 First cumulative 60 seconds per speaker:
 ${JSON.stringify(speakerExcerpts)}`,
-  });
+    });
 
-  const mapped = parseSpeakerMapping(parsed);
-  logSpeakerIdentificationTiming(
-    params.deps.services.logger,
-    params.deps.contentEnrichmentTiming.speakerIdentification,
-    "completed transcript speaker id mapping",
-    {
-      elapsedMs: Date.now() - startedAt,
-      participantCandidateCount: participantCandidates.length,
-      mappedSpeakerCount: Object.keys(mapped).length,
-    },
-  );
-  return Object.keys(mapped).length > 0 ? mapped : null;
+    const mapped = parseSpeakerMapping(parsed);
+    logSpeakerIdentificationTiming(
+      params.deps.services.logger,
+      params.deps.contentEnrichmentTiming.speakerIdentification,
+      "completed transcript speaker id mapping",
+      {
+        elapsedMs: Date.now() - startedAt,
+        participantCandidateCount: participantCandidates.length,
+        mappedSpeakerCount: Object.keys(mapped).length,
+      },
+    );
+    return Object.keys(mapped).length > 0 ? mapped : null;
+  });
 }

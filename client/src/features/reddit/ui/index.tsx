@@ -182,6 +182,7 @@ export const RedditInjection = () => {
             isDark={isDark}
           />,
           post.container.shadowRoot!,
+          post.id,
         ),
       )}
     </>

@@ -63,12 +63,20 @@ export const seedLocalDatabase = Effect.fnUntraced(
       config.repoRoot,
       "scripts/dev/seed-openrouter-model-catalog.mjs",
     );
+    // An isolated test backend gets the recorded list of models.
+    const providerPreload =
+      config.isolatedEnv && config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD
+        ? ["--import", config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD]
+        : [];
     if (existsSync(modelSeedScript)) {
       log("Seeding local OpenRouter model catalog...");
       yield* io(() =>
-        run(config.nodeBin, [modelSeedScript], {
+        run(config.nodeBin, [...providerPreload, modelSeedScript], {
           cwd: config.repoRoot,
-          env: { MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl },
+          env: {
+            MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl,
+            MEMEX_PSQL_BIN: psqlBin,
+          },
         }),
       );
     }
@@ -76,7 +84,12 @@ export const seedLocalDatabase = Effect.fnUntraced(
 );
 
 // Text search needs the API and Qdrant, both offline during SQL seeding.
-export const seedLocalDemoSearch = Effect.fnUntraced(function* (config) {
+// Without `items` it only makes the empty search collection. The marker stays
+// away, so a later start can still index the items.
+export const seedLocalDemoSearch = Effect.fnUntraced(function* (
+  config,
+  { items = true } = {},
+) {
   if (config.mode !== "local") return;
   const marker = path.join(config.pgDataDir, ".landing-demo-search-seeded");
   if (
@@ -88,7 +101,12 @@ export const seedLocalDemoSearch = Effect.fnUntraced(function* (config) {
   yield* io(() =>
     run(
       config.nodeBin,
-      ["--import", "tsx", "server/scripts/dev/seed-landing-demo-search.ts"],
+      [
+        "--import",
+        "tsx",
+        "server/scripts/dev/seed-landing-demo-search.ts",
+        ...(items ? [] : ["--collection-only"]),
+      ],
       {
         cwd: config.repoRoot,
         // The script reads the credentials and ports of this stack, not of
@@ -104,7 +122,7 @@ export const seedLocalDemoSearch = Effect.fnUntraced(function* (config) {
       },
     ),
   );
-  yield* io(() => writeFile(marker, new Date().toISOString()));
+  if (items) yield* io(() => writeFile(marker, new Date().toISOString()));
 });
 
 // Seeded items keep their content bodies, PDFs, and images in object storage,

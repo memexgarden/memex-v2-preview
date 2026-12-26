@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { z } from "zod";
 import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import { parseEnvFile } from "../../../../launcher/storage-environment.mjs";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { startBackupRun } from "./backup-activity";
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError } from "./http";
@@ -180,11 +181,12 @@ export function createBackupRuntime(
   const runDue = (): void => {
     if (!installation) return;
     startBackupRun(() =>
-      Effect.runPromise(
+      runBoundaryEffect(
         check().pipe(
-          Effect.catch((error: unknown) =>
+          // Nobody waits for this run, so a thrown error is reported here too.
+          Effect.catchCause((cause) =>
             Effect.sync(() => {
-              void captureBackendSentryException(error, {
+              void captureBackendSentryException(Cause.squash(cause), {
                 context: "self-hosting:backup-run",
               });
             }),

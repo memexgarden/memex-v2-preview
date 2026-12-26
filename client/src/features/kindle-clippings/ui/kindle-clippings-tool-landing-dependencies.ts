@@ -4,18 +4,17 @@ import type { KindleClippingsToolLandingLogicDependencies } from "./kindle-clipp
 export function createKindleClippingsToolLandingLogicDependencies({
   browserFile,
   ...dependencies
-}: Pick<KindleClippingsToolLandingLogicDependencies, "uiCapabilities"> &
-  Partial<
-    Pick<
-      KindleClippingsToolLandingLogicDependencies,
-      "persistence" | "imageSupport" | "persistImportState"
-    >
-  > & {
-    browserFile: Pick<
-      BrowserFileServiceInterface,
-      "createObjectUrl" | "triggerDownload" | "revokeObjectUrl"
-    >;
-  }): KindleClippingsToolLandingLogicDependencies {
+}: Partial<
+  Pick<
+    KindleClippingsToolLandingLogicDependencies,
+    "persistence" | "persistImportState"
+  >
+> & {
+  browserFile: Pick<
+    BrowserFileServiceInterface,
+    "createObjectUrl" | "triggerDownload" | "revokeObjectUrl"
+  >;
+}): KindleClippingsToolLandingLogicDependencies {
   return {
     ...dependencies,
     downloadText: ({ text, filename, contentType }) => {

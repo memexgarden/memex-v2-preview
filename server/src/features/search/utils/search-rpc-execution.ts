@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { mapHybridSearchRowsToContentEntities } from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
 import type { HybridSearchRow } from "@app/common/features/page-interactions/utils/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
@@ -7,6 +8,7 @@ import { buildLexicalCandidateConceptGroups } from "@app/common/features/search/
 import { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   canUseDirectQdrantUserScope,
   canRankWithPageMembershipCheck,
@@ -14,7 +16,7 @@ import {
 import { serializeSearchPhraseGroups } from "./search-workflow-helpers";
 import { normalizeIncludeNotesForRpc } from "./search-include-notes";
 import { applySearchRankingExperimentConfig } from "./search-configuration";
-import { getRankingCoverageTerms } from "./lexical-coverage-boost";
+import { buildSearchMatchPlan } from "./search-match-plan";
 import {
   getDirectRpcAuthContext,
   executeSearchRetrievalRpc,
@@ -37,7 +39,20 @@ import type {
 } from "../logic/types";
 import type { SearchExecutionResult } from "./types";
 
-export const executeLexicalSearchRpcDirect = async (
+function buildKeywordQueryText({
+  queryText,
+  queryTextMatchMode = "OR",
+  strictIntentApplied,
+}: PreparedSearchRequest["searchParams"]): string | undefined {
+  if (typeof queryText !== "string") return undefined;
+  const lookupText =
+    queryTextMatchMode === "OR" && !strictIntentApplied
+      ? buildSearchMatchPlan(queryText)?.lookupText
+      : undefined;
+  return buildSearchQueryText(lookupText ?? queryText, queryTextMatchMode);
+}
+
+export const executeLexicalSearchRpcDirect = Effect.fnUntraced(function* (
   prepared: PreparedSearchRequest,
   deps: FunctionHandlerDeps,
   options?: {
@@ -48,8 +63,11 @@ export const executeLexicalSearchRpcDirect = async (
     preResolvedScope?: PreResolvedQdrantSearchScope;
     pageMembershipCheck?: boolean;
   },
-): Promise<Omit<SearchExecutionResult, "extraEntities">> => {
-  const authContext = getDirectRpcAuthContext(deps);
+): Effect.fn.Return<Omit<SearchExecutionResult, "extraEntities">, unknown> {
+  const authContext = yield* Effect.try({
+    try: () => getDirectRpcAuthContext(deps),
+    catch: (error) => error,
+  });
 
   const {
     queryText,
@@ -59,10 +77,7 @@ export const executeLexicalSearchRpcDirect = async (
     anchorGroups,
     phraseGroups,
   } = prepared.searchParams;
-  const searchQueryText =
-    typeof queryText === "string"
-      ? buildSearchQueryText(queryText, queryTextMatchMode)
-      : undefined;
+  const searchQueryText = buildKeywordQueryText(prepared.searchParams);
   const rankingConfig = applySearchRankingExperimentConfig(
     resolveHybridSearchRankingConfig({
       queryText,
@@ -105,7 +120,9 @@ export const executeLexicalSearchRpcDirect = async (
     ? {
         ...rpcRankingConfig,
         internalOutputMode: "ranking",
-        internalCoverageTerms: getRankingCoverageTerms(queryText),
+        ...(queryTextMatchMode === "OR"
+          ? { internalMatchQuery: queryText }
+          : {}),
         ...(options.rankingCandidateLimit != null
           ? { internalCandidateLimit: options.rankingCandidateLimit }
           : {}),
@@ -149,21 +166,25 @@ export const executeLexicalSearchRpcDirect = async (
       internalPageMembershipCheck: true,
     };
   }
-  const responseBody = await executeSearchRetrievalRpc(
-    deps,
-    {
-      apiUrl: getSearchRouting(deps).restUrl,
-      rpcName: "lexical_search_v2",
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      payload,
-    },
-    options?.onRetrievalTiming,
-    options?.preResolvedScope,
+  const responseBody = yield* readEffect(() =>
+    executeSearchRetrievalRpc(
+      deps,
+      {
+        apiUrl: getSearchRouting(deps).restUrl,
+        rpcName: "lexical_search_v2",
+        apiKey: authContext.apiKey,
+        authorizationHeader: authContext.authorizationHeader,
+        payload,
+      },
+      options?.onRetrievalTiming,
+      options?.preResolvedScope,
+    ),
   );
 
   if (!Array.isArray(responseBody)) {
-    throw new Error("lexical_search_v2 RPC returned an invalid response shape");
+    return yield* Effect.fail(
+      new Error("lexical_search_v2 RPC returned an invalid response shape"),
+    );
   }
 
   if (options?.rankingOnly) {
@@ -180,9 +201,9 @@ export const executeLexicalSearchRpcDirect = async (
     ),
     resultScores: collectRpcResultScores(responseBody as HybridSearchRow[]),
   };
-};
+});
 
-export const executeHybridSearchRpcDirect = async (
+export const executeHybridSearchRpcDirect = Effect.fnUntraced(function* (
   prepared: PreparedSearchRequest,
   deps: FunctionHandlerDeps,
   options?: {
@@ -193,8 +214,11 @@ export const executeHybridSearchRpcDirect = async (
     noQuery?: boolean;
     preResolvedScope?: PreResolvedQdrantSearchScope;
   },
-): Promise<Omit<SearchExecutionResult, "extraEntities">> => {
-  const authContext = getDirectRpcAuthContext(deps);
+): Effect.fn.Return<Omit<SearchExecutionResult, "extraEntities">, unknown> {
+  const authContext = yield* Effect.try({
+    try: () => getDirectRpcAuthContext(deps),
+    catch: (error) => error,
+  });
 
   const {
     queryEmbedding,
@@ -206,10 +230,7 @@ export const executeHybridSearchRpcDirect = async (
     phraseGroups,
     anchorEmbeddings,
   } = prepared.searchParams;
-  const searchQueryText =
-    typeof queryText === "string"
-      ? buildSearchQueryText(queryText, queryTextMatchMode)
-      : undefined;
+  const searchQueryText = buildKeywordQueryText(prepared.searchParams);
   const rankingConfig = applySearchRankingExperimentConfig(
     resolveHybridSearchRankingConfig({
       queryText,
@@ -256,7 +277,9 @@ export const executeHybridSearchRpcDirect = async (
     ? {
         ...rpcRankingConfig,
         internalOutputMode: "ranking",
-        internalCoverageTerms: getRankingCoverageTerms(queryText),
+        ...(queryTextMatchMode === "OR"
+          ? { internalMatchQuery: queryText }
+          : {}),
         ...(options.rankingCandidateLimit != null
           ? { internalCandidateLimit: options.rankingCandidateLimit }
           : {}),
@@ -280,63 +303,73 @@ export const executeHybridSearchRpcDirect = async (
     siteDomains: filters.siteDomains,
     ...(lexicalCandidateConceptGroups ? { lexicalCandidateConceptGroups } : {}),
   };
-  const responseBody = await executeSearchRetrievalRpc(
-    deps,
-    {
-      apiUrl: getSearchRouting(deps).restUrl,
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      rpcName: "hybrid_search_v2",
-      payload: {
-        p_user_id: prepared.userId,
-        p_query_embedding: options?.noQuery
-          ? undefined
-          : queryEmbedding
-            ? toPgVector(queryEmbedding)
-            : undefined,
-        p_query_text: options?.noQuery
-          ? undefined
-          : typeof searchQueryText === "string" && searchQueryText.length > 0
-            ? searchQueryText
-            : undefined,
-        p_query_text_match_mode: options?.noQuery
-          ? undefined
-          : queryTextMatchMode,
-        p_people_search_terms: options?.noQuery ? undefined : peopleSearchTerms,
-        p_anchor_groups: options?.noQuery ? undefined : serializedAnchorGroups,
-        p_phrase_groups: options?.noQuery ? undefined : serializedPhraseGroups,
-        p_anchor_embeddings: options?.noQuery
-          ? undefined
-          : serializedAnchorEmbeddings,
-        ...buildSearchFilterRpcParams(filters),
-        p_offset: prepared.offset,
-        p_limit: prepared.limit,
-        p_relevance_threshold: options?.noQuery
-          ? undefined
-          : prepared.searchParams.relevanceThreshold,
-        p_ranking_config: options?.noQuery
-          ? filters.siteDomains?.length
-            ? { siteDomains: filters.siteDomains }
-            : undefined
-          : {
-              ...hybridRankingConfig,
-              ...(queryEmbedding &&
-              prepared.searchParams.namedEntityRetrieval?.entities.length
-                ? {
-                    namedEntityRetrieval:
-                      prepared.searchParams.namedEntityRetrieval,
-                  }
-                : {}),
-            },
-        p_include_notes: normalizeIncludeNotesForRpc(options?.includeNotes),
+  const responseBody = yield* readEffect(() =>
+    executeSearchRetrievalRpc(
+      deps,
+      {
+        apiUrl: getSearchRouting(deps).restUrl,
+        apiKey: authContext.apiKey,
+        authorizationHeader: authContext.authorizationHeader,
+        rpcName: "hybrid_search_v2",
+        payload: {
+          p_user_id: prepared.userId,
+          p_query_embedding: options?.noQuery
+            ? undefined
+            : queryEmbedding
+              ? toPgVector(queryEmbedding)
+              : undefined,
+          p_query_text: options?.noQuery
+            ? undefined
+            : typeof searchQueryText === "string" && searchQueryText.length > 0
+              ? searchQueryText
+              : undefined,
+          p_query_text_match_mode: options?.noQuery
+            ? undefined
+            : queryTextMatchMode,
+          p_people_search_terms: options?.noQuery
+            ? undefined
+            : peopleSearchTerms,
+          p_anchor_groups: options?.noQuery
+            ? undefined
+            : serializedAnchorGroups,
+          p_phrase_groups: options?.noQuery
+            ? undefined
+            : serializedPhraseGroups,
+          p_anchor_embeddings: options?.noQuery
+            ? undefined
+            : serializedAnchorEmbeddings,
+          ...buildSearchFilterRpcParams(filters),
+          p_offset: prepared.offset,
+          p_limit: prepared.limit,
+          p_relevance_threshold: options?.noQuery
+            ? undefined
+            : prepared.searchParams.relevanceThreshold,
+          p_ranking_config: options?.noQuery
+            ? filters.siteDomains?.length
+              ? { siteDomains: filters.siteDomains }
+              : undefined
+            : {
+                ...hybridRankingConfig,
+                ...(queryEmbedding &&
+                prepared.searchParams.namedEntityRetrieval?.entities.length
+                  ? {
+                      namedEntityRetrieval:
+                        prepared.searchParams.namedEntityRetrieval,
+                    }
+                  : {}),
+              },
+          p_include_notes: normalizeIncludeNotesForRpc(options?.includeNotes),
+        },
       },
-    },
-    options?.onRetrievalTiming,
-    options?.noQuery ? undefined : options?.preResolvedScope,
+      options?.onRetrievalTiming,
+      options?.noQuery ? undefined : options?.preResolvedScope,
+    ),
   );
 
   if (!Array.isArray(responseBody)) {
-    throw new Error("hybrid_search_v2 RPC returned an invalid response shape");
+    return yield* Effect.fail(
+      new Error("hybrid_search_v2 RPC returned an invalid response shape"),
+    );
   }
 
   if (options?.rankingOnly) {
@@ -350,4 +383,4 @@ export const executeHybridSearchRpcDirect = async (
     ),
     resultScores: collectRpcResultScores(responseBody as HybridSearchRow[]),
   };
-};
+});

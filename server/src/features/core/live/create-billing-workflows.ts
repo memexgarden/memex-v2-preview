@@ -42,7 +42,7 @@ export function createRevenueCatWebhookWorkflow({
   isProductionApp,
 }: Pick<BackendLogicProps<"entitlements">, "storage"> &
   Pick<BillingCatalogConfig, "isProductionApp"> & {
-    users: Pick<UsersAccountLogic, "getUser">;
+    users: Pick<UsersAccountLogic, "getUserEffect">;
   }): EntitlementsFunctionWorkflowDeps["revenueCatWebhookWorkflow"] {
   return {
     expectedToken: getEnv("REVENUECAT_WEBHOOK_AUTH_TOKEN").trim(),

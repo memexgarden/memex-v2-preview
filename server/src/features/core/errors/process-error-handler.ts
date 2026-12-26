@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Fiber } from "effect";
 import { backendLogger } from "../live/backend-logger";
 import type {
   BackendSentryCaptureOptions,
@@ -95,10 +95,11 @@ export async function captureBackendSentryException(
       catch: (error) => error,
     });
     const service = (processSentryService ??= createProcessSentryService());
-    return yield* Effect.tryPromise({
-      try: () => service.captureExceptionAndFlush(error, options),
-      catch: (error) => error,
-    }).pipe(
+    // The limit ends only the wait. A slow report can still arrive.
+    const sending = yield* Effect.forkDetach(
+      service.captureExceptionAndFlush(error, options),
+    );
+    return yield* Fiber.join(sending).pipe(
       Effect.timeoutOrElse({
         duration: flushTimeoutMs,
         orElse: () => Effect.succeed(false),

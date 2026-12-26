@@ -3,6 +3,10 @@ import {
   SegmentedControlItem,
   type SegmentedControlSize,
 } from "@/features/core/ui/coss/segmented-control";
+import {
+  MenuRadioControl,
+  MenuRadioControlGroup,
+} from "@/features/core/ui/components/responsive-menu";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   SourceIcon,
@@ -26,6 +30,8 @@ export interface ThemePreferenceSwitchProps {
   onValueChange: (value: UIThemePreference) => void;
   size?: SegmentedControlSize;
   className?: string;
+  /** The account menu: the options are menu items, so the arrow keys reach them. */
+  isInMenu?: boolean;
 }
 
 /** The one theme switch: icon segments for light, dark and system. */
@@ -34,6 +40,7 @@ export function ThemePreferenceSwitch({
   onValueChange,
   size,
   className,
+  isInMenu = false,
 }: ThemePreferenceSwitchProps) {
   return (
     <SegmentedControl
@@ -41,26 +48,46 @@ export function ThemePreferenceSwitch({
       aria-label="Theme preference"
       size={size}
       className={className}
+      render={
+        isInMenu ? (
+          <MenuRadioControlGroup value={value} onValueChange={onValueChange} />
+        ) : undefined
+      }
     >
-      {THEME_PREFERENCE_OPTIONS.map((option) => (
-        <LazyTooltip
-          key={option.value}
-          render={
-            <SegmentedControlItem
-              className="flex-1"
-              aria-label={option.label}
-              aria-pressed={value === option.value}
-              data-checked={value === option.value ? "" : undefined}
-              onClick={() => onValueChange(option.value)}
-            >
-              <SourceIcon icon={option.icon} />
-            </SegmentedControlItem>
-          }
-          placement="top"
-          offset={4}
-          content={option.label}
-        />
-      ))}
+      {THEME_PREFERENCE_OPTIONS.map((option) => {
+        const item = (
+          <SegmentedControlItem className="flex-1" aria-label={option.label}>
+            <SourceIcon icon={option.icon} />
+          </SegmentedControlItem>
+        );
+        return (
+          <LazyTooltip
+            key={option.value}
+            render={
+              isInMenu ? (
+                <MenuRadioControl
+                  value={option.value}
+                  nativeButton
+                  render={item}
+                />
+              ) : (
+                <SegmentedControlItem
+                  className="flex-1"
+                  aria-label={option.label}
+                  aria-pressed={value === option.value}
+                  data-checked={value === option.value ? "" : undefined}
+                  onClick={() => onValueChange(option.value)}
+                >
+                  <SourceIcon icon={option.icon} />
+                </SegmentedControlItem>
+              )
+            }
+            placement="top"
+            offset={4}
+            content={option.label}
+          />
+        );
+      })}
     </SegmentedControl>
   );
 }

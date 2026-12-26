@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import {
   createExternalHttpReplay,
@@ -88,8 +89,8 @@ describe("collection setup", () => {
       exists: false,
       collection: {},
     });
-    await storage.ensureCollection();
-    await storage.ensureCollection();
+    await Effect.runPromise(storage.ensureCollection());
+    await Effect.runPromise(storage.ensureCollection());
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "GET /exists",
       "PUT ",
@@ -112,7 +113,7 @@ describe("collection setup", () => {
 
   test("changes nothing in a complete collection", async () => {
     const { storage, requests } = createStorage({});
-    await storage.ensureCollection();
+    await Effect.runPromise(storage.ensureCollection());
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "GET /exists",
       "GET /cluster",
@@ -132,7 +133,7 @@ describe("collection setup", () => {
         },
       },
     });
-    await storage.ensureCollection();
+    await Effect.runPromise(storage.ensureCollection());
     expect(requests.slice(3)).toEqual([
       { method: "DELETE", path: "/index/kind?wait=true" },
       {
@@ -155,19 +156,21 @@ describe("collection setup", () => {
       memoryMode: "",
       fetchImpl: replay.fetch,
     });
-    await storage.ensureCollection();
-    await storage.upsertAliases([
-      {
-        id: "0b7e5c1e-6a3e-4a53-9d0b-1f0c4b1f7a01",
-        namedEntityId: "5d2f0c9a-2f4b-4a0e-8a53-7c0f5e0d9b02",
-        alias: "Qdrant",
-        normalizedAlias: "",
-        kind: "organization",
-        extractionCertainty: "certain",
-        isPrimary: true,
-      },
-    ]);
-    expect(await storage.countPoints()).toBe(1);
+    await Effect.runPromise(storage.ensureCollection());
+    await Effect.runPromise(
+      storage.upsertAliases([
+        {
+          id: "0b7e5c1e-6a3e-4a53-9d0b-1f0c4b1f7a01",
+          namedEntityId: "5d2f0c9a-2f4b-4a0e-8a53-7c0f5e0d9b02",
+          alias: "Qdrant",
+          normalizedAlias: "",
+          kind: "organization",
+          extractionCertainty: "certain",
+          isPrimary: true,
+        },
+      ]),
+    );
+    expect(await Effect.runPromise(storage.countPoints())).toBe(1);
     replay.assertExhausted();
   });
 
@@ -188,7 +191,7 @@ describe("collection setup", () => {
           ? { status, body: { status: { error: "refused" } } }
           : undefined,
     });
-    await expect(storage.ensureCollection()).rejects.toThrow(
+    await expect(Effect.runPromise(storage.ensureCollection())).rejects.toThrow(
       `failed (${status}): refused`,
     );
     const last = requests.at(-1)!;
@@ -207,7 +210,7 @@ describe("collection setup", () => {
         return new Promise(() => {});
       },
     });
-    await expect(storage.countPoints()).rejects.toThrow(
+    await expect(Effect.runPromise(storage.countPoints())).rejects.toThrow(
       "Qdrant named-entities request GET /collections/aliases/exists failed: This operation was aborted",
     );
     expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
@@ -215,7 +218,7 @@ describe("collection setup", () => {
 
   test("refuses an unknown memory mode", async () => {
     const { storage, requests } = createStorage({ memoryMode: "tape" });
-    await expect(storage.ensureCollection()).rejects.toThrow(
+    await expect(Effect.runPromise(storage.ensureCollection())).rejects.toThrow(
       'Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "tape"',
     );
     expect(requests).toEqual([]);
@@ -224,17 +227,19 @@ describe("collection setup", () => {
 
 test("stores an alias with its normalized trigrams", async () => {
   const { storage, dataRequests } = createStorage({});
-  await storage.upsertAliases([
-    {
-      id: "a1",
-      namedEntityId: "e1",
-      alias: "Ada",
-      normalizedAlias: "",
-      kind: "person",
-      extractionCertainty: "certain",
-      isPrimary: true,
-    },
-  ]);
+  await Effect.runPromise(
+    storage.upsertAliases([
+      {
+        id: "a1",
+        namedEntityId: "e1",
+        alias: "Ada",
+        normalizedAlias: "",
+        kind: "person",
+        extractionCertainty: "certain",
+        isPrimary: true,
+      },
+    ]),
+  );
   const [{ body }] = dataRequests();
   // "ada" has the four trigrams "  a", " ad", "ada" and "da ".
   expect(body.points[0].vector.trigrams.values).toEqual([0.5, 0.5, 0.5, 0.5]);
@@ -255,12 +260,12 @@ test("stores an alias with its normalized trigrams", async () => {
 
 test("deletes unique ids and skips an empty list", async () => {
   const { storage, requests, dataRequests } = createStorage({});
-  await storage.deleteByAliasIds(["", ""]);
-  await storage.deleteByNamedEntityIds([]);
+  await Effect.runPromise(storage.deleteByAliasIds(["", ""]));
+  await Effect.runPromise(storage.deleteByNamedEntityIds([]));
   expect(requests).toEqual([]);
 
-  await storage.deleteByAliasIds(["a1", "a1", "a2"]);
-  await storage.deleteByNamedEntityIds(["e1", "e1"]);
+  await Effect.runPromise(storage.deleteByAliasIds(["a1", "a1", "a2"]));
+  await Effect.runPromise(storage.deleteByNamedEntityIds(["e1", "e1"]));
   expect(dataRequests().map(({ body }) => body)).toEqual([
     { points: ["a1", "a2"] },
     { filter: { must: [{ key: "named_entity_id", match: { any: ["e1"] } }] } },
@@ -273,13 +278,15 @@ describe("mention matching", () => {
       reply: ({ path }) =>
         path === "/points/query/batch" ? { body: { result: [] } } : undefined,
     });
-    await storage.matchQueryMentions({
-      mentions: [
-        { key: "m1", text: "Ada Lovelace", kind: "person" },
-        { key: "m2", text: "AI", kind: "other" },
-      ],
-      permittedEntityIds: ["e1", "e1", "e2"],
-    });
+    await Effect.runPromise(
+      storage.matchQueryMentions({
+        mentions: [
+          { key: "m1", text: "Ada Lovelace", kind: "person" },
+          { key: "m2", text: "AI", kind: "other" },
+        ],
+        permittedEntityIds: ["e1", "e1", "e2"],
+      }),
+    );
     const [{ body }] = dataRequests();
     const scope = [
       { key: "named_entity_id", match: { any: ["e1", "e2"] } },
@@ -352,11 +359,13 @@ describe("mention matching", () => {
             }
           : undefined,
     });
-    const matches = await storage.matchQueryMentions({
-      mentions: [{ key: "m1", text: "Lovelace" }],
-      permittedEntityIds: ["e1"],
-      maxCandidatesPerMention: 3,
-    });
+    const matches = await Effect.runPromise(
+      storage.matchQueryMentions({
+        mentions: [{ key: "m1", text: "Lovelace" }],
+        permittedEntityIds: ["e1"],
+        maxCandidatesPerMention: 3,
+      }),
+    );
     expect(
       matches.map(({ namedEntityId, matchedAlias, matchMethod }) => [
         namedEntityId,
@@ -389,11 +398,13 @@ describe("mention matching", () => {
           : undefined,
     });
     expect(
-      await storage.matchQueryMentions({
-        mentions: [{ key: "m1", text: "Ada" }],
-        permittedEntityIds: ["a", "b"],
-        maxCandidatesPerMention: 1,
-      }),
+      await Effect.runPromise(
+        storage.matchQueryMentions({
+          mentions: [{ key: "m1", text: "Ada" }],
+          permittedEntityIds: ["a", "b"],
+          maxCandidatesPerMention: 1,
+        }),
+      ),
     ).toMatchObject([{ namedEntityId: "a" }]);
   });
 
@@ -401,13 +412,17 @@ describe("mention matching", () => {
     const { storage, requests } = createStorage({});
     const mentions = [{ key: "m1", text: "Ada" }];
     expect(
-      await storage.matchQueryMentions({ mentions, permittedEntityIds: [""] }),
+      await Effect.runPromise(
+        storage.matchQueryMentions({ mentions, permittedEntityIds: [""] }),
+      ),
     ).toEqual([]);
     expect(
-      await storage.matchQueryMentions({
-        mentions: [{ key: "m1", text: " " }],
-        permittedEntityIds: ["e1"],
-      }),
+      await Effect.runPromise(
+        storage.matchQueryMentions({
+          mentions: [{ key: "m1", text: " " }],
+          permittedEntityIds: ["e1"],
+        }),
+      ),
     ).toEqual([]);
     expect(requests).toEqual([]);
   });
@@ -433,11 +448,13 @@ test("filters by prefix and by close spelling", async () => {
         : undefined,
   });
   expect(
-    await storage.matchFilterQuery({
-      query: "Lovelace",
-      permittedEntityIds: ["e1"],
-      limit: 10,
-    }),
+    await Effect.runPromise(
+      storage.matchFilterQuery({
+        query: "Lovelace",
+        permittedEntityIds: ["e1"],
+        limit: 10,
+      }),
+    ),
   ).toEqual(["prefix", "close"]);
   const [{ body }] = dataRequests();
   expect(body.searches).toMatchObject([
@@ -473,13 +490,17 @@ test("reads payloads, pages and counts", async () => {
         : undefined;
     },
   });
-  const payloads = await storage.retrieveAliasPayloads(["a1", "a2", "a1"]);
+  const payloads = await Effect.runPromise(
+    storage.retrieveAliasPayloads(["a1", "a2", "a1"]),
+  );
   expect([...payloads.keys()]).toEqual(["a1"]);
-  expect(await storage.scrollAliasIds({ offset: "a0", limit: 2 })).toEqual({
+  expect(
+    await Effect.runPromise(storage.scrollAliasIds({ offset: "a0", limit: 2 })),
+  ).toEqual({
     ids: ["a1"],
     nextOffset: "a9",
   });
-  expect(await storage.countPoints()).toBe(3);
+  expect(await Effect.runPromise(storage.countPoints())).toBe(3);
   expect(dataRequests().map(({ body }) => body)).toEqual([
     { ids: ["a1", "a2"], with_payload: true, with_vector: false },
     { limit: 2, with_payload: false, with_vector: false, offset: "a0" },
@@ -494,7 +515,7 @@ test("reports the error text of Qdrant", async () => {
         ? { status: 500, body: { status: { error: "disk full" } } }
         : undefined,
   });
-  await expect(storage.countPoints()).rejects.toThrow(
+  await expect(Effect.runPromise(storage.countPoints())).rejects.toThrow(
     "Qdrant named-entities POST /collections/aliases/points/count failed (500): disk full",
   );
 });

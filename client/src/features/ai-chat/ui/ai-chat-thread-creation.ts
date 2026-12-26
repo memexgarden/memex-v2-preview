@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import {
   createInitialAgentChatState,
@@ -17,7 +18,8 @@ import {
 import type { AIChatViewSourceSnapshot } from "./ai-chat-logic-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { resetComposerInstantExecute } from "./ai-chat-composer-state";
-import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
+import { loadModelsForCurrentRuntimeEffect } from "./ai-chat-provider-models";
+import { startThreadReads } from "./ai-chat-read-scope";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
 import {
@@ -32,7 +34,7 @@ export type AIChatThreadCreationContext = Pick<
   "deps" | "getState" | "getViewSource"
 >;
 
-export async function createNewThreadWithConfirmation(
+export function createNewThreadWithConfirmation(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -54,53 +56,64 @@ export async function createNewThreadWithConfirmation(
     | "setState"
   >,
 ): Promise<void> {
-  if (ctx.getInputs().readOnly) {
-    return;
-  }
-
-  if (isNewThreadDisabled(ctx)) {
-    return;
-  }
-
-  if (
-    shouldConfirmNewThreadCreation(ctx) &&
-    !(await ctx.plugins.confirmation.request({
-      title: "Discard draft",
-      description: "Start a new chat and discard the current draft?",
-      confirmLabel: "Discard",
-    }))
-  ) {
-    return;
-  }
-
-  await createNewThread(ctx);
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      if (ctx.getInputs().readOnly || isNewThreadDisabled(ctx)) return;
+      if (shouldConfirmNewThreadCreation(ctx)) {
+        const confirmed = yield* Effect.tryPromise({
+          try: () =>
+            ctx.plugins.confirmation.request({
+              title: "Discard draft",
+              description: "Start a new chat and discard the current draft?",
+              confirmLabel: "Discard",
+            }),
+          catch: (error) => error,
+        });
+        if (!confirmed) return;
+      }
+      yield* createNewThreadEffect(ctx);
+    }),
+  );
 }
 
-export async function createNewThread(
-  ctx: Pick<
-    AIChatOperationContext,
-    | "aiChatSettings"
-    | "defaultChatModel"
-    | "deps"
-    | "events"
-    | "fields"
-    | "getEditorCacheId"
-    | "getInputs"
-    | "getSignal"
-    | "getState"
-    | "getViewSource"
-    | "hasValidOpenRouterApiKey"
-    | "loadOpenRouterFavoriteModelDetails"
-    | "loadSelectedModelMetadata"
-    | "openRouterApiKey"
-    | "openRouterSelectedModelIds"
-    | "setState"
-  >,
-) {
-  if (ctx.getInputs().readOnly) {
-    return;
-  }
+type NewThreadContext = Pick<
+  AIChatOperationContext,
+  | "aiChatSettings"
+  | "defaultChatModel"
+  | "deps"
+  | "events"
+  | "fields"
+  | "getEditorCacheId"
+  | "getInputs"
+  | "getSignal"
+  | "getState"
+  | "getViewSource"
+  | "hasValidOpenRouterApiKey"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "loadSelectedModelMetadata"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
+  | "setState"
+>;
 
+export function createNewThread(ctx: NewThreadContext): Promise<void> {
+  return runBoundaryEffect(createNewThreadEffect(ctx));
+}
+
+export function createNewThreadEffect(
+  ctx: NewThreadContext,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    if (ctx.getInputs().readOnly) return;
+    yield* Effect.try({
+      try: () => showNewThread(ctx),
+      catch: (error) => error,
+    });
+    yield* loadModelsForCurrentRuntimeEffect(ctx, { cachedOnly: true });
+  });
+}
+
+function showNewThread(ctx: NewThreadContext): void {
   if (isDebugAskAIEnabled(ctx)) {
     ctx.deps.services.logger.debug(
       "[AskAI][ai-chat-logic] createNewThread:start",
@@ -115,6 +128,7 @@ export async function createNewThread(
       },
     );
   }
+  startThreadReads(ctx);
   detachActiveStream(ctx);
   ctx.fields.readOnlyLoadedThreadId = null;
   ctx.fields.messageEditSnapshots.clear();
@@ -191,7 +205,6 @@ export async function createNewThread(
     providerRuntimeConnectionId: undefined,
     providerRuntimeModelId: undefined,
   });
-  await loadModelsForCurrentRuntime(ctx, { cachedOnly: true });
 }
 
 type AIChatThreadDeletionContext = Pick<
@@ -279,20 +292,18 @@ function removeStoredThread(
   threadId: string,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
+    const signal = ctx.getSignal();
     yield* Effect.tryPromise({
       try: () => ctx.deps.bgModules.aiChat.deleteThread(threadId),
       catch: (error) => error,
     });
-    if (ctx.getSignal().aborted) return;
+    if (signal.aborted) return;
     ctx.plugins.threadHistory.removeThread(threadId);
     if (ctx.getState().threadId !== threadId) return;
 
-    yield* Effect.tryPromise({
-      try: () => createNewThread(ctx),
-      catch: (error) => error,
-    }).pipe(
+    yield* createNewThreadEffect(ctx).pipe(
       Effect.catch((error) => {
-        if (ctx.getSignal().aborted) return Effect.void;
+        if (signal.aborted) return Effect.void;
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

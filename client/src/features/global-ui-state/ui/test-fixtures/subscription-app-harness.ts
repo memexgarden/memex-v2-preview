@@ -1,395 +1,136 @@
-import { createClient } from "@supabase/supabase-js";
 import type { RealtimeChannel, RealtimeClient } from "@supabase/realtime-js";
-import { onTestFinished } from "vitest";
-import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
-import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import {
-  LANDING_DEMO_ACCOUNT_EMAIL,
-  LOCAL_LANDING_DEMO_OWNER_USER_ID,
-} from "@app/common/features/demo-mode/types";
-import {
-  SETTINGS_CONFIG,
-  type UserSettings,
-} from "@app/common/features/users/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
-import { setupCoreBackgroundModules } from "@/features/core/live/background-worker/core-modules";
-import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
-import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
-import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
-import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
-import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
-import { setupStorage } from "@/features/core/live/storage";
-import { createDatabaseService } from "@/features/core/live/storage/database-service";
-import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
-import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import { expect, vi } from "vitest";
 import { attachMemexAuthClient } from "@/features/auth/utils/data-client-auth";
 import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";
-import type { MemexAuthSession } from "@/features/auth/types";
-import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
-import { TestContentExtractionService } from "@/features/content-extraction/services/test-service";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory-error-handling-service";
-import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
-import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
-import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
+import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime-service";
+import { accountOf } from "./cloud-call-watch";
 import {
-  createRpcClient,
-  createRpcServer,
-} from "@/features/web-extension-rpc/utils/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
-import { setCurrentPageUrl } from "./content-script-harness";
+  setupSharedContentScriptApp,
+  type setupSharedReadApp,
+} from "./shared-read-app";
 
-const API_URL = "http://127.0.0.1:54321";
+const PAGE_URL = "https://www.slatestarcodexabridged.com/Meditations-On-Moloch";
 
-// Seeded page row from server/database/seed/landing-demo-web-summary.sql.
-export const DEMO_PAGE_ID = "2e662ff2-5b94-5e7c-b3c7-9e7823d2cd49";
-const DEMO_PAGE_URL =
-  "https://www.slatestarcodexabridged.com/Meditations-On-Moloch";
-
-// Captured receipt from youtube-shorts-content-script-logic.test.ts.
-export const CAPTURED_SAVE_RECEIPT = {
-  ok: true,
-  processingRequestId: "4c9aaa32-1964-4c59-b9f5-786fe0e2d987",
-};
-
-const DEMO_SETTINGS = structuredClone(SETTINGS_CONFIG) as UserSettings;
-const DEMO_CREATED_AT = "2026-05-05T04:17:09.962963+00:00";
-
-const DEMO_BOOT_BUNDLE = {
-  userId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
-  profile: {
-    user_id: LOCAL_LANDING_DEMO_OWNER_USER_ID,
-    updated_at: "2026-05-05T04:17:10.055774+00:00",
-    entitlements: {
-      createdAt: 1,
-      updatedAt: 1,
-      status: "active",
-      usageBalancePaygMicros: 100_000_000,
-    },
-    settings: DEMO_SETTINGS,
-    featurebase_jwt_token: "",
-    featurebase_signed_up: false,
-    beta_channel: false,
-    is_admin: false,
-    likely_time_zone: null,
-    likely_time_zone_source: null,
-    signup_ip_address: null,
-    signup_ip_address_source: null,
-    onboarding_path: null,
-  },
-  publicProfile: {
-    user_id: LOCAL_LANDING_DEMO_OWNER_USER_ID,
-    display_name: "Memex Landing Demo",
-    bio: null,
-    memex_handle: "landing-demo",
-    metadata: {},
-  },
-  libraryResources: {
-    views: [],
-    tags: [],
-    tagFolders: [],
-    tagsIncluded: true,
-  },
-};
-
-const EMPTY_TABLES = new Set([
-  "content_entities",
-  "user_content_entities",
-  "content_entities_relationships",
-  "user_tags",
-]);
-
-type ChannelHandle = {
-  topic: string;
-  emitStatus(status: string, error?: Error): void;
-};
-
-let dbSeq = 0;
-
-export const jsonResponse = (body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-
-export const buildDemoSession = (): MemexAuthSession => ({
-  access_token: "test-access-token",
-  refresh_token: "test-refresh-token",
-  expires_in: 3600,
-  token_type: "bearer",
-  expires_at: Math.floor(Date.now() / 1000) + 3600,
-  user: {
-    id: LOCAL_LANDING_DEMO_OWNER_USER_ID,
-    email: LANDING_DEMO_ACCOUNT_EMAIL,
-    is_anonymous: false,
-    created_at: DEMO_CREATED_AT,
-    user_metadata: { name: "Memex Landing Demo" },
-  },
-});
+type StatusListener = (status: string, error?: Error) => void;
 
 /**
- * Wires the real global UI Logic, RPC transport, core Background modules,
- * Storage classes and Realtime Services. Doubles sit only at external
- * Service boundaries (PostgREST HTTP, Realtime SDK, Cloud Functions and Auth).
+ * Gives the database client a Realtime double, because PGlite has no Realtime
+ * server. The Realtime Services stay real.
  */
-export async function setupSubscriptionApp<
-  Mode extends "options" | "content-script",
->(options: {
-  mode: Mode;
-  onWaitStatus?: (count: number) => Promise<Response> | Response;
-  onAutoTaggingRules?: () => Promise<Response> | Response;
-  onContentEntities?: () => void;
-  getSessionOverride?: () => Promise<MemexAuthSession | null>;
-}) {
-  const bgTransport = new DirectRpcTransport();
-  const uiTransport = new DirectRpcTransport();
-  let waitStatusCount = 0;
-
-  const postgrestFetch: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    const path = new URL(request.url).pathname.replace(/^\/rest\/v1\//, "");
-    if (path === "rpc/memex_get_current_user_boot_bundle") {
-      return jsonResponse(DEMO_BOOT_BUNDLE);
-    }
-    if (path === "rpc/memex_get_current_user_settings") {
-      return jsonResponse(DEMO_SETTINGS);
-    }
-    if (path === "rpc/list_library_resources") {
-      return jsonResponse({ views: [], tags: [], tagFolders: [] });
-    }
-    if (path === "rpc/get_personal_page_status") return jsonResponse([]);
-    if (path === "rpc/get_content_processing_wait_status") {
-      waitStatusCount += 1;
-      return options.onWaitStatus
-        ? options.onWaitStatus(waitStatusCount)
-        : jsonResponse(null);
-    }
-    if (path === "rpc/get_content_entities") {
-      options.onContentEntities?.();
-      return jsonResponse([]);
-    }
-    if (path === "user_auto_tagging_rules") {
-      return options.onAutoTaggingRules
-        ? options.onAutoTaggingRules()
-        : jsonResponse([]);
-    }
-    if (path === "content_processing_requests") return jsonResponse(null);
-    if (EMPTY_TABLES.has(path)) return jsonResponse([]);
-    if (path === "user_profiles") {
-      return jsonResponse([DEMO_BOOT_BUNDLE.profile]);
-    }
-    if (path === "user_public_profiles") {
-      return jsonResponse([DEMO_BOOT_BUNDLE.publicProfile]);
-    }
-    throw new Error(`Unexpected PostgREST request: ${request.method} ${path}`);
-  };
-
-  const db = createClient<CommonDatabase>(API_URL, "local-anon-key", {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      storageKey: `global-ui-subscriptions-${++dbSeq}`,
-    },
-    global: { fetch: postgrestFetch },
-  });
-
-  const activeChannels = new Set<RealtimeChannel>();
-  const removedChannels: RealtimeChannel[] = [];
-  const channelHandles: ChannelHandle[] = [];
+export function connectRealtime({
+  db,
+  first,
+  services,
+}: Pick<
+  Awaited<ReturnType<typeof setupSharedReadApp>>,
+  "db" | "first" | "services"
+>) {
+  const channels: {
+    topic: string;
+    isOpen: boolean;
+    emitStatus: StatusListener;
+  }[] = [];
+  const opened = new Map<RealtimeChannel, (typeof channels)[number]>();
   const realtime: Pick<RealtimeClient, "setAuth" | "channel"> = {
     setAuth: async () => {},
-    channel(topic: string) {
-      let statusListener: ((status: string, error?: Error) => void) | undefined;
+    channel(topic) {
+      const handle = { topic, isOpen: true, emitStatus: (() => {}) as never };
       const channel = {
-        on(
-          _type: string,
-          _event: object,
-          _listener: (message: unknown) => void,
-        ) {
-          return channel;
-        },
-        subscribe(listener: (status: string, error?: Error) => void) {
-          statusListener = listener;
+        on: () => channel,
+        subscribe(listener: StatusListener) {
+          Object.assign(handle, { emitStatus: listener });
           if (topic.startsWith("user-content-changes:")) listener("SUBSCRIBED");
           return channel;
         },
-      } as RealtimeChannel;
-      activeChannels.add(channel);
-      channelHandles.push({
-        topic,
-        emitStatus: (status, error) => statusListener?.(status, error),
-      });
+      } as unknown as RealtimeChannel;
+      opened.set(channel, handle);
+      channels.push(handle);
       return channel;
     },
   };
   Object.assign(db, {
-    loadRealtime: async () => realtime as RealtimeClient,
+    loadRealtime: async () => realtime,
     removeChannel: async (channel: RealtimeChannel) => {
-      activeChannels.delete(channel);
-      removedChannels.push(channel);
+      opened.get(channel)!.isOpen = false;
       return "ok" as const;
     },
   });
-
-  const demoSession = buildDemoSession();
-  let customGetSession: typeof options.getSessionOverride;
-  const unsupported = async (): Promise<never> => {
-    throw new Error("Unexpected auth client operation");
-  };
-  const authClient: MemexAuthClientServiceInterface = {
-    startBrowserSignIn: unsupported,
-    getSession: () =>
-      customGetSession ? customGetSession() : Promise.resolve(demoSession),
-    subscribe: () => () => {},
-    refreshSession: async () => demoSession,
-    getUser: async () => demoSession.user,
-    restoreSession: unsupported,
-    signIn: unsupported,
-    exchangeCodeForSession: unsupported,
-    updateUser: unsupported,
-    signOut: async () => {},
-    handleRejectedSession: async () => {},
-  };
-  attachMemexAuthClient(db, authClient);
-
-  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: API_URL });
-  Object.assign(webExtAPIs.runtime, {
-    id: webExtAPIs.runtime.id || "memex-test-extension",
-  });
-  const rpc = {
-    contentScriptRpcClient:
-      createRpcClient<ContentScriptRemoteInterface>(bgTransport),
-    optionsScriptRpcClient:
-      createRpcClient<OptionsScriptRemoteInterface>(bgTransport),
-  };
-  const bgServices = setupBackgroundTestServices({
-    webExtAPIs,
+  attachMemexAuthClient(db, {
+    getSession: async () => first,
+  } as unknown as MemexAuthClientServiceInterface);
+  services.contentProcessingRealtime = new ContentProcessingRealtimeService({
     db,
-    getPublishableKey: () => "local-anon-key",
-    getApiUrl: () => API_URL,
-    getFunctionsUrl: () => API_URL,
-    ...rpc,
+    getServices: () => services,
+  } as never);
+  return {
+    channels,
+    openChannels: () => channels.filter(({ isOpen }) => isOpen),
+  };
+}
+
+/**
+ * A content script with the real background, Realtime Services and database.
+ * The save function is a double that stores the processing request of the page.
+ */
+export async function setupSubscriptionApp(options?: { fetchFails?: boolean }) {
+  const app = await setupSharedContentScriptApp({
+    url: PAGE_URL,
+    initialize: false,
+  });
+  const { cloud, contentExtraction, db, paths, services, sql } = app;
+  contentExtraction.setPageContent({
+    cleanedHtml: "<html><body><p>Meditations On Moloch</p></body></html>",
+    innerText: "Meditations On Moloch",
   });
 
-  if (!(bgServices.cloudFunctions instanceof TestCloudFunctionsService)) {
-    throw new Error("Expected TestCloudFunctionsService");
-  }
-  bgServices.cloudFunctions.setMockResponse(
+  const { channels, openChannels } = connectRealtime(app);
+
+  cloud.setMockResponse(
     "save-content-entity",
-    async () => CAPTURED_SAVE_RECEIPT,
+    async (input: object, call?: { accessToken?: string }) => {
+      const session = await services.auth.getCurrentSession();
+      const { rows } = await sql.query<{ id: string }>(
+        "insert into public.content_processing_requests(user_id,content_type,original_payload) values ($1,'web',$2) returning id",
+        [
+          accountOf(call?.accessToken ?? session?.accessToken),
+          JSON.stringify(input),
+        ],
+      );
+      const [{ id }] = rows;
+      if (options?.fetchFails)
+        await sql.query(
+          "update public.content_processing_requests set overall_status='failed', fetch_status='failed', auto_tagging_status='failed', last_error_stage='fetch', last_error_message='Fetch failed' where id=$1",
+          [id],
+        );
+      return { ok: true, processingRequestId: id };
+    },
   );
-  bgServices.cloudFunctions.setMockResponse("get-current-user-settings", {
-    settings: DEMO_SETTINGS,
-  });
-
-  const bgErrorService =
-    bgServices.errorHandling instanceof InMemoryErrorHandlingService
-      ? bgServices.errorHandling
-      : null;
-
-  const coreModules = setupCoreBackgroundModules({
-    webExtAPIs,
-    services: bgServices,
-    storage: setupStorage({ database: createDatabaseService(db) }),
-    disableExtensionAuthSync: true,
-    ...rpc,
-  });
-  await coreModules.errorHandling.initialize();
-  await coreModules.auth.initialize();
-  await coreModules.pageInteractions.initialize();
-  customGetSession = options.getSessionOverride;
-
-  const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
-  coreModules.errorHandling.events.listen((event) => {
-    capturedErrors.push(event);
-  });
-
-  const disposeRpcServer = createRpcServer(bgTransport, coreModules);
-  const bgModules =
-    createRpcClient<BackgroundModuleRemoteInterfaces>(bgTransport);
-
-  const uiServices = {
-    ...setupContentScriptTestServices({
-      webExtAPIs,
-      window,
-      document,
-      runtimeConfig: createAppRuntimeConfig(),
-      bgModules,
-    }),
-    webExtension: new WebExtensionService({ runtime: webExtAPIs.runtime }),
-    logger: new MemoryLoggerService(),
-  };
-
-  if (options.mode === "content-script") {
-    setCurrentPageUrl(DEMO_PAGE_URL);
-    if (uiServices.contentExtraction instanceof TestContentExtractionService) {
-      uiServices.contentExtraction.setPageContent({
-        cleanedHtml: "<html><body><p>Meditations On Moloch</p></body></html>",
-        innerText: "Meditations On Moloch",
-      });
-    }
-  }
-
-  const commonDeps = {
-    services: uiServices,
-    bgModules,
-    rpcTransport: uiTransport,
-    createPluginFactories: createGlobalUIPluginFactories,
-  };
-  const globalLogic = (
-    options.mode === "options"
-      ? new OptionsScriptGlobalUILogic({
-          ...commonDeps,
-          initialInputs: {
-            closeTab: () => {},
-            disableSystemThemeDetection: true,
-            skipStoredThemePreferenceRead: true,
-          },
-        })
-      : new ContentScriptGlobalUILogic({
-          ...commonDeps,
-          initialInputs: {
-            unmountContentScript: () => {},
-            disableSystemThemeDetection: true,
-            skipStoredThemePreferenceRead: true,
-          },
-        })
-  ) as Mode extends "options"
-    ? OptionsScriptGlobalUILogic
-    : ContentScriptGlobalUILogic;
-
-  const events: ExtUIEvent[] = [];
-  globalLogic.events.listen((event) => {
-    events.push(event);
-  });
-
-  onTestFinished(async () => {
-    await globalLogic.cleanup();
-    await coreModules.pageInteractions.cleanup();
-    await coreModules.auth.cleanup();
-    await coreModules.errorHandling.cleanup();
-    disposeRpcServer();
-    bgTransport.destroy();
-    uiTransport.destroy();
-    setCurrentPageUrl(null);
-  });
-
-  await globalLogic.initialize();
 
   return {
-    globalLogic,
-    coreModules,
-    capturedErrors,
-    bgErrors: bgErrorService?.errors ?? [],
-    events,
-    activeChannels,
-    removedChannels,
-    channelHandles,
-    getWaitStatusCount: () => waitStatusCount,
-    setGetSession: (fn: typeof customGetSession) => {
-      customGetSession = fn;
+    ...app,
+    channels,
+    openChannels,
+    requestsTo: (path: string) => paths.filter((name) => name === path).length,
+    processingChannel: async () => {
+      const find = () =>
+        channels.find(({ topic }) =>
+          topic.startsWith("content-processing-request:"),
+        );
+      await expect.poll(find).toBeDefined();
+      return find()!;
+    },
+    /** Fails each later request to these paths. Returns the failed paths. */
+    breakConnection: (broken: string[]) => {
+      const failed: string[] = [];
+      const { fetch } = db["rest"];
+      if (!fetch) throw new Error("Expected the fetch of the database client");
+      vi.spyOn(db["rest"], "fetch").mockImplementation((input, init) => {
+        const path = new URL(String(input)).pathname.split("/").at(-1)!;
+        if (!broken.includes(path)) return fetch(input, init);
+        failed.push(path);
+        return Promise.reject(new Error("The connection failed"));
+      });
+      return failed;
     },
   };
 }

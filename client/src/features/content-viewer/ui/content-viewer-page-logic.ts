@@ -1,7 +1,4 @@
-import {
-  goBackFromViewerHeader,
-  openOriginalSourceUrl,
-} from "./viewer-back-navigation";
+import { goBackFromViewerHeader } from "./viewer-back-navigation";
 import { createViewerInitialState } from "./viewer-initial-state";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -22,6 +19,7 @@ import {
   type SharedReaderInviteClaim,
 } from "./shared-reader-invite-claim";
 import { autoSaveViewerDocument } from "./viewer-auto-save";
+import { compareViewerInputs } from "./viewer-input-changes";
 import { applyViewerEntityUpdate } from "./viewer-resolution-updates";
 import { loadViewerDocumentEffect } from "./viewer-document-load";
 import {
@@ -67,6 +65,8 @@ export class ContentViewerPageLogic extends Logic<
   viewerAuthSessionPromiseRef = createRef<Promise<{
     id: string;
   } | null> | null>(null);
+  /** Undefined when the user was still loading. */
+  private documentUserId: string | undefined;
   sharedReaderInviteClaimPromiseRef = createRef<SharedReaderInviteClaim | null>(
     null,
   );
@@ -136,14 +136,8 @@ export class ContentViewerPageLogic extends Logic<
       this.rememberLoadedDocument(null);
       this.viewerAutoSaveRequestKeysRef.current.clear();
     }
-    const documentChanged =
-      ownerChanged ||
-      previous.contentId !== next.contentId ||
-      previous.url !== next.url;
-    const notesSourceChanged =
-      previous.viewerPublicToken !== next.viewerPublicToken ||
-      previous.viewerPublicNoteId !== next.viewerPublicNoteId ||
-      previous.viewerSharedResourceId !== next.viewerSharedResourceId;
+    const { documentChanged, notesSourceChanged, routeChanged } =
+      compareViewerInputs({ previous, next, ownerChanged });
     if (notesSourceChanged) {
       this.rememberLoadedDocument(null);
     }
@@ -156,13 +150,12 @@ export class ContentViewerPageLogic extends Logic<
     if (documentChanged || previous.selectorId !== next.selectorId) {
       this.resetSelectorNavigation();
     }
+    // A running load reads the changed route values when it ends.
     if (
       documentChanged ||
       previous.demoId !== next.demoId ||
-      previous.searchParams !== next.searchParams ||
-      previous.setSearchParams !== next.setSearchParams ||
-      previous.onSavedContentEntityId !== next.onSavedContentEntityId ||
-      notesSourceChanged
+      notesSourceChanged ||
+      (routeChanged && this.state.loadState !== "running")
     ) {
       this.syncDocumentLoad();
     }
@@ -262,6 +255,11 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     this.rememberLoadedDocument(null);
+    const userId = this.currentInputs.context.globalLogic.state.user?.id;
+    if (userId !== this.documentUserId) {
+      this.rememberViewerAuthSession(null);
+    }
+    this.documentUserId = userId;
     void this.loadViewerDocument(this.documentLoadRequest.start());
   }
 
@@ -276,6 +274,7 @@ export class ContentViewerPageLogic extends Logic<
           this.rememberLoadedDocument(document),
         setResolution: this.setResolution,
       },
+      documentUserId: this.documentUserId,
       inputs: this.currentInputs,
       requestKeys: this.viewerAutoSaveRequestKeysRef.current,
       resolution: this.state.resolution,
@@ -376,6 +375,7 @@ export class ContentViewerPageLogic extends Logic<
           {
             viewer: this,
             inputs: this.currentInputs,
+            getLatestInputs: () => this.currentInputs,
             selectedLocalFile: this.state.selectedLocalFile,
             startSharedReaderInviteClaim: (token) =>
               this.startSharedReaderInviteClaim(token),
@@ -425,10 +425,6 @@ export class ContentViewerPageLogic extends Logic<
       notesContentEntityId: contentEntityId,
       sourceContext,
     });
-  }
-
-  openOriginalSourceUrl(sourceUrl: string): void {
-    openOriginalSourceUrl(sourceUrl);
   }
 
   goBackFromHeader(isTwitterDocument: boolean, isMobilePhone: boolean): void {

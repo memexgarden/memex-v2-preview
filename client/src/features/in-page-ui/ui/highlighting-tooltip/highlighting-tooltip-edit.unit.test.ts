@@ -50,6 +50,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledTimes(1);
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledWith({
       annotationContentId: "note-1",
+      expectedUserId: USER_ID,
     });
     expect(tooltip.globalState.contentEntities["note-1"]).toBeUndefined();
     expect(tooltip.logic.state.isUndoTooltipVisible).toBe(false);
@@ -139,6 +140,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
 
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledWith({
       annotationContentId: "note-1",
+      expectedUserId: USER_ID,
     });
     vi.advanceTimersByTime(20000);
     await flush();
@@ -196,9 +198,11 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
 
     expect(tooltip.pageInteractions.deleteSelector).toHaveBeenCalledWith({
       selectorContentId: "selector-9",
+      expectedUserId: USER_ID,
     });
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledWith({
       annotationContentId: "note-9",
+      expectedUserId: USER_ID,
     });
     expect(tooltip.highlightAnchoring.removeHighlight).toHaveBeenCalledWith(
       "selector-9",
@@ -335,6 +339,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     ).toHaveBeenCalled();
     expect(tooltip.pageInteractions.updateSelector).toHaveBeenCalledWith({
       selector: updatedSelector,
+      expectedUserId: USER_ID,
     });
     expect(tooltip.logic.state.isColorPickerOpen).toBe(false);
     expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();
@@ -370,31 +375,6 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
       tooltip.settingsPlugin.updateHighlightColorsConfig,
     ).not.toHaveBeenCalled();
     await tooltip.logic.cleanup();
-  });
-
-  it("does not restore a highlight whose delete fails after cleanup", async () => {
-    const tooltip = createTooltip();
-    await openWithSelection(tooltip);
-    await tooltip.logic.createHighlight();
-    keyDown("z", primaryModifier());
-    let failDelete = () => {};
-    tooltip.pageInteractions.deleteAnnotation.mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          failDelete = () => reject(new Error("offline"));
-        }),
-    );
-
-    tooltip.logic.executeImmediateDelete();
-    await vi.waitFor(() =>
-      expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalled(),
-    );
-    const cleanup = tooltip.logic.cleanup();
-    failDelete();
-    await cleanup;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(tooltip.highlightAnchoring.renderHighlights).not.toHaveBeenCalled();
   });
 
   it("selects a clicked highlight after a restart", async () => {

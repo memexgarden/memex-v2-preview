@@ -2,7 +2,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
 import { createAdminRequestGuard } from "./admin-request-guard";
 import type { SelfHostedServerConfig } from "./config";
-import { RequestBodyError, readJsonBody, writeJson } from "./http";
+import {
+  RequestBodyError,
+  readJsonBody,
+  runUntilDisconnect,
+  writeJson,
+} from "./http";
 import {
   InstanceAuthRequestError,
   type InstanceAuthAdminService,
@@ -50,12 +55,6 @@ export function createSetupRuntime(params: {
   const guard = createAdminRequestGuard(params.config);
   const setup = createInstanceSetupRuntime(params);
 
-  const readBody = (request: IncomingMessage, maxBytes: number) =>
-    Effect.tryPromise({
-      try: () => readJsonBody(request, maxBytes),
-      catch: (error) => error,
-    });
-
   const route = (
     request: IncomingMessage,
     url: URL,
@@ -67,14 +66,16 @@ export function createSetupRuntime(params: {
         case "POST /api/setup/admin":
           return {
             status: 201,
-            body: yield* setup.claimAdmin(yield* readBody(request, 16 * 1024)),
+            body: yield* setup.claimAdmin(
+              yield* readJsonBody(request, 16 * 1024),
+            ),
           };
         case "POST /api/setup/provider-verification":
           yield* guard.authenticate(request);
           return {
             status: 200,
             body: yield* params.providerVerification.start(
-              yield* readBody(request, 16 * 1024),
+              yield* readJsonBody(request, 16 * 1024),
             ),
           };
         case "GET /api/setup/provider-verification":
@@ -91,7 +92,7 @@ export function createSetupRuntime(params: {
             status: 202,
             body: yield* setup.applyFeatures(
               admin.email,
-              yield* readBody(request, 64 * 1024),
+              yield* readJsonBody(request, 64 * 1024),
             ),
           };
         }
@@ -107,17 +108,12 @@ export function createSetupRuntime(params: {
       url: URL;
     }): Promise<boolean> {
       if (!input.url.pathname.startsWith(SETUP_PREFIX)) return false;
-      const disconnected = new AbortController();
-      const onResponseClose = () => {
-        if (!input.response.writableFinished) disconnected.abort();
-      };
-      input.response.once("close", onResponseClose);
       try {
         guard.assertOrigin(input.request);
         const work = route(input.request, input.url);
         // An accepted setup step finishes even if the browser leaves.
         const answer = await (input.request.method === "GET"
-          ? runBoundaryEffect(work, { signal: disconnected.signal })
+          ? runUntilDisconnect(input.response, work)
           : runBoundaryEffect(Effect.uninterruptible(work)));
         writeJson(
           input.response,
@@ -171,8 +167,6 @@ export function createSetupRuntime(params: {
           message: failure.message,
         });
         return true;
-      } finally {
-        input.response.off("close", onResponseClose);
       }
     },
   };

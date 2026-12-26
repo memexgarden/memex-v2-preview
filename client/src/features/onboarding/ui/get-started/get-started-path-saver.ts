@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
+import { tryStep } from "./get-started-helpers";
 import type { OnboardingTaskQueue } from "./get-started-task-queue";
 import type { GetStartedPageLogicDependencies } from "./get-started-types";
 import type { CurrentUser } from "./get-started-view";
@@ -19,12 +21,14 @@ export class OnboardingPathSaver {
     return this.deps.getContext().globalState.user ?? null;
   }
 
+  /** Does nothing when `userId` is not the current account: the result belongs to the previous one. */
   updateLocalUser(params: {
+    userId: string;
     onboardingPath: OnboardingPathDoc;
     entitlements?: CurrentUser["entitlements"];
   }): void {
     const currentUser = this.currentUser;
-    if (!currentUser) return;
+    if (currentUser?.id !== params.userId) return;
     this.deps.getContext().globalLogic.setCurrentUser({
       ...currentUser,
       onboardingPath: params.onboardingPath,
@@ -39,32 +43,42 @@ export class OnboardingPathSaver {
     if (expectedUserId == null) {
       throw new Error("Sign in to save onboarding.");
     }
-    return this.deps.tasks.run("persistPath", async () => {
-      const savedPath = await this.deps
+    return this.deps.tasks.run("persistPath", () =>
+      this.storePath(nextPath, expectedUserId).pipe(
+        Effect.tap((onboardingPath) =>
+          Effect.sync(() =>
+            this.updateLocalUser({ userId: expectedUserId, onboardingPath }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  private storePath(
+    path: OnboardingPathDoc,
+    expectedUserId: string,
+  ): Effect.Effect<OnboardingPathDoc, unknown> {
+    return tryStep(() =>
+      this.deps
         .getContext()
-        .bgModules.onboarding.saveCurrentOnboardingPath(nextPath, {
+        .bgModules.onboarding.saveCurrentOnboardingPath(path, {
           expectedUserId,
-        });
-      if (this.currentUser?.id === expectedUserId) {
-        this.updateLocalUser({ onboardingPath: savedPath });
-      }
-      return savedPath;
-    });
+        }),
+    );
   }
 
   saveDraftInBackground(nextPath: OnboardingPathDoc): void {
     const expectedUserId = this.currentUser?.id;
     if (expectedUserId == null) return;
-    this.updateLocalUser({ onboardingPath: nextPath });
+    this.updateLocalUser({
+      userId: expectedUserId,
+      onboardingPath: nextPath,
+    });
     this.pendingDraftSave = this.pendingDraftSave
       .catch(() => undefined)
       .then(() =>
         this.deps.tasks.run("questionnaireDraft", () =>
-          this.deps
-            .getContext()
-            .bgModules.onboarding.saveCurrentOnboardingPath(nextPath, {
-              expectedUserId,
-            }),
+          this.storePath(nextPath, expectedUserId),
         ),
       )
       .then(() => undefined)

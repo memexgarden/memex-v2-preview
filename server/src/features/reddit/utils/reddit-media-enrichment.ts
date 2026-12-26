@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ImageMediaEntry,
   RedditContentEntity,
@@ -8,6 +9,7 @@ import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils
 import { transcriptRefHasSegments } from "@app/common/features/content-bodies/types";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import type { RedditContentEnrichmentCollaborators } from "./content-enrichment";
 
 function normalizeTranscriptLanguage(language?: string): string {
@@ -146,326 +148,307 @@ export function hasMissingRedditVideoTranscripts(
   );
 }
 
-export async function analyzeRedditMedia(params: {
+type RedditMedia = NonNullable<RedditContentEntity["media"]>;
+
+type RedditMediaResult = {
+  media: RedditMedia;
+  updated: boolean;
+  errors: string[];
+};
+
+type RedditMediaParams = {
   deps: FunctionHandlerDeps;
   contentEnrichment: RedditContentEnrichmentCollaborators;
   entityId: string;
-  media: NonNullable<RedditContentEntity["media"]>;
+  media: RedditMedia;
   billingUserId?: string | null;
-}): Promise<{
-  media: NonNullable<RedditContentEntity["media"]>;
-  updated: boolean;
-  errors: string[];
-}> {
-  let updated = false;
-  const errors: string[] = [];
+};
 
-  const nextMedia = await Promise.all(
-    params.media.map(async (item, index) => {
-      if (item.type === "image") {
-        if (!item.original_url?.trim()) {
-          return item;
-        }
-
-        const nextItem: ImageMediaEntry = item;
-
-        if (nextItem.description?.trim().length) {
-          return nextItem;
-        }
-
-        try {
-          const sourceUrl = nextItem.original_url;
-          if (!sourceUrl) {
-            return nextItem;
-          }
-          const description =
-            await params.deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
-              {
-                sourceUrl,
-              },
-            );
-          if (!description) {
-            return nextItem;
-          }
-
-          updated = true;
-          return {
-            ...nextItem,
-            description,
-          };
-        } catch (error) {
-          const imageLabel =
-            nextItem.asset_id ?? nextItem.original_url ?? String(index);
-          errors.push(
-            `Failed to enrich Reddit image asset ${imageLabel}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-          params.deps.services.logger.error(
-            "Failed to enrich Reddit image asset",
-            { error },
-          );
-          params.contentEnrichment.reportAsyncEnrichmentIssue({
-            backendSentry: params.deps.services.backendSentry,
-            error,
-            contentType: "reddit",
-            stage: "analyze-image",
-            entityId: params.entityId,
-            userId: params.billingUserId ?? params.deps.userId,
-            extras: {
-              assetId: nextItem.asset_id,
-            },
-          });
-          return nextItem;
-        }
+export function analyzeRedditMedia(
+  params: RedditMediaParams,
+): Effect.Effect<RedditMediaResult> {
+  const { deps, contentEnrichment } = params;
+  return Effect.gen(function* () {
+    let updated = false;
+    const errors: string[] = [];
+    const describe = (
+      image: ImageMediaEntry,
+      index: number,
+    ): Effect.Effect<string | undefined> => {
+      const sourceUrl = image.original_url;
+      if (!sourceUrl?.trim() || image.description?.trim().length) {
+        return Effect.succeed(undefined);
       }
-
-      let nextItem: VideoMediaEntry = item;
-
-      if (nextItem.thumbnail?.original_url?.trim()) {
-        const thumbnail = nextItem.thumbnail;
-
-        if (!thumbnail.description?.trim().length) {
-          try {
-            const thumbnailSourceUrl = thumbnail.original_url;
-            if (!thumbnailSourceUrl) {
-              return nextItem;
-            }
-            const description =
-              await params.deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
-                {
-                  sourceUrl: thumbnailSourceUrl,
-                },
-              );
-
-            if (description) {
-              nextItem = {
-                ...nextItem,
-                thumbnail: {
-                  ...(nextItem.thumbnail ?? thumbnail),
-                  type: "image",
-                  description,
-                },
-              };
-              updated = true;
-            }
-          } catch (error) {
-            const thumbnailLabel =
-              thumbnail.asset_id ?? thumbnail.original_url ?? String(index);
+      return attempt(async (signal) =>
+        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+          { sourceUrl },
+          { signal },
+        ),
+      ).pipe(
+        Effect.map((description) => {
+          if (description) updated = true;
+          return description || undefined;
+        }),
+        // One image that fails does not lose the paid result of another.
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            const label = image.asset_id ?? sourceUrl ?? String(index);
             errors.push(
-              `Failed to enrich Reddit image asset ${thumbnailLabel}: ${
+              `Failed to enrich Reddit image asset ${label}: ${
                 error instanceof Error ? error.message : String(error)
               }`,
             );
-            params.deps.services.logger.error(
-              "Failed to enrich Reddit image asset",
-              { error },
-            );
-            params.contentEnrichment.reportAsyncEnrichmentIssue({
-              backendSentry: params.deps.services.backendSentry,
+            deps.services.logger.error("Failed to enrich Reddit image asset", {
+              error,
+            });
+            contentEnrichment.reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
               error,
               contentType: "reddit",
               stage: "analyze-image",
               entityId: params.entityId,
-              userId: params.billingUserId ?? params.deps.userId,
-              extras: {
-                assetId: thumbnail.asset_id,
-              },
+              userId: params.billingUserId ?? deps.userId,
+              extras: { assetId: image.asset_id },
             });
-          }
+            return undefined;
+          }),
+        ),
+      );
+    };
+
+    const media = yield* Effect.forEach(
+      params.media,
+      (item, index): Effect.Effect<RedditMedia[number]> => {
+        if (item.type === "image") {
+          return Effect.map(describe(item, index), (description) =>
+            description ? { ...item, description } : item,
+          );
         }
-      }
-
-      return nextItem;
-    }),
-  );
-
-  return {
-    media: nextMedia,
-    updated,
-    errors,
-  };
+        const { thumbnail } = item;
+        if (!thumbnail) return Effect.succeed(item);
+        return Effect.map(describe(thumbnail, index), (description) =>
+          description
+            ? {
+                ...item,
+                thumbnail: {
+                  ...thumbnail,
+                  type: "image" as const,
+                  description,
+                },
+              }
+            : item,
+        );
+      },
+      { concurrency: "unbounded" },
+    );
+    return { media, updated, errors };
+  });
 }
 
-export async function enrichRedditTranscripts(params: {
-  deps: FunctionHandlerDeps;
-  contentEnrichment: RedditContentEnrichmentCollaborators;
-  entityId: string;
-  media: NonNullable<RedditContentEntity["media"]>;
-  metadata: Partial<RedditContentEntity>;
-  billingUserId?: string | null;
-  processingRequestId?: string;
-}): Promise<{
-  media: NonNullable<RedditContentEntity["media"]>;
-  updated: boolean;
-  errors: string[];
-}> {
-  let updated = false;
-  const errors: string[] = [];
+export function enrichRedditTranscripts(
+  params: RedditMediaParams & {
+    metadata: Partial<RedditContentEntity>;
+    processingRequestId?: string;
+  },
+): Effect.Effect<RedditMediaResult> {
+  const { deps } = params;
+  return Effect.gen(function* () {
+    let updated = false;
+    const errors: string[] = [];
 
-  const media = await Promise.all(
-    params.media.map(async (item, index) => {
+    const enrichItem = (
+      item: RedditMedia[number],
+      index: number,
+    ): Effect.Effect<RedditMedia[number]> => {
+      const originalUrl = item.original_url;
       if (
         item.type !== "video" ||
-        !item.original_url?.trim() ||
+        !originalUrl?.trim() ||
         hasTranscript(item)
       ) {
-        return item;
+        return Effect.succeed(item);
       }
 
-      let nextItem: VideoMediaEntry = item;
-
-      try {
+      return Effect.gen(function* () {
         const audioFileUrl =
-          nextItem.audio_url?.trim() ||
-          nextItem.audio_file?.original_url?.trim() ||
-          (await params.deps.services.reddit.resolveVideoAudioFileUrl(
-            nextItem.original_url,
-          ));
-
-        if (
+          item.audio_url?.trim() ||
+          item.audio_file?.original_url?.trim() ||
+          (yield* deps.services.reddit.resolveVideoAudioFileUrl(originalUrl));
+        const hasNewAudio =
           audioFileUrl &&
-          (audioFileUrl !== nextItem.audio_url ||
-            audioFileUrl !== nextItem.audio_file?.original_url)
-        ) {
-          nextItem = {
-            ...nextItem,
-            audio_url: audioFileUrl,
-            audio_file: {
-              ...nextItem.audio_file,
-              original_url: audioFileUrl,
-            },
-          };
-          updated = true;
-        }
+          (audioFileUrl !== item.audio_url ||
+            audioFileUrl !== item.audio_file?.original_url);
+        if (hasNewAudio) updated = true;
+        const video: VideoMediaEntry = hasNewAudio
+          ? {
+              ...item,
+              audio_url: audioFileUrl,
+              audio_file: { ...item.audio_file, original_url: audioFileUrl },
+            }
+          : item;
 
-        const transcriptionSourceUrl =
-          getRedditTranscriptSourceUrl(nextItem) ?? nextItem.original_url;
-        if (!transcriptionSourceUrl) {
-          return nextItem;
-        }
-
-        // Progress media keys follow the order of video entries in stored `media`.
-        const mediaKey = String(
-          params.media.slice(0, index).filter((entry) => entry.type === "video")
-            .length,
+        return yield* transcribeRedditVideo({
+          ...params,
+          video,
+          originalUrl,
+          index,
+        }).pipe(
+          Effect.map((result) => {
+            if ("error" in result) {
+              errors.push(result.error);
+              return video;
+            }
+            updated = true;
+            return { ...video, transcript: result.transcript };
+          }),
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              reportFailure(video, index, error);
+              return video;
+            }),
+          ),
         );
-        const transcriptionResult =
-          await params.contentEnrichment.transcribeMediaUrlCandidatesWithBilling(
-            {
-              deps: params.deps,
-              transcriptionWorkflow: params.deps.mediaEnrichmentWorkflow,
-              urls: [transcriptionSourceUrl, nextItem.original_url],
-              speakerId: true,
-              mediaDurationMs:
-                typeof nextItem.duration === "number"
-                  ? nextItem.duration * 1000
-                  : undefined,
-              billing: params.billingUserId
-                ? {
-                    userId: params.billingUserId,
-                    action: "reddit_initial_transcription",
-                    details: {
-                      contentEntityId: params.entityId,
-                      videoUrl: nextItem.original_url,
-                      audioFileUrl:
-                        nextItem.audio_url ?? nextItem.audio_file?.original_url,
-                    },
-                  }
-                : undefined,
-              ...(params.processingRequestId
-                ? {
-                    transcriptionProgress: {
-                      processingRequestId: params.processingRequestId,
-                      mediaKey,
-                    },
-                  }
-                : {}),
-              mapResult: (transcription) =>
-                normalizeLocalizedTranscriptMap(mapTranscript(transcription), {
-                  defaultLanguage: "en",
-                }),
-            },
-          );
-        const transcript =
-          transcriptionResult?.status === "success"
-            ? transcriptionResult.mappedResult
-            : {};
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            reportFailure(item, index, error);
+            return item;
+          }),
+        ),
+      );
+    };
 
-        if (Object.keys(transcript).length > 0) {
-          const speakerIds =
-            await params.contentEnrichment.identifyTranscriptSpeakerIds({
-              deps: params.deps,
-              context: {
-                contentType: "reddit",
-                title: params.metadata.title,
-                text: params.metadata.text,
-                authorName: params.metadata.author_name,
-                authorHandle: params.metadata.author_handle,
+    const reportFailure = (
+      video: VideoMediaEntry,
+      index: number,
+      error: unknown,
+    ) => {
+      errors.push(
+        `Failed to transcribe Reddit video ${video.asset_id ?? video.original_url ?? index}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      deps.services.logger.error("Failed to transcribe Reddit video", {
+        error,
+      });
+      params.contentEnrichment.reportAsyncEnrichmentIssue({
+        backendSentry: deps.services.backendSentry,
+        error,
+        contentType: "reddit",
+        stage: "transcribe-video",
+        entityId: params.entityId,
+        userId: params.billingUserId ?? deps.userId,
+        extras: { videoUrl: video.original_url, assetId: video.asset_id },
+      });
+    };
+
+    const media = yield* Effect.forEach(params.media, enrichItem, {
+      concurrency: "unbounded",
+    });
+    return { media, updated, errors };
+  });
+}
+
+function transcribeRedditVideo({
+  deps,
+  contentEnrichment,
+  video,
+  originalUrl,
+  index,
+  ...params
+}: Parameters<typeof enrichRedditTranscripts>[0] & {
+  video: VideoMediaEntry;
+  originalUrl: string;
+  index: number;
+}): Effect.Effect<
+  { transcript: VideoMediaEntry["transcript"] } | { error: string },
+  unknown
+> {
+  return Effect.gen(function* () {
+    // Progress media keys follow the order of video entries in stored `media`.
+    const mediaKey = String(
+      params.media.slice(0, index).filter((entry) => entry.type === "video")
+        .length,
+    );
+    const result = yield* attempt(async (signal) =>
+      contentEnrichment.transcribeMediaUrlCandidatesWithBilling({
+        deps,
+        signal,
+        transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
+        urls: [getRedditTranscriptSourceUrl(video) ?? originalUrl, originalUrl],
+        speakerId: true,
+        mediaDurationMs:
+          typeof video.duration === "number"
+            ? video.duration * 1000
+            : undefined,
+        billing: params.billingUserId
+          ? {
+              userId: params.billingUserId,
+              action: "reddit_initial_transcription",
+              details: {
+                contentEntityId: params.entityId,
+                videoUrl: originalUrl,
+                audioFileUrl: video.audio_url ?? video.audio_file?.original_url,
               },
-              transcript,
-            });
-          updated = true;
-          return {
-            ...nextItem,
-            transcript: speakerIds
-              ? ({
-                  ...transcript,
-                  speakerIds,
-                } as VideoMediaEntry["transcript"])
-              : transcript,
-          };
-        }
+            }
+          : undefined,
+        ...(params.processingRequestId
+          ? {
+              transcriptionProgress: {
+                processingRequestId: params.processingRequestId,
+                mediaKey,
+              },
+            }
+          : {}),
+        mapResult: (transcription) =>
+          normalizeLocalizedTranscriptMap(mapTranscript(transcription), {
+            defaultLanguage: "en",
+          }),
+      }),
+    );
+    const transcript = result?.status === "success" ? result.mappedResult : {};
 
-        const emptyTranscription = transcriptionResult?.transcription;
-        const responseSummary = summarizeTranscriptionResponse(
-          emptyTranscription ?? {},
-        );
-        const videoLabel =
-          nextItem.asset_id ?? nextItem.original_url ?? String(index);
-        const providerErrorMessage = responseSummary.providerError?.message;
-        const providerErrorSuffix = providerErrorMessage
-          ? `: ${providerErrorMessage}`
-          : "";
-
-        errors.push(
-          `Cloudflare returned no usable Reddit transcript for ${videoLabel}${providerErrorSuffix}`,
-        );
-        params.deps.services.logger.warn(
-          "Cloudflare returned no usable Reddit transcript",
-          {
-            entityId: params.entityId,
-            assetId: nextItem.asset_id,
-            videoUrl: nextItem.original_url,
-            responseSummary,
-          },
-        );
-        return nextItem;
-      } catch (error) {
-        errors.push(
-          `Failed to transcribe Reddit video ${nextItem.asset_id ?? nextItem.original_url ?? index}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        params.deps.services.logger.error("Failed to transcribe Reddit video", {
-          error,
-        });
-        params.contentEnrichment.reportAsyncEnrichmentIssue({
-          backendSentry: params.deps.services.backendSentry,
-          error,
-          contentType: "reddit",
-          stage: "transcribe-video",
+    if (Object.keys(transcript).length === 0) {
+      const responseSummary = summarizeTranscriptionResponse(
+        result?.transcription ?? {},
+      );
+      const providerMessage = responseSummary.providerError?.message;
+      deps.services.logger.warn(
+        "Cloudflare returned no usable Reddit transcript",
+        {
           entityId: params.entityId,
-          userId: params.billingUserId ?? params.deps.userId,
-          extras: {
-            videoUrl: nextItem.original_url,
-            assetId: nextItem.asset_id,
-          },
-        });
-        return nextItem;
-      }
-    }),
-  );
+          assetId: video.asset_id,
+          videoUrl: originalUrl,
+          responseSummary,
+        },
+      );
+      return {
+        error: `Cloudflare returned no usable Reddit transcript for ${
+          video.asset_id ?? originalUrl
+        }${providerMessage ? `: ${providerMessage}` : ""}`,
+      };
+    }
 
-  return { media, updated, errors };
+    const speakerIds = yield* attempt(
+      async (signal) =>
+        contentEnrichment.identifyTranscriptSpeakerIds({
+          deps,
+          signal,
+          context: {
+            contentType: "reddit",
+            title: params.metadata.title,
+            text: params.metadata.text,
+            authorName: params.metadata.author_name,
+            authorHandle: params.metadata.author_handle,
+          },
+          transcript,
+        }),
+      // This step reports its own failure. The paid transcript stays.
+    ).pipe(Effect.orElseSucceed(() => null));
+    return {
+      transcript: speakerIds
+        ? ({ ...transcript, speakerIds } as VideoMediaEntry["transcript"])
+        : transcript,
+    };
+  });
 }

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LogFields } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ViewListItem } from "@app/common/features/views/types";
@@ -17,6 +19,9 @@ import {
   isAskAiDebugEnabled,
   normalizeDashboardEventWithDiagnostics,
 } from "./dashboard-event-diagnostics";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 interface CommandEditor {
   executeEditorCommand: (request: EditorCommandRequest) => Promise<boolean>;
@@ -101,79 +106,84 @@ export class DashboardEditorCommandsLogic extends Logic<
     window.clearTimeout(this.fallbackRouteTimeoutId);
   }
 
-  executeDashboardEditorCommand = async (
+  /** A command that started runs to its end, also after the dashboard closes. */
+  executeDashboardEditorCommand = (
     request: EditorCommandRequest,
     options?: { skipProviderCheck?: boolean },
-  ): Promise<void> => {
-    const {
-      resolveEditorId,
-      shouldBlockAgentChat,
-      hasActiveAgentSession,
-      getPendingEditorCommands,
-      openAgentChatRoute,
-    } = this.currentInputs;
-    const isAgentChatTarget = isAgentChatEditorCommandTarget(request.target);
-    if (
-      isAgentChatTarget &&
-      options?.skipProviderCheck !== true &&
-      shouldBlockAgentChat()
-    ) {
-      return;
-    }
-    const editorId = resolveEditorId(request);
-    if (
-      request.skipIfAgentThreadExists === true &&
-      isAgentChatTarget &&
-      (hasActiveAgentSession() ||
-        // An earlier auto-start is queued but not sent yet, so no
-        // session id exists for it.
-        (editorId != null &&
-          getPendingEditorCommands(editorId).some((pendingCommand) =>
-            pendingCommand.operations.some(
-              (operation) =>
-                operation.type === "confirmEdit" &&
-                operation.options?.instantExecute === true,
-            ),
-          )))
-    ) {
-      openAgentChatRoute(undefined, {
-        skipProviderCheck: options?.skipProviderCheck,
+  ): Promise<void> => runBoundaryEffect(this.executeCommand(request, options));
+
+  private executeCommand(
+    request: EditorCommandRequest,
+    options?: { skipProviderCheck?: boolean },
+  ): Effect.Effect<void, unknown> {
+    const { logger } = this.deps.services;
+    return Effect.gen({ self: this }, function* () {
+      const {
+        resolveEditorId,
+        shouldBlockAgentChat,
+        hasActiveAgentSession,
+        getPendingEditorCommands,
+        openAgentChatRoute,
+      } = this.currentInputs;
+      const isAgentChatTarget = isAgentChatEditorCommandTarget(request.target);
+      if (
+        isAgentChatTarget &&
+        options?.skipProviderCheck !== true &&
+        shouldBlockAgentChat()
+      ) {
+        return;
+      }
+      const editorId = resolveEditorId(request);
+      if (
+        request.skipIfAgentThreadExists === true &&
+        isAgentChatTarget &&
+        (hasActiveAgentSession() ||
+          // An earlier auto-start is queued but not sent yet, so no
+          // session id exists for it.
+          (editorId != null &&
+            getPendingEditorCommands(editorId).some((pendingCommand) =>
+              pendingCommand.operations.some(
+                (operation) =>
+                  operation.type === "confirmEdit" &&
+                  operation.options?.instantExecute === true,
+              ),
+            )))
+      ) {
+        openAgentChatRoute(undefined, {
+          skipProviderCheck: options?.skipProviderCheck,
+        });
+        return;
+      }
+      this.logAskAi("executeDashboardEditorCommand:resolvedTarget", {
+        editorId,
+        requestId: request.id,
+        target: request.target,
       });
-      return;
-    }
-    this.logAskAi("executeDashboardEditorCommand:resolvedTarget", {
-      editorId,
-      requestId: request.id,
-      target: request.target,
-    });
-    if (!editorId) {
-      return;
-    }
-    const success = await this.deliverEditorCommand(
-      request,
-      editorId,
-      options?.skipProviderCheck === true,
-    );
-    if (!success) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's editor command is logged also after the dashboard closes.
-      this.deps.services.logger.error(
-        "Editor command timed out before execution",
-        {
+      if (!editorId) {
+        return;
+      }
+      const success = yield* this.deliverEditorCommand(
+        request,
+        editorId,
+        options?.skipProviderCheck === true,
+      );
+      if (!success) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a timed-out editor command even after the dashboard closes.
+        logger.error("Editor command timed out before execution", {
           requestId: request.id,
           target: request.target,
           editorId,
-        },
-      );
-    }
-  };
+        });
+      }
+    });
+  }
 
-  addMentionToDashboardEditor = async (
+  addMentionToDashboardEditor = (
     request: DashboardMentionRequest,
-  ): Promise<void> => {
-    await this.executeDashboardEditorCommand(
+  ): Promise<void> =>
+    this.executeDashboardEditorCommand(
       buildEditorCommandFromMentionRequest(request),
     );
-  };
 
   /** Opens the AI chat; a non-empty query fills its composer when the composer is empty. */
   openAgentChatWithQuery = (query: string): void => {
@@ -247,134 +257,148 @@ export class DashboardEditorCommandsLogic extends Logic<
     }
   }
 
-  private async deliverEditorCommand(
+  private deliverEditorCommand(
     request: EditorCommandRequest,
     editorId: string,
     skipProviderCheck: boolean,
-  ): Promise<boolean> {
-    const { getEditor, enqueuePendingEditorCommand } = this.currentInputs;
-    const editor = getEditor(editorId);
-    this.logAskAi("deliverEditorCommand:start", {
-      editorId,
-      hasEditor: editor != null,
-      requestId: request.id,
-      target: request.target,
-      operationTypes: request.operations.map(({ type }) => type),
-    });
-    if (
-      isAgentChatEditorCommandTarget(request.target) &&
-      request.routing === "new-draft"
-    ) {
-      return this.queueFreshDraftCommand({
-        request,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { getEditor, enqueuePendingEditorCommand } = this.currentInputs;
+      const editor = getEditor(editorId);
+      this.logAskAi("deliverEditorCommand:start", {
         editorId,
-        hadEditor: editor != null,
-        skipProviderCheck,
+        hasEditor: editor != null,
+        requestId: request.id,
+        target: request.target,
+        operationTypes: request.operations.map(({ type }) => type),
       });
-    }
-    if (!editor) {
-      this.logAskAi("deliverEditorCommand:queueUnavailableEditor", {
+      if (
+        isAgentChatEditorCommandTarget(request.target) &&
+        request.routing === "new-draft"
+      ) {
+        return yield* this.queueFreshDraftCommand({
+          request,
+          editorId,
+          hadEditor: editor != null,
+          skipProviderCheck,
+        });
+      }
+      if (!editor) {
+        this.logAskAi("deliverEditorCommand:queueUnavailableEditor", {
+          editorId,
+          requestId: request.id,
+          target: request.target,
+        });
+        enqueuePendingEditorCommand(editorId, request);
+        this.prepareEditorCommandSurface(request, skipProviderCheck);
+        return true;
+      }
+      const documentContentOperations = request.operations.filter(
+        (operation) => operation.type === "setDocumentContent",
+      );
+      if (documentContentOperations.length > 0) {
+        return yield* this.deliverDocumentContentCommand({
+          request,
+          editorId,
+          editor: getEditor(editorId) ?? editor,
+          documentContentOperations,
+          skipProviderCheck,
+        });
+      }
+      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      const currentEditor = getEditor(editorId) ?? editor;
+      const result = yield* call(() =>
+        currentEditor.executeEditorCommand(request),
+      );
+      this.logAskAi("deliverEditorCommand:liveResult", {
         editorId,
+        result,
         requestId: request.id,
         target: request.target,
       });
-      enqueuePendingEditorCommand(editorId, request);
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
-      return true;
-    }
-    const documentContentOperations = request.operations.filter(
-      (operation) => operation.type === "setDocumentContent",
-    );
-    if (documentContentOperations.length > 0) {
-      return this.deliverDocumentContentCommand({
-        request,
-        editorId,
-        editor: getEditor(editorId) ?? editor,
-        documentContentOperations,
-        skipProviderCheck,
-      });
-    }
-    this.prepareEditorCommandSurface(request, skipProviderCheck);
-    const currentEditor = getEditor(editorId) ?? editor;
-    const result = await currentEditor.executeEditorCommand(request);
-    this.logAskAi("deliverEditorCommand:liveResult", {
-      editorId,
-      result,
-      requestId: request.id,
-      target: request.target,
+      return result;
     });
-    return result;
   }
 
-  private async queueFreshDraftCommand(params: {
+  private queueFreshDraftCommand(params: {
     request: EditorCommandRequest;
     editorId: string;
     hadEditor: boolean;
     skipProviderCheck: boolean;
-  }): Promise<boolean> {
-    const { request, editorId, hadEditor, skipProviderCheck } = params;
-    const { enqueuePendingEditorCommand, events } = this.currentInputs;
-    enqueuePendingEditorCommand(editorId, request);
-    this.prepareEditorCommandSurface(request, skipProviderCheck);
-    if (hadEditor) {
-      await events.emit({
-        type: "newAgentChatSession",
-        skipConfirmation: true,
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { request, editorId, hadEditor, skipProviderCheck } = params;
+      const { enqueuePendingEditorCommand, events } = this.currentInputs;
+      enqueuePendingEditorCommand(editorId, request);
+      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      if (hadEditor) {
+        yield* call(() =>
+          events.emit({
+            type: "newAgentChatSession",
+            skipConfirmation: true,
+          }),
+        );
+      }
+      this.logAskAi("deliverEditorCommand:queuedFreshDraft", {
+        editorId,
+        hadEditor,
+        requestId: request.id,
+        target: request.target,
       });
-    }
-    this.logAskAi("deliverEditorCommand:queuedFreshDraft", {
-      editorId,
-      hadEditor,
-      requestId: request.id,
-      target: request.target,
+      return true;
     });
-    return true;
   }
 
   /** Sets the document first, so the editor's route opens with its content. */
-  private async deliverDocumentContentCommand(params: {
+  private deliverDocumentContentCommand(params: {
     request: EditorCommandRequest;
     editorId: string;
     editor: CommandEditor;
     documentContentOperations: EditorCommandRequest["operations"];
     skipProviderCheck: boolean;
-  }): Promise<boolean> {
-    const {
-      request,
-      editorId,
-      editor,
-      documentContentOperations,
-      skipProviderCheck,
-    } = params;
-    const { getEditor } = this.currentInputs;
-    const contentResult = await editor.executeEditorCommand({
-      ...request,
-      operations: documentContentOperations,
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const {
+        request,
+        editorId,
+        editor,
+        documentContentOperations,
+        skipProviderCheck,
+      } = params;
+      const { getEditor } = this.currentInputs;
+      const contentResult = yield* call(() =>
+        editor.executeEditorCommand({
+          ...request,
+          operations: documentContentOperations,
+        }),
+      );
+      if (!contentResult) {
+        return false;
+      }
+      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      const followUpOperations = request.operations.filter(
+        (operation) => operation.type !== "setDocumentContent",
+      );
+      if (followUpOperations.length === 0) {
+        return true;
+      }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's command runs its remaining operations also after the dashboard closes, so the composer does not keep the content without its send.
+      const preparedEditor = getEditor(editorId) ?? editor;
+      const result = yield* call(() =>
+        preparedEditor.executeEditorCommand({
+          ...request,
+          requireEmpty: false,
+          operations: followUpOperations,
+        }),
+      );
+      this.logAskAi("deliverEditorCommand:liveResult", {
+        editorId,
+        result,
+        requestId: request.id,
+        target: request.target,
+      });
+      return result;
     });
-    if (!contentResult) {
-      return false;
-    }
-    this.prepareEditorCommandSurface(request, skipProviderCheck);
-    const followUpOperations = request.operations.filter(
-      (operation) => operation.type !== "setDocumentContent",
-    );
-    if (followUpOperations.length === 0) {
-      return true;
-    }
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's command runs its remaining operations also after the dashboard closes, so the composer does not keep the content without its send.
-    const preparedEditor = getEditor(editorId) ?? editor;
-    const result = await preparedEditor.executeEditorCommand({
-      ...request,
-      requireEmpty: false,
-      operations: followUpOperations,
-    });
-    this.logAskAi("deliverEditorCommand:liveResult", {
-      editorId,
-      result,
-      requestId: request.id,
-      target: request.target,
-    });
-    return result;
   }
 
   /** Runs the editor commands the dashboard was opened with, once. */

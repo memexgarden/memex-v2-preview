@@ -559,16 +559,16 @@ export class DashboardActionBarLogic extends Logic<
     syncKindleImportNow(this.kindleImport);
   };
 
-  startKindleImportLogin = async () => {
+  startKindleImportLogin = (): Promise<void> => {
     this.closeDownloadMenu();
     if (!(
       this.currentInputs.hasInstalledExtension ?? hasMemexExtensionInjection()
     )) {
       this.openKindleInstallOverlay();
-      return;
+      return Promise.resolve();
     }
 
-    await startKindleImportLoginFlow(
+    return startKindleImportLoginFlow(
       this.kindleImport,
       this.setKindleImportStartError,
     );

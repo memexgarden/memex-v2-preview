@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { type CachedContentEntity } from "./base-global-ui-logic";
 import { getUnsavedContentEntitySaveData } from "../utils/content-entity-save";
 import { type TaskState } from "@app/common/features/core/logic/logic";
@@ -8,7 +12,6 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type {
   SaveContentReceiptOutput,
-  SaveContentResponseMode,
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/handlers/types";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
@@ -46,8 +49,17 @@ type ContentScriptPageSaveControllerDeps = Pick<
   | "services"
   | "setPendingSearchEntry"
   | "setState"
-  | "withTabBlocking"
 >;
+
+type CurrentPageSaveRequest = {
+  data: Partial<ContentEntity> & { url: string };
+  skipFetchHydration?: boolean;
+};
+
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const trySync = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
 
 /**
  * Saves the current page of the content script: it builds the save request
@@ -64,8 +76,7 @@ export class ContentScriptPageSaveController {
     return this.deps.getSignal();
   }
 
-  private saveEntitlementsRefreshTimeout: ReturnType<typeof setTimeout> | null =
-    null;
+  private readonly entitlementsRefresh = new LatestRequest(() => this.signal);
 
   applySavedCurrentPageEntity(
     currentContentEntity: CachedContentEntity,
@@ -139,360 +150,391 @@ export class ContentScriptPageSaveController {
       ...(errorMessage != null ? { errorMessage } : {}),
     });
   }
-  async buildCurrentPageSaveRequest(params: {
+
+  /** Reads the page of the tab. The user's save runs it, so it always ends. */
+  buildCurrentPageSaveRequest({
+    currentContentEntity,
+  }: {
     currentContentEntity: CachedContentEntity;
-  }): Promise<{
-    data: Partial<ContentEntity> & { url: string };
-    skipFetchHydration?: boolean;
-  }> {
-    const currentUrl =
-      this.resolveCurrentPageUrl(params.currentContentEntity) ||
-      window.location.href;
-    const externalId =
-      (params.currentContentEntity.url != null &&
-      params.currentContentEntity.url !== currentUrl
-        ? undefined
-        : params.currentContentEntity.external_id) ??
-      getContentIdForUrl(currentUrl);
+  }): Effect.Effect<CurrentPageSaveRequest, unknown> {
+    const { contentExtraction } = this.deps.services;
+    return Effect.gen({ self: this }, function* () {
+      const { currentUrl, externalId } = yield* trySync(() => {
+        const currentUrl =
+          this.resolveCurrentPageUrl(currentContentEntity) ||
+          window.location.href;
+        const externalId =
+          (currentContentEntity.url != null &&
+          currentContentEntity.url !== currentUrl
+            ? undefined
+            : currentContentEntity.external_id) ??
+          getContentIdForUrl(currentUrl);
+        return { currentUrl, externalId };
+      });
 
-    if (
-      params.currentContentEntity.type === "youtube" ||
-      params.currentContentEntity.type === "youtubeShorts"
-    ) {
-      const pageMetadata =
-        await this.deps.services.contentExtraction.getPageMetadata();
-      const currentYoutubeEntity =
-        params.currentContentEntity as YoutubeContentEntity;
+      if (
+        currentContentEntity.type === "youtube" ||
+        currentContentEntity.type === "youtubeShorts"
+      ) {
+        const pageMetadata = yield* tryAsync(() =>
+          contentExtraction.getPageMetadata(),
+        );
+        const currentYoutubeEntity =
+          currentContentEntity as YoutubeContentEntity;
 
-      return {
-        data: {
-          ...currentYoutubeEntity,
-          title: pageMetadata.title || currentYoutubeEntity.title,
-          description:
-            pageMetadata.description ?? currentYoutubeEntity.description,
-          published_at:
-            pageMetadata.published_at ?? currentYoutubeEntity.published_at,
-          external_id: externalId,
-          url: currentUrl,
-        },
-      };
-    }
+        return {
+          data: {
+            ...currentYoutubeEntity,
+            title: pageMetadata.title || currentYoutubeEntity.title,
+            description:
+              pageMetadata.description ?? currentYoutubeEntity.description,
+            published_at:
+              pageMetadata.published_at ?? currentYoutubeEntity.published_at,
+            external_id: externalId,
+            url: currentUrl,
+          },
+        };
+      }
 
-    if (
-      params.currentContentEntity.type !== "web" &&
-      params.currentContentEntity.type !== "substack" &&
-      params.currentContentEntity.type !== "claude"
-    ) {
-      return {
-        data: {
-          ...params.currentContentEntity,
-          external_id: externalId,
-          url: currentUrl,
-        },
-      };
-    }
+      if (
+        currentContentEntity.type !== "web" &&
+        currentContentEntity.type !== "substack" &&
+        currentContentEntity.type !== "claude"
+      ) {
+        return {
+          data: {
+            ...currentContentEntity,
+            external_id: externalId,
+            url: currentUrl,
+          },
+        };
+      }
 
-    const pageMetadata =
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: this read builds the user's page save, so it must finish after cleanup.
-      await this.deps.services.contentExtraction.getPageEntityData();
-    const { cleanedHtml } =
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: this read builds the user's page save, so it must finish after cleanup.
-      this.deps.services.contentExtraction.getCurrentPageContent();
-    const html = cleanedHtml.trim();
-    const { full_text: _ignoredFullText, ...currentWebEntity } =
-      params.currentContentEntity;
-    const pageLikeContentType =
-      pageMetadata.type === "substack" ? "substack" : currentWebEntity.type;
-    const publicWebDetection =
-      pageLikeContentType === "web" &&
-      (currentWebEntity as Partial<PageEntity>).public_web_scope == null
-        ? classifyCurrentWebPage({
-            pageUrl: currentUrl,
-            html,
-          })
-        : null;
+      const pageMetadata = yield* tryAsync(() =>
+        contentExtraction.getPageEntityData(),
+      );
+      return yield* trySync(() => {
+        const html = contentExtraction
+          .getCurrentPageContent()
+          .cleanedHtml.trim();
+        const { full_text: _ignoredFullText, ...currentWebEntity } =
+          currentContentEntity;
+        const pageLikeContentType =
+          pageMetadata.type === "substack" ? "substack" : currentWebEntity.type;
+        const publicWebDetection =
+          pageLikeContentType === "web" &&
+          (currentWebEntity as Partial<PageEntity>).public_web_scope == null
+            ? classifyCurrentWebPage({
+                pageUrl: currentUrl,
+                html,
+              })
+            : null;
 
-    const mergedWebEntity =
-      currentWebEntity.unsaved === true
-        ? {
-            ...currentWebEntity,
-            ...pageMetadata,
-            id: currentWebEntity.id,
-            ...(currentWebEntity.user_id !== undefined
-              ? { user_id: currentWebEntity.user_id }
+        const mergedWebEntity =
+          currentWebEntity.unsaved === true
+            ? {
+                ...currentWebEntity,
+                ...pageMetadata,
+                id: currentWebEntity.id,
+                ...(currentWebEntity.user_id !== undefined
+                  ? { user_id: currentWebEntity.user_id }
+                  : {}),
+                ...(currentWebEntity.tag_ids !== undefined
+                  ? { tag_ids: currentWebEntity.tag_ids }
+                  : {}),
+                title:
+                  normalizeCurrentPageTitle(pageMetadata.title) ||
+                  currentWebEntity.title,
+              }
+            : {
+                ...pageMetadata,
+                ...currentWebEntity,
+              };
+
+        return {
+          data: {
+            ...mergedWebEntity,
+            external_id: externalId,
+            url: currentUrl,
+            type: pageLikeContentType,
+            ...(publicWebDetection
+              ? {
+                  public_web_scope: publicWebDetection.scope,
+                  public_web_detection_evidence: publicWebDetection.evidence,
+                }
               : {}),
-            ...(currentWebEntity.tag_ids !== undefined
-              ? { tag_ids: currentWebEntity.tag_ids }
-              : {}),
-            title:
-              normalizeCurrentPageTitle(pageMetadata.title) ||
-              currentWebEntity.title,
-          }
-        : {
-            ...pageMetadata,
-            ...currentWebEntity,
-          };
-
-    return {
-      data: {
-        ...mergedWebEntity,
-        external_id: externalId,
-        url: currentUrl,
-        type: pageLikeContentType,
-        ...(publicWebDetection
-          ? {
-              public_web_scope: publicWebDetection.scope,
-              public_web_detection_evidence: publicWebDetection.evidence,
-            }
-          : {}),
-        ...(html.length > 0 && { html }),
-      },
-      ...(html.length > 0 && {
-        skipFetchHydration: true,
-      }),
-    };
+            ...(html.length > 0 && { html }),
+          },
+          ...(html.length > 0 && {
+            skipFetchHydration: true,
+          }),
+        };
+      });
+    });
   }
 
-  async runCurrentPageSave(params: {
-    awaitResult: boolean;
-    blockTab: boolean;
-    responseMode: SaveContentResponseMode;
-  }): Promise<ContentEntity | undefined> {
-    const currentContentEntity = this.deps.resolveCurrentContentEntity();
-    if (!currentContentEntity) {
-      throw new Error("No current page data found");
-    }
-    if (currentContentEntity.unsaved === true) {
-      const isAllowed = this.deps.isActionAllowed({
-        showPricingModal: true,
-      });
-      if (!isAllowed) {
-        return;
-      }
-    }
-
-    const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
-      action: "save-page",
-      url:
-        this.deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
-        window.location.href,
-    });
-    if (onboardingSubstepId) {
-      this.deps.events.emitDetached({
-        type: "onboarding_completeSubsteps",
-        substepIds: [onboardingSubstepId],
-      });
-    }
-
-    this.setPendingSearchEntryForEntity(currentContentEntity, "running");
-
-    const saveProcess = async (): Promise<
-      ContentEntity | SaveContentReceiptOutput
-    > => {
+  /** Sends the page for `userId`, the account that started the save. */
+  private sendCurrentPage({
+    currentContentEntity,
+    userId,
+  }: {
+    currentContentEntity: CachedContentEntity;
+    userId: string | undefined;
+  }): Effect.Effect<ContentEntity | SaveContentReceiptOutput, unknown> {
+    const { pageInteractions } = this.deps.bgModules;
+    return Effect.gen({ self: this }, function* () {
       if (
         currentContentEntity.type === "pdf" &&
         currentContentEntity.unsaved === true
       ) {
-        const sourceUrl =
-          this.resolveCurrentPageUrl(currentContentEntity) ||
-          currentContentEntity.url;
-        if (!sourceUrl) {
-          throw new Error("PDF URL is required to save this document");
-        }
-
-        return savePdfUrlToLibrary({
-          url: sourceUrl,
-          pageInteractions: this.deps.bgModules.pageInteractions,
-        });
+        return yield* tryAsync(async () =>
+          savePdfUrlToLibrary({
+            url:
+              this.resolveCurrentPageUrl(currentContentEntity) ||
+              currentContentEntity.url ||
+              "",
+            pageInteractions,
+            expectedUserId: userId,
+          }),
+        );
       }
 
-      const request = await this.buildCurrentPageSaveRequest({
+      const request = yield* this.buildCurrentPageSaveRequest({
         currentContentEntity,
       });
+      return yield* tryAsync(async () =>
+        pageInteractions.saveContentEntity({
+          ...request,
+          data: getUnsavedContentEntitySaveData({
+            ...currentContentEntity,
+            ...request.data,
+            normalized_url: normalizeUrl(request.data.url),
+          } as ContentEntity),
+          responseMode: "receipt",
+          expectedUserId: userId,
+        }),
+      );
+    });
+  }
 
-      if (params.responseMode === "content") {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this page, so the save must finish after cleanup.
-        return this.deps.bgModules.pageInteractions.createPageFromData(request);
+  runCurrentPageSave(params: {
+    awaitResult: boolean;
+  }): Effect.Effect<ContentEntity | undefined, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const currentContentEntity = this.deps.resolveCurrentContentEntity();
+      if (!currentContentEntity) {
+        return yield* Effect.fail(new Error("No current page data found"));
       }
+      if (
+        currentContentEntity.unsaved === true &&
+        !this.deps.isActionAllowed({ showPricingModal: true })
+      ) {
+        return undefined;
+      }
+      const userId = this.state.user?.id;
 
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this page, so the save must finish after cleanup.
-      return this.deps.bgModules.pageInteractions.saveContentEntity({
-        ...request,
-        data: getUnsavedContentEntitySaveData({
-          ...currentContentEntity,
-          ...request.data,
-          normalized_url: normalizeUrl(request.data.url),
-        } as ContentEntity),
-        responseMode: "receipt",
+      const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
+        action: "save-page",
+        url:
+          this.deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
+          window.location.href,
       });
-    };
-
-    const handleSuccess = async ({
-      savedEntity,
-    }: {
-      savedEntity: ContentEntity;
-    }) => {
-      if (savedEntity.id !== currentContentEntity.id) {
-        this.deps.removePendingSearchEntry(currentContentEntity.id);
-      }
-      this.setPendingSearchEntryForEntity(savedEntity, "success");
-      if (this.state.currentContentEntity === currentContentEntity.id) {
-        this.applySavedCurrentPageEntity(currentContentEntity, savedEntity);
+      if (onboardingSubstepId) {
+        this.deps.events.emitDetached({
+          type: "onboarding_completeSubsteps",
+          substepIds: [onboardingSubstepId],
+        });
       }
 
-      this.scheduleEntitlementsRefreshAfterSave();
-    };
+      this.setPendingSearchEntryForEntity(currentContentEntity, "running");
 
-    const handleFailure = (error: unknown) => {
+      const execute = () =>
+        this.deps.runContentEntitySaveProcess({
+          sourceEntity: currentContentEntity,
+          optimisticEntity: {
+            ...currentContentEntity,
+            unsaved: false,
+          } as ContentEntity,
+          rollbackEntity: currentContentEntity,
+          saveOperation: () =>
+            runBoundaryEffect(
+              this.sendCurrentPage({
+                currentContentEntity,
+                userId,
+              }),
+            ),
+          onSuccess: async ({ savedEntity }) =>
+            this.showSavedCurrentPage(currentContentEntity, savedEntity),
+          onFailure: ({ error }) =>
+            this.reportCurrentPageSaveFailure(currentContentEntity, error),
+        });
+
+      if (!params.awaitResult) {
+        // The save process reports its own failure.
+        void execute().catch(() => undefined);
+        return undefined;
+      }
+      return yield* tryAsync(execute);
+    });
+  }
+
+  private showSavedCurrentPage(
+    currentContentEntity: CachedContentEntity,
+    savedEntity: ContentEntity,
+  ): void {
+    if (savedEntity.id !== currentContentEntity.id) {
       this.deps.removePendingSearchEntry(currentContentEntity.id);
+    }
+    this.setPendingSearchEntryForEntity(savedEntity, "success");
+    if (this.state.currentContentEntity === currentContentEntity.id) {
+      this.applySavedCurrentPageEntity(currentContentEntity, savedEntity);
+    }
 
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "cs-save-current-page-failed",
-          errorClass: "red",
-        },
-      });
+    this.scheduleEntitlementsRefreshAfterSave();
+  }
 
-      if (this.deps.checkExtensionValidity()) {
-        return;
-      }
+  private reportCurrentPageSaveFailure(
+    currentContentEntity: CachedContentEntity,
+    error: unknown,
+  ): void {
+    this.deps.removePendingSearchEntry(currentContentEntity.id);
 
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        events: this.deps.events,
-        message: formatSavePageErrorMessage(error),
-        errorCategory: "red",
-      });
-    };
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "cs-save-current-page-failed",
+        errorClass: "red",
+      },
+    });
 
-    const execute = () =>
-      this.deps.runContentEntitySaveProcess({
-        sourceEntity: currentContentEntity,
-        optimisticEntity: {
-          ...currentContentEntity,
-          unsaved: false,
-        } as ContentEntity,
-        rollbackEntity: currentContentEntity,
-        saveOperation: saveProcess,
-        onSuccess: handleSuccess,
-        onFailure: ({ error }) => handleFailure(error),
-      });
-
-    if (!params.awaitResult) {
-      void execute().catch(() => undefined);
+    if (this.deps.checkExtensionValidity()) {
       return;
     }
 
-    if (params.blockTab) {
-      return this.deps.withTabBlocking(execute);
-    }
-
-    return execute();
+    emitErrorToContentScript({
+      logger: this.deps.services.logger,
+      events: this.deps.events,
+      message: formatSavePageErrorMessage(error),
+      errorCategory: "red",
+    });
   }
 
-  clearEntitlementsRefreshAfterSave(): void {
-    if (this.saveEntitlementsRefreshTimeout == null) {
-      return;
-    }
-
-    clearTimeout(this.saveEntitlementsRefreshTimeout);
-    this.saveEntitlementsRefreshTimeout = null;
-  }
-
+  /** Reads the credits again a while after the latest save. A stop cancels it. */
   private scheduleEntitlementsRefreshAfterSave(): void {
-    this.clearEntitlementsRefreshAfterSave();
-    this.saveEntitlementsRefreshTimeout = setTimeout(() => {
-      this.saveEntitlementsRefreshTimeout = null;
-      void this.deps.refreshEntitlementsOnce().catch((error) => {
-        if (this.signal.aborted) return;
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "cs-refresh-entitlements-after-save-failed",
-            errorClass: "yellow",
-          },
-        });
-        emitErrorToContentScript({
-          events: this.deps.events,
-          logger: this.deps.services.logger,
-          message: "Could not refresh credit information after saving.",
-        });
-      });
-    }, SAVE_ENTITLEMENTS_REFRESH_DELAY_MS);
+    void runTask({
+      name: "refreshEntitlementsAfterSave",
+      deps: this.deps,
+      signal: this.entitlementsRefresh.start(),
+      task: () => this.refreshEntitlementsAfterSaveEffect(),
+    });
+  }
+
+  private refreshEntitlementsAfterSaveEffect(): Effect.Effect<void> {
+    return Effect.sleep(SAVE_ENTITLEMENTS_REFRESH_DELAY_MS).pipe(
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () => this.deps.refreshEntitlementsOnce(),
+          catch: (error) => error,
+        }),
+      ),
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "cs-refresh-entitlements-after-save-failed",
+              errorClass: "yellow",
+            },
+          });
+          emitErrorToContentScript({
+            events: this.deps.events,
+            logger: this.deps.services.logger,
+            message: "Could not refresh credit information after saving.",
+          });
+        }),
+      ),
+    );
   }
 
   /** The source reference that a note save on the current page sends. */
-  async buildSourceContentUnsavedReferenceForNoteSave(
+  buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    const currentContentEntity = this.deps.resolveCurrentContentEntity();
-    if (
-      this.state.currentContentEntity !== targetContentId ||
-      currentContentEntity == null
-    ) {
-      return undefined;
-    }
-
-    const hasPendingCurrentEntitySave =
-      this.deps.hasInFlightSourceContentSave(targetContentId);
-
-    if (currentContentEntity.unsaved !== true && !hasPendingCurrentEntitySave) {
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const currentContentEntity = this.deps.resolveCurrentContentEntity();
       if (
-        currentContentEntity.type !== "web" ||
-        typeof currentContentEntity.external_id !== "string" ||
-        currentContentEntity.external_id.length === 0
+        this.state.currentContentEntity !== targetContentId ||
+        currentContentEntity == null
       ) {
         return undefined;
       }
 
-      const userId = this.state.user?.id;
-      if (!userId) {
-        return undefined;
+      const hasPendingCurrentEntitySave =
+        this.deps.hasInFlightSourceContentSave(targetContentId);
+
+      if (
+        currentContentEntity.unsaved !== true &&
+        !hasPendingCurrentEntitySave
+      ) {
+        if (
+          currentContentEntity.type !== "web" ||
+          typeof currentContentEntity.external_id !== "string" ||
+          currentContentEntity.external_id.length === 0
+        ) {
+          return undefined;
+        }
+
+        // The account that writes the note. It can change during the read.
+        const userId = this.state.user?.id;
+        if (!userId) {
+          return undefined;
+        }
+
+        const request = yield* this.buildCurrentPageSaveRequest({
+          currentContentEntity,
+        });
+        const externalId =
+          typeof request.data.external_id === "string" &&
+          request.data.external_id.length > 0
+            ? request.data.external_id
+            : currentContentEntity.external_id;
+        const publicWebScope =
+          (request.data as Partial<PageEntity>).public_web_scope ??
+          (currentContentEntity as Partial<PageEntity>).public_web_scope;
+        const { contentId: currentLocalContentId } = yield* tryAsync(() =>
+          generateDeterministicCurrentPageIds(userId, {
+            contentType: "web",
+            externalId,
+            publicWebScope,
+          }),
+        );
+        if (currentContentEntity.id === currentLocalContentId) {
+          return undefined;
+        }
+
+        return {
+          clientReferenceId: targetContentId,
+          entity: {
+            ...request.data,
+            id: currentContentEntity.id,
+            type: "web",
+          } as SaveContentUnsavedReference["entity"],
+        };
       }
 
-      const request = await this.buildCurrentPageSaveRequest({
+      const request = yield* this.buildCurrentPageSaveRequest({
         currentContentEntity,
       });
-      const externalId =
-        typeof request.data.external_id === "string" &&
-        request.data.external_id.length > 0
-          ? request.data.external_id
-          : currentContentEntity.external_id;
-      const publicWebScope =
-        (request.data as Partial<PageEntity>).public_web_scope ??
-        (currentContentEntity as Partial<PageEntity>).public_web_scope;
-      const { contentId: currentLocalContentId } =
-        await generateDeterministicCurrentPageIds(this.state.user?.id, {
-          contentType: "web",
-          externalId,
-          publicWebScope,
-        });
-      if (currentContentEntity.id === currentLocalContentId) {
-        return undefined;
-      }
-
       return {
         clientReferenceId: targetContentId,
         entity: {
           ...request.data,
-          id: currentContentEntity.id,
-          type: "web",
+          type: currentContentEntity.type,
         } as SaveContentUnsavedReference["entity"],
       };
-    }
-
-    const request = await this.buildCurrentPageSaveRequest({
-      currentContentEntity,
     });
-    return {
-      clientReferenceId: targetContentId,
-      entity: {
-        ...request.data,
-        type: currentContentEntity.type,
-      } as SaveContentUnsavedReference["entity"],
-    };
   }
 }

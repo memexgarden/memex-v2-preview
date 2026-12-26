@@ -6,11 +6,12 @@ import type {
   StoredQuotedEntity,
 } from "../types";
 import type {
-  PdfContentEntity,
+  TagEntity,
   TweetContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { Database } from "@app/common/features/core/database/database.types";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export interface PageInteractionsObjectStorageInterface {
   createSignedUploadUrl(params: {
@@ -43,7 +44,6 @@ export type CommonPageOperations = Pick<
   | "deleteSelectorByContentId"
   | "saveContentEntity"
   | "patchContentEntityMetadata"
-  | "findOrdinaryTagsByNames"
   | "getUserLibraryEntryIdForContentId"
   | "setUserSelectorColor"
   | "updateContentEntity"
@@ -58,7 +58,6 @@ export type CommonPageOperations = Pick<
   | "getSearchChunkMatchContexts"
   | "getPdfSearchSnippets"
   | "findContentInUserLibraryByExternalId"
-  | "createTagEntity"
   | "upsertExternalTagEntity"
   | "deleteTagEntity"
   | "updateTagEntity"
@@ -68,7 +67,6 @@ export type CommonPageOperations = Pick<
   | "addTagRelationship"
   | "addTagToContentEntity"
   | "removeTagFromContentEntity"
-  | "saveAnnotationWithRelationships"
   | "setAnnotationPrivate"
   | "getPageAnnotationsForServiceUser"
   | "getReferencesForUserLibraryEntry"
@@ -92,7 +90,40 @@ export type CommonPageOperations = Pick<
   | "hybridSearch"
 >;
 
+type CommonSaveAnnotation =
+  CommonPageInteractionsStorage["saveAnnotationWithRelationships"];
+
+/** The save that all runtimes use, on the given client. */
+export type SaveAnnotation = (
+  db: BackendDatabaseClient,
+  ...args: Parameters<CommonSaveAnnotation>
+) => ReturnType<CommonSaveAnnotation>;
+
+export type SaveAnnotationParams = Parameters<CommonSaveAnnotation>[0] & {
+  /** Pages of a linked text segment that the user cannot open. */
+  closedPageIds: string[];
+};
+
+export type SegmentPages = { segmentId: string; pageIds: string[] };
+
+/** The operations that the backend Storage offers as Effects. */
+export type CommonPageLookups = Pick<
+  CommonPageInteractionsStorage,
+  "createTagEntity" | "lookupContentEntityIdForSave"
+>;
+
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
+  lookupContentEntityIdForSave(
+    ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
+  ): Effect.Effect<string | null, unknown>;
+  findOrdinaryTagsByNames(
+    userId: string,
+    names: string[],
+  ): Effect.Effect<Map<string, TagEntity>, unknown>;
+  createTagEntity(
+    tag: TagEntity,
+    userId: string,
+  ): Effect.Effect<{ id: string }, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];
@@ -108,15 +139,18 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   contentEntityExists(contentEntityId: string): Promise<boolean>;
   listContentEntityLookupRows(
     contentEntityIds: string[],
-  ): Promise<ContentEntityLookupRow[]>;
+  ): Effect.Effect<ContentEntityLookupRow[], unknown>;
+  /** The rows that a user owns for one item, the oldest first. */
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown>;
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];
     externalId?: string;
   }): Promise<StoredContentEntityRow | null>;
-  loadPdfContentEntity(
-    contentEntityId: string,
-  ): Promise<StoredEntityWithStatus<PdfContentEntity> | null>;
   loadSharedTwitterContentEntity(
     externalId: string,
   ): Promise<StoredEntityWithStatus<TweetContentEntity> | null>;
@@ -134,6 +168,10 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     contentEntityId: string;
   }): Promise<{ id: string; content_id: string } | null>;
+  /** The library entry with this ID, of any account. */
+  getLibraryEntryById(
+    libraryEntryId: string,
+  ): Effect.Effect<{ user_id: string; content_id: string } | null, unknown>;
   listCanonicalSearchChunks(
     contentEntityId: string,
   ): Promise<Array<{ chunk_type: string; text: string }>>;
@@ -141,61 +179,87 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   listBulkImportChildStatuses(
     parentRequestId: string,
     source: string,
-  ): Promise<
-    Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>
+  ): Effect.Effect<
+    Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>,
+    unknown
   >;
-  listClaimableBulkImportItems(params: {
-    sources: string[];
-    limit: number;
-    parentRequestId?: string;
-    staleCutoff: string;
-  }): Promise<QueuedContentProcessingRequestRow[]>;
-  claimBulkImportItem(params: {
-    requestId: string;
-    userId?: string;
-    sources: string[];
-    staleCutoff: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-  }): Promise<QueuedContentProcessingRequestRow | null>;
+  failQueuedBulkImportItems(params: {
+    parentRequestId: string;
+    source: string;
+    message: string;
+  }): Effect.Effect<void, unknown>;
   listMediaTranscriptionRequests(params: {
     source: string;
     contentEntityId: string;
     userId?: string;
   }): Promise<MediaTranscriptionRequestStorageRow[]>;
-  claimMediaTranscriptionRequest(params: {
-    requestId: string;
-    overallStatus: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-    fetchAttempts: number;
-    expectedUpdatedAt?: string;
-  }): Promise<boolean>;
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
   ): Effect.Effect<string | null>;
-  findActivePdfIngestionJobId(contentEntityId: string): Promise<string | null>;
-  createPdfIngestionJob(row: PdfIngestionJobInsert): Promise<string>;
-  getPdfIngestionIdentity(
-    jobId: string,
-  ): Promise<Pick<
-    PdfIngestionJobRow,
-    "content_entity_id" | "status" | "error_message" | "options"
-  > | null>;
+  hasUnfinishedPdfIngestionJob(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
   getFailureInboxContentEntity(
     contentEntityId: string,
-  ): Promise<Pick<
-    ContentEntityRow,
-    "id" | "type" | "external_id" | "metadata" | "lifecycle_status"
-  > | null>;
-  upsertFailureInboxEntry(entry: FailedUrlInboxInsert): Promise<void>;
+  ): Effect.Effect<
+    Pick<
+      ContentEntityRow,
+      "id" | "type" | "external_id" | "metadata" | "lifecycle_status"
+    > | null,
+    unknown
+  >;
+  upsertFailureInboxEntry(
+    entry: FailedUrlInboxInsert,
+  ): Effect.Effect<void, unknown>;
   deleteFailureInboxEntry(params: {
     normalizedUrl: string;
     userId?: string | null;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
+  /**
+   * The items that the user can open: own items, items without an owner, the
+   * library, shared items and items of shared views. A view with a text query
+   * gives no access here, because only the search index knows its items. See
+   * `isShownInSharedKeywordView`.
+   */
+  listAccessibleContentIds(params: {
+    userId: string;
+    contentIds: string[];
+  }): Effect.Effect<string[], unknown>;
+  saveAnnotationWithRelationships(
+    params: SaveAnnotationParams,
+  ): Effect.Effect<void, unknown>;
+  listSegmentPages(params: {
+    userId: string;
+    referenceIds: string[];
+  }): Effect.Effect<SegmentPages[], unknown>;
+  listLinkedContentIds(sourceId: string): Effect.Effect<string[], unknown>;
+  listNotesThatLinkTo(
+    contentEntityId: string,
+  ): Effect.Effect<
+    Array<{ user_id: string | null; private: boolean }>,
+    unknown
+  >;
+  saveSelectorTarget(params: {
+    selectorId: string;
+    targetId: string;
+  }): Effect.Effect<void, unknown>;
+  listSelectorTargets(
+    selectorId: string,
+  ): Effect.Effect<SelectorTargetLink[], unknown>;
+  isInSeveralLibraries(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
+  deleteSelectorTargets(params: {
+    linkIds: string[];
+    savedBefore: string;
+  }): Effect.Effect<void, unknown>;
 }
+
+type SelectorTargetLink = { id: string; created_at: string };
 
 export type ContentEntityLookupRow = Pick<
   ContentEntityRow,
@@ -220,11 +284,6 @@ export type ContentEntityInsert =
 export type ContentProcessingRequestRow =
   Database["public"]["Tables"]["content_processing_requests"]["Row"];
 
-export type QueuedContentProcessingRequestRow = Pick<
-  ContentProcessingRequestRow,
-  "id" | "parent_request_id" | "user_id" | "original_payload"
->;
-
 export type MediaTranscriptionRequestStorageRow = Pick<
   ContentProcessingRequestRow,
   | "id"
@@ -235,12 +294,6 @@ export type MediaTranscriptionRequestStorageRow = Pick<
   | "fetch_attempts"
   | "created_at"
 >;
-
-export type PdfIngestionJobInsert =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Insert"];
-
-export type PdfIngestionJobRow =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Row"];
 
 export type FailedUrlInboxInsert =
   Database["public"]["Tables"]["user_failed_url_inbox"]["Insert"];

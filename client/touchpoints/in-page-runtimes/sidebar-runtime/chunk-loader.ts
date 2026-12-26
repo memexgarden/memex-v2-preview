@@ -360,6 +360,11 @@ export function ensureSidebarChunkRegistry(): SidebarChunkRegistry {
   return global.__memexSidebarChunks;
 }
 
+/** Takes the registry off the page, so the next core script installs its own. */
+export function releaseSidebarChunkRegistry(): void {
+  delete (globalThis as SidebarChunkRegistryGlobal).__memexSidebarChunks;
+}
+
 /** Lets the registry the core script runs in ask the app for chunks. */
 export function configureSidebarChunkLoader(
   options: SidebarChunkRegistryOptions,

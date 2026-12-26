@@ -297,18 +297,20 @@ describe("auth form start", () => {
       error: "Host failed",
       initializeState: "error",
       preflightStage: "ready",
+      success: false,
     });
   });
 
-  it("reports the error of the host when it rejects a later session", async () => {
+  it("shows the error of the host when it rejects a later session, and takes the next one", async () => {
     let report!: (hasSession: boolean) => void;
     const getCurrentUser = vi
       .fn(async () => oldUser as never)
       .mockResolvedValueOnce(null as never);
+    const onSuccess = vi.fn().mockImplementationOnce(() => {
+      throw new Error("Host failed");
+    });
     const { logic, logger } = createWithUser(getCurrentUser, {
-      onSuccess: () => {
-        throw new Error("Host failed");
-      },
+      onSuccess,
       preflight: {
         subscribeAuthState: (listener) => {
           report = listener;
@@ -322,6 +324,14 @@ describe("auth form start", () => {
 
     await vi.waitFor(() => expect(logic.state.error).toBe("Host failed"));
     expect(logger.error).toHaveBeenCalledOnce();
+    expect(logic.state.success).toBe(false);
+
+    report(true);
+
+    await vi.waitFor(() =>
+      expect(logic.state).toMatchObject({ success: true, error: null }),
+    );
+    expect(onSuccess).toHaveBeenCalledTimes(2);
     await logic.cleanup();
   });
 
@@ -356,7 +366,10 @@ describe.each([
     let frameSignal: AbortSignal | undefined;
     vi.mocked(captureLoginHashInFrame).mockImplementation(({ signal }) => {
       frameSignal = signal;
-      return captured.promise;
+      return Effect.tryPromise({
+        try: () => captured.promise,
+        catch: (error) => error as Error,
+      });
     });
     const service = {
       resume: vi.fn((hash?: string) => Boolean(hash)),

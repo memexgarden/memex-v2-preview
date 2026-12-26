@@ -16,7 +16,9 @@ export type McpActiveClient = Pick<
 >;
 
 export interface McpActiveClientStorage {
-  listActiveClientsForUser(userId: string): Promise<McpActiveClient[]>;
+  listActiveClientsForUser(
+    userId: string,
+  ): Effect.Effect<McpActiveClient[], unknown>;
 }
 
 /** What one MCP request may do, and as whom. */

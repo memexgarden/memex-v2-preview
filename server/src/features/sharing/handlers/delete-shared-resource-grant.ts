@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   DeleteSharedResourceGrantInput,
   DeleteSharedResourceGrantOutput,
@@ -11,10 +13,11 @@ export const deleteSharedResourceGrantOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function deleteSharedResourceGrant(
+export function deleteSharedResourceGrant(
   input: DeleteSharedResourceGrantInput,
   deps: FunctionHandlerDeps,
-): Promise<DeleteSharedResourceGrantOutput> {
-  const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.deleteSharedResourceGrant(input);
+): Effect.Effect<DeleteSharedResourceGrantOutput, unknown> {
+  return readEffect(() => deps.sharingWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((sharing) => sharing.deleteSharedResourceGrant(input)),
+  );
 }

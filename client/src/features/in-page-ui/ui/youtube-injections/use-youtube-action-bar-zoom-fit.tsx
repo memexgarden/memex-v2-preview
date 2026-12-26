@@ -114,7 +114,6 @@ export const useYoutubeActionBarZoomFit = ({
     isMobileInjection,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- these states change the width of the action bar
     isSaved,
-    state.loadTranscriptState,
     state.mountPoint,
     state.takeSnapshotLoadState,
     viewLogic,

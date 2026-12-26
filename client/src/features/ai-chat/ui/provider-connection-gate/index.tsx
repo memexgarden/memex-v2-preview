@@ -39,10 +39,8 @@ import type {
   ProviderConnectionGateProps,
   ProviderConnectionOverlayProps,
 } from "../../types";
-import {
-  ProviderConnectionGateLogic,
-  type ConnectionProvider,
-} from "./provider-connection-gate-logic";
+import { ProviderConnectionGateLogic } from "./provider-connection-gate-logic";
+import type { ConnectionProvider } from "./provider-connection-errors";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -59,11 +57,18 @@ import { Separator } from "@/features/core/ui/coss/separator";
 
 const PROVIDERS: Record<
   ConnectionProvider,
-  { label: string; icon: IconKeys; supportsSubscription: boolean }
+  {
+    label: string;
+    icon: IconKeys;
+    /** A black logo, which needs its colours turned round on dark surfaces. */
+    invertInDark?: boolean;
+    supportsSubscription: boolean;
+  }
 > = {
   codex: {
     label: "ChatGPT",
     icon: "appChatgpt",
+    invertInDark: true,
     supportsSubscription: true,
   },
   claude: {
@@ -74,6 +79,7 @@ const PROVIDERS: Record<
   grok: {
     label: "Grok",
     icon: "aiProviderXAi",
+    invertInDark: true,
     supportsSubscription: true,
   },
   muse: {
@@ -84,6 +90,7 @@ const PROVIDERS: Record<
   kimi: {
     label: "Kimi",
     icon: "aiProviderMoonshotai",
+    invertInDark: true,
     supportsSubscription: true,
   },
   qwen: {
@@ -94,6 +101,7 @@ const PROVIDERS: Record<
   openrouter: {
     label: "OpenRouter",
     icon: "openrouter",
+    invertInDark: true,
     supportsSubscription: false,
   },
 };
@@ -107,6 +115,7 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
     deps: {
       services: props.services,
       bgModules: props.bgModules,
+      globalLogic: props.globalLogic,
     },
     inputs: { ...props },
   });
@@ -195,6 +204,7 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
               icon={PROVIDERS[failedProvider].icon}
               size={40}
               originalImage
+              invertInDark={PROVIDERS[failedProvider].invertInDark}
             />
             <UnplugIcon
               aria-hidden
@@ -254,6 +264,7 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
                     icon={PROVIDERS[provider].icon}
                     size={16}
                     originalImage
+                    invertInDark={PROVIDERS[provider].invertInDark}
                   />
                   {`Link ${PROVIDERS[provider].label} subscription`}
                 </MenuItem>
@@ -337,6 +348,7 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
                   icon={PROVIDERS[provider].icon}
                   size={"30px"}
                   originalImage
+                  invertInDark={PROVIDERS[provider].invertInDark}
                 />
               </LazyTooltip>
             ))}
@@ -377,6 +389,7 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
                     icon={PROVIDERS[provider].icon}
                     size={"24px"}
                     originalImage
+                    invertInDark={PROVIDERS[provider].invertInDark}
                   />
                 </span>
                 <span className={"min-w-0 flex-1 truncate font-medium"}>
@@ -410,6 +423,11 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
               {isExpanded && state.connectionMethod === "api_key" && (
                 <div className={"flex min-w-0 flex-col items-stretch gap-3"}>
                   <Input
+                    ref={
+                      provider === props.defaultProvider
+                        ? logic.focusKeyField
+                        : undefined
+                    }
                     aria-label={`${PROVIDERS[provider].label} API key`}
                     value={state.apiKeyDrafts[provider]}
                     type={"password"}

@@ -84,6 +84,7 @@ interface CapturedRequest {
   table:
     | "content_entities_relationships"
     | "content_entities"
+    | "get_accessible_chat_thread_with_references"
     | "list_chat_thread_history";
   url: URL;
   body: string | undefined;
@@ -130,6 +131,7 @@ function createControlledPostgrestFetch() {
     if (
       table !== "content_entities_relationships" &&
       table !== "content_entities" &&
+      table !== "get_accessible_chat_thread_with_references" &&
       table !== "list_chat_thread_history"
     ) {
       return Promise.reject(
@@ -352,7 +354,8 @@ function setupHarness(mode: "direct" | "extension" = "direct") {
           contentEntityId,
         });
 
-  return { postgrest, pageInteractions, rpcClient, call, chromePorts };
+  const { auth } = services;
+  return { auth, postgrest, pageInteractions, rpcClient, call, chromePorts };
 }
 
 function expectRelationshipRead(req: CapturedRequest, entityId: string) {
@@ -543,5 +546,37 @@ describe("aiChat.getThreads cancellation", () => {
     expect(next.map((r) => r.signal?.aborted)).toEqual([true, true]);
     expect(history.state.loadError).toBeNull();
     expect(postgrest.requests).toHaveLength(5);
+  });
+});
+
+describe("aiChat.getThread cancellation", () => {
+  it("starts no citation lookup when the reader leaves during the thread query", async () => {
+    const { auth, postgrest, rpcClient } = setupHarness();
+    vi.spyOn(auth, "getCurrentUser").mockResolvedValue({
+      uid: WEB.entityId,
+      isAnonymous: false,
+      email: null,
+      displayName: null,
+      photoURL: null,
+      created_at: null,
+    });
+    const reader = new AbortController();
+    const reading = rpcClient.aiChat.getThread(WEB.entityId, {
+      signal: reader.signal,
+    });
+    const threadRead = await postgrest.nextRequest();
+    expect(threadRead.table).toBe("get_accessible_chat_thread_with_references");
+
+    reader.abort();
+    await expectAbort(reading);
+    expect(threadRead.signal?.aborted).toBe(true);
+    const parts = [{ type: "text", text: `{{content:${PDF.entityId}}}` }];
+    const messages = [{ role: "assistant", content: { parts } }];
+    threadRead.respondJson([
+      { payload: { id: WEB.entityId, type: "chatThread", messages } },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(postgrest.requests).toHaveLength(1);
   });
 });

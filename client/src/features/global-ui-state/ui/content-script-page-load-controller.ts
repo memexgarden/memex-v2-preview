@@ -93,8 +93,11 @@ export class ContentScriptPageLoadController {
     };
   }
 
-  private loadCurrentPage(documentTitle?: string): Promise<void> {
-    const page = this.beginPageLoad();
+  private loadCurrentPage(
+    documentTitle?: string,
+    options?: { reload?: boolean },
+  ): Promise<void> {
+    const page = this.beginPageLoad(options);
     if (!page) return Promise.resolve();
     // A navigation starts the next page's request, which interrupts this one.
     return runTask({
@@ -105,12 +108,12 @@ export class ContentScriptPageLoadController {
     }).then(() => undefined);
   }
 
-  beginPageLoad() {
+  beginPageLoad({ reload = false }: { reload?: boolean } = {}) {
     const url =
       this.deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
       window.location.href;
     const key = normalizeUrl(url);
-    if (key === this.pageKey) return null;
+    if (key === this.pageKey && !reload) return null;
     this.resetPageStateForNavigation(this.pageKey === undefined);
     this.pageKey = key;
     const signal = this.pageRequests.start();
@@ -180,6 +183,21 @@ export class ContentScriptPageLoadController {
         if (normalizeUrl(e.url) !== normalizeUrl(window.location.href)) return;
         return this.loadCurrentPage(document.title);
       }
+    });
+  }
+
+  /**
+   * Loads the open page again when the account changes, because its saved
+   * state, tags and notes belong to the earlier account. Returns the stop.
+   */
+  followSignedInAccount(): () => void {
+    let userId = this.state.user?.id;
+    return this.deps.subscribe(() => {
+      const nextUserId = this.state.user?.id;
+      if (nextUserId === userId) return;
+      userId = nextUserId;
+      if (this.pageKey !== undefined)
+        void this.loadCurrentPage(document.title, { reload: true });
     });
   }
 

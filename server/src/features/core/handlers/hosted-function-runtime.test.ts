@@ -165,6 +165,29 @@ describe("hosted Railway functions runtime (server.mjs) + wrapper Effect boundar
       provider: "memex",
     });
 
+    for (const [httpStatus, text] of [
+      [503, "Service Unavailable"],
+      [500, "Internal server error"],
+    ] as const) {
+      const failingHandler = createFunctionHandler(
+        { demoAccess: "read", skipAuthResolution: true },
+        () =>
+          Effect.fail(
+            Object.assign(new Error("connect ECONNREFUSED 10.0.0.7:5432"), {
+              httpStatus,
+            }),
+          ),
+        { createServices },
+      );
+      const failedRes = await failingHandler(
+        new Request("http://127.0.0.1/fail", { method: "POST" }),
+      );
+      expect(failedRes.status).toBe(httpStatus);
+      expect(await failedRes.json()).toEqual({ error: text, message: text });
+    }
+    expect(consoleError).toHaveBeenCalledTimes(2);
+    consoleError.mockClear();
+
     const controller = new AbortController();
     const started = Promise.withResolvers<void>();
     const interrupted = Promise.withResolvers<void>();
@@ -195,6 +218,46 @@ describe("hosted Railway functions runtime (server.mjs) + wrapper Effect boundar
     expect(cancelledRes.status).toBe(499);
     await interrupted.promise;
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("names the function in the report of a failed request", async () => {
+    const errorResponseUrl = pathToFileURL(
+      path.resolve(process.cwd(), "functions/_shared/error-response.ts"),
+    ).href;
+    // Each function waits, so that both requests run at the same time.
+    const code = `
+      import { createErrorResponse } from ${JSON.stringify(errorResponseUrl)};
+      export default async function (request) {
+        const { message } = await request.json();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return createErrorResponse(new Error(message), {});
+      }
+    `;
+    const hosted = await startHostedRuntimeServer({
+      prices: code,
+      "emoji-data": code,
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const slugs = ["prices", "emoji-data"];
+      await Promise.all(
+        slugs.map((slug) =>
+          fetch(`${hosted.baseUrl}/api/v1/functions/${slug}`, {
+            method: "POST",
+            body: JSON.stringify({ message: `from ${slug}` }),
+          }),
+        ),
+      );
+      for (const slug of slugs) {
+        expect(logged).toHaveBeenCalledWith(
+          `Function ${slug} error:`,
+          `from ${slug}`,
+          expect.any(Error),
+        );
+      }
+    } finally {
+      await hosted.close();
+    }
   });
 
   it("handles JWT protection, body limits, read disconnects, streaming cleanup, and Rule W mutation + waitUntil survival", async () => {

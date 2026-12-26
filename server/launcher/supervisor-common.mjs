@@ -3,8 +3,10 @@ import { io, guarded } from "./io.mjs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { LAUNCHER_ONLY_ENV_KEYS } from "./socket-sleep.mjs";
 import { withoutInstallationAccess } from "./service-access.mjs";
 import { readJson } from "./config.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
 
 export function pidFilePath(config, serviceName) {
   return path.join(config.pidsDir, `${serviceName}.json`);
@@ -110,10 +112,7 @@ export function buildChildEnv(serviceEnv) {
     ...withoutInstallationAccess(process.env),
     ...(serviceEnv ?? {}),
   };
-  for (const key of [
-    "MEMEX_IDLE_SLEEP_MINUTES",
-    "MEMEX_REALTIME_IDLE_SLEEP_MINUTES",
-  ]) {
+  for (const key of LAUNCHER_ONLY_ENV_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(serviceEnv ?? {}, key)) {
       delete env[key];
     }
@@ -124,7 +123,7 @@ export function buildChildEnv(serviceEnv) {
 export const stopProcessTree = Effect.fnUntraced(function* (
   pid,
   signal = "SIGTERM",
-  graceMs = 15_000,
+  graceMs = STOP_WINDOW_MS.supervisor,
 ) {
   if (!isPidAlive(pid)) return;
   const tryKill = (target, sig) => {

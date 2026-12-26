@@ -1,5 +1,5 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
-import { MockWebExtAPIs } from "@/features/app-runtime/utils/web-ext-apis-mock";
 import type { CommonClientServices } from "@/features/core/live/services/types";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { createOutbox } from "./test-save-outbox";
@@ -10,15 +10,15 @@ export const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
 export function makePageInteractionsRpc(
   cloudFunctions?: CommonClientServices["cloudFunctions"],
   locks: LockManager = navigator.locks,
+  outbox = createOutbox(),
 ) {
   const getTab = vi.fn(async (id: number) => ({
     id,
     url: "https://x.com/a/status/12345",
   }));
-  const preview = vi.fn(async (_tab?: number) => ({
-    supportedTabs: [],
-    unsupportedTabs: [],
-  }));
+  const preview = vi.fn((_tab?: number) =>
+    Effect.succeed({ supportedTabs: [], unsupportedTabs: [] }),
+  );
   const callFunction = vi.fn<(...args: unknown[]) => Promise<unknown>>(
     async () => {
       throw new Error("offline");
@@ -28,10 +28,10 @@ export function makePageInteractionsRpc(
   const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
   const session = { accessToken: "t" };
   const getCurrentSession = vi.fn(
-    async (): Promise<typeof session | null> => session,
+    async (_account?: { userId: string }): Promise<typeof session | null> =>
+      session,
   );
   const captureError = vi.fn();
-  const outbox = createOutbox();
   const upsert = vi.fn(async (..._a: unknown[]) => undefined);
   const stop = vi.fn();
   const start = vi.fn();
@@ -44,7 +44,7 @@ export function makePageInteractionsRpc(
     tag_ids: [],
     external_id: "12345",
   };
-  const { local: localArea } = new MockWebExtAPIs().storage;
+  const { localArea } = outbox;
   const annotationBackups = new GlobalUIStorage({
     storage: localArea,
     locks,
@@ -99,8 +99,10 @@ export function makePageInteractionsRpc(
       },
       onRepeatingAlarm: () => () => undefined,
       createRepeatingAlarm: vi.fn(),
+      onPageVisible: on(),
       getRuntimeId: () => "r",
     },
+    connection: { listenOnline: on() },
     recentlyUsedTagsStorage: {
       getTagIds: async () => [],
       setTagIds: async () => undefined,
@@ -108,6 +110,8 @@ export function makePageInteractionsRpc(
   };
   return {
     logic: new PageInteractionsBackgroundLogic(deps as never),
+    browser: deps.browser,
+    connection: deps.connection,
     annotationBackups,
     localArea,
     callFunction,

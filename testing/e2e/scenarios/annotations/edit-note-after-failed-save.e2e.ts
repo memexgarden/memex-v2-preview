@@ -6,13 +6,11 @@ import {
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { NotesSidebarPageObject } from "../../page-objects/notes-sidebar-page-object.ts";
 
-// A real public page; its title is the one Wikipedia serves.
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PAGE_TITLE = "Sourdough - Wikipedia";
 // Every note save goes through this backend function.
 const SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
 const FAILED_TEXT = "Bake at 230 degrees";
@@ -27,17 +25,15 @@ describe("a note edit made after a failed save", () => {
     accounts,
     backend,
   }) => {
-    const {
-      account,
-      pages: [page],
-    } = await accounts.copy("cooking", { urls: [PAGE_URL] });
-    const savedTexts = () => savedNoteTexts(backend, account, page!.id);
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
+    const savedTexts = () => savedNoteTexts(backend, account, page.id);
     await signIn(app, browser, account);
     const library = new LibraryPageObject(app, screen);
     const appShell = new AppShellPageObject(app, screen);
     const notes = new NotesSidebarPageObject(screen);
     await library.goto();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     // The connection to the save function drops.
     await browser.route(SAVE_FUNCTION, (route) => route.abort());
     await notes.writeNewNote(FAILED_TEXT);
@@ -48,14 +44,19 @@ describe("a note edit made after a failed save", () => {
     await browser.unroute(SAVE_FUNCTION);
     await notes.openNote(FAILED_TEXT);
     await notes.replaceEditedText(FAILED_TEXT, SAVED_TEXT);
+    const saveFinished = browser.waitForResponse(SAVE_FUNCTION);
     await notes.saveEditedNote();
     await expect
       .poll(savedTexts)
       .toEqual([expect.stringContaining(SAVED_TEXT)]);
 
+    // Until the app has the backend's answer, leaving the page asks first.
+    await saveFinished;
+    await notes.noteCard(SAVED_TEXT).hover();
+    await expect(notes.noteSavedAge(SAVED_TEXT)).toBeVisible();
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note(SAVED_TEXT)).toBeVisible();
     // A new save ends after the queued saves of this visit were sent.
     await notes.writeNewNote(NEXT_NOTE);

@@ -363,9 +363,8 @@ export const KindleClippingsToolLanding: FC<
           query={state.query}
           selectedBook={state.selectedBook}
           selectedBookKey={state.selectedBookKey}
-          resultCardContext={state.resultCardContext}
-          resultEntities={state.resultEntities}
-          visibleClippingEntities={state.visibleClippingEntities}
+          bookEntities={state.bookEntities}
+          visibleClippings={state.visibleClippings}
           onExportCsvClick={logic.onDownloadCsvClick}
           onExportJsonClick={logic.onDownloadJsonClick}
           onNewClick={logic.onNewClick}

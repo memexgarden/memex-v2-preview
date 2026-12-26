@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -56,7 +57,9 @@ describe("search chunks", () => {
     await expect(
       storage.getSearchChunks({ contentEntityId: "page" }),
     ).rejects.toThrow();
-    await expect(storage.getSearchChunkTexts(["chunk-1"])).rejects.toThrow();
+    await expect(
+      Effect.runPromise(storage.getSearchChunkTexts(["chunk-1"])),
+    ).rejects.toThrow();
   });
 
   test("reads chunk references, anchors, texts and IDs", async () => {
@@ -68,8 +71,10 @@ describe("search chunks", () => {
           strategyKey: "sections",
           strategyVersion: 2,
         }),
-        await storage.getPrimarySearchChunkAnchors(["chunk-1"]),
-        await storage.getSearchChunkTexts(["chunk-1"]),
+        await Effect.runPromise(
+          storage.getPrimarySearchChunkAnchors(["chunk-1"]),
+        ),
+        await Effect.runPromise(storage.getSearchChunkTexts(["chunk-1"])),
         await storage.getSearchChunkMetadataByIds(["chunk-1"]),
         await storage.getSearchChunkIdsForSelector("selector"),
         await storage.getSearchChunkIdsMissingEmbeddings(["chunk-1"]),
@@ -200,7 +205,7 @@ describe("search chunks", () => {
         searchChunkIds: [],
         nextRetryAt: "2026-01-01",
       });
-      await storage.getSearchChunkTexts([]);
+      await Effect.runPromise(storage.getSearchChunkTexts([]));
       await storage.getSearchChunkIdsMissingEmbeddings([]);
     });
     expect(requests).toEqual([]);

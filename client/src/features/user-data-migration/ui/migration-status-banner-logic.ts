@@ -187,6 +187,7 @@ export class MigrationStatusBannerLogic extends Logic<
           // A cleanup already hid the banner and stopped the poll. After a
           // restart, `this.signal` is new, so the banner still hides.
           if (this.signal.aborted) return;
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: after a restart during dismiss, the live signal is active so the banner still hides.
           this.currentInputs.onVisibilityChange(false);
           this.stopPolling();
         }).pipe(

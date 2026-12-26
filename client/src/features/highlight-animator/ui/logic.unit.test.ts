@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
+import { HighlightProxyService } from "../services/highlight-proxy-service";
 import { HighlightAnimatorLogic } from "./logic";
 
-async function createLogic() {
+async function createLogic(
+  fetchFrameHtml = async () => new Response("<p>Page</p>"),
+) {
   const logic = new HighlightAnimatorLogic({
     initialInputs: {
       publicOrigin: "https://memex.test",
-      proxy: {
-        fetchResource: vi.fn(async () => new Response("")),
-        fetchFrameHtml: vi.fn(async () => new Response("<p>Page</p>")),
-      },
+      proxy: new HighlightProxyService({ fetch: fetchFrameHtml }),
       exportMedia: {
         getSupportedVideoMimeType: (format) =>
           format === "webm" ? "video/webm" : null,
@@ -46,5 +46,30 @@ describe("HighlightAnimatorLogic", () => {
       exportState: "error",
       exportError: "Load a page before exporting.",
     });
+  });
+
+  it.each([
+    {
+      page: "a page",
+      fetchFrameHtml: async () => new Response("<p>Page</p>"),
+      expected: { frameLoadState: "success", proxyFrameHtml: "<p>Page</p>" },
+    },
+    {
+      page: "the refusal of the proxy",
+      fetchFrameHtml: async () => new Response("Blocked", { status: 403 }),
+      expected: { frameLoadState: "error", frameLoadError: "Blocked" },
+    },
+    {
+      page: "a lost connection",
+      fetchFrameHtml: () => Promise.reject(new Error("offline")),
+      expected: { frameLoadState: "error", frameLoadError: "offline" },
+    },
+  ])("shows $page", async ({ fetchFrameHtml, expected }) => {
+    const logic = await createLogic(fetchFrameHtml);
+
+    logic.setUrlInput("example.com");
+    logic.loadUrl();
+
+    await vi.waitFor(() => expect(logic.state).toMatchObject(expected));
   });
 });

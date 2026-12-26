@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { AutoTagBackfillQueueLogic } from "./auto-tag-backfill-queue-logic";
+import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   RULES_TABLE,
   setupAutoTaggingApp,
@@ -65,6 +66,21 @@ describe("AutoTaggingManagerLogic saves to Storage", () => {
     });
   });
 
+  it("deletes the rule of the question when another rule opens", async () => {
+    const { logic, plugin, insertRule, storedRules } = await setupManagerApp();
+    const asked = await insertRule();
+    const opened = await insertRule();
+    await plugin.loadRulesIntoCache({ force: true });
+    onTestFinished(logic.plugins.confirmation.mountDialog());
+    logic.editRule(asked);
+    const deleting = logic.confirmDeleteCurrentRule();
+    logic.editRule(opened);
+    logic.plugins.confirmation.confirm();
+    await deleting;
+    expect((await storedRules()).map(({ id }) => id)).toEqual([opened]);
+    expect(logic.state).toMatchObject({ mode: "edit", editingRuleId: opened });
+  });
+
   it("keeps the count in the AI question until the backfill starts", async () => {
     const { logic, cloud, birds, storedRules } = await setupManagerApp();
     const requests: unknown[] = [];
@@ -124,8 +140,33 @@ describe("auto-tagging reads whose cloud function gives no answer", () => {
     );
   });
 
+  it("shows only the queue of the account that is signed in", async () => {
+    const app = await setupAutoTaggingApp();
+    const queue = holdCloudCalls(app.cloud, "list-auto-tagging-backfill-queue");
+    const logic = new AutoTagBackfillQueueLogic({
+      browserWindow: { setInterval: () => 1, clearInterval: () => {} },
+      bgModules: app.modules,
+      initialInputs: {
+        isOpen: true,
+        context: { bgModules: app.modules, globalLogic: app.globalLogic },
+      },
+    } as unknown as ConstructorParameters<typeof AutoTagBackfillQueueLogic>[0]);
+    onTestFinished(() => logic.cleanup());
+    const start = logic.initialize();
+    const old = await queue.next();
+    await app.switchTo(app.second);
+    app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+    old.reply.resolve({ items: [{ id: "old" }], hasNextPage: true });
+    const current = await queue.next(1);
+    expect(logic.state).toMatchObject({ items: [], loadState: "loading" });
+    current.reply.resolve({ items: [], hasNextPage: false });
+    await start;
+    expect(logic.state).toMatchObject({ items: [], loadState: "ready" });
+  });
+
   it("reports the real error of the queue read", async () => {
-    const { modules, cloud, capturedErrors } = await setupAutoTaggingApp();
+    const { modules, cloud, capturedErrors, globalLogic } =
+      await setupAutoTaggingApp();
     cloud.setMockResponse(
       "list-auto-tagging-backfill-queue",
       async () => undefined,
@@ -133,7 +174,10 @@ describe("auto-tagging reads whose cloud function gives no answer", () => {
     const logic = new AutoTagBackfillQueueLogic({
       browserWindow: { setInterval: () => 1, clearInterval: () => {} },
       bgModules: modules,
-      initialInputs: { isOpen: true, context: { bgModules: modules } },
+      initialInputs: {
+        isOpen: true,
+        context: { bgModules: modules, globalLogic },
+      },
     } as unknown as ConstructorParameters<typeof AutoTagBackfillQueueLogic>[0]);
     onTestFinished(() => logic.cleanup());
     await logic.initialize();

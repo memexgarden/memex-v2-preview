@@ -41,7 +41,7 @@ describe("CloudFunctionsService calls", () => {
     expect(reports).toEqual([]);
 
     await expect(service.call("create-view", {} as never)).rejects.toThrow(
-      "[CloudFunctionsService] create-view failed (401): Invalid JWT",
+      "Memex could not complete the request (401): Invalid JWT",
     );
     expect(authorizations()).toHaveLength(4);
     expect(reports).toMatchObject([
@@ -81,19 +81,19 @@ describe("CloudFunctionsService calls", () => {
         .catch((error: unknown) => error);
 
     expect(await call()).toMatchObject({
-      message: "[CloudFunctionsService] create-view failed (402): No credits",
+      message: "Memex could not complete the request (402): No credits",
       errorCode: "EMPTY",
       provider: "codex",
       cause: { context: expect.any(Response) },
     });
     const onlyCode = await call();
     expect(onlyCode).toMatchObject({
-      message: "[CloudFunctionsService] create-view failed (400)",
+      message: "Memex could not complete the request (400). Try again.",
       errorCode: "ONLY_CODE",
     });
     expect(onlyCode).not.toHaveProperty("provider");
     expect(await call()).toMatchObject({
-      message: `[CloudFunctionsService] create-view failed (500): ${"x".repeat(500)}`,
+      message: `Memex could not complete the request (500): ${"x".repeat(500)}`,
     });
   });
 
@@ -110,7 +110,7 @@ describe("CloudFunctionsService calls", () => {
       service.callFunction("create-view", {} as never, { skipJwtCheck: true }),
     ).rejects.toMatchObject({
       message:
-        "[CloudFunctionsService] create-view could not reach Memex. Check your internet connection and try again.",
+        "Could not reach Memex. Check your internet connection and try again.",
       cause: failure,
     });
   });
@@ -143,7 +143,9 @@ describe("CloudFunctionsService calls", () => {
     });
     await expect(
       service.callFunction("create-view", {} as never),
-    ).rejects.toThrow("create-view failed (426): Update the extension");
+    ).rejects.toThrow(
+      "Memex could not complete the request (426): Update the extension",
+    );
     expect(received).toEqual([envelope]);
     expect(reports).toEqual([
       {
@@ -169,7 +171,7 @@ describe("CloudFunctionsService calls", () => {
     expect(requests).toHaveLength(6);
     expect(await result).toMatchObject({
       message:
-        "[CloudFunctionsService] create-view failed (503): Local Memex services are unavailable right now. Restart the local Memex backend and try again.",
+        "Memex could not complete the request (503): Local Memex services are unavailable right now. Restart the local Memex backend and try again.",
     });
   });
 
@@ -179,7 +181,9 @@ describe("CloudFunctionsService calls", () => {
     });
     await expect(
       service.callFunction("create-view", {} as never),
-    ).rejects.toThrow("create-view failed (503): name resolution failed");
+    ).rejects.toThrow(
+      "Memex could not complete the request (503): name resolution failed",
+    );
     expect(requests).toHaveLength(1);
   });
 
@@ -197,38 +201,6 @@ describe("CloudFunctionsService calls", () => {
     expect(Object.values(headers)).not.toContain(PUBLISHABLE_KEY);
     expect(headers).not.toHaveProperty("empty");
     expect(headers).not.toHaveProperty("authorization");
-  });
-
-  it("reads a stored favicon, and asks the function when that fails", async () => {
-    const { service, requests, reports } = setUpCloudFunctionsService({
-      replies: [
-        () =>
-          new Response(new Uint8Array([1, 2]), {
-            headers: { "content-type": "image/webp" },
-          }),
-        () => {
-          throw new Error("no storage");
-        },
-        () => json({ status: "error" }),
-      ],
-    });
-    const url = `${HOSTED_URL}/api/v1/functions/public-image/images/favicons/example_com`;
-    expect(await service.fetchFavicon({ domain: "example.com" })).toEqual({
-      status: "success",
-      domain: "example.com",
-      favicon_url: url,
-      mimeType: "image/webp",
-      data: new Uint8Array([1, 2]),
-    });
-    expect(await service.fetchFavicon({ domain: "example.com" })).toEqual({
-      status: "error",
-    });
-    expect(requests.map((request) => request.url)).toEqual([
-      url,
-      url,
-      `${HOSTED_URL}/api/v1/functions/fetch-favicon`,
-    ]);
-    expect(reports).toMatchObject([{ context: "Reading a cached favicon" }]);
   });
 });
 

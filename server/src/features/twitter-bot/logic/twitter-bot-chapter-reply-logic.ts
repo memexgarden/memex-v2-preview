@@ -1,6 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BuildChapterRepliesResult, ChapterReplyInput } from "./types";
-import { mapWithConcurrency } from "../utils/twitter-bot-map-with-concurrency";
+import { mapReadsWithConcurrencyEffect } from "~/features/core/utils/map-with-concurrency";
 import type { StructuredVideoChapters } from "@app/common/features/page-interactions/types";
 import { normalizeStructuredVideoChapters } from "@app/common/features/core/utils/content/video-summary-data";
 import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
@@ -9,6 +10,7 @@ import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
 } from "~/features/open-router/types";
+import { chat } from "../utils/bot-effects";
 import {
   appendFooterToLastReply,
   chunkReplyUnits,
@@ -55,28 +57,27 @@ function formatTimestamp(seconds: number): string {
     .padStart(2, "0")}`;
 }
 
-async function extractChapterCandidates(params: {
+function extractChapterCandidates(params: {
   groups: TwitterVideoTranscriptGroup[];
   openRouter: OpenRouterServiceInterface;
   sourceTweetContext: string;
   outputLanguage: string;
   billingContext: OpenRouterBillingContext;
-}): Promise<StructuredVideoChapterCandidate[]> {
+}): Effect.Effect<StructuredVideoChapterCandidate[], unknown> {
   const windows = buildChapterAnalysisWindows(params.groups);
-  if (!windows.length) {
-    return [];
-  }
 
-  const candidateBatches = await mapWithConcurrency(
-    windows,
-    CHAPTER_EXTRACTION_CONCURRENCY,
-    async (window, windowIndex) => {
-      const response = await params.openRouter.chat({
-        model: createOpenRouterChatModelConfig(CHAPTER_MODEL),
-        messages: [
-          {
-            role: "system",
-            content: `Extract local chapter candidates from a tweet video transcript window.
+  return mapReadsWithConcurrencyEffect({
+    items: windows,
+    concurrency: CHAPTER_EXTRACTION_CONCURRENCY,
+    mapper: (window, windowIndex) =>
+      chat(
+        params.openRouter,
+        {
+          model: createOpenRouterChatModelConfig(CHAPTER_MODEL),
+          messages: [
+            {
+              role: "system",
+              content: `Extract local chapter candidates from a tweet video transcript window.
 
 Return ONLY a valid JSON document with exactly this top-level key:
 - "candidates": array
@@ -98,31 +99,30 @@ Rules:
 - Avoid generic titles like "Introduction", "Discussion", or "Conclusion" unless they are genuinely specific.
 - Every candidate must include at least one source second.
 - Do not invent facts not supported by the transcript.`,
-          },
-          {
-            role: "user",
-            content: [
-              params.sourceTweetContext,
-              `Chapter analysis window ${windowIndex + 1} of ${windows.length}:`,
-              formatChapterAnalysisWindow(window),
-            ].join("\n\n"),
-          },
-        ],
-        billingContext: params.billingContext,
-      });
-
-      const candidates = parseChapterCandidateDocument(response.content.trim());
-      if (!candidates) {
-        throw new Error("Failed to parse chapter candidates");
-      }
-      return candidates;
-    },
-  );
-
-  return candidateBatches.flat();
+            },
+            {
+              role: "user",
+              content: [
+                params.sourceTweetContext,
+                `Chapter analysis window ${windowIndex + 1} of ${windows.length}:`,
+                formatChapterAnalysisWindow(window),
+              ].join("\n\n"),
+            },
+          ],
+          billingContext: params.billingContext,
+        },
+        (content) => {
+          const candidates = parseChapterCandidateDocument(content);
+          if (!candidates) {
+            throw new Error("Failed to parse chapter candidates");
+          }
+          return candidates;
+        },
+      ),
+  }).pipe(Effect.map((candidateBatches) => candidateBatches.flat()));
 }
 
-async function consolidateChapters(params: {
+function consolidateChapters(params: {
   candidates: StructuredVideoChapterCandidate[];
   openRouter: OpenRouterServiceInterface;
   sourceTweetContext: string;
@@ -130,17 +130,19 @@ async function consolidateChapters(params: {
   sourceLanguage: string;
   consolidationScope?: string;
   billingContext: OpenRouterBillingContext;
-}): Promise<StructuredVideoChapters> {
+}): Effect.Effect<StructuredVideoChapters, unknown> {
   if (!params.candidates.length) {
-    throw new Error("No chapter candidates extracted");
+    return Effect.fail(new Error("No chapter candidates extracted"));
   }
 
-  const response = await params.openRouter.chat({
-    model: createOpenRouterChatModelConfig(CHAPTER_MODEL),
-    messages: [
-      {
-        role: "system",
-        content: `Consolidate local video chapter candidates into one final persisted chapter timeline.
+  return chat(
+    params.openRouter,
+    {
+      model: createOpenRouterChatModelConfig(CHAPTER_MODEL),
+      messages: [
+        {
+          role: "system",
+          content: `Consolidate local video chapter candidates into one final persisted chapter timeline.
 
 Return ONLY a valid JSON document with exactly these keys:
 - "version": 1
@@ -167,34 +169,35 @@ Rules:
 - Summaries must be max one sentence.
 - Final chapters must be sorted, unique, and non-overlapping.
 - Do not render markdown.`,
-      },
-      {
-        role: "user",
-        content: [
-          params.sourceTweetContext,
-          params.consolidationScope
-            ? `Consolidation scope: ${params.consolidationScope}`
-            : null,
-          "Local chapter candidates:",
-          JSON.stringify(params.candidates),
-        ]
-          .filter((part): part is string => typeof part === "string")
-          .join("\n\n"),
-      },
-    ],
-    billingContext: params.billingContext,
-  });
-
-  const chapters = parseStructuredChaptersDocument({
-    content: response.content.trim(),
-    outputLanguage: params.outputLanguage,
-    sourceLanguage: params.sourceLanguage,
-  });
-  if (!chapters) {
-    throw new Error("Failed to parse structured video chapters");
-  }
-
-  return chapters;
+        },
+        {
+          role: "user",
+          content: [
+            params.sourceTweetContext,
+            params.consolidationScope
+              ? `Consolidation scope: ${params.consolidationScope}`
+              : null,
+            "Local chapter candidates:",
+            JSON.stringify(params.candidates),
+          ]
+            .filter((part): part is string => typeof part === "string")
+            .join("\n\n"),
+        },
+      ],
+      billingContext: params.billingContext,
+    },
+    (content) => {
+      const chapters = parseStructuredChaptersDocument({
+        content,
+        outputLanguage: params.outputLanguage,
+        sourceLanguage: params.sourceLanguage,
+      });
+      if (!chapters) {
+        throw new Error("Failed to parse structured video chapters");
+      }
+      return chapters;
+    },
+  );
 }
 
 function groupChapterCandidatesByHour(
@@ -219,89 +222,81 @@ function groupChapterCandidatesByHour(
     );
 }
 
-async function reduceOversizedChapterCandidatePayload(params: {
+function reduceOversizedChapterCandidatePayload(params: {
   candidates: StructuredVideoChapterCandidate[];
   openRouter: OpenRouterServiceInterface;
   sourceTweetContext: string;
   outputLanguage: string;
   sourceLanguage: string;
   billingContext: OpenRouterBillingContext;
-}): Promise<StructuredVideoChapterCandidate[]> {
+}): Effect.Effect<StructuredVideoChapterCandidate[], unknown> {
   if (
     params.candidates.length <= 1 ||
     getChapterCandidatePayloadLength(params.candidates) <=
       CHAPTER_CANDIDATE_PAYLOAD_MAX_CHARACTERS
   ) {
-    return params.candidates;
+    return Effect.succeed(params.candidates);
   }
 
-  const candidateGroups = groupChapterCandidatesByHour(params.candidates);
-  const reducedGroups = await mapWithConcurrency(
-    candidateGroups,
-    CHAPTER_EXTRACTION_CONCURRENCY,
-    async (candidates) => {
+  return mapReadsWithConcurrencyEffect({
+    items: groupChapterCandidatesByHour(params.candidates),
+    concurrency: CHAPTER_EXTRACTION_CONCURRENCY,
+    mapper: (candidates) => {
       if (
         candidates.length <= 1 ||
         getChapterCandidatePayloadLength(candidates) <=
           CHAPTER_CANDIDATE_PAYLOAD_MAX_CHARACTERS
       ) {
-        return candidates;
+        return Effect.succeed(candidates);
       }
 
       const startHour = Math.floor(
         Math.max(0, candidates[0]?.start ?? 0) / SECONDS_PER_HOUR,
       );
-      const chapters = await consolidateChapters({
+      return consolidateChapters({
         ...params,
         candidates,
         consolidationScope: `Intermediate per-hour consolidation for transcript hour ${
           startHour + 1
         }. Keep only chapter candidates needed for the final global timeline.`,
-      });
-
-      return chapters.chapters.map(
-        (chapter): StructuredVideoChapterCandidate => ({
-          ...chapter,
-          boundary_reason: "Intermediate per-hour consolidation result",
-        }),
+      }).pipe(
+        Effect.map(({ chapters }) =>
+          chapters.map((chapter): StructuredVideoChapterCandidate => ({
+            ...chapter,
+            boundary_reason: "Intermediate per-hour consolidation result",
+          })),
+        ),
       );
     },
+  }).pipe(
+    Effect.map((reducedGroups) =>
+      reducedGroups.flat().sort((first, second) => first.start - second.start),
+    ),
   );
-
-  return reducedGroups
-    .flat()
-    .sort((first, second) => first.start - second.start);
 }
 
-async function generateStructuredVideoChapters(params: {
+function generateStructuredVideoChapters(params: {
   groups: TwitterVideoTranscriptGroup[];
   openRouter: OpenRouterServiceInterface;
   sourceTweetContext: string;
   outputLanguage: string;
   sourceLanguage: string;
   billingContext: OpenRouterBillingContext;
-}): Promise<StructuredVideoChapters> {
-  let lastError: unknown;
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const candidates = await extractChapterCandidates(params);
-      const reducedCandidates = await reduceOversizedChapterCandidatePayload({
-        ...params,
-        candidates,
-      });
-      return await consolidateChapters({
-        ...params,
-        candidates: reducedCandidates,
-      });
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("Failed to generate structured video chapters");
+}): Effect.Effect<StructuredVideoChapters, unknown> {
+  return extractChapterCandidates(params).pipe(
+    Effect.flatMap((candidates) =>
+      reduceOversizedChapterCandidatePayload({ ...params, candidates }),
+    ),
+    Effect.flatMap((candidates) =>
+      consolidateChapters({ ...params, candidates }),
+    ),
+    Effect.retry({ times: 1 }),
+    Effect.mapError((error) =>
+      error instanceof Error
+        ? error
+        : new Error("Failed to generate structured video chapters"),
+    ),
+  );
 }
 
 function renderStructuredVideoChapters(
@@ -366,9 +361,9 @@ function buildSourceTweetContext(params: {
   ].join("\n");
 }
 
-async function buildChapterReplies(
+function buildChapterReplies(
   params: ChapterReplyInput & { openRouter: OpenRouterServiceInterface },
-): Promise<BuildChapterRepliesResult> {
+): Effect.Effect<BuildChapterRepliesResult, unknown> {
   const maxLength = params.maxLength ?? Number.MAX_SAFE_INTEGER;
   const sourceLanguage = normalizeLanguage(params.groups[0]?.language);
   const outputLanguage = normalizeWhitespace(
@@ -380,37 +375,37 @@ async function buildChapterReplies(
     sourceTweetText: params.sourceTweetText,
   });
 
-  let chapterData = params.existingChapterData
+  const existingChapterData = params.existingChapterData
     ? normalizeStructuredVideoChapters(
         params.existingChapterData,
         outputLanguage,
         sourceLanguage,
       )
     : null;
-  let generatedChapterData = false;
 
-  if (!chapterData) {
-    chapterData = await generateStructuredVideoChapters({
-      groups: params.groups,
-      openRouter: params.openRouter,
-      sourceTweetContext,
-      outputLanguage,
-      sourceLanguage,
-      billingContext: params.billingContext,
-    });
-    generatedChapterData = true;
-  }
-
-  return {
-    replies: buildRenderedChapterReplies({
-      renderedChapters: renderStructuredVideoChapters(chapterData),
-      footer: params.footer,
-      maxLength,
-      chapterHeader: params.chapterHeader,
-    }),
-    chapterData,
-    generatedChapterData,
-  };
+  return (
+    existingChapterData
+      ? Effect.succeed(existingChapterData)
+      : generateStructuredVideoChapters({
+          groups: params.groups,
+          openRouter: params.openRouter,
+          sourceTweetContext,
+          outputLanguage,
+          sourceLanguage,
+          billingContext: params.billingContext,
+        })
+  ).pipe(
+    Effect.map((chapterData) => ({
+      replies: buildRenderedChapterReplies({
+        renderedChapters: renderStructuredVideoChapters(chapterData),
+        footer: params.footer,
+        maxLength,
+        chapterHeader: params.chapterHeader,
+      }),
+      chapterData,
+      generatedChapterData: !existingChapterData,
+    })),
+  );
 }
 
 export class TwitterBotChapterReplyLogic extends Logic<
@@ -421,7 +416,9 @@ export class TwitterBotChapterReplyLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  execute(params: ChapterReplyInput): Promise<BuildChapterRepliesResult> {
+  execute(
+    params: ChapterReplyInput,
+  ): Effect.Effect<BuildChapterRepliesResult, unknown> {
     return buildChapterReplies({ ...params, openRouter: this.deps.openRouter });
   }
 }

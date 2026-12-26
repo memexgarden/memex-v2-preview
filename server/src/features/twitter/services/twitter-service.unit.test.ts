@@ -140,9 +140,9 @@ describe("TwitterService", () => {
       requestTimeoutMs: 100,
     });
 
-    const timedOut = service.fetchTweet(TWEET_FIXTURE_ID, {
-      provider: "rapidapi",
-    });
+    const timedOut = Effect.runPromise(
+      service.fetchTweetEffect(TWEET_FIXTURE_ID, { provider: "rapidapi" }),
+    );
     const timeoutAssertion = expect(timedOut).rejects.toThrow(
       "Twitter RapidAPI fetchTweet request timed out after 100ms",
     );
@@ -206,13 +206,17 @@ describe("TwitterService", () => {
     });
 
     const service = new TwitterService({});
-    const resolved = await service.resolveTcoUrl("https://t.co/example");
+    const resolved = await Effect.runPromise(
+      service.resolveTcoUrlEffect("https://t.co/example"),
+    );
     expect(resolved).toBe("https://x.com/signulll/status/2033205282717741395");
     expect(tcoBodyCancelled).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
 
-    const image = await service.fetchRemoteImageAsset(
-      "https://pbs.twimg.com/media/valid.png",
+    const image = await Effect.runPromise(
+      service.fetchRemoteImageAssetEffect(
+        "https://pbs.twimg.com/media/valid.png",
+      ),
     );
     expect(image.contentType).toBe("image/png");
     expect(
@@ -231,6 +235,32 @@ describe("TwitterService", () => {
     const exit = await pendingImage;
     expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(
       true,
+    );
+    expect(imageSignal?.aborted).toBe(true);
+  });
+
+  it("stops an image download that gets no answer", async () => {
+    vi.useFakeTimers();
+    let imageSignal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+      imageSignal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        imageSignal?.addEventListener("abort", () =>
+          reject(imageSignal?.reason),
+        );
+      });
+    });
+    let outcome: unknown = "still waiting";
+    void Effect.runPromise(
+      new TwitterService({}).fetchRemoteImageAssetEffect(
+        "https://pbs.twimg.com/media/slow.png",
+      ),
+    ).catch((error: unknown) => (outcome = error));
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(outcome).toEqual(
+      new Error("Twitter image request timed out after 15000ms"),
     );
     expect(imageSignal?.aborted).toBe(true);
   });

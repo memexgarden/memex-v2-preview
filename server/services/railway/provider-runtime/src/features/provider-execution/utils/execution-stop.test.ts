@@ -1,55 +1,46 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { existsSync } from "node:fs";
 import { Exit, Scope } from "effect";
 import {
   createRuntimeScope,
   runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { UpdateExecutionParams } from "../../provider-state/types";
-import {
-  createRecordedDatabase,
-  testEncryption,
-} from "../../provider-state/utils/test-recorded-database";
-import {
-  chatCapture,
-  setupCoordinator,
-  toolFreeRequest,
-  type ScriptedProcess,
-} from "./test-execution-coordinator-scenario";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
+import type { CodexProcess, CodexTurn } from "./test-codex-process";
+import { setupCoordinator } from "./test-execution-coordinator-scenario";
+import { chatCapture } from "./test-stored-execution";
 
-const { request, validAnswer } = chatCapture;
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
-const rateLimited = (process: ScriptedProcess) => {
+const { request: captured, validAnswer } = chatCapture;
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+
+const rateLimited = (process: CodexProcess) => {
   process.line("stderr", "rate limit exceeded");
   process.end(1);
 };
 
-/** Saves the status of a run with the real storage on a recorded database. */
-function setupStatusStorage() {
-  const database = createRecordedDatabase([{ data: null }]);
-  const storage = new AiRuntimeStorage({
-    db: database.db,
-    encryption: testEncryption,
-  });
-  return {
-    /** Each status row that reached the database. */
-    savedStatuses: database.bodies,
-    updateExecution: (params: UpdateExecutionParams) =>
-      storage.updateExecution(params),
-  };
-}
-
 /** A run that waits for the delay after a rate limit. */
-async function waitForRetry(turns: ((process: ScriptedProcess) => void)[]) {
-  const { savedStatuses, updateExecution } = setupStatusStorage();
-  const scenario = setupCoordinator({
-    request: toolFreeRequest({
+async function waitForRetry(turns: CodexTurn[]) {
+  const scenario = await setupCoordinator(database, {
+    request: {
       taskKind: "auto_tagging",
       toolPolicy: { approval: "provider_default", deniedToolNames: ["*"] },
-    }),
-    storage: {
-      getExecution: () => ({ status: "running" }),
-      updateExecution,
     },
     turns,
   });
@@ -61,7 +52,13 @@ async function waitForRetry(turns: ((process: ScriptedProcess) => void)[]) {
       ),
     )
     .toBe(true);
-  return { ...scenario, savedStatuses };
+  const waitStart = performance.now();
+  return {
+    ...scenario,
+    /** Every delay is longer than 5 seconds. */
+    expectNoDelay: () =>
+      expect(performance.now() - waitStart).toBeLessThan(5_000),
+  };
 }
 
 beforeEach(() => {
@@ -72,85 +69,128 @@ afterEach(() => {
 });
 
 describe("Stop of a provider run", () => {
-  it("reaches a provider that starts while the Stop reads the execution", async () => {
+  it("ends a run that waits for its provider while the database cannot be read", async () => {
     const processStart = Promise.withResolvers<void>();
-    const statusRead = Promise.withResolvers<void>();
-    const { savedStatuses, updateExecution } = setupStatusStorage();
-    const scenario = setupCoordinator({
+    let isReadable = true;
+    const scenario = await setupCoordinator(database, {
       onProcessStart: () => processStart.promise,
-      storage: {
-        updateExecution,
-        getExecution: async () => {
-          await statusRead.promise;
-          return { status: "running" };
-        },
+      send: async (request) => {
+        if (request.method === "GET" && !isReadable)
+          throw new TypeError("fetch failed");
+        return database.answer(request);
       },
     });
-    const { userId, executionId } = scenario.request;
     await scenario.create();
-    await expect.poll(() => scenario.log).toContain("process.start");
+    await expect.poll(() => scenario.launches.length).toBe(1);
 
-    const stopped = runRuntimeEffect(
-      scenario.coordinator.cancel(userId, executionId),
-    );
-    await expect.poll(() => scenario.log).toContain("storage.getExecution");
+    isReadable = false;
+    await scenario.stop();
+    isReadable = true;
     processStart.resolve();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
-    process.events({
-      type: "message_delta",
-      messageId: "answer",
-      text: "Started. ",
-    });
-    await expect
-      .poll(() => scenario.live.some((e) => e.type === "message_delta"))
-      .toBe(true);
-    expect(process.written).toEqual([]);
-
-    statusRead.resolve();
-    await stopped;
-    expect(process.written).toEqual([{ cancel: true }]);
-    process.end(1);
     await scenario.settle();
-    expect(savedStatuses).toMatchObject([{ status: "cancelled" }]);
+    expect(scenario.live.map(({ type }) => type)).not.toContain(
+      "message_delta",
+    );
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+    await expect(scenario.stop()).rejects.toThrow(
+      "Execution is already terminal",
+    );
+  });
+
+  it("ends a run that reads the earlier messages, and frees the chat", async () => {
+    const reading = Promise.withResolvers<void>();
+    let isHeld = true;
+    const scenario = await setupCoordinator(database, {
+      turns: [(process) => process.answer(validAnswer)],
+      send: async (request) => {
+        if (
+          isHeld &&
+          request.method === "GET" &&
+          request.url.includes("/chat_thread_messages")
+        ) {
+          isHeld = false;
+          reading.resolve();
+          await new Promise(() => undefined);
+        }
+        return database.answer(request);
+      },
+    });
+    await scenario.create();
+    await reading.promise;
+
+    await scenario.stop();
+    await scenario.settle();
+    expect(scenario.launches).toEqual([]);
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+
+    const next = await scenario.run(scenario.nextRequest());
+    expect((await scenario.storedExecution(next.id)).status).toBe("completed");
+  });
+
+  it("refuses a Stop that comes after the end, while the run cleans up", async () => {
+    const cleaning = Promise.withResolvers<void>();
+    const cleanUp = Promise.withResolvers<void>();
+    const scenario = await setupCoordinator(database, {
+      request: { mcpPolicy: captured.mcpPolicy },
+      turns: [(process) => process.answer(validAnswer)],
+      send: async (request) => {
+        if (request.method === "PATCH" && request.url.includes("mcp_tokens")) {
+          cleaning.resolve();
+          await cleanUp.promise;
+        }
+        return database.answer(request);
+      },
+    });
+    await scenario.create();
+    await cleaning.promise;
+    expect((await scenario.storedExecution()).status).toBe("completed");
+    await expect(scenario.stop()).rejects.toThrow(
+      "Execution is already terminal",
+    );
+    expect(scenario.coordinator.hasActiveExecutions()).toBe(true);
+    cleanUp.resolve();
+    await scenario.settle();
+  });
+
+  it("ends a provider that does not follow the Stop", async () => {
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
+    await scenario.stop();
+    await scenario.stop();
+    expect(process.stops).toBe(1);
+    expect(scenario.log).not.toContain("process.cancel");
+    await scenario.settle();
+    expect(scenario.log).toContain("process.cancel");
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+    expect(await scenario.openFiles()).toEqual([]);
   });
 
   it("ends the wait after a rate limit without another provider start", async () => {
     const scenario = await waitForRetry([rateLimited]);
-    await runRuntimeEffect(
-      scenario.coordinator.cancel(
-        scenario.request.userId,
-        scenario.request.executionId,
-      ),
-    );
+    await scenario.stop();
     await scenario.settle();
-    expect(scenario.processes).toHaveLength(1);
-    expect(scenario.savedStatuses).toMatchObject([
-      { status: "cancelled", error: { code: "cancelled" } },
-    ]);
-    expect(
-      scenario.live.filter((event) => event.type === "error"),
-    ).toHaveLength(1);
+    scenario.expectNoDelay();
+    expect(scenario.launches).toHaveLength(1);
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+    const events = await scenario.storedEvents();
+    expect(events.filter(({ type }) => type === "error")).toHaveLength(1);
   });
 
   it("does not start a citation repair after the answer", async () => {
-    const prepareFollowUpTurn = vi.fn((text: string) => ({ repair: text }));
-    const rejected = `Wrong.{{content:${request.sourcePackets[0].id}}}`;
-    const { savedStatuses, updateExecution } = setupStatusStorage();
-    const scenario = setupCoordinator({
-      protocol: { prepareFollowUpTurn },
-      storage: { updateExecution },
-    });
-    const { userId, executionId } = scenario.request;
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
-    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
-    process.answer(rejected);
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
+    await scenario.stop();
+    process.answer(`Wrong.{{content:${captured.sourcePackets[0].id}}}`);
     await scenario.settle();
-    expect(prepareFollowUpTurn).not.toHaveBeenCalled();
-    expect(process.written).toEqual([{ cancel: true }]);
-    expect(savedStatuses).toMatchObject([{ status: "cancelled" }]);
+    expect(process.turnInputs).toHaveLength(1);
+    expect(process.stops).toBe(1);
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
   });
 });
 
@@ -161,38 +201,37 @@ describe("Shutdown of a provider run", () => {
       (process) => process.answer(validAnswer),
     ]);
     await runRuntimeEffect(scenario.coordinator.shutdown());
-    expect(scenario.processes).toHaveLength(1);
-    expect(
-      scenario.log.filter((entry) => entry === "home.acquire"),
-    ).toHaveLength(1);
-    expect(scenario.savedStatuses).toMatchObject([
-      {
-        status: "failed",
-        error: {
-          message: "Provider runtime is shutting down",
-          retryable: true,
-        },
-      },
-    ]);
-    expect(
-      scenario.live.filter((event) => event.type === "error"),
-    ).toHaveLength(1);
+    scenario.expectNoDelay();
+    expect(scenario.launches).toHaveLength(1);
+    expect(await scenario.openFiles()).toEqual([]);
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "failed",
+      error: { message: "Provider runtime is shutting down", retryable: true },
+    });
+    const events = await scenario.storedEvents();
+    expect(events.filter(({ type }) => type === "error")).toHaveLength(1);
   });
 
   it("stops the provider before it saves the chat of an interrupted run", async () => {
     const processScope = createRuntimeScope();
-    const scenario = setupCoordinator({ processScope });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
+    const scenario = await setupCoordinator(database, { processScope });
+    const process = await scenario.start();
+    const [{ cwd }] = scenario.launches;
+    const workspaceAtEnd = process.wait().then(() => existsSync(cwd));
     const before = scenario.log.length;
     await runRuntimeEffect(Scope.close(processScope, Exit.void));
     await scenario.settle();
     expect(scenario.log.slice(before)).toEqual([
       "process.cancel",
-      "storage.persistChatExecution final",
-      "storage.releaseSessionLease",
-      "workspace.dispose",
-      "home.dispose",
+      "process.end",
+      "persist_ai_runtime_chat_messages",
+      "chat final",
+      "session released",
     ]);
+    expect(await workspaceAtEnd).toBe(true);
+    expect(await scenario.openFiles()).toEqual([]);
+    expect(await scenario.storedLeases()).toEqual([{ lease: null }]);
+    const messages = await scenario.storedMessages();
+    expect(messages.map(({ role }) => role)).toEqual(["user"]);
   });
 });

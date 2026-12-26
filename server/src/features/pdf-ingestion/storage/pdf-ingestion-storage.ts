@@ -1,5 +1,8 @@
+import type { Effect } from "effect";
 import type { Database } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import { toCommonJson } from "../../core/utils/to-common-json";
 import type { PdfMetadata } from "../types";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
@@ -147,6 +150,40 @@ export class PdfIngestionStorage {
     return { error: null };
   }
 
+  /**
+   * Writes only the named fields, so that a field that another run stored in
+   * the meantime stays. Without the entity there is nothing to write.
+   */
+  mergeContentEntityMetadata({
+    contentEntityId,
+    previousMetadata,
+    metadata,
+    writeKeys,
+    status,
+  }: {
+    contentEntityId: string;
+    previousMetadata: PdfMetadata;
+    metadata: PdfMetadata;
+    writeKeys: string[];
+    status?: string;
+  }): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      const { error } = await this.deps.db.rpc(
+        "memex_write_content_entity_metadata",
+        {
+          p_content_entity_id: contentEntityId,
+          p_previous_metadata: toCommonJson(previousMetadata),
+          p_metadata: toCommonJson(metadata),
+          p_write_keys: writeKeys,
+          p_updated_at: new Date().toISOString(),
+          ...(status ? { p_status: status } : {}),
+        },
+      );
+      if (error?.message.startsWith("Content entity not found")) return;
+      throwStorageError(error, "Failed to patch content entity metadata");
+    });
+  }
+
   async findPdfContentEntityById(contentEntityId: string) {
     const { data, error } = await this.deps.db
       .from("content_entities")
@@ -192,17 +229,77 @@ export class PdfIngestionStorage {
     );
   }
 
-  async findActiveIngestionJob(contentEntityId: string) {
+  findActiveIngestionJob(
+    contentEntityId: string,
+  ): Effect.Effect<
+    Pick<
+      Tables["pdf_ingestion_jobs"]["Row"],
+      "id" | "source_storage_path" | "options"
+    > | null,
+    unknown
+  > {
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("pdf_ingestion_jobs")
+        .select("id, source_storage_path, options")
+        .eq("content_entity_id", contentEntityId)
+        .in("status", ["pending", "running"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .abortSignal(signal)
+        .maybeSingle();
+      throwStorageError(error, "Failed to look up PDF ingestion job");
+      return data ?? null;
+    });
+  }
+
+  /** Where an earlier run of the same save put the source of its PDF. */
+  findSourcePathOfRequest(params: {
+    userId: string;
+    processingRequestId: string;
+  }): Effect.Effect<string | null, unknown> {
+    return attempt(async () => {
+      const { data, error } = await this.deps.db
+        .from("pdf_ingestion_jobs")
+        .select("source_storage_path")
+        .eq("user_id", params.userId)
+        .eq("options->>processing_request_id", params.processingRequestId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      throwStorageError(error, "Failed to look up the PDF source of a save");
+      return data?.source_storage_path ?? null;
+    });
+  }
+
+  async listUnfinishedIngestionJobs(updatedSince: string) {
     const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .select("id")
-      .eq("content_entity_id", contentEntityId)
       .in("status", ["pending", "running"])
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    throwStorageError(error, "Failed to look up PDF ingestion job");
-    return data ?? null;
+      .gte("updated_at", updatedSince)
+      .order("created_at", { ascending: true });
+    throwStorageError(error, "Failed to list unfinished PDF ingestion jobs");
+    return data ?? [];
+  }
+
+  listOldIngestionJobs(params: {
+    updatedBefore: string;
+    limit: number;
+  }): Effect.Effect<string[], unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("pdf_ingestion_jobs")
+        .select("id")
+        .in("status", ["pending", "running"])
+        .lt("updated_at", params.updatedBefore)
+        .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(params.limit)
+        .abortSignal(signal);
+      throwStorageError(error, "Failed to list old PDF ingestion jobs");
+      return (data ?? []).map(({ id }) => id);
+    });
   }
 
   async insertIngestionJob(row: Tables["pdf_ingestion_jobs"]["Insert"]) {
@@ -219,7 +316,7 @@ export class PdfIngestionStorage {
     const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .select(
-        "id, user_id, content_entity_id, status, model, transcription_prompt, source_storage_path, include_extracted_images, processed_pages, total_pages, usage, started_at, options",
+        "id, user_id, content_entity_id, status, model, transcription_prompt, source_storage_path, include_extracted_images, processed_pages, total_pages, usage, started_at, updated_at, options",
       )
       .eq("id", jobId)
       .maybeSingle();
@@ -227,16 +324,25 @@ export class PdfIngestionStorage {
     return data ?? null;
   }
 
-  async updateIngestionJob(
+  /** Is false when no job matched. */
+  updateIngestionJob(
     jobId: string,
     patch: Tables["pdf_ingestion_jobs"]["Update"],
     context: string,
-  ) {
-    const { error } = await this.deps.db
-      .from("pdf_ingestion_jobs")
-      .update(patch)
-      .eq("id", jobId);
-    throwStorageError(error, context);
+    /** Writes only while the job still has this `updated_at`. */
+    unchangedSince?: string,
+  ): Effect.Effect<boolean, unknown> {
+    return databaseStep(async () => {
+      const update = this.deps.db
+        .from("pdf_ingestion_jobs")
+        .update(patch)
+        .eq("id", jobId);
+      const { data, error } = await (
+        unchangedSince ? update.eq("updated_at", unchangedSince) : update
+      ).select("id");
+      throwStorageError(error, context);
+      return (data ?? []).length > 0;
+    });
   }
 
   async linkUserContent(row: Tables["user_content_entities"]["Insert"]) {
@@ -273,17 +379,23 @@ export class PdfIngestionStorage {
     throwStorageError(error, "Failed to upsert PDF page text");
   }
 
-  async listPendingAutoTaggingRequests(contentEntityId: string) {
+  /** The unfinished saves of a PDF, and the save that started its job. */
+  async listProcessingRequests(params: {
+    contentEntityId: string;
+    jobRequestId?: string;
+  }) {
+    const ofEntity = `and(content_entity_id.eq.${params.contentEntityId},content_type.eq.pdf,overall_status.in.(queued,running))`;
     const { data, error } = await this.deps.db
       .from("content_processing_requests")
-      .select("id, user_id")
-      .eq("content_entity_id", contentEntityId)
-      .eq("content_type", "pdf")
-      .in("overall_status", ["queued", "running"])
-      .in("auto_tagging_status", ["pending", "running"]);
+      .select("id, user_id, overall_status, auto_tagging_status")
+      .or(
+        params.jobRequestId
+          ? `${ofEntity},id.eq.${params.jobRequestId}`
+          : ofEntity,
+      );
     throwStorageError(
       error,
-      "Failed to fetch pending PDF auto-tagging requests",
+      "Failed to fetch the processing requests of a PDF",
     );
     return data ?? [];
   }
@@ -334,21 +446,6 @@ export class PdfIngestionStorage {
       { p_ingestion_job_id: jobId },
     );
     throwStorageError(error, "Failed to summarize PDF ingestion page jobs");
-    return data ?? [];
-  }
-
-  async claimIngestionJobs({
-    limit,
-    staleAfter,
-  }: {
-    limit: number;
-    staleAfter: string;
-  }) {
-    const { data, error } = await this.deps.db.rpc("claim_pdf_ingestion_jobs", {
-      p_limit: limit,
-      p_stale_after: staleAfter,
-    });
-    throwStorageError(error, "Failed to claim PDF ingestion jobs");
     return data ?? [];
   }
 }

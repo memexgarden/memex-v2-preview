@@ -1,9 +1,12 @@
+import { Effect, Schedule } from "effect";
 import { Client as PgClient } from "pg";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import {
   ContentBodyCleanupLogic,
   type ContentBodyCleanupPassResult,
 } from "../../../content-bodies/logic/content-body-cleanup-logic";
+import type { BackendSentryServiceInterface } from "../../../error-handling/types";
 import { ContentBodyMaintenanceStorage } from "../../../content-bodies/storage/content-body-maintenance-storage";
 import {
   createWorkerDatabaseClient,
@@ -16,8 +19,7 @@ import {
   type BackgroundWorkerActivityReporter,
 } from "../../types";
 
-const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
-const MIN_SWEEP_INTERVAL_MS = 1_000;
+const RUN_INTERVAL = "60 minutes";
 const DEFAULT_BATCH_SIZE = 100;
 
 function createCleanupDependencies() {
@@ -53,95 +55,85 @@ function getBatchSize(payload: unknown = {}) {
   );
 }
 
-function getSweepIntervalMs() {
-  return parsePositiveInteger(
-    process.env.CONTENT_BODY_CLEANUP_SWEEP_INTERVAL_MS,
-    DEFAULT_SWEEP_INTERVAL_MS,
-    MIN_SWEEP_INTERVAL_MS,
-  );
-}
-
 /**
- * Removes content-body objects that no metadata references any more. Paths are
- * claimed per row from the deletion queue, so replicas can run side by side.
+ * Removes content-body objects that no metadata references any more: once when
+ * the workers start, then every hour while they are up. It never reports work
+ * to the idle controller, because then the hourly run could keep an instance
+ * awake for ever. A sleeping instance cleans up at its next start.
  */
 export function createContentBodyCleanupRunner({
   activity,
   consoleLike,
+  createDependencies = createCleanupDependencies,
 }: {
   activity?: BackgroundWorkerActivityReporter;
   consoleLike?: Pick<Console, "log" | "error">;
+  createDependencies?: () => {
+    sentry: Pick<BackendSentryServiceInterface, "captureException">;
+    logic: Pick<ContentBodyCleanupLogic, "removeDueBodies">;
+  };
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  const { logic, sentry } = createCleanupDependencies();
+  const { logic, sentry } = createDependencies();
+  let lifetime: AbortController | null = null;
+  let schedule: Promise<void> | null = null;
+  let activeRun: Promise<ContentBodyCleanupPassResult> | null = null;
 
-  function reportError(error: unknown) {
-    sentry.captureException(error, {
-      context: "background-workers.content-body-cleanup",
-    });
-  }
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
-  let activeSweep: Promise<ContentBodyCleanupPassResult> | null = null;
-  let stopping = false;
-
-  async function runSweep(reason: string, payload: unknown) {
+  async function removeDueBodies(payload: unknown) {
     const finishCheck = activity?.beginWorkCheck("content-body-cleanup");
-    let didWork = false;
     try {
-      const result = await logic.runPass({
-        batchSize: getBatchSize(payload),
-      });
-      if (result.removed > 0 || result.failed > 0) {
-        didWork = true;
-        logger.info("[content-body-cleanup-runner] sweep completed", {
-          reason,
+      const result = await runBoundaryEffect(
+        logic.removeDueBodies({ batchSize: getBatchSize(payload) }),
+        { signal: lifetime?.signal },
+      );
+      if (result.removed > 0 || result.failed > 0)
+        logger.info("[content-body-cleanup-runner] run completed", {
           ...result,
         });
-      }
       return result;
     } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
+      finishCheck?.();
     }
   }
 
-  function sweep(reason: string, payload: unknown = {}) {
-    activeSweep ??= runSweep(reason, payload)
-      .catch((error: unknown) => {
-        logger.error("[content-body-cleanup-runner] sweep failed", {
-          reason,
-          error,
-        });
-        reportError(error);
-        throw error;
-      })
-      .finally(() => {
-        activeSweep = null;
-      });
-    return activeSweep;
+  function run(payload: unknown = {}) {
+    activeRun ??= removeDueBodies(payload).finally(() => {
+      activeRun = null;
+    });
+    return activeRun;
   }
+
+  const scheduledRun = Effect.tryPromise({
+    try: () => run(),
+    catch: (error) => error,
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (lifetime?.signal.aborted) return;
+        logger.error("[content-body-cleanup-runner] run failed", { error });
+        sentry.captureException(error, {
+          context: "background-workers.content-body-cleanup",
+        });
+      }),
+    ),
+  );
 
   return {
     async start() {
-      if (sweepTimer) return;
-      stopping = false;
-      sweepTimer = setInterval(() => {
-        if (!stopping) {
-          void sweep("interval").catch(() => {});
-        }
-      }, getSweepIntervalMs());
-      sweepTimer.unref?.();
-      void sweep("startup").catch(() => {});
+      if (lifetime) return;
+      lifetime = new AbortController();
+      schedule = runBoundaryEffect(
+        scheduledRun.pipe(
+          Effect.repeat(Schedule.spaced(RUN_INTERVAL)),
+          Effect.asVoid,
+        ),
+        { signal: lifetime.signal },
+      ).catch(() => {});
     },
     async stop() {
-      stopping = true;
-      if (sweepTimer) {
-        clearInterval(sweepTimer);
-        sweepTimer = null;
-      }
-      await Promise.allSettled([activeSweep]);
+      lifetime?.abort();
+      await Promise.allSettled([schedule, activeRun]);
     },
-    async run(payload: unknown = {}) {
-      return sweep("manual", payload);
-    },
+    run,
   };
 }

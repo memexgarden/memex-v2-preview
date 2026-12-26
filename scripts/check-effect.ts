@@ -288,11 +288,12 @@ function lintFindings(cwd: string, files: string[], config: string): Finding[] {
   if (files.length === 0) {
     return [];
   }
-  const result = spawnSync(OXLINT, ["-c", config, "-f", "json", ...files], {
-    cwd,
-    encoding: "utf8",
-    maxBuffer: 1 << 28,
-  });
+  const result = spawnSync(
+    OXLINT,
+    // Without the flag, oxlint prints no JSON when it ignores each file.
+    ["-c", config, "-f", "json", "--no-error-on-unmatched-pattern", ...files],
+    { cwd, encoding: "utf8", maxBuffer: 1 << 28 },
+  );
   if (result.status !== 0 && result.status !== 1) {
     throw new Error(`oxlint failed: ${result.stderr || result.error?.message}`);
   }

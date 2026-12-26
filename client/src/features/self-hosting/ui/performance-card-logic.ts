@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   MemexPerformanceCatalogue,
   MemexPerformanceOperationResult,
@@ -25,6 +24,7 @@ import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirma
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 const PENDING_POLL_INTERVAL_MS = 3_000;
 const PENDING_POLL_TIMEOUT_MS = 10_000;
@@ -231,14 +231,9 @@ export class PerformanceCardLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      const response = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getPerformance({
-            publicOrigin,
-            accessToken: session.accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const response = yield* this.deps.adminUpdate.getPerformance({
+        publicOrigin,
+        accessToken: session.accessToken,
       });
       if (signal.aborted) return;
       yield* Effect.try({
@@ -463,18 +458,17 @@ export class PerformanceCardLogic extends Logic<
     // Rule W: the user applied these settings, so the save finishes after the view closes.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const session = yield* Effect.tryPromise({
-          try: () => this.currentInputs.auth.refreshIdToken(),
-          catch: (error) => error,
-        });
-        const response = yield* Effect.tryPromise({
-          try: () =>
+        const response = yield* submitInstanceWrite({
+          signIn: Effect.tryPromise({
+            try: () => this.currentInputs.auth.refreshIdToken(),
+            catch: (error) => error,
+          }),
+          write: ({ accessToken }) =>
             this.deps.adminUpdate.savePerformance({
               publicOrigin,
-              accessToken: session.accessToken,
+              accessToken,
               payload,
             }),
-          catch: (error) => error,
         });
         if (this.signal.aborted) return;
         yield* Effect.try({
@@ -592,18 +586,23 @@ export class PerformanceCardLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      const response = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getPerformance({
-            publicOrigin,
-            accessToken: session.accessToken,
-            signal: combineSignals(
-              requestSignal,
-              AbortSignal.timeout(PENDING_POLL_TIMEOUT_MS),
-            ),
+      const response = yield* this.deps.adminUpdate
+        .getPerformance({
+          publicOrigin,
+          accessToken: session.accessToken,
+        })
+        .pipe(
+          Effect.timeoutOrElse({
+            duration: PENDING_POLL_TIMEOUT_MS,
+            orElse: () =>
+              Effect.fail(
+                new DOMException(
+                  "The operation was aborted due to timeout",
+                  "TimeoutError",
+                ),
+              ),
           }),
-        catch: (error) => error,
-      });
+        );
       if (signal.aborted) return;
       const finishedNow =
         this.state.pending !== null && response.pending === null;

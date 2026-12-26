@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type { InstagramServiceInterface } from "../../instagram/types";
 import {
   ONE_PIXEL_GIF_DATA_URL,
@@ -93,7 +95,11 @@ export class TestInstagramService implements InstagramServiceInterface {
     }
   }
 
-  async fetchContent(url: string): Promise<unknown> {
+  fetchContent(url: string): Effect.Effect<unknown, unknown> {
+    return attempt(() => this.readContent(url));
+  }
+
+  private async readContent(url: string): Promise<unknown> {
     if (this.options.fetchContent) {
       return this.options.fetchContent(url);
     }
@@ -101,7 +107,11 @@ export class TestInstagramService implements InstagramServiceInterface {
     return this.payloadsByUrl.get(url) ?? buildDefaultInstagramPayload(url);
   }
 
-  async fetchProfile(username: string): Promise<unknown> {
+  fetchProfile(username: string): Effect.Effect<unknown, unknown> {
+    return attempt(() => this.readProfile(username));
+  }
+
+  private async readProfile(username: string): Promise<unknown> {
     if (this.options.fetchProfile) {
       return this.options.fetchProfile(username);
     }
@@ -127,7 +137,13 @@ export class TestInstagramService implements InstagramServiceInterface {
     );
   }
 
-  async fetchRemoteAsset(
+  fetchRemoteAsset(
+    sourceUrl: string,
+  ): Effect.Effect<{ bytes: Uint8Array; contentType: string }, unknown> {
+    return attempt(() => this.readRemoteAsset(sourceUrl));
+  }
+
+  private async readRemoteAsset(
     sourceUrl: string,
   ): Promise<{ bytes: Uint8Array; contentType: string }> {
     if (this.options.fetchRemoteAsset) {

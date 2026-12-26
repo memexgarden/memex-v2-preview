@@ -14,6 +14,7 @@ import type {
   TagFolder,
 } from "@/features/tag-picker/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
+import { getFailureReason } from "@/features/core/utils/is-fetch-transport-error";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 function emptyLibrary(): LibraryResourceSnapshot {
@@ -361,12 +362,7 @@ export class GlobalUIBootController {
     return runCacheRead(
       Effect.gen({ self: this }, function* () {
         const full = options.requireFullTags === true;
-        const tags = this.deps.plugins.tags.state;
-        if (
-          !options.force &&
-          (full ? tags.loadState : tags.foldersLoadState) === "success" &&
-          this.deps.plugins.views.state.loadState === "success"
-        ) {
+        if (!options.force && this.isLibraryLoaded(full)) {
           return this.getCurrentLibraryResourceSnapshot();
         }
 
@@ -420,6 +416,22 @@ export class GlobalUIBootController {
     );
   };
 
+  private isLibraryLoaded(full: boolean): boolean {
+    const tags = this.deps.plugins.tags.state;
+    return (
+      (full ? tags.loadState : tags.foldersLoadState) === "success" &&
+      this.deps.plugins.views.state.loadState === "success"
+    );
+  }
+
+  private listLibraryResources() {
+    return cacheRead(() =>
+      this.deps.bgModules.libraryResources.listResources({
+        scope: { type: "currentUser" },
+      }),
+    );
+  }
+
   private readLibrary({
     userId,
     full,
@@ -431,27 +443,41 @@ export class GlobalUIBootController {
     force: boolean;
     current(): boolean;
   }) {
-    const existing = this.getCurrentLibraryResourceSnapshot();
+    const { tags, views } = this.deps.plugins;
+    const wasLoaded = this.isLibraryLoaded(full);
     let readingBundle = !force;
     return Effect.gen({ self: this }, function* () {
       this.replaceLibraryResourceLoadState(["pristine", "error"], "running", {
         includeFullTags: full,
       });
+      let tagsChanged = tags.trackLibraryChanges();
+      let viewsChanged = views.trackViewChanges();
       const bundle = force
         ? null
         : yield* cacheRead(() => this.deps.takeLibraryBootBundle(userId));
       readingBundle = false;
       let resources = bundle?.libraryResources;
       if (resources && full && resources.tagsIncluded === false) {
-        if (current()) this.applyLibraryResourceSnapshot(resources, "success");
+        if (current() && !tagsChanged() && !viewsChanged())
+          this.applyLibraryResourceSnapshot(resources, "success");
         resources = undefined;
       }
-      resources ??= yield* cacheRead(() =>
-        this.deps.bgModules.libraryResources.listResources({
-          scope: { type: "currentUser" },
-        }),
-      );
-      return resources;
+      resources ??= yield* this.listLibraryResources();
+      if (!current() || (!tagsChanged() && !viewsChanged())) return resources;
+
+      // These lists can be older than a change that the user made meanwhile.
+      yield* tags.waitForLibraryChanges();
+      if (!current()) return resources;
+      tagsChanged = tags.trackLibraryChanges();
+      viewsChanged = views.trackViewChanges();
+      resources = yield* this.listLibraryResources();
+      if (!current() || !wasLoaded) return resources;
+      // Only one more read. After another change the shown list stays.
+      const shown = this.getCurrentLibraryResourceSnapshot();
+      return {
+        ...(tagsChanged() ? shown : resources),
+        views: viewsChanged() ? shown.views : resources.views,
+      };
     }).pipe(
       // Publish the signed-out result before either plugin settles its wait.
       Effect.catchIf(isExpectedLoggedOutLoadError, () =>
@@ -466,10 +492,9 @@ export class GlobalUIBootController {
       Effect.tapError((error) =>
         Effect.sync(() => {
           if (!current()) return;
-          const message =
-            error instanceof Error ? error.message : String(error);
+          const message = getFailureReason(error);
           this.applyLibraryResourceSnapshot(
-            { ...existing, tagsIncluded: full },
+            { ...this.getCurrentLibraryResourceSnapshot(), tagsIncluded: full },
             "error",
             message,
           );

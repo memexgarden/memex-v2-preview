@@ -1,9 +1,12 @@
+import { Effect } from "effect";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import {
   applyViewerContentBridgeStateUpdate,
   type ViewerContentBridgeStateUpdate,
 } from "@/features/content-viewer/utils/live-web-bridge";
 import {
   VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
+  VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT,
   VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
@@ -77,6 +80,7 @@ export interface MobilePageHelperChromeState {
 /** The page tools stage: the global UI logic with its page services. */
 interface MobilePageHelperTools {
   globalLogic: ContentScriptGlobalUILogic;
+  pageHost: HTMLElement;
 }
 
 export interface MobilePageHelperHost {
@@ -104,6 +108,7 @@ export function installMobilePageHelperHost(params: {
 }): MobilePageHelperHost {
   const { transport, sidebar, reportError, onChromeStateUpdate } = params;
   let tools: MobilePageHelperTools | null = null;
+  let haveToolsClosed = false;
   let resolveTools: (tools: MobilePageHelperTools) => void = () => {};
   const toolsReady = new Promise<MobilePageHelperTools>((resolve) => {
     resolveTools = resolve;
@@ -168,6 +173,21 @@ export function installMobilePageHelperHost(params: {
     pendingStateUpdate = mergeStateUpdates(pendingStateUpdate, stateUpdate);
   };
 
+  const applySidebarStateEffect = (
+    update: unknown,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      yield* Effect.try({
+        try: () => receiveSidebarState(update),
+        catch: (error) => error,
+      });
+      // Closed page tools keep their account and can still send a queued
+      // save, so the sidebar view must not take this state as applied.
+      if (haveToolsClosed) {
+        return yield* Effect.fail(new Error("The page tools have closed"));
+      }
+    });
+
   // Check all three data replies against the relay limit. Trim extracted
   // text and HTML to the sidebar's limit. Remove oversized HTML from save
   // requests. Check page metadata as returned.
@@ -219,11 +239,8 @@ export function installMobilePageHelperHost(params: {
   transport.register(
     VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
     toRegisteredModule({
-      [VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD]: async (
-        update: unknown,
-      ) => {
-        receiveSidebarState(update);
-      },
+      [VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD]: (update: unknown) =>
+        runCacheRead(applySidebarStateEffect(update)),
     }),
   );
   const unsubscribeStateUpdates = transport.on(
@@ -249,8 +266,9 @@ export function installMobilePageHelperHost(params: {
   return {
     firstStateApplied,
     attachPageTools: (nextTools) => {
-      const { globalLogic } = nextTools;
+      const { globalLogic, pageHost } = nextTools;
       tools = nextTools;
+      haveToolsClosed = false;
       if (pendingStateUpdate) {
         const update = pendingStateUpdate;
         pendingStateUpdate = null;
@@ -289,6 +307,17 @@ export function installMobilePageHelperHost(params: {
           }
         },
       );
+      const unsubscribeBottomSafeArea = transport.on(
+        VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
+        VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT,
+        (height) => {
+          if (typeof height !== "number") return;
+          pageHost.style.setProperty(
+            "--memex-native-safe-area-inset-bottom",
+            `${height}px`,
+          );
+        },
+      );
       let previousState = globalLogic.state;
       const unsubscribeOutgoingState = globalLogic.subscribe(() => {
         const nextState = globalLogic.state;
@@ -306,8 +335,13 @@ export function installMobilePageHelperHost(params: {
         );
       });
       return () => {
+        if (tools === nextTools) {
+          tools = null;
+          haveToolsClosed = true;
+        }
         unsubscribeOutgoingEvents();
         unsubscribeIncomingEvents();
+        unsubscribeBottomSafeArea();
         unsubscribeOutgoingState();
       };
     },

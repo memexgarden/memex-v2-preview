@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type {
   HighlightAnimatorExportFormat,
   HighlightAnimatorStyle,
@@ -473,34 +474,34 @@ export class HighlightAnimatorLogic extends Logic<
       frameLoadError: null,
     });
     this.clearLivePreview();
-    void this.currentInputs.proxy
-      .fetchFrameHtml(proxyHtmlFetchUrl, signal)
-      .then(async (response) => {
-        const responseText = await response.text();
-        if (!response.ok)
-          throw new Error(
-            responseText || `Reader proxy returned ${response.status}.`,
-          );
-        return responseText;
-      })
-      .then((proxyFrameHtml) => {
-        if (!signal.aborted)
-          this.setState({
-            proxyFrameHtml,
-            frameLoadState: "success",
-          });
-      })
-      .catch((error) => {
-        if (!signal.aborted) {
-          this.setState({
-            frameLoadState: "error",
-            frameLoadError:
-              error instanceof Error
-                ? error.message
-                : "Could not load the website page.",
-          });
-        }
-      });
+    void runTask({
+      name: "loadProxyFrame",
+      deps: this.deps,
+      signal,
+      task: () => this.loadProxyFrameEffect(proxyHtmlFetchUrl),
+    });
+  }
+  private loadProxyFrameEffect(url: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const page = yield* this.currentInputs.proxy.fetchFrameHtml(url);
+      if (!page.ok)
+        return yield* Effect.fail(
+          new Error(page.text || `Reader proxy returned ${page.status}.`),
+        );
+      return page.text;
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof Error
+          ? error.message
+          : "Could not load the website page.",
+      ),
+      Effect.match({
+        onSuccess: (proxyFrameHtml) =>
+          this.setState({ proxyFrameHtml, frameLoadState: "success" }),
+        onFailure: (frameLoadError) =>
+          this.setState({ frameLoadState: "error", frameLoadError }),
+      }),
+    );
   }
   private installDirectSelectionListener(): void {
     this.cleanupDirectSelectionListener?.();
@@ -525,18 +526,18 @@ export class HighlightAnimatorLogic extends Logic<
   private requestFrameCapture(output: {
     width: number;
     height: number;
-  }): Promise<HighlightAnimatorFrameCapture> {
+  }): Effect.Effect<HighlightAnimatorFrameCapture, unknown> {
     const iframe = this.iframeRef.current;
     const surface = this.surfaceRef.current;
     if (!iframe || !surface || !this.proxyFrameSrcDoc)
-      return Promise.reject(new Error("Load a page before exporting."));
+      return Effect.fail(new Error("Load a page before exporting."));
     const crop = getFrameCropRect({
       frame: this.state.frame,
       iframe,
       surface,
     });
     if (!isCropInsideIframe({ crop, iframe })) {
-      return Promise.reject(
+      return Effect.fail(
         new Error(
           "Keep the export frame inside the website page frame before exporting.",
         ),
@@ -548,13 +549,17 @@ export class HighlightAnimatorLogic extends Logic<
       output,
       fallbackSelection: this.selection,
       proxy: this.currentInputs.proxy,
-    }).then((capture) => {
-      if (!capture)
-        throw new Error(
-          "The highlighted page must be loaded through the same-origin reader proxy before preview or export.",
-        );
-      return capture;
-    });
+    }).pipe(
+      Effect.flatMap((capture) =>
+        capture
+          ? Effect.succeed(capture)
+          : Effect.fail(
+              new Error(
+                "The highlighted page must be loaded through the same-origin reader proxy before preview or export.",
+              ),
+            ),
+      ),
+    );
   }
   private renderLivePreview(
     durationMs: number,

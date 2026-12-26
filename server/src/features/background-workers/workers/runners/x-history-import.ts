@@ -1,19 +1,28 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import { invokeDirectFunction } from "../../../core/live/direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../../cloud-functions/utils/registry";
 import { setupDatabaseDeps } from "../../../core/live/setup-deps";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import type { WorkOwnershipServiceInterface } from "../../../core/services/types";
+import type { BackendSentryServiceInterface } from "../../../error-handling/types";
 import {
   createWorkerApiUrlGetter,
   pdfSourceStorageBucket,
 } from "../dependencies";
 import {
-  parsePositiveInteger,
+  createDirectWork,
+  isWorkerStop,
+} from "../../../core/utils/direct-work";
+import {
+  getWorkerPayload,
   type BackgroundWorkerActivityReporter,
 } from "../../types";
 
-const DEFAULT_SWEEP_INTERVAL_MS = 30_000;
-const MIN_SWEEP_INTERVAL_MS = 5_000;
+const RUNNER_NAME = "x-history-import";
+// An import that waits for X keeps its place but uses no resources.
+const MAX_PARALLEL_USERS = 20;
 
 export function createXSyncWorkerFunctionDeps(
   requestUrl = "http://localhost/background-workers/x-history",
@@ -43,76 +52,89 @@ export function createXSyncWorkerFunctionDeps(
   return deps;
 }
 
+function createImportDependencies() {
+  const deps = createXSyncWorkerFunctionDeps();
+  return {
+    logic: deps.xSyncWorkflow.createLogic(deps),
+    sentry: deps.services.backendSentry,
+    workOwnership: deps.services.workOwnership,
+  };
+}
+
 export function createXHistoryImportRunner({
   activity,
   consoleLike,
+  createDependencies = createImportDependencies,
 }: {
   activity?: BackgroundWorkerActivityReporter;
   consoleLike?: Pick<Console, "error">;
+  createDependencies?: () => {
+    logic: Pick<
+      ReturnType<typeof createImportDependencies>["logic"],
+      "listUnfinishedImportUserIds" | "runImport"
+    >;
+    sentry: Pick<BackendSentryServiceInterface, "captureException">;
+    workOwnership: WorkOwnershipServiceInterface;
+  };
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  let sweepTimer: ReturnType<typeof setInterval> | null = null;
-  let activeDrain: Promise<void> | null = null;
-  let stopping = false;
+  const { logic, sentry, workOwnership } = createDependencies();
+  const work = createDirectWork<{ userId: string; resumed: boolean }, number>({
+    runnerName: RUNNER_NAME,
+    concurrency: MAX_PARALLEL_USERS,
+    keyOf: ({ userId }) => userId,
+    activity,
+    run: (input) => {
+      const key = `${RUNNER_NAME}:${input.userId}`;
+      return input.resumed
+        ? workOwnership
+            .runIfFree(key, logic.runImport(input))
+            .pipe(Effect.map((owned) => (owned.acquired ? owned.result : 0)))
+        : workOwnership.hold(key, logic.runImport(input));
+    },
+  });
 
-  async function drain() {
-    const finishCheck = activity?.beginWorkCheck("x-history-import");
-    let didWork = false;
-    try {
-      const deps = createXSyncWorkerFunctionDeps();
-      const logic = deps.xSyncWorkflow.createLogic(deps);
-      // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopping is mutated asynchronously by stop() while awaiting
-      while (!stopping && (await logic.runImportStep()).claimed) {
-        didWork = true;
-        activity?.noteWorkActivity("x-history-import");
-        // Each step holds one user's lease, so users take turns.
-      }
-    } finally {
-      finishCheck?.({ didWork, hasPendingWork: false });
-    }
-  }
-
-  function runDrain() {
-    activeDrain ??= drain()
-      .catch((error: unknown) => {
-        logger.error("[x-history-import-runner] failed", { error });
-      })
-      .finally(() => {
-        activeDrain = null;
-      });
-    return activeDrain;
+  function reportError(error: unknown) {
+    // A stop leaves the import unfinished, and the next start resumes it.
+    if (isWorkerStop(error)) return;
+    logger.error("[x-history-import-runner] failed", { error });
+    sentry.captureException(error, {
+      context: "background-workers.x-history-import",
+    });
   }
 
   return {
     async start() {
-      if (sweepTimer) return;
-      stopping = false;
-      sweepTimer = setInterval(
-        () => {
-          if (!stopping) {
-            void runDrain();
-          }
-        },
-        parsePositiveInteger(
-          process.env.X_HISTORY_IMPORT_SWEEP_INTERVAL_MS,
-          DEFAULT_SWEEP_INTERVAL_MS,
-          MIN_SWEEP_INTERVAL_MS,
+      // A failed list must not stop the start of the other runners.
+      const userIds = await runBoundaryEffect(
+        logic.listUnfinishedImportUserIds().pipe(
+          Effect.catch((error) =>
+            Effect.sync((): string[] => {
+              reportError(error);
+              return [];
+            }),
+          ),
         ),
       );
-      sweepTimer.unref?.();
-      void runDrain();
-    },
-    async stop() {
-      stopping = true;
-      if (sweepTimer) {
-        clearInterval(sweepTimer);
-        sweepTimer = null;
+      for (const userId of userIds) {
+        void work.submit({ userId, resumed: true }).catch(reportError);
       }
-      await Promise.allSettled([activeDrain]);
     },
-    async run() {
-      await runDrain();
-      return { ok: true };
+    async run(payload: unknown) {
+      const { userId } = getWorkerPayload(payload);
+      if (typeof userId !== "string" || !userId) {
+        throw new Error("X history import needs a userId");
+      }
+      try {
+        return {
+          ok: true,
+          processedCount: await work.submit({ userId, resumed: false }),
+        };
+      } catch (error) {
+        reportError(error);
+        throw error;
+      }
     },
+    stop: () => work.stop(),
   };
 }

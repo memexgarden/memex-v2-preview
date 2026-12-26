@@ -31,7 +31,6 @@ export type BackendWorkflows = Pick<
   | "aiProviderGatewayWorkflow"
   | "aiModelCatalogWorkflow"
   | "annotationEnrichmentWorkflow"
-  | "blogWebhookWorkflow"
   | "contentEnrichmentTiming"
   | "contentEnrichmentWorkflow"
   | "imageAnalysisWorkflow"

@@ -1,14 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { mergeFacebookEntityForSave } from "../../facebook/handlers/get-facebook-post-data";
 import { saveContentEntity } from "./save-content-entity-logic";
-import {
-  createTestSaveContentBackend,
-  TEST_STORED_CONTENT_ID,
-  TEST_USER_ID,
-} from "./test-save-content-backend";
+import { useSaveContentDatabase, X_POST } from "./test-save-content-database";
 
-const STORED = "storage.pageInteractions.getContentEntityByExternalId";
-const SAVE = "storage.pageInteractions.saveContentEntity";
-const UPDATE = "storage.pageInteractions.updateContentEntity";
+const content = useSaveContentDatabase();
 const storedId = "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b";
 const avatar = [{ type: "avatar", original_url: "https://example.com/a.png" }];
 
@@ -100,44 +96,49 @@ describe("the content that a save fetches", () => {
   test.each(providers)(
     "stores what the provider returns for a new $type",
     async ({ type, url, provider, answer = (entity) => entity }) => {
-      const fetched = { type, external_id: "from-provider", title: "Fetched" };
-      const backend = createTestSaveContentBackend({
+      const externalId = getContentIdForUrl(url);
+      const fetched = { type, external_id: externalId, title: "Fetched" };
+      const backend = content.createBackend({
         respond: { [provider]: async () => answer(fetched) },
       });
 
       const saved = await saveContentEntity(payload(type, url), backend.deps);
 
       expect(backend.inputsOf(provider)).toHaveLength(1);
-      expect(backend.inputsOf(SAVE)).toEqual([
-        {
-          data: expect.objectContaining({ type, title: "Fetched" }),
-          userId: TEST_USER_ID,
-        },
+      const stored = await content.readContent();
+      expect(stored).toEqual([
+        expect.objectContaining({
+          type,
+          external_id: externalId,
+          metadata: expect.objectContaining({ title: "Fetched" }),
+        }),
+      ]);
+      expect(await content.readLibrary()).toMatchObject([
+        { content_id: stored[0].id },
       ]);
       expect(saved.entity).toMatchObject({
         type,
         title: "Fetched",
-        contentEntityId: TEST_STORED_CONTENT_ID,
+        contentEntityId: stored[0].id,
         isNew: true,
       });
     },
   );
 
   test("stores the Facebook post under the ID that the provider found", async () => {
-    const existing = { id: storedId, type: "facebook", external_id: "found" };
-    const backend = createTestSaveContentBackend({
+    const facebookId = await content.addContent({
+      type: "facebook",
+      externalId: "found",
+    });
+    const backend = content.createBackend({
       respond: {
-        [STORED]: async (externalId) =>
-          (externalId as unknown as string) === "found" ? existing : null,
         "social.resolveFacebookSourceUrl": () => "https://facebook.com/source",
         "social.getFacebookPostData": async () => ({
           type: "facebook",
           external_id: "found",
         }),
-        "social.mergeFacebookEntityForSave": ({
-          existingEntity,
-          incomingEntity,
-        }) => ({ ...existingEntity, ...incomingEntity, text: "merged" }),
+        "social.mergeFacebookEntityForSave":
+          mergeFacebookEntityForSave as never,
       },
     });
 
@@ -149,33 +150,32 @@ describe("the content that a save fetches", () => {
       backend.deps,
     );
 
-    expect(backend.inputsOf(SAVE)[0].data).toMatchObject({
-      id: storedId,
-      text: "merged",
-    });
+    expect(await content.readContent()).toMatchObject([{ id: facebookId }]);
+    expect(await content.readLibrary()).toMatchObject([
+      { content_id: facebookId },
+    ]);
   });
 
   test.each([
     ["instagram", "https://www.instagram.com/p/CuZsgfKLyiX/"],
-    ["tiktok", "https://www.tiktok.com/@scout2015/video/6718335390845095173"],
+    // A short ID, for the same reason as in X_POST.
+    ["tiktok", "https://www.tiktok.com/@scout2015/video/6718335390"],
     ["rumble", "https://rumble.com/v1abcd-title.html"],
     ["rumbleChannel", "https://rumble.com/c/memex"],
   ])("saves a stored %s without a provider call", async (type, url) => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [STORED]: async () => ({ id: storedId, type, title: "Stored" }),
-      },
+    const id = await content.addContent({
+      type,
+      externalId: getContentIdForUrl(url),
+      metadata: { url, title: "Stored" },
     });
 
     const { entity } = await saveContentEntity(
       payload(type, url),
-      backend.deps,
+      content.createBackend().deps,
     );
 
-    expect(entity).toMatchObject({
-      contentEntityId: storedId,
-      title: "Stored",
-    });
+    expect(entity).toMatchObject({ contentEntityId: id, title: "Stored" });
+    expect(await content.readLibrary()).toMatchObject([{ content_id: id }]);
   });
 
   test.each([
@@ -202,12 +202,17 @@ describe("the content that a save fetches", () => {
   ])(
     "refreshes the metadata of a stored $type that is not complete",
     async ({ type, url, provider }) => {
-      const backend = createTestSaveContentBackend({
+      const externalId = getContentIdForUrl(url);
+      const id = await content.addContent({
+        type,
+        externalId,
+        metadata: { description: "Old" },
+      });
+      const backend = content.createBackend({
         respond: {
-          [STORED]: async () => ({ id: storedId, type, external_id: "same" }),
           [provider]: async () => ({
             type,
-            external_id: "same",
+            external_id: externalId,
             description: "New",
           }),
         },
@@ -215,25 +220,25 @@ describe("the content that a save fetches", () => {
 
       await saveContentEntity(payload(type, url), backend.deps);
 
-      expect(backend.inputsOf(UPDATE)).toEqual([
-        {
-          userId: TEST_USER_ID,
-          contentEntityId: storedId,
-          data: expect.objectContaining({ description: "New" }),
-        },
+      expect(await content.readContent()).toMatchObject([
+        { id, metadata: { description: "New" } },
       ]);
     },
   );
 
   test("refreshes a stored X post without media and keeps the media of the page", async () => {
     const photo = { type: "image", original_url: "https://example.com/p.png" };
-    const backend = createTestSaveContentBackend({
+    await content.addContent({
+      type: "twitter",
+      externalId: X_POST.external_id,
+      metadata: { text: "Old text", media: [] },
+    });
+    const backend = content.createBackend({
       respond: {
-        [STORED]: async () => ({ id: storedId, type: "twitter", media: [] }),
         "social.getTweetSaveData": async () => ({
           entity: {
             type: "twitter",
-            external_id: "20",
+            external_id: X_POST.external_id,
             text: "New text",
             media: [],
           },
@@ -242,47 +247,46 @@ describe("the content that a save fetches", () => {
     });
 
     await saveContentEntity(
-      payload("twitter", "https://x.com/jack/status/20", { media: [photo] }),
+      payload("twitter", X_POST.url, { media: [photo] }),
       backend.deps,
     );
 
-    expect(backend.inputsOf(UPDATE).map(({ data }) => data)).toEqual([
-      expect.objectContaining({ text: "New text" }),
-      { media: [expect.objectContaining(photo)] },
+    expect(await content.readContent()).toMatchObject([
+      { metadata: { text: "New text", media: [photo] } },
     ]);
   });
 
   test("keeps a complete stored X profile as it is", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [STORED]: async () => ({
-          id: storedId,
-          type: "twitterProfile",
-          author_name: "jack",
-          author_handle: "jack",
-          author_id: "12",
-          description: "",
-          url: "https://x.com/jack",
-          media: avatar,
-        }),
+    await content.addContent({
+      type: "twitterProfile",
+      externalId: "jack",
+      metadata: {
+        author_name: "jack",
+        author_handle: "jack",
+        author_id: "12",
+        description: "",
+        url: "https://x.com/jack",
+        media: avatar,
       },
     });
+    const before = await content.readContent();
 
     await saveContentEntity(
       payload("twitterProfile", "https://x.com/jack"),
-      backend.deps,
+      content.createBackend().deps,
     );
 
-    expect(backend.inputsOf(UPDATE)).toEqual([]);
+    expect(await content.readContent()).toEqual(before);
   });
 
   test("uses the stored LinkedIn post when the provider returns its canonical ID", async () => {
-    const backend = createTestSaveContentBackend({
+    const id = await content.addContent({
+      type: "linkedin",
+      externalId: "linkedIn:canonical",
+      metadata: { author_name: "Stored author" },
+    });
+    const backend = content.createBackend({
       respond: {
-        [STORED]: async (externalId) =>
-          (externalId as unknown as string) === "linkedIn:canonical"
-            ? { id: storedId, type: "linkedin", author_name: "Stored author" }
-            : null,
         "social.getLinkedInPostSaveData": async () => ({
           entity: {
             type: "linkedin",
@@ -293,7 +297,7 @@ describe("the content that a save fetches", () => {
       },
     });
 
-    await saveContentEntity(
+    const { entity } = await saveContentEntity(
       payload(
         "linkedin",
         "https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000000/",
@@ -301,20 +305,17 @@ describe("the content that a save fetches", () => {
       backend.deps,
     );
 
-    expect(backend.inputsOf(STORED).at(-1)).toEqual([
-      "linkedIn:canonical",
-      TEST_USER_ID,
-    ]);
-    expect(backend.inputsOf(SAVE)[0].data).toMatchObject({
-      id: storedId,
+    expect(entity).toMatchObject({
+      contentEntityId: id,
       author_name: "Stored author",
       text: "Post",
     });
+    expect(await content.readContent()).toMatchObject([{ id }]);
   });
 
   test("returns the quoted X post with the post that quotes it", async () => {
     const quoted = { id: storedId, type: "twitter", external_id: "19" };
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "social.getTweetSaveData": async () => ({
           entity: { type: "twitter", external_id: "20", text: "Post" },
@@ -332,16 +333,16 @@ describe("the content that a save fetches", () => {
       backend.deps,
     );
 
-    expect(backend.inputsOf(SAVE)[0].data).toMatchObject({
-      quote_tweet: storedId,
-    });
+    expect(await content.readContent()).toMatchObject([
+      { external_id: "20", metadata: { quote_tweet: storedId } },
+    ]);
     expect(saved.entities).toEqual([saved.entity, quoted]);
   });
 
   test("fails the save when the quoted X post fails", async () => {
     const saved = Promise.reject(new Error("Quoted post failed"));
     saved.catch(() => undefined);
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "social.getTweetSaveData": async () => ({
           entity: { type: "twitter", external_id: "20" },
@@ -365,7 +366,7 @@ describe("the content that a save fetches", () => {
   test("hides the provider details of a failed YouTube fetch from the user", async () => {
     const failure = new Error("Provider account key-1234 is blocked");
     const captured = vi.fn();
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "youtube.getYoutubeMetadataAndTranscriptForSave": async () => {
           throw failure;
@@ -385,13 +386,13 @@ describe("the content that a save fetches", () => {
     expect(captured).toHaveBeenCalledExactlyOnceWith(
       failure,
       expect.objectContaining({
-        extras: { externalId: "dQw4w9WgXcQ", userId: TEST_USER_ID },
+        extras: { externalId: "dQw4w9WgXcQ", userId: content.userId },
       }),
     );
   });
 
   test("saves a subreddit from its URL when Reddit does not answer", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "services.reddit.fetchSubredditByName": async () => {
           throw new Error("Reddit is down");
@@ -407,21 +408,23 @@ describe("the content that a save fetches", () => {
     expect(
       backend.inputsOf("services.backendSentry.captureException"),
     ).toHaveLength(1);
-    expect(backend.inputsOf(SAVE)[0].data).toMatchObject({ type: "subreddit" });
+    expect(await content.readContent()).toMatchObject([{ type: "subreddit" }]);
   });
 
   test("does not fetch when the caller skips the hydration", async () => {
-    const backend = createTestSaveContentBackend();
+    const backend = content.createBackend();
 
     await saveContentEntity(
       {
-        data: { type: "twitter", url: "https://x.com/jack/status/20" },
+        data: { ...X_POST, text: "Post" },
         skipFetchHydration: true,
       } as never,
       backend.deps,
     );
 
     expect(backend.namesOf(/^social\.get/)).toEqual([]);
-    expect(backend.inputsOf(SAVE)).toHaveLength(1);
+    expect(await content.readContent()).toMatchObject([
+      { external_id: X_POST.external_id, metadata: { text: "Post" } },
+    ]);
   });
 });

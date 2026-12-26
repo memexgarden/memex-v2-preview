@@ -22,6 +22,11 @@ export function createPageInteractionsStorage(deps: {
   return new PageInteractionsStorage({
     db,
     contentBodies,
+    saveAnnotation: (client, params) =>
+      new CommonPageInteractionsStorage({
+        storage: client,
+        getServerTimestamp: deps.getServerTimestamp,
+      }).saveAnnotationWithRelationships(params),
     common: composePageInteractionsStorage(
       new CommonPageInteractionsStorage({
         storage: db,

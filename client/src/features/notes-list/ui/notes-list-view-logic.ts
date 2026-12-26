@@ -1,4 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -13,6 +15,7 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import {
   getInitialNotesListViewState,
+  initialNotesShareState,
   type NotesListViewLogicProps,
   type NotesListViewLogicState,
 } from "../utils/notes-list-view-state";
@@ -94,13 +97,27 @@ export class NotesListViewLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
   };
+  private readonly shareUpdates = new ClosedViewUpdates({
+    isClosed: () => this.signal.aborted,
+    getUserId: () => this.deps.globalLogic.state.user?.id,
+  });
   /** What the share operations in `ui/` read and write through. */
   private readonly share: NotesListShareCore = {
+    deps: this.deps,
     getSignal: () => this.signal,
     getState: () => this.state,
-    setState: (updates) => this.setState(updates),
-    setShareLink: (shareLink) => this.setShareLink(shareLink),
-    setSharePermission: (permission) => this.setSharePermission(permission),
+    setState: (updates) =>
+      this.shareUpdates.apply(() => this.setState(updates)),
+    setShareLink: (shareLink) =>
+      this.shareUpdates.apply(() => this.setShareLink(shareLink)),
+    changeShareLink: (link, changes) =>
+      this.shareUpdates.apply(() => {
+        const { shareLink } = this.state;
+        const isShown = shareLink?.sharedResourceId === link.sharedResourceId;
+        this.setShareLink({ ...(isShown ? shareLink : link), ...changes });
+      }),
+    setSharePermission: (permission) =>
+      this.shareUpdates.apply(() => this.setSharePermission(permission)),
   };
 
   constructor(
@@ -149,6 +166,7 @@ export class NotesListViewLogic extends Logic<
       this.setShareState("idle");
       this.setShareDropdownOpen(false);
     }
+    this.shareUpdates.applyWaiting();
     this.applyDashboardViewType();
     loadNotesNamedEntitiesForInputs(this.namedEntities);
     this.hydrateCurrentUserPublicProfileIfMissing();
@@ -157,6 +175,12 @@ export class NotesListViewLogic extends Logic<
 
   protected onInputsChange(previous: NotesListViewLogicProps): void {
     const inputs = this.currentInputs;
+    if (
+      previous.currentUserId != null &&
+      previous.currentUserId !== inputs.currentUserId
+    ) {
+      this.setState(initialNotesShareState);
+    }
     if (previous.dashboardViewType !== inputs.dashboardViewType) {
       this.applyDashboardViewType();
     }
@@ -468,19 +492,19 @@ export class NotesListViewLogic extends Logic<
   };
 
   ensureViewerShareLink = (params: EnsureViewerShareLinkParams) =>
-    ensureNotesViewerShareLink(this.share, params);
+    runBoundaryEffect(ensureNotesViewerShareLink(this.share, params));
 
   copyShareInviteLink = (params: CopyShareInviteLinkParams) =>
-    copyNotesShareInviteLink(this.share, params);
+    runBoundaryEffect(copyNotesShareInviteLink(this.share, params));
 
   saveShareTitle = (params: SaveShareTitleParams) =>
-    saveNotesShareTitle(this.share, params);
+    runBoundaryEffect(saveNotesShareTitle(this.share, params));
 
   updateSharePermission = (params: UpdateSharePermissionParams) =>
-    updateNotesSharePermission(this.share, params);
+    runBoundaryEffect(updateNotesSharePermission(this.share, params));
 
   removeShareGrant = (params: RemoveShareGrantParams) =>
-    removeNotesShareGrant(this.share, params);
+    runBoundaryEffect(removeNotesShareGrant(this.share, params));
 
   setAnonymousDisplayNameGateOpen = (
     isAnonymousDisplayNameGateOpen: boolean,

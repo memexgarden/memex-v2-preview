@@ -1,10 +1,18 @@
 import { Cause, Effect, Exit } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AuthOperationTimeoutError,
-  withAuthTimeout,
   withAuthTimeoutEffect,
 } from "./with-auth-timeout";
+
+const withAuthTimeout = <A>(operation: Promise<A>, description: string) =>
+  runBoundaryEffect(
+    withAuthTimeoutEffect(
+      Effect.tryPromise({ try: () => operation, catch: (error) => error }),
+      description,
+    ),
+  );
 
 describe("withAuthTimeout", () => {
   beforeEach(() => {

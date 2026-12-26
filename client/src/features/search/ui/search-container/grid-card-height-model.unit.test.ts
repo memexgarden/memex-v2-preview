@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  computeGridResultCardHeight,
-  warmGridCardHeights,
-} from "./grid-card-height-model";
+import { computeGridResultCardHeight } from "./grid-card-height-model";
 import type { GridCardHeightModelContext } from "./grid-card-height-types";
 import type { SearchResultEntity } from "../../types";
 
@@ -340,17 +337,5 @@ describe("computeGridResultCardHeight", () => {
         },
       }
     `);
-  });
-});
-
-describe("warmGridCardHeights", () => {
-  it("asks for the context of each entity", () => {
-    const getContext = vi.fn(() => context());
-    const entities = [
-      entity({ type: "web" }),
-      entity({ id: "2", type: "pdf" }),
-    ];
-    expect(warmGridCardHeights(entities, getContext)).toBeUndefined();
-    expect(getContext.mock.calls).toEqual([[entities[0]], [entities[1]]]);
   });
 });

@@ -145,6 +145,8 @@ type DashboardActiveSidebarStateCache = {
 
 export type DashboardStateCacheV1 = {
   version: 1;
+  /** The account that saved the search. Older versions stored none. */
+  userId?: string;
   routes: DashboardRouteStateCache;
   activeSidebar: DashboardActiveSidebarStateCache;
   filterSidebar: DashboardFilterSidebarStateCache;
@@ -219,6 +221,7 @@ export function parseDashboardStateCache(
 
   return {
     version: DASHBOARD_STATE_CACHE_VERSION,
+    ...(typeof candidate.userId === "string" && { userId: candidate.userId }),
     routes,
     activeSidebar: parseActiveSidebarState(
       candidate.activeSidebar,
@@ -273,6 +276,27 @@ function normalizeDashboardOpenRoutes(value: unknown): DashboardRoute[] {
   }
 
   return [firstTwoRoutes[0]];
+}
+
+/**
+ * The stored state for this account. Another account keeps the layout of the
+ * device, but it gets neither the search text nor the filters.
+ */
+export function getDashboardStateCacheForAccount(
+  cache: DashboardStateCacheV1,
+  userId: string | undefined,
+): DashboardStateCacheV1 {
+  if (!userId || !cache.userId || cache.userId === userId) return cache;
+  const { viewMode, gridMaxColumnCount } = cache.search;
+  return {
+    ...cache,
+    userId,
+    search: {
+      ...getDefaultDashboardStateCache().search,
+      viewMode,
+      gridMaxColumnCount,
+    },
+  };
 }
 
 function hasPersistedDashboardRouteSelection(value: unknown): boolean {

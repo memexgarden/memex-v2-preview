@@ -25,7 +25,7 @@ import {
   createTooltipHighlightEffect,
   type CreateHighlightProps,
 } from "./highlight-creation";
-import { askAIAboutSelection } from "./tooltip-ask-ai";
+import { askAIAboutSelectionEffect } from "./tooltip-ask-ai";
 import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import { bindTooltipDocumentListeners } from "./tooltip-document-listeners";
 import { createInitialTooltipState } from "./tooltip-initial-state";
@@ -41,7 +41,7 @@ import {
 } from "./tooltip-visibility";
 import {
   addCurrentPageToTooltipBlocklist,
-  toggleHighlightTooltipSetting,
+  toggleHighlightTooltipSettingEffect,
   turnOnHighlightTooltip,
 } from "./tooltip-settings-actions";
 import {
@@ -77,13 +77,13 @@ export class HighlightingTooltipLogic extends Logic<
       this.visibility.clearClickedHighlightSelection,
     clearPendingPdfImageSelection:
       this.visibility.clearPendingPdfImageSelection,
-    createHighlight: (props) => this.createHighlight(props),
+    createHighlightEffect: (props) => this.createHighlightEffect(props),
   });
   private readonly shortcuts = createTooltipShortcuts({
     ...this.core,
     getDiagnosticRuntimeId: () => this.diagnosticRuntimeId,
-    toggleTooltipSetting: () =>
-      toggleHighlightTooltipSetting({
+    toggleTooltipSettingEffect: () =>
+      toggleHighlightTooltipSettingEffect({
         ...this.core,
         resetTooltipState: () => this.visibility.resetTooltipState(),
       }),
@@ -98,9 +98,9 @@ export class HighlightingTooltipLogic extends Logic<
         { deps: this.deps, selectColor: this.selectColor },
         colorIndex,
       ),
-    createHighlight: (props) => this.createHighlight(props),
-    askAI: (params) => this.askAI(params),
-    openSearchWithSelection: () => this.openSearchWithSelection(),
+    createHighlightEffect: (props) => this.createHighlightEffect(props),
+    askAIEffect: (params) => askAIAboutSelectionEffect(this.core, params),
+    openSearchWithSelection: () => openSidebarSearch(this.core),
   });
   private diagnosticRuntimeId = "";
   private unsubscribe: (() => void) | null = null;
@@ -167,6 +167,7 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
     this.isInitialized = true;
+    this.undo.forgetFlushedDeletes();
     this.connectionSignal = this.connectionRequest.start();
 
     registerHighlightingTooltipShortcutConsumer(
@@ -399,7 +400,10 @@ export class HighlightingTooltipLogic extends Logic<
 
   selectColor = (colorId: number) =>
     selectHighlightColor(
-      { ...this.core, createHighlight: this.createHighlight },
+      {
+        ...this.core,
+        createHighlightEffect: (props) => this.createHighlightEffect(props),
+      },
       colorId,
     );
 
@@ -414,16 +418,20 @@ export class HighlightingTooltipLogic extends Logic<
     });
   };
 
-  createHighlight = (props: CreateHighlightProps = {}) =>
-    Effect.runPromise(
-      createTooltipHighlightEffect(
-        { ...this.core, recordHighlight: this.undo.recordHighlight },
-        props,
-      ),
+  private createHighlightEffect(
+    props: CreateHighlightProps,
+  ): Effect.Effect<void, unknown> {
+    return createTooltipHighlightEffect(
+      { ...this.core, recordHighlight: this.undo.recordHighlight },
+      props,
     );
+  }
+
+  createHighlight = (props: CreateHighlightProps = {}) =>
+    Effect.runPromise(this.createHighlightEffect(props));
 
   askAI = (params: { source?: AskAISource } = {}) =>
-    askAIAboutSelection(this.core, params);
+    Effect.runPromise(askAIAboutSelectionEffect(this.core, params));
 
   handleContextMenuAddHighlight = async () => {
     const selection = this.getOwnerWindow().getSelection();

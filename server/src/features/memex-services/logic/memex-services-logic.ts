@@ -222,13 +222,9 @@ export class MemexServicesLogic extends Logic<
   private getAccount(
     userId: string,
   ): Effect.Effect<MemexServicesAccount, unknown> {
-    return Effect.tryPromise({
-      try: () =>
-        this.deps.contentBillingWorkflow.getTotalRemainingUsageBalanceMicros(
-          userId,
-        ),
-      catch: (error) => error,
-    }).pipe(Effect.map((balanceMicros) => ({ balanceMicros })));
+    return this.deps.contentBillingWorkflow
+      .getTotalRemainingUsageBalanceMicros(userId)
+      .pipe(Effect.map((balanceMicros) => ({ balanceMicros })));
   }
 
   private fetchContent(

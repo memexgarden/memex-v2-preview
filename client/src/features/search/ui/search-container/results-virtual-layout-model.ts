@@ -1,12 +1,8 @@
 import type { VirtualItem } from "@tanstack/react-virtual";
-import type {
-  SearchLogicState,
-  SearchResultGridNavigationItem,
-} from "./search-logic-types";
+import type { SearchResultGridNavigationItem } from "./search-logic-types";
 import type {
   MeasuredGridItemHeight,
   SearchResultsGridPaginationBatch,
-  SearchResultsListItem,
   SearchResultsVirtualGridPaginationSkeletonItem,
   SearchResultsVirtualItem,
   SearchResultsVirtualResultItem,
@@ -22,23 +18,6 @@ export const isMeasuredGridItemHeight = (
   measurement.layoutKey === layoutKey &&
   Number.isFinite(measurement.height) &&
   measurement.height > 0;
-
-/** The key of an item, also its React identity; in the grid it follows the item's height signature, never the layout, so a resize keeps the cards mounted. */
-export const getVirtualItemSizeKey = (
-  virtualListItem: SearchResultsVirtualItem,
-  params: {
-    resultsViewMode: SearchLogicState["viewMode"];
-    getResultsListItemKey: (item: SearchResultsListItem) => string;
-    getGridItemHeightMeasurementKey: (item: SearchResultsListItem) => string;
-  },
-): string => {
-  if (virtualListItem.kind === "grid-pagination-skeleton") {
-    return virtualListItem.key;
-  }
-  return params.resultsViewMode === "grid"
-    ? params.getGridItemHeightMeasurementKey(virtualListItem.item)
-    : params.getResultsListItemKey(virtualListItem.item);
-};
 
 /**
  * The page a load-more appended to the committed grid, and the batch the pane
@@ -123,7 +102,7 @@ export const selectMountedVirtualItems = (params: {
   viewportStart: number;
   viewportHeight: number;
   estimateSize: (index: number) => number;
-  getSizeKey: (virtualListItem: SearchResultsVirtualItem) => string;
+  getSizeKey: (index: number) => string | number;
 }): MountedVirtualItem[] => {
   const { virtualItems, virtualListItems, maxMounted } = params;
   let items = virtualItems;
@@ -134,21 +113,19 @@ export const selectMountedVirtualItems = (params: {
     virtualListItems.length > 0
   ) {
     let nextStart = 0;
-    items = virtualListItems
-      .slice(0, maxMounted)
-      .map((virtualListItem, index) => {
-        const size = params.estimateSize(index);
-        const item = {
-          key: params.getSizeKey(virtualListItem),
-          index,
-          start: nextStart,
-          end: nextStart + size,
-          size,
-          lane: 0,
-        };
-        nextStart += size + params.gapPx;
-        return item;
-      });
+    items = virtualListItems.slice(0, maxMounted).map((_, index) => {
+      const size = params.estimateSize(index);
+      const item = {
+        key: params.getSizeKey(index),
+        index,
+        start: nextStart,
+        end: nextStart + size,
+        size,
+        lane: 0,
+      };
+      nextStart += size + params.gapPx;
+      return item;
+    });
   }
   if (maxMounted == null || maxMounted <= 0 || items.length <= maxMounted) {
     return items;

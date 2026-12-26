@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { ContentScriptGlobalUIState } from "./content-script-logic-types";
 import { PageEntity } from "@app/common/features/page-interactions/types";
@@ -8,6 +10,7 @@ import type { ContentScriptPartDeps } from "./content-script-parts";
 
 type ContentScriptRemoteInterfaceDeps = Pick<
   ContentScriptPartDeps,
+  | "bgModules"
   | "events"
   | "generateContentId"
   | "getInputs"
@@ -23,18 +26,189 @@ type ContentScriptRemoteInterfaceDeps = Pick<
   | "waitForPageLoad"
 >;
 
-async function fetchImageAsBase64(
+function fetchImageAsBase64Effect(
   services: Pick<ContentScriptPartDeps["services"], "contentExtraction">,
   imageUrl: string,
-): Promise<string> {
+): Effect.Effect<string, unknown> {
   if (imageUrl.startsWith("data:")) {
-    return imageUrl;
+    return Effect.succeed(imageUrl);
   }
 
-  const { bytesBase64, mimeType } =
-    await services.contentExtraction.fetchImage(imageUrl);
+  return services.contentExtraction
+    .fetchImage(imageUrl)
+    .pipe(
+      Effect.map(({ bytesBase64, mimeType }) =>
+        base64ToDataUrl(bytesBase64, mimeType),
+      ),
+    );
+}
 
-  return base64ToDataUrl(bytesBase64, mimeType);
+/** The upload that the open sidebar shows. A closed sidebar has none. */
+type SidebarUpload = {
+  tempId: string;
+  contentEntityId: string;
+  createdAt: number;
+  isShown: boolean;
+};
+
+function showSidebarUpload(
+  deps: ContentScriptRemoteInterfaceDeps,
+  upload: SidebarUpload,
+  image: { imageUrl: string; previewUrl: string; imageBase64: string },
+): void {
+  if (upload.isShown) return;
+  upload.isShown = true;
+  deps.events.emitDetached({
+    type: "dashboardImageUploadStarted",
+    tempId: upload.tempId,
+    contentEntityId: upload.contentEntityId,
+    previewUrl: image.previewUrl,
+    fileName: getImageFileName(image),
+    createdAt: upload.createdAt,
+    progress: 0,
+  });
+}
+
+function showImageSaveStart(deps: ContentScriptRemoteInterfaceDeps): void {
+  const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
+    action: "save-image",
+    url:
+      deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
+      window.location.href,
+  });
+  if (onboardingSubstepId) {
+    deps.events.emitDetached({
+      type: "onboarding_completeSubsteps",
+      substepIds: [onboardingSubstepId],
+    });
+  }
+  if (deps.getState().isSidebarOpen === true) {
+    deps.events.emitDetached({
+      type: "sidebarOpen",
+      tab: "search",
+      queryMode: "search",
+    });
+  } else {
+    deps.showSaveNotification({ type: "image", status: "saving" });
+  }
+}
+
+function showImageSaveSuccess(
+  deps: ContentScriptRemoteInterfaceDeps,
+  upload: SidebarUpload | null,
+): void {
+  if (upload) {
+    deps.events.emitDetached({
+      type: "dashboardImageUploadCompleted",
+      tempId: upload.tempId,
+    });
+  } else {
+    deps.showSaveNotification({ type: "image", status: "success" });
+  }
+}
+
+function showImageSaveFailure(
+  deps: ContentScriptRemoteInterfaceDeps,
+  failure: { error: unknown; upload: SidebarUpload | null; imageUrl: string },
+): void {
+  const { error, upload, imageUrl } = failure;
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  if (upload) {
+    showSidebarUpload(deps, upload, {
+      imageUrl,
+      previewUrl: imageUrl,
+      imageBase64: "",
+    });
+    deps.events.emitDetached({
+      type: "dashboardImageUploadFailed",
+      tempId: upload.tempId,
+      errorMessage,
+    });
+  } else {
+    deps.showSaveNotification({ type: "image", status: "error" });
+  }
+  deps.events.emitDetached({
+    type: "showError",
+    errorCategory: "red",
+    message: `Error saving image: ${errorMessage}`,
+  });
+}
+
+function reportImageReadFailure(
+  deps: ContentScriptRemoteInterfaceDeps,
+  error: unknown,
+): void {
+  deps.bgModules.errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: { context: "cs-save-image-failed", errorClass: "red" },
+  });
+}
+
+/** The image save of the user and its result finish also after a stop. */
+function saveImageEffect(
+  deps: ContentScriptRemoteInterfaceDeps,
+  imageUrl: string,
+): Effect.Effect<void> {
+  let upload: SidebarUpload | null = null;
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const isSidebarOpen = deps.getState().isSidebarOpen === true;
+      showImageSaveStart(deps);
+      const { imageId, base64String } = yield* Effect.gen(function* () {
+        const id = yield* Effect.tryPromise({
+          try: () => deps.generateContentId("image"),
+          catch: (error) => error,
+        });
+        if (isSidebarOpen) {
+          upload = {
+            tempId: `pending-image-upload:${id}`,
+            contentEntityId: id,
+            createdAt: Date.now(),
+            isShown: false,
+          };
+        }
+        return {
+          imageId: id,
+          base64String: yield* fetchImageAsBase64Effect(
+            deps.services,
+            imageUrl,
+          ),
+        };
+      }).pipe(
+        // The upload reports its own failure to the error system.
+        Effect.tapError((error) =>
+          Effect.sync(() => reportImageReadFailure(deps, error)),
+        ),
+      );
+      const image = { imageUrl, imageBase64: base64String };
+      if (upload) {
+        showSidebarUpload(deps, upload, { ...image, previewUrl: base64String });
+      }
+      yield* Effect.tryPromise({
+        try: () =>
+          deps.uploadImage({
+            imageId,
+            base64String,
+            description: getImageFileName(image),
+            originalUrl: imageUrl,
+            sourceUrl:
+              deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
+              window.location.href,
+            sourceTitle: document.title,
+            progressEventId: upload?.tempId,
+          }),
+        catch: (error) => error,
+      });
+      showImageSaveSuccess(deps, upload);
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          showImageSaveFailure(deps, { error, upload, imageUrl }),
+        ),
+      ),
+    ),
+  );
 }
 
 /** The remote interface that the content script serves to the background. */
@@ -44,7 +218,8 @@ export function createContentScriptRemoteInterface(
   return {
     events: deps.events,
     auth: {
-      setCurrentUserEntitlements: async (entitlements) => {
+      setCurrentUserEntitlements: async (userId, entitlements) => {
+        if (deps.getState().user?.id !== userId) return;
         deps.setUserEntitlementsState(entitlements);
       },
     },
@@ -80,11 +255,8 @@ export function createContentScriptRemoteInterface(
       },
     },
     ui: {
-      anchorAndScrollToSelector: async ({ contentId }) => {
-        await deps.plugins.highlightAnchoring
-          .anchorAndScrollToSelector(contentId)
-          .catch(() => {});
-      },
+      anchorAndScrollToSelector: ({ contentId }) =>
+        deps.plugins.highlightAnchoring.anchorAndScrollToSelector(contentId),
       openSidebar: async ({
         tab,
         forceOpen,
@@ -152,145 +324,8 @@ export function createContentScriptRemoteInterface(
       askAI: async () => {
         deps.events.emitDetached({ type: "contextMenuAskAI" });
       },
-      saveImage: async ({ imageUrl }) => {
-        const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
-          action: "save-image",
-          url:
-            deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
-            window.location.href,
-        });
-        if (onboardingSubstepId) {
-          deps.events.emitDetached({
-            type: "onboarding_completeSubsteps",
-            substepIds: [onboardingSubstepId],
-          });
-        }
-        const shouldUseSidebarInsertFlow =
-          deps.getState().isSidebarOpen === true;
-
-        if (shouldUseSidebarInsertFlow) {
-          deps.events.emitDetached({
-            type: "sidebarOpen",
-            tab: "search",
-            queryMode: "search",
-          });
-        } else {
-          deps.showSaveNotification({
-            type: "image",
-            status: "saving",
-          });
-        }
-
-        let pendingUploadTempId: string | null = null;
-        let pendingUploadImageId: string | null = null;
-        let pendingUploadCreatedAt: number | null = null;
-        let hasEmittedPendingSidebarUpload = false;
-        try {
-          const imageId = await deps.generateContentId("image");
-          pendingUploadImageId = imageId;
-          pendingUploadCreatedAt = Date.now();
-
-          if (shouldUseSidebarInsertFlow) {
-            pendingUploadTempId = `pending-image-upload:${imageId}`;
-          }
-
-          const base64String = await fetchImageAsBase64(
-            deps.services,
-            imageUrl,
-          );
-          const fileName = getImageFileName({
-            imageUrl,
-            imageBase64: base64String,
-          });
-          const createdAt = pendingUploadCreatedAt;
-
-          if (shouldUseSidebarInsertFlow && pendingUploadTempId != null) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its progress is still reported.
-            deps.events.emitDetached({
-              type: "dashboardImageUploadStarted",
-              tempId: pendingUploadTempId,
-              contentEntityId: imageId,
-              previewUrl: base64String,
-              fileName,
-              createdAt: createdAt ?? Date.now(),
-              progress: 0,
-            });
-            hasEmittedPendingSidebarUpload = true;
-          }
-
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this image, so the upload must finish after cleanup.
-          await deps.uploadImage({
-            imageId,
-            base64String,
-            description: fileName,
-            originalUrl: imageUrl,
-            sourceUrl:
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this image, so the upload must finish after cleanup.
-              deps.services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
-              window.location.href,
-            sourceTitle: document.title,
-            progressEventId: pendingUploadTempId ?? undefined,
-          });
-
-          if (!shouldUseSidebarInsertFlow) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its result ends the "saving" notification.
-            deps.showSaveNotification({
-              type: "image",
-              status: "success",
-            });
-          } else if (pendingUploadTempId != null) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its progress is still reported.
-            deps.events.emitDetached({
-              type: "dashboardImageUploadCompleted",
-              tempId: pendingUploadTempId,
-            });
-          }
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : String(error);
-          if (shouldUseSidebarInsertFlow && pendingUploadTempId != null) {
-            if (
-              !hasEmittedPendingSidebarUpload &&
-              pendingUploadImageId != null &&
-              pendingUploadCreatedAt != null
-            ) {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
-              deps.events.emitDetached({
-                type: "dashboardImageUploadStarted",
-                tempId: pendingUploadTempId,
-                contentEntityId: pendingUploadImageId,
-                previewUrl: imageUrl,
-                fileName: getImageFileName({
-                  imageUrl,
-                  imageBase64: "",
-                }),
-                createdAt: pendingUploadCreatedAt,
-                progress: 0,
-              });
-              hasEmittedPendingSidebarUpload = true;
-            }
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
-            deps.events.emitDetached({
-              type: "dashboardImageUploadFailed",
-              tempId: pendingUploadTempId,
-              errorMessage,
-            });
-          } else {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
-            deps.showSaveNotification({
-              type: "image",
-              status: "error",
-            });
-          }
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the image upload runs to the end after cleanup, so its failure is still reported.
-          deps.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: `Error saving image: ${errorMessage}`,
-          });
-          return;
-        }
-      },
+      saveImage: ({ imageUrl }) =>
+        runBoundaryEffect(saveImageEffect(deps, imageUrl)),
     },
   };
 }

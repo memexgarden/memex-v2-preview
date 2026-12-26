@@ -1,7 +1,7 @@
 import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import {
-  captureWebsiteSetupError,
+  captureWebsiteError,
   getWebsiteContextApp,
   startWebsiteContextApp,
   startWebsiteGlobalLogic,
@@ -147,7 +147,7 @@ export function WebAppWrapper<RouteModule>({
     LogicClass: WebsiteContextLogic<RouteModule>,
     deps: {
       startContext: startRouteContext,
-      captureSetupError: captureWebsiteSetupError,
+      captureError: captureWebsiteError,
     },
     inputs,
   });

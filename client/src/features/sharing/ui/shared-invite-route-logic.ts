@@ -2,7 +2,8 @@ import { Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { cacheRead } from "@/features/core/utils/cache-read";
-import { Logic } from "@app/common/features/core/logic/logic";
+import { taskResult } from "@/features/core/utils/task-result";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type {
   GetSharedResourceOutput,
   ResolveSharedInviteOutput,
@@ -218,6 +219,8 @@ interface SharedInviteRouteLogicDependencies {
 
 interface SharedInviteRouteLogicState {
   errorMessage: string | null;
+  claimState: TaskState;
+  claimError: string | null;
 }
 
 export type SharedInviteRouteLogicDeps = Pick<
@@ -246,7 +249,11 @@ export class SharedInviteRouteLogic extends Logic<
   ) {
     super({
       deps,
-      initialState: { errorMessage: null },
+      initialState: {
+        errorMessage: null,
+        claimState: "pristine",
+        claimError: null,
+      },
     });
   }
 
@@ -326,9 +333,16 @@ export class SharedInviteRouteLogic extends Logic<
     );
   }
 
-  /** A claim is a write, so a closed page or a new key stops neither it nor its failure report. */
+  /**
+   * A claim is a write, so a closed page or a new key stops neither it nor its
+   * failure report. A new key submits its own claim during an older one.
+   */
   private submitClaim<A>(claim: () => Promise<A>): Effect.Effect<A, unknown> {
-    return Effect.uninterruptible(
+    return taskResult(
+      (task) => {
+        this.setState({ claimState: "pristine" });
+        return this.executeTask("claim", task);
+      },
       this.reportFailure(
         Effect.tryPromise({ try: claim, catch: (error) => error }),
       ),

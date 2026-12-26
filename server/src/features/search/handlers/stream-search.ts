@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -7,10 +8,10 @@ import type { StreamSearchInput } from "../logic/types";
 
 export type { StreamSearchInput };
 
-export async function streamSearch(
+export function streamSearch(
   input: StreamSearchInput,
   deps: Pick<FunctionHandlerDeps, "streamSearchWorkflow"> & SearchRequest,
-): Promise<Response> {
+): Effect.Effect<Response, unknown> {
   return deps.streamSearchWorkflow(input, {
     request: deps.request,
     userId: deps.userId,
