@@ -4,12 +4,19 @@ import { setupAuthAccounts } from "@/features/auth/utils/test-auth-accounts";
 import { stubLocationReplace } from "@/features/auth/ui/test-auth-page-logic";
 import { setupDashboardLogicTest } from "./test-dashboard-logic";
 
-async function openAccountMenu(pageUrl: string) {
+async function openAccountMenu(pageUrl: string, beforeSignOut?: Promise<void>) {
   const accounts = await setupAuthAccounts();
   await accounts.signIn(accounts.first);
   await accounts.expectAccount(accounts.first.user.id);
   const { logic } = await setupDashboardLogicTest({
-    remote: { auth: { signOut: () => accounts.logic.signOut() } },
+    remote: {
+      auth: {
+        signOut: async () => {
+          if (beforeSignOut) await beforeSignOut;
+          return accounts.logic.signOut();
+        },
+      },
+    },
   });
   const { happyDOM } = window as typeof window & {
     happyDOM: DetachedWindowAPI;
@@ -37,6 +44,22 @@ it("opens the sign-in page after a logout in the web app", async () => {
 
   await logic.logout();
 
+  expect(await accounts.authService.getCurrentUser()).toBeNull();
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/auth");
+});
+
+it("returns to sign-in when the dashboard closes during web sign-out", async () => {
+  vi.stubEnv("ENVIRONMENT_WEB_APP", "true");
+  const pending = Promise.withResolvers<void>();
+  const { accounts, logic, replace } = await openAccountMenu(
+    "https://memex.garden/dashboard",
+    pending.promise,
+  );
+  const logout = logic.logout();
+  await logic.cleanup();
+  expect(replace).not.toHaveBeenCalled();
+  pending.resolve();
+  await logout;
   expect(await accounts.authService.getCurrentUser()).toBeNull();
   expect(replace).toHaveBeenCalledExactlyOnceWith("/auth");
 });
