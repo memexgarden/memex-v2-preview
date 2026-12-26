@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { MOBILE_CONTENT_SCRIPT_DEV_REFRESH_INTERVAL_MS } from "../utils/content-script-injection-scripts";
 import { shouldInjectMobileContentScriptIntoUrl } from "../utils/web-view-urls";
 import { MOBILE_SIDEBAR_UNAVAILABLE_MESSAGE } from "./welcome-screen-helpers";
@@ -188,6 +190,14 @@ export const releaseMobileContentScriptSource = (
     setMobileContentScriptSource(deps, null);
   }
 };
+// Two opens can share both the URL and the same clock tick.
+const childOpens = new WeakMap<WelcomeScreenContext["runtime"], symbol>();
+
+const currentChildUrl = (deps: Pick<WelcomeScreenContext, "getState">) => {
+  const child = deps.getState().childWebViewState;
+  return child?.navigationState?.url ?? child?.url ?? child?.openedUrl;
+};
+
 export const refreshChildContentScriptSourceIfMissing = (
   deps: Pick<
     WelcomeScreenContext,
@@ -200,10 +210,7 @@ export const refreshChildContentScriptSourceIfMissing = (
     | "runtime"
   >,
 ) => {
-  const childUrl =
-    deps.getState().childWebViewState?.navigationState?.url ??
-    deps.getState().childWebViewState?.url ??
-    deps.getState().childWebViewState?.openedUrl;
+  const childUrl = currentChildUrl(deps);
   if (
     !childUrl ||
     !shouldInjectMobileContentScriptIntoUrl(
@@ -236,46 +243,57 @@ const refreshMobileContentScriptForChildUrl = (
   }
   deps.runtime.lastChildContentScriptRetryAt = Date.now();
   const signal = deps.getSignal();
-  void (async () => {
-    try {
-      const cache = deps.getInputs().background.mobileContentScriptCache;
-      // A ready runtime opens the page at once; its manifest is
-      // checked only when stale, and a new version waits for the
-      // next open. Without one, the manifest is fetched now.
-      if (await cache.getReadySource()) {
-        if (signal.aborted) return;
-        await cache.refreshIfStale("page-open");
-        return;
-      }
-      if (signal.aborted) return;
-      await cache.refreshIfStale("manual");
-      if (signal.aborted) return;
-      const readySource = await cache.getReadySource();
-      if (signal.aborted || readySource) {
-        return;
-      }
-      if (deps.runtime.lastChildContentScriptUnavailableReport === url) {
-        showChildRuntimeSourceUnavailable(deps);
-        return;
-      }
-      deps.runtime.lastChildContentScriptUnavailableReport = url;
-      deps.services.errorHandling.captureError(
-        new Error("Mobile sidebar runtime source unavailable"),
-        {
-          context: "child-webview:sidebar-runtime-source-unavailable",
-          errorClass: "yellow",
-        },
-      );
+  const open = childOpens.get(deps.runtime);
+  const isCurrentOpen = () =>
+    childOpens.get(deps.runtime) === open && currentChildUrl(deps) === url;
+  const refresh = Effect.gen(function* () {
+    const cache = deps.getInputs().background.mobileContentScriptCache;
+    const readSource = Effect.tryPromise({
+      try: () => cache.getReadySource(),
+      catch: (error) => error,
+    });
+    const source = yield* readSource;
+    if (signal.aborted || !isCurrentOpen()) return;
+    // A ready runtime stays in use until the next open.
+    yield* Effect.tryPromise({
+      try: () => cache.refreshIfStale(source ? "page-open" : "manual"),
+      catch: (error) => error,
+    });
+    if (source || signal.aborted || !isCurrentOpen()) return;
+    const readySource = yield* readSource;
+    if (readySource || signal.aborted || !isCurrentOpen()) return;
+    if (deps.runtime.lastChildContentScriptUnavailableReport === url) {
       showChildRuntimeSourceUnavailable(deps);
-    } catch (error) {
-      deps.services.errorHandling.captureError(error, {
-        context: "child-webview:sidebar-runtime-refresh",
-        errorClass: "yellow",
-      });
-      if (!signal.aborted) showChildRuntimeSourceUnavailable(deps);
+      return;
     }
-  })();
+    deps.runtime.lastChildContentScriptUnavailableReport = url;
+    reportRuntimeError(
+      deps.services.errorHandling,
+      new Error("Mobile sidebar runtime source unavailable"),
+      "child-webview:sidebar-runtime-source-unavailable",
+    );
+    showChildRuntimeSourceUnavailable(deps);
+  });
+  void runBoundaryEffect(refresh).catch((error: unknown) => {
+    reportRuntimeError(
+      deps.services.errorHandling,
+      error,
+      "child-webview:sidebar-runtime-refresh",
+    );
+    if (signal.aborted || !isCurrentOpen()) return;
+    showChildRuntimeSourceUnavailable(deps);
+  });
 };
+
+// A failed shared refresh still needs a report after the child closes.
+function reportRuntimeError(
+  errorHandling: WelcomeScreenContext["services"]["errorHandling"],
+  error: unknown,
+  context: string,
+) {
+  errorHandling.captureError(error, { context, errorClass: "yellow" });
+}
+
 export const prepareChildRuntimeForUrl = (
   deps: Pick<
     WelcomeScreenContext,
@@ -291,6 +309,7 @@ export const prepareChildRuntimeForUrl = (
   >,
   url: string,
 ) => {
+  childOpens.set(deps.runtime, Symbol());
   startMobileContentScriptCache(deps);
   resetChildContentScriptInjectionState(deps);
   setChildRuntimeErrorMessage(deps, null);

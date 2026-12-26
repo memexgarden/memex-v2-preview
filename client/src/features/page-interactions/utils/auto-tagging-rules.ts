@@ -27,12 +27,8 @@ function readAutoTaggingRules(ctx: OperationContext, signal: AbortSignal) {
       catch: (error) => error,
     });
     if (signal.aborted) return yield* Effect.interrupt;
-    return yield* Effect.tryPromise({
-      try: () =>
-        ctx.deps.storage.pageInteractions.getAutoTaggingRules({
-          user_id: userId,
-        }),
-      catch: (error) => error,
+    return yield* ctx.deps.storage.pageInteractions.listTagRules({
+      user_id: userId,
     });
   });
 }

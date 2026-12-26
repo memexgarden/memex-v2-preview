@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
@@ -5,6 +6,8 @@ import type { AppDependencies } from "~/features/core/types";
 import { getJwtSubject } from "~/features/core/utils/jwt";
 
 export interface GlobalUIAuthState {
+  syncWebAuthState: TaskState;
+  syncWebAuthError: string | null;
   nativeAuthSessionState: TaskState;
   nativeAuthSessionError: string | null;
   currentUserId: string | null;
@@ -24,12 +27,18 @@ export class AuthLogicPlugin extends LogicPlugin<
   GlobalUIAuthState
 > {
   private nativeSessionRevision = 0;
-  private nativeAuthSessionRequest: Promise<void> | null = null;
+  private webAuthRevision = 0;
+  private nativeAuthSessionRequest: {
+    signal: AbortSignal;
+    promise: Promise<void>;
+  } | null = null;
 
   constructor(deps: AuthLogicPluginDependencies) {
     super({
       deps,
       initialState: {
+        syncWebAuthState: "pristine",
+        syncWebAuthError: null,
         nativeAuthSessionState: "pristine",
         nativeAuthSessionError: null,
         currentUserId: null,
@@ -45,36 +54,39 @@ export class AuthLogicPlugin extends LogicPlugin<
     if (this.nativeSessionRevision > 0) {
       return;
     }
-    if (this.nativeAuthSessionRequest) {
-      return this.nativeAuthSessionRequest;
+    const signal = this.signal;
+    if (this.nativeAuthSessionRequest?.signal === signal) {
+      return this.nativeAuthSessionRequest.promise;
     }
     const revision = this.nativeSessionRevision;
-    this.nativeAuthSessionRequest = this.executeTask(
-      "nativeAuthSession",
-      async () => {
-        try {
-          const session = await this.deps.background.auth.getAuthSession();
-          if (this.signal.aborted || revision !== this.nativeSessionRevision) {
-            return;
-          }
-          this.applyNativeAuthSession(session);
-        } catch (error) {
-          if (!this.signal.aborted) {
-            this.deps.services.errorHandling.captureError(error, {
-              context: "Failed to load native auth session",
-              errorClass: "yellow",
-            });
-            if (revision === this.nativeSessionRevision) {
-              this.applyNativeAuthSession(null);
-            }
-          }
-          throw error;
+    const promise = this.executeTask("nativeAuthSession", () =>
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.result(
+          Effect.tryPromise({
+            try: () => this.deps.background.auth.getAuthSession(),
+            catch: (error) => error,
+          }),
+        );
+        if (signal.aborted || revision !== this.nativeSessionRevision) {
+          return;
         }
-      },
+        if (Result.isFailure(result)) {
+          this.deps.services.errorHandling.captureError(result.failure, {
+            context: "Failed to load native auth session",
+            errorClass: "yellow",
+          });
+          this.applyNativeAuthSession(null);
+          return yield* Effect.fail(result.failure);
+        }
+        this.applyNativeAuthSession(result.success);
+      }),
     ).finally(() => {
-      this.nativeAuthSessionRequest = null;
+      if (this.nativeAuthSessionRequest?.promise === promise) {
+        this.nativeAuthSessionRequest = null;
+      }
     });
-    return this.nativeAuthSessionRequest;
+    this.nativeAuthSessionRequest = { signal, promise };
+    return promise;
   };
 
   private applyNativeAuthSession(session: AuthSessionPayload | null) {
@@ -102,17 +114,22 @@ export class AuthLogicPlugin extends LogicPlugin<
     });
   };
 
-  setWebAuthState = async (params: {
+  setWebAuthState = (params: {
     hasAuthSession: boolean;
     userId?: string | null;
     remainingUsageBalanceMicros?: number | null;
   }) => {
+    const signal = this.signal;
+    const revision = ++this.webAuthRevision;
     const nativeSession = this.state.currentAuthSession;
     const hasNativeAuthSession = nativeSession != null;
     const currentUserId = nativeSession
       ? getJwtSubject(nativeSession.accessToken)
       : (params.userId ?? null);
     this.setState({
+      // Each revision owns the task fields. Earlier SDK writes keep running.
+      syncWebAuthState: "pristine",
+      syncWebAuthError: null,
       hasAuthSession: params.hasAuthSession || hasNativeAuthSession,
       currentUserId,
       remainingUsageBalanceMicros:
@@ -122,15 +139,36 @@ export class AuthLogicPlugin extends LogicPlugin<
           : null,
     });
 
-    if (!params.hasAuthSession || currentUserId != null) {
-      await this.deps.services.revenuecat
-        .syncUser(currentUserId)
-        .catch(() => undefined);
-    }
-
-    if (!params.hasAuthSession && !hasNativeAuthSession) {
-      this.deps.services.errorHandling.setUser(null);
-    }
+    return this.executeTask("syncWebAuth", () =>
+      Effect.gen({ self: this }, function* () {
+        if (params.hasAuthSession && currentUserId == null) return;
+        const result = yield* Effect.result(
+          Effect.tryPromise({
+            // Cleanup interrupts the wait, so report failures on the SDK promise.
+            try: () =>
+              this.deps.services.revenuecat
+                .syncUser(currentUserId)
+                .catch((error) => {
+                  this.deps.services.errorHandling.captureError(error, {
+                    context: "Failed to sync RevenueCat user",
+                    errorClass: "yellow",
+                  });
+                  throw error;
+                }),
+            catch: (error) => error,
+          }),
+        );
+        if (signal.aborted || revision !== this.webAuthRevision) return;
+        if (
+          !params.hasAuthSession &&
+          !hasNativeAuthSession &&
+          !this.state.hasAuthSession
+        ) {
+          this.deps.services.errorHandling.setUser(null);
+        }
+        if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
+      }),
+    );
   };
 
   incrementCount = () => {

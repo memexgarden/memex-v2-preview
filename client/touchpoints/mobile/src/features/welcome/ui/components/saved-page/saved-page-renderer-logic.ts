@@ -1,3 +1,6 @@
+import { Cause, Effect, Exit } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { RefObject } from "react";
 import type { WebView } from "react-native-webview";
 import type {
@@ -25,6 +28,7 @@ import {
 import type {
   LinkSaveQueueSnapshot,
   SavedPageBackgroundRemoteInterface,
+  SavedPageContext,
 } from "../../../logic/types";
 import { buildMobileSavedPageDispatchScript } from "../../../utils/native-dispatch-scripts";
 import { buildDocumentGuardedScript } from "../../../utils/web-view-injected-scripts";
@@ -34,6 +38,19 @@ import {
   isTopFrameNavigation,
 } from "../../../utils/web-view-urls";
 import type { SavedPageHostRemoteInterface } from "./types";
+
+type SavedPageActions = {
+  [K in keyof MobileSavedPageNativeActions]: (
+    ...args: Parameters<MobileSavedPageNativeActions[K]>
+  ) => Effect.Effect<
+    Awaited<ReturnType<MobileSavedPageNativeActions[K]>>,
+    unknown
+  >;
+};
+
+function call<T>(run: () => Promise<T>) {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}
 
 interface SavedPageRendererDeps {
   savedPage: SavedPageBackgroundRemoteInterface;
@@ -65,7 +82,12 @@ export class SavedPageRendererLogic extends Logic<
   /** Whether the loaded document asked for state, so it can receive it. */
   private pageReady = false;
   private topLevelUrl: string | null = null;
-  private documentRevision = 0;
+  private readonly presentation = new LatestRequest(() => this.signal);
+  private presentationSignal = this.presentation.start();
+  private readonly processing = new LatestRequest(
+    () => this.presentationSignal,
+  );
+  private processingSignal = this.processing.start();
 
   constructor(
     deps: SavedPageRendererDeps & {
@@ -75,20 +97,33 @@ export class SavedPageRendererLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  protected onInputsChange(): void {
+  protected onInputsChange(previous: SavedPageRendererInputs): void {
+    if (
+      previous.screenId !== this.currentInputs.screenId ||
+      previous.pageUrl !== this.currentInputs.pageUrl
+    ) {
+      this.presentation.cancel();
+    } else if (
+      previous.processingRequestId !== this.currentInputs.processingRequestId
+    ) {
+      this.processing.cancel();
+    }
     this.sendState();
   }
 
   /** A new document loads: it asks for state again once it runs. */
   handleLoadStart = (event: WebViewNavigationEvent) => {
-    this.documentRevision += 1;
+    this.presentation.cancel();
     this.pageReady = false;
     this.topLevelUrl = event.nativeEvent.url;
   };
 
   handleNavigationStateChange = (navigation: WebViewNavigation) => {
     this.topLevelUrl = navigation.url;
-    if (!this.isSavedPageUrl(navigation.url)) this.pageReady = false;
+    if (!this.isSavedPageUrl(navigation.url)) {
+      this.presentation.cancel();
+      this.pageReady = false;
+    }
   };
 
   handleShouldStartLoad = (request: ShouldStartLoadRequest): boolean =>
@@ -140,7 +175,7 @@ export class SavedPageRendererLogic extends Logic<
           void this.deps.host.onPresented();
         return;
       case MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE:
-        void this.answer(message.request);
+        this.handleRequest(message.request);
         return;
     }
   };
@@ -193,70 +228,120 @@ export class SavedPageRendererLogic extends Logic<
     );
   }
 
-  private async answer(request: MobileRpcRequest) {
-    const signal = this.signal;
-    const documentRevision = this.documentRevision;
-    const { pageUrl } = this.currentInputs;
-    const respond = (response: object) => {
+  private handleRequest(request: MobileRpcRequest) {
+    if (this.presentationSignal.aborted)
+      this.presentationSignal = this.presentation.start();
+    if (this.processingSignal.aborted)
+      this.processingSignal = this.processing.start();
+    const signal =
+      request.methodName === "loadSavedPage"
+        ? this.processingSignal
+        : this.presentationSignal;
+    const read =
+      request.methodName === "loadSavedPage" ||
+      request.methodName === "loadSavedPageTags";
+    void runBoundaryEffect(
+      Effect.exit(this.answer(request, signal)),
+      read ? { signal } : undefined,
+    ).then(
+      (exit) => {
+        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+          this.reportRequestError(request, Cause.squash(exit.cause));
+        }
+      },
+      (error: unknown) => {
+        // Cancelling a read interrupts the boundary itself.
+        if (read && signal.aborted) return;
+        this.reportRequestError(request, error);
+      },
+    );
+  }
+
+  private reportRequestError(request: MobileRpcRequest, error: unknown) {
+    this.deps.errorHandling.captureError(error, {
+      context: `mobile-saved-page:${request.methodName}`,
+      errorClass: "yellow",
+    });
+  }
+
+  private answer(request: MobileRpcRequest, signal: AbortSignal) {
+    const write =
+      request.methodName === "savePageNote" ||
+      request.methodName === "savePageTags";
+    const work = Effect.suspend(() => {
       if (
-        signal.aborted ||
-        this.documentRevision !== documentRevision ||
-        this.currentInputs.pageUrl !== pageUrl
+        request.moduleName !== "savedPage" ||
+        !isMobileSavedPageActionName(request.methodName)
       ) {
-        return;
+        return Effect.fail(
+          new Error(
+            `The saved screen has no action ${request.moduleName}.${request.methodName}`,
+          ),
+        );
       }
+      const action = this.actions[request.methodName] as (
+        ...args: unknown[]
+      ) => Effect.Effect<unknown, unknown>;
+      return action(...request.args);
+    });
+    const respond = (response: object) => {
+      if (signal.aborted) return;
       this.dispatch({
         type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
         response: { type: "RPC_RESPONSE", id: request.id, ...response },
       });
     };
-    try {
-      if (
-        request.moduleName !== "savedPage" ||
-        !isMobileSavedPageActionName(request.methodName)
-      ) {
-        throw new Error(
-          `The saved screen has no action ${request.moduleName}.${request.methodName}`,
-        );
-      }
-      const action = this.actions[request.methodName] as (
-        ...args: unknown[]
-      ) => Promise<unknown>;
-      const result = await action(...request.args);
-      respond({ result });
-    } catch (error) {
-      respond(serializeRpcError(error));
-    }
+    return Effect.match(write ? Effect.uninterruptible(work) : work, {
+      onSuccess: (result) => respond({ result }),
+      onFailure: (error) => {
+        if (signal.aborted && write) {
+          this.reportRequestError(request, error);
+          return;
+        }
+        respond(serializeRpcError(error));
+      },
+    });
   }
 
-  private readonly actions: MobileSavedPageNativeActions = {
-    loadSavedPage: async (requestId) =>
-      this.deps.savedPage.loadSavedPage(
-        await this.deps.host.getContext(),
-        requestId,
-      ),
-    loadSavedPageTags: async () =>
-      this.deps.savedPage.loadSavedPageTags(await this.deps.host.getContext()),
-    savePageNote: async (params) =>
-      this.deps.savedPage.savePageNote(
-        await this.deps.host.getContext(),
-        params,
-      ),
-    savePageTags: async (params) =>
-      this.deps.savedPage.savePageTags(
-        await this.deps.host.getContext(),
-        params,
-      ),
-    reportError: async (message, context) => {
-      this.deps.errorHandling.captureError(new Error(message), {
-        context,
-        errorClass: "yellow",
-      });
+  private withContext<T>(run: (context: SavedPageContext) => Promise<T>) {
+    return Effect.gen({ self: this }, function* () {
+      const context = yield* call(() => this.deps.host.getContext());
+      return yield* call(() => run(context));
+    });
+  }
+
+  private readonly actions: SavedPageActions = {
+    loadSavedPage: (requestId) => {
+      const signal = this.processingSignal;
+      return this.withContext((context) =>
+        this.deps.savedPage.loadSavedPage(context, requestId, signal),
+      );
     },
-    onBack: () => this.deps.host.onBack(),
-    onAnnotate: () => this.deps.host.onAnnotate(),
-    onRetrySave: () => this.deps.host.onRetrySave(),
-    onRetryQueuedSave: (id) => this.deps.host.onRetryQueuedSave(id),
-    onResumeQueue: () => this.deps.host.onResumeQueue(),
+    loadSavedPageTags: () => {
+      const signal = this.presentationSignal;
+      return this.withContext((context) =>
+        this.deps.savedPage.loadSavedPageTags(context, signal),
+      );
+    },
+    savePageNote: (params) =>
+      this.withContext((context) =>
+        this.deps.savedPage.savePageNote(context, params),
+      ),
+    savePageTags: (params) =>
+      this.withContext((context) =>
+        this.deps.savedPage.savePageTags(context, params),
+      ),
+    reportError: (message, context) =>
+      Effect.sync(() => {
+        this.deps.errorHandling.captureError(new Error(message), {
+          context,
+          errorClass: "yellow",
+        });
+      }),
+    onBack: () => call(() => this.deps.host.onBack()),
+    onAnnotate: () => call(() => this.deps.host.onAnnotate()),
+    onRetrySave: () => call(() => this.deps.host.onRetrySave()),
+    onRetryQueuedSave: (id) => call(() => this.deps.host.onRetryQueuedSave(id)),
+    onResumeQueue: () => call(() => this.deps.host.onResumeQueue()),
   };
 }

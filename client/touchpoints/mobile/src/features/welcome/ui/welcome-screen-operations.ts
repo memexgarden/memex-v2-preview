@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ShouldStartLoadRequest,
   WebViewErrorEvent,
@@ -74,7 +75,7 @@ import { ensureDashboardInMainWebView } from "./main-web-view-navigation";
 /** The task runner of the Logic, for the operations that record their progress in state. */
 export type WelcomeScreenTaskRunner = (
   name: "openSaveUrlTopUp" | "openSaveUrlSupport" | "returnToDefaultInstance",
-  task: () => Promise<void>,
+  task: () => Promise<void> | Effect.Effect<void, unknown>,
 ) => Promise<void>;
 
 /**

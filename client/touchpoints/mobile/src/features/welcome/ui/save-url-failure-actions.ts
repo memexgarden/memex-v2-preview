@@ -1,4 +1,10 @@
+import { Effect } from "effect";
+import { getJwtSubject } from "~/features/core/utils/jwt";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
+import {
+  getEffectiveNativeAuthSession,
+  getNativeApiUrl,
+} from "./native-session-values";
 import { requestFeaturebaseJwtToken } from "./save-url-requests";
 import { startNativeShareSaveRequest } from "./native-share-save";
 import {
@@ -6,6 +12,16 @@ import {
   createMobileSaveUrlTopUpRequestId,
   MOBILE_SAVE_URL_TOP_UP_SOURCE,
 } from "../utils/save-url-request-values";
+
+const getEffectiveTopUpAccount = (
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
+) => {
+  const session = getEffectiveNativeAuthSession(deps);
+  return {
+    apiUrl: getNativeApiUrl(deps),
+    userId: session ? getJwtSubject(session.accessToken) : null,
+  };
+};
 
 export const retryFailedSaveUrlRequest = (
   deps: Pick<
@@ -44,39 +60,71 @@ export const createSaveUrlTopUpTask = (
     | "runtime"
     | "save"
   >,
-): (() => Promise<void>) | null => {
+): (() => Effect.Effect<void, unknown>) | null => {
   const failureState = deps.getState().saveUrlRequestFailureState;
   if (!failureState) {
     return null;
   }
   const requestId = createMobileSaveUrlTopUpRequestId();
-  const userId = deps.globalLogic.plugins.auth.state.currentUserId;
+  const initialAccount = getEffectiveTopUpAccount(deps);
   const url = failureState.url;
   const signal = deps.getSignal();
-  return async () => {
-    try {
+  const isStillCurrent = () => {
+    if (signal.aborted) {
+      return false;
+    }
+    if (deps.getState().saveUrlRequestFailureState !== failureState) {
+      return false;
+    }
+    const currentAccount = getEffectiveTopUpAccount(deps);
+    return (
+      currentAccount.userId === initialAccount.userId &&
+      currentAccount.apiUrl === initialAccount.apiUrl
+    );
+  };
+  // The store cannot cancel an open offer. Keep observing late failures and
+  // let an accepted save finish, but recheck ownership before each next step.
+  return () =>
+    Effect.gen(function* () {
+      const { userId } = initialAccount;
       if (userId) {
-        await deps.services.revenuecat.syncUser(userId);
+        yield* Effect.tryPromise({
+          try: () => deps.services.revenuecat.syncUser(userId),
+          catch: (error) => error,
+        });
       }
-      if (signal.aborted) return;
-      const result = await deps.services.revenuecat.presentUpgradeOffer({
-        requestId,
-        source: MOBILE_SAVE_URL_TOP_UP_SOURCE,
+      if (!isStillCurrent()) return;
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          deps.services.revenuecat.presentUpgradeOffer({
+            requestId,
+            source: MOBILE_SAVE_URL_TOP_UP_SOURCE,
+          }),
+        catch: (error) => error,
       });
       if (result.status === "purchased" || result.status === "restored") {
-        await startNativeShareSaveRequest(deps, url);
+        if (!isStillCurrent() || !userId) return;
+        yield* Effect.tryPromise({
+          try: () => startNativeShareSaveRequest(deps, url),
+          catch: (error) => error,
+        });
       } else if (result.status === "error") {
-        throw new Error(result.error ?? "RevenueCat offer could not be opened");
+        return yield* Effect.fail(
+          new Error(result.error ?? "RevenueCat offer could not be opened"),
+        );
       }
-    } catch (error) {
-      deps.services.errorHandling.captureError(error, {
-        context:
-          "Failed to open RevenueCat offer from mobile save URL credit blocker",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
-  };
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          deps.services.errorHandling.captureError(error, {
+            context:
+              "Failed to open RevenueCat offer from mobile save URL credit blocker",
+            errorClass: "yellow",
+          }),
+        ),
+      ),
+      Effect.uninterruptible,
+    );
 };
 /** Opens the support page of the failed save, signed in with a Featurebase JWT. */
 export const runSaveUrlSupportTask = async (

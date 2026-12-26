@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
@@ -8,24 +11,29 @@ import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import { getUserId } from "../utils/get-user-id";
 
+export function listRules(
+  db: CommonDataClient,
+  options: { user_id: string },
+): Effect.Effect<AutoTaggingRuleEntity[]> {
+  return Effect.gen(function* () {
+    const userId = getUserId(options);
+    const data = yield* readDatabase(() =>
+      db
+        .from("user_auto_tagging_rules")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
+    );
+    return data?.map(mapAutoTaggingRuleRowToEntity) ?? [];
+  });
+}
+
 export async function getAutoTaggingRules(
   db: CommonDataClient,
-  options: {
-    user_id: string;
-  },
+  options: { user_id: string; signal?: AbortSignal },
 ): Promise<AutoTaggingRuleEntity[]> {
-  const userId = await getUserId(options);
-  const { data, error } = await db
-    .from("user_auto_tagging_rules")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data?.map((row) => mapAutoTaggingRuleRowToEntity(row)) ?? [];
+  options.signal?.throwIfAborted();
+  return runBoundaryEffect(listRules(db, options), { signal: options.signal });
 }
 
 export async function getAutoTaggingRulesForTagIds(

@@ -34,11 +34,15 @@ export interface SavedPageBackgroundRemoteInterface {
   loadSavedPage(
     context: SavedPageContext,
     processingRequestId: string,
+    signal?: AbortSignal,
   ): Promise<{
     contentId: string;
     tagIds: string[];
   }>;
-  loadSavedPageTags(context: SavedPageContext): Promise<TagEntity[]>;
+  loadSavedPageTags(
+    context: SavedPageContext,
+    signal?: AbortSignal,
+  ): Promise<TagEntity[]>;
   savePageTags(
     context: SavedPageContext,
     params: {

@@ -7,7 +7,7 @@ import { getPublicTokenReadCallOptions } from "./public-token-read-call-options"
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeContentReferencesForClient } from "./save-content-output";
 
-export async function getReferencesForContentId(
+export function getReferencesForContentId(
   ctx: OperationContext,
   {
     contentId,
@@ -29,88 +29,117 @@ export async function getReferencesForContentId(
     includeRelationships?: boolean;
   },
 ) {
-  if (publicToken?.trim() || publicNoteId?.trim()) {
-    return normalizeContentReferencesForClient(
-      await ctx.deps.services.cloudFunctions.callFunction(
-        "get-references-for-content-id",
-        {
-          contentId,
-          publicToken,
-          publicNoteId,
-          sharedResourceId,
-          mode,
-          ...(includeRelationships ? { includeRelationships } : {}),
-        },
-        publicNoteId?.trim()
-          ? { skipJwtCheck: true }
-          : getPublicTokenReadCallOptions(publicToken),
-      ),
-    );
-  }
+  return ctx.withRpcReadSignal((callSignal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        if (publicToken?.trim() || publicNoteId?.trim()) {
+          return normalizeContentReferencesForClient(
+            yield* cacheRead((signal) =>
+              ctx.deps.services.cloudFunctions.callFunction(
+                "get-references-for-content-id",
+                {
+                  contentId,
+                  publicToken,
+                  publicNoteId,
+                  sharedResourceId,
+                  mode,
+                  ...(includeRelationships ? { includeRelationships } : {}),
+                },
+                {
+                  ...(publicNoteId?.trim()
+                    ? { skipJwtCheck: true }
+                    : getPublicTokenReadCallOptions(publicToken)),
+                  signal,
+                },
+              ),
+            ),
+          );
+        }
 
-  if (!(await ctx.deps.services.auth.getCurrentUser())?.uid) {
-    if (sharedResourceId?.trim()) {
-      return normalizeContentReferencesForClient(
-        await ctx.deps.services.cloudFunctions.callFunction(
-          "get-references-for-content-id",
-          {
-            contentId,
-            publicToken,
-            sharedResourceId,
-            mode,
-            ...(includeRelationships ? { includeRelationships } : {}),
-          },
-        ),
-      );
-    }
-    throw new Error("User ID is required");
-  }
+        const user = yield* cacheRead(() =>
+          ctx.deps.services.auth.getCurrentUser(),
+        );
+        if (!user?.uid) {
+          if (sharedResourceId?.trim()) {
+            return normalizeContentReferencesForClient(
+              yield* cacheRead((signal) =>
+                ctx.deps.services.cloudFunctions.callFunction(
+                  "get-references-for-content-id",
+                  {
+                    contentId,
+                    publicToken,
+                    sharedResourceId,
+                    mode,
+                    ...(includeRelationships ? { includeRelationships } : {}),
+                  },
+                  { signal },
+                ),
+              ),
+            );
+          }
+          return yield* Effect.fail(new Error("User ID is required"));
+        }
 
-  if (mode === "annotation-relationships") {
-    return normalizeContentReferencesForClient(
-      await ctx.deps.storage.pageInteractions.getAnnotationRelationshipContext(
-        contentIds ?? [contentId],
-      ),
-    );
-  }
+        if (mode === "annotation-relationships") {
+          return normalizeContentReferencesForClient(
+            yield* cacheRead((signal) =>
+              ctx.deps.storage.pageInteractions.getAnnotationRelationshipContext(
+                contentIds ?? [contentId],
+                { signal },
+              ),
+            ),
+          );
+        }
 
-  if (noteAuthorScope === "own") {
-    return normalizeContentReferencesForClient(
-      await ctx.deps.storage.pageInteractions.getCurrentUserPageAnnotations(
-        contentIds ?? [contentId],
-        {
-          includeRelationships,
-          currentContentEntityId: contentId,
-        },
-      ),
-    );
-  }
+        if (noteAuthorScope === "own") {
+          return normalizeContentReferencesForClient(
+            yield* cacheRead((signal) =>
+              ctx.deps.storage.pageInteractions.getCurrentUserPageAnnotations(
+                contentIds ?? [contentId],
+                {
+                  includeRelationships,
+                  currentContentEntityId: contentId,
+                  signal,
+                },
+              ),
+            ),
+          );
+        }
 
-  if (noteAuthorScope === "shared") {
-    return normalizeContentReferencesForClient(
-      await ctx.deps.storage.pageInteractions.getSocialPageAnnotations(
-        contentIds ?? [contentId],
-        { includeRelationships },
-      ),
-    );
-  }
+        if (noteAuthorScope === "shared") {
+          return normalizeContentReferencesForClient(
+            yield* cacheRead((signal) =>
+              ctx.deps.storage.pageInteractions.getSocialPageAnnotations(
+                contentIds ?? [contentId],
+                { includeRelationships, signal },
+              ),
+            ),
+          );
+        }
 
-  const ownReferences =
-    await ctx.deps.storage.pageInteractions.getCurrentUserPageAnnotations(
-      contentIds ?? [contentId],
-      {
-        includeRelationships,
-        currentContentEntityId: contentId,
-      },
-    );
-  const sharedReferences =
-    await ctx.deps.storage.pageInteractions.getSocialPageAnnotations(
-      contentIds ?? [contentId],
-      { includeRelationships },
-    );
+        const ownReferences = yield* cacheRead((signal) =>
+          ctx.deps.storage.pageInteractions.getCurrentUserPageAnnotations(
+            contentIds ?? [contentId],
+            {
+              includeRelationships,
+              currentContentEntityId: contentId,
+              signal,
+            },
+          ),
+        );
+        const sharedReferences = yield* cacheRead((signal) =>
+          ctx.deps.storage.pageInteractions.getSocialPageAnnotations(
+            contentIds ?? [contentId],
+            { includeRelationships, signal },
+          ),
+        );
 
-  return normalizeContentReferencesForClient(
-    mergeContentReferences([ownReferences, sharedReferences]),
+        return normalizeContentReferencesForClient(
+          mergeContentReferences([ownReferences, sharedReferences]),
+        );
+      }),
+      callSignal,
+    ),
   );
 }
 

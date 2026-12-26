@@ -6,6 +6,7 @@ import {
 import { isSameOriginAsDashboard } from "../utils/web-view-urls";
 import type { WelcomeScreenState } from "./welcome-screen-state";
 import { logMobileShareStartup } from "./mobile-share-startup-log";
+import { createMobileDocumentKey } from "./welcome-screen-helpers";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import {
   getEffectiveNativeAuthSession,
@@ -148,6 +149,8 @@ const openUrlInChildWebViewWithNativeSession = (
   });
   deps.child.childMainFrameUrl = null;
   deps.child.childMainFrameTitle = null;
+  deps.child.childDocumentKey = createMobileDocumentKey();
+  deps.child.childPageHelperReadyDocumentKey = null;
   deps.setState({
     childWebViewState: {
       url,
@@ -222,6 +225,8 @@ export const closeChildWebView = (
   });
   deps.main.dashboardReturnState = null;
   deps.child.pendingChildWebViewOpen = null;
+  deps.child.childDocumentKey = createMobileDocumentKey();
+  deps.child.childPageHelperReadyDocumentKey = null;
   resetChildContentScriptInjectionState(deps);
   if (deps.save.nativeShareSaveReturnTimeout) {
     clearTimeout(deps.save.nativeShareSaveReturnTimeout);

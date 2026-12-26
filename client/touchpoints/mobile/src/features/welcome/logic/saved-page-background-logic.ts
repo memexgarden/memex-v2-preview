@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { WelcomeCloudServiceInterface } from "../services/types";
@@ -31,38 +34,61 @@ export class SavedPageBackgroundLogic extends Logic<
     return createSavedPageStorage(context);
   }
 
-  async loadSavedPage(context: SavedPageContext, processingRequestId: string) {
-    const storage = await this.storage(context);
-    const deadline = Date.now() + 30_000;
-    while (Date.now() < deadline) {
-      const request =
-        await storage.processingRequests.getProcessingRequest(
-          processingRequestId,
+  loadSavedPage(
+    context: SavedPageContext,
+    processingRequestId: string,
+    signal?: AbortSignal,
+  ) {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const storage = yield* Effect.promise(() => this.storage(context));
+        const deadline = Date.now() + 30_000;
+        while (Date.now() < deadline) {
+          const request = yield* Effect.promise(() =>
+            storage.processingRequests.getProcessingRequest(
+              processingRequestId,
+            ),
+          );
+          if (request.fetch_status === "failed") {
+            return yield* Effect.fail(
+              new Error(request.fetch_error || "The link could not be saved."),
+            );
+          }
+          const contentId = request.content_entity_id;
+          if (contentId && request.fetch_status === "completed") {
+            const [entity] = yield* Effect.promise(() =>
+              storage.pageInteractions.getContentEntitiesByIds([contentId], {
+                user_id: context.userId,
+              }),
+            );
+            if (!entity)
+              return yield* Effect.fail(
+                new Error("The saved link could not be loaded."),
+              );
+            return { contentId, tagIds: entity.tag_ids ?? [] };
+          }
+          yield* Effect.sleep(750);
+        }
+        return yield* Effect.fail(
+          new Error("This link is still processing. Try again in a moment."),
         );
-      if (request.fetch_status === "failed") {
-        throw new Error(request.fetch_error || "The link could not be saved.");
-      }
-      if (request.content_entity_id && request.fetch_status === "completed") {
-        const [entity] = await storage.pageInteractions.getContentEntitiesByIds(
-          [request.content_entity_id],
-          { user_id: context.userId },
-        );
-        if (!entity) throw new Error("The saved link could not be loaded.");
-        return {
-          contentId: request.content_entity_id,
-          tagIds: entity.tag_ids ?? [],
-        };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 750));
-    }
-    throw new Error("This link is still processing. Try again in a moment.");
+      }),
+      { signal: signal ? combineSignals(this.signal, signal) : this.signal },
+    );
   }
 
-  async loadSavedPageTags(context: SavedPageContext) {
-    const storage = await this.storage(context);
-    return storage.pageInteractions.getAllTagsSortedByLastUsed(
-      { recentlyUsedTagIds: [] },
-      { user_id: context.userId },
+  loadSavedPageTags(context: SavedPageContext, signal?: AbortSignal) {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const storage = yield* Effect.promise(() => this.storage(context));
+        return yield* Effect.promise(() =>
+          storage.pageInteractions.getAllTagsSortedByLastUsed(
+            { recentlyUsedTagIds: [] },
+            { user_id: context.userId },
+          ),
+        );
+      }),
+      { signal: signal ? combineSignals(this.signal, signal) : this.signal },
     );
   }
 

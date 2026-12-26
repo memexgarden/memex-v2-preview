@@ -222,11 +222,7 @@ export class PageInteractionsStorage {
     return selectors.getGlobalSelectorsForExternalId(this.client, ...args);
   }
 
-  getSelectorsByEntityIds(
-    ...args: Args<typeof selectors.getSelectorsByEntityIds>
-  ) {
-    return selectors.getSelectorsByEntityIds(this.client, ...args);
-  }
+  getSelectorsByEntityIds = this.withDb(selectors.getSelectorsByEntityIds);
 
   getAIChatContextReferencesForEntityIds(
     ...args: Args<typeof chatThreads.getAIChatContextReferencesForEntityIds>
@@ -240,11 +236,9 @@ export class PageInteractionsStorage {
   findLibraryEntryId = this.withDb(libraryEntries.findLibraryEntryId);
   findContentEntityId = this.withDb(libraryEntries.findContentEntityId);
 
-  lookupUserLibraryRowByAnyId(
-    ...args: Args<typeof libraryEntries.lookupUserLibraryRowByAnyId>
-  ) {
-    return libraryEntries.lookupUserLibraryRowByAnyId(this.client, ...args);
-  }
+  lookupUserLibraryRowByAnyId = this.withDb(
+    libraryEntries.lookupUserLibraryRowByAnyId,
+  );
 
   getUserOwnedAnnotationIdsForPage(
     ...args: Args<typeof deletion.getUserOwnedAnnotationIdsForPage>
@@ -345,11 +339,11 @@ export class PageInteractionsStorage {
   getPdfDocumentData = this.withDb(pdfDocuments.getPdfDocumentData);
   getPdfSearchSnippets = this.withDb(pdfDocuments.getPdfSearchSnippets);
 
-  getPersonalPageStatus(
-    ...args: Args<typeof externalIds.getPersonalPageStatus>
-  ) {
-    return externalIds.getPersonalPageStatus(this.client, ...args);
-  }
+  getPersonalPageStatus = this.withDb(externalIds.getPersonalPageStatus);
+
+  findContentInUserLibraryByExternalIdEffect = this.withDb(
+    externalIds.findContentInUserLibraryByExternalIdEffect,
+  );
 
   findContentInUserLibraryByExternalId = this.withDb(
     externalIds.findContentInUserLibraryByExternalId,
@@ -359,6 +353,7 @@ export class PageInteractionsStorage {
   upsertExternalTagEntity = this.withDb(tags.upsertExternalTagEntity);
   deleteTagEntity = this.withDb(tags.deleteTagEntity);
   updateTagEntity = this.withDb(tags.updateTagEntity);
+  listTagRules = this.withDb(autoTagging.listRules);
   getAutoTaggingRules = this.withDb(autoTagging.getAutoTaggingRules);
 
   getAutoTaggingRulesForTagIds = this.withDb(
@@ -406,6 +401,7 @@ export class PageInteractionsStorage {
   setAnnotationPrivate = this.withDb(annotationWrites.setAnnotationPrivate);
   updateAnnotationEntity = this.withDb(annotationWrites.updateAnnotationEntity);
   getPageInfo = this.withDb(externalIds.getPageInfo);
+  getPageInfoEffect = this.withDb(externalIds.getPageInfoEffect);
   listFailedUrlInboxEntries = this.withDb(failedUrls.listFailedUrlInboxEntries);
   upsertFailedUrlInboxEntry = failedUrls.upsertFailedUrlInboxEntry;
   deleteFailedUrlInboxEntry = this.withDb(failedUrls.deleteFailedUrlInboxEntry);

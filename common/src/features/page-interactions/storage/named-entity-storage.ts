@@ -1,3 +1,5 @@
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
+import { Effect } from "effect";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type {
@@ -142,7 +144,7 @@ export async function getNamedEntityFilterOptions(
   };
 }
 
-export async function getWebDomainFilterOptions(
+export function getWebDomainFilterOptions(
   db: CommonDataClient,
   params: {
     user_id: string;
@@ -150,20 +152,15 @@ export async function getWebDomainFilterOptions(
     limit?: number;
     offset?: number;
   },
-): Promise<string[]> {
-  const storage = db as typeof db & {
-    rpc: DynamicDatabaseRpc;
-  };
-  const { data, error } = await storage.rpc("search_user_web_domains", {
-    p_user_id: params.user_id,
-    p_query: params.query ?? "",
-    p_limit: params.limit ?? 50,
-    p_offset: params.offset ?? 0,
-  });
-  if (error) {
-    throw error;
-  }
-  return ((data ?? []) as Array<{ domain: string }>).map((row) => row.domain);
+): Effect.Effect<string[]> {
+  return readDatabase(() =>
+    db.rpc("search_user_web_domains", {
+      p_user_id: params.user_id,
+      p_query: params.query ?? "",
+      p_limit: params.limit ?? 50,
+      p_offset: params.offset ?? 0,
+    }),
+  ).pipe(Effect.map((data) => (data ?? []).map((row) => row.domain)));
 }
 
 /**

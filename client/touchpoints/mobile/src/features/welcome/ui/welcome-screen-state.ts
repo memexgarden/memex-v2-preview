@@ -8,6 +8,7 @@ import type { NativeTokens } from "~/features/core/ui/tokens";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { LinkSaveQueueSnapshot } from "../logic/types";
 import type {
+  MobileContentScriptRpcCancelMessage,
   MobileContentScriptRpcEventMessage,
   MobileContentScriptRpcRequestMessage,
   MobileContentScriptRpcResponseMessage,
@@ -160,6 +161,7 @@ export type MobileSidebarRelayMessage = MobileDocumentBoundMessage<
   | MobileContentScriptRpcRequestMessage
   | MobileContentScriptRpcResponseMessage
   | MobileContentScriptRpcEventMessage
+  | MobileContentScriptRpcCancelMessage
 >;
 
 export type PendingChildWebViewOpen = {
