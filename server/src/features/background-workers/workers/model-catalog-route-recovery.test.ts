@@ -1,3 +1,4 @@
+import { lockTestCatalog } from "../../ai-model-catalog/utils/test-catalog-lock";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -99,6 +100,7 @@ describe("model catalog refresh worker recovery", () => {
   async function createHarness() {
     const backend = await createTestBackend();
     onTestFinished(() => backend.close());
+    await lockTestCatalog(backend);
     pointBackendCodeAtNamespace(backend);
 
     const runId = randomUUID().slice(0, 8);
