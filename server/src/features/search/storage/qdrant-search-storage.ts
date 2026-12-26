@@ -1,3 +1,7 @@
+import {
+  readEmbeddingVectors,
+  readPointIds,
+} from "../utils/qdrant-point-reads";
 import { Effect } from "effect";
 import {
   normalizePayload,
@@ -239,29 +243,28 @@ export class QdrantSearchStorage {
     }));
   }
 
-  private readExistingPointIds(
-    ids: string[],
-  ): Effect.Effect<Set<string>, unknown> {
-    return this.request("POST", `${this.collectionPath}/points`, {
-      ids,
-      with_payload: false,
-      with_vector: false,
-    }).pipe(
-      Effect.flatMap((result) =>
-        attemptSync(() => {
-          if (!Array.isArray(result))
-            throw new Error("Invalid Qdrant point retrieval response");
-          return new Set(
-            result.map((value) => {
-              const { id } = record(value, "retrieved point");
-              if (typeof id !== "string")
-                throw new Error("Invalid Qdrant retrieved point ID");
-              return id;
-            }),
-          );
-        }),
-      ),
-    );
+  private readExistingPointIds(ids: string[]) {
+    return this.read({
+      path: "/points",
+      body: () => ({ ids, with_payload: false, with_vector: false }),
+      parse: readPointIds,
+    });
+  }
+
+  readEmbeddingVectors(params: {
+    ids: string[];
+    contentId: string;
+    revision: number;
+  }) {
+    return this.read({
+      path: "/points",
+      body: () => ({
+        ids: params.ids,
+        with_payload: ["content_id", "revision"],
+        with_vector: [QDRANT_DENSE_VECTOR],
+      }),
+      parse: (result) => readEmbeddingVectors(result, params),
+    });
   }
 
   /** Keeps the point, so the search still finds it by its words. */

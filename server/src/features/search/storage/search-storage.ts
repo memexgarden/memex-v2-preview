@@ -1,3 +1,7 @@
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { Effect } from "effect";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { createDirectSearchQueries } from "../utils/pg-direct";
 import { LIBRARY_INVALIDATION_TRIGGERS_READY_SQL } from "../utils/library-invalidation-trigger-sql";
@@ -172,6 +176,37 @@ export class SearchStorage {
       },
     );
     if (error) throw error;
+  }
+
+  readEmbeddingMetadata(contentId: string, ids: Iterable<string>) {
+    return readByIdsEffect(ids, (batch, signal) =>
+      this.deps.db
+        .from("content_search_chunks")
+        .select("id, metadata, updated_at")
+        .eq("content_entity_id", contentId)
+        .in("id", batch)
+        .is("model_version", null)
+        .abortSignal(signal),
+    );
+  }
+
+  saveEmbeddingMetadata(params: {
+    id: string;
+    contentId: string;
+    updatedAt: string;
+    metadata: CommonJson;
+  }) {
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("content_search_chunks")
+        .update({ metadata: params.metadata })
+        .eq("id", params.id)
+        .eq("content_entity_id", params.contentId)
+        .eq("updated_at", params.updatedAt)
+        .is("model_version", null)
+        .select("id")
+        .single(),
+    ).pipe(Effect.asVoid);
   }
 
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {

@@ -91,6 +91,19 @@ export interface SearchStorageInterface {
     contentId: string;
     revision: number;
   }): Promise<void>;
+  readEmbeddingMetadata(
+    contentId: string,
+    ids: Iterable<string>,
+  ): Effect.Effect<
+    Array<{ id: string; metadata: CommonJson; updated_at: string }>,
+    unknown
+  >;
+  saveEmbeddingMetadata(params: {
+    id: string;
+    contentId: string;
+    updatedAt: string;
+    metadata: CommonJson;
+  }): Effect.Effect<void, unknown>;
   getSearchChunks(params: {
     contentEntityId: string;
     searchChunkIds?: string[];
@@ -377,6 +390,11 @@ export interface QdrantSearchStorageInterface {
     updateMode?: "upsert" | "insert_only",
   ): Effect.Effect<void, unknown>;
   syncPoints(points: QdrantPoint[]): Effect.Effect<void, unknown>;
+  readEmbeddingVectors(params: {
+    ids: string[];
+    contentId: string;
+    revision: number;
+  }): Effect.Effect<Map<string, number[]>, unknown>;
   updateDenseVectors(
     updates: QdrantDenseVectorUpdate[],
   ): Effect.Effect<string[], unknown>;
