@@ -145,10 +145,12 @@ describe("InstanceRecoveryLogic", () => {
       const outcome = Promise.allSettled([pending]);
       const transport = await started.promise;
       await instanceSetup.cleanup();
+      // A finished request also ends its signal, so read it before the answer.
+      const canceled = transport.aborted;
       response.resolve(Response.json(discovery));
       const [result] = await outcome;
       if (operation === "startup") {
-        expect(transport.aborted).toBe(true);
+        expect(canceled).toBe(true);
         expect(result.status).toBe("rejected");
         expect(
           await AsyncStorage.getItem(
@@ -158,7 +160,7 @@ describe("InstanceRecoveryLogic", () => {
         expect(await readSelectedOrigin()).toBeNull();
         expect(reload).not.toHaveBeenCalled();
       } else {
-        expect(transport.aborted).toBe(false);
+        expect(canceled).toBe(false);
         expect(result.status).toBe("fulfilled");
         expect(await readSelectedOrigin()).toBe(selectedOrigin);
         expect(reload).toHaveBeenCalledOnce();

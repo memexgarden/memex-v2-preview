@@ -9,16 +9,16 @@ export class ExpoMobileInstanceService implements MobileInstanceServiceInterface
   ) {}
 
   discover(origin: string) {
-    return Effect.gen(function* () {
-      const { discoverMemexInstance } = yield* Effect.promise(
-        () =>
-          import("@app/common/features/self-hosting/utils/discover-instance"),
-      );
-      return yield* Effect.tryPromise({
-        try: (signal) => discoverMemexInstance(origin, signal),
-        catch: (error) => error,
-      });
-    });
+    // The app start needs this only for a server that it does not know yet.
+    return Effect.tryPromise({
+      try: () =>
+        import("@app/common/features/self-hosting/utils/discover-instance"),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap(({ discoverMemexInstanceEffect }) =>
+        discoverMemexInstanceEffect(origin),
+      ),
+    );
   }
 
   reload() {

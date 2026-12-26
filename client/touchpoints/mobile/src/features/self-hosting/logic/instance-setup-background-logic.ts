@@ -12,6 +12,9 @@ import {
 import type { NativeRuntimeServiceInterface } from "~/features/welcome/services/types";
 import type { MobileInstanceStorage } from "../storage/mobile-instance-storage";
 
+const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 interface InstanceSetupDependencies<Runtime> {
   createNativeRuntimeService: (
     instance?: MemexInstanceDiscovery,
@@ -57,24 +60,27 @@ export class InstanceSetupBackgroundLogic<
   private resolveMobileInstance(selected: string | null, useCache: boolean) {
     return Effect.gen({ self: this }, function* () {
       const { runtime, defaultOrigin, origin, usesBundledConfig } =
-        this.resolveBundledMobileInstance(selected);
+        yield* Effect.try({
+          try: () => this.resolveBundledMobileInstance(selected),
+          catch: (error) => error,
+        });
       if (usesBundledConfig)
         return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
 
       const { storage, service } = this.deps;
       const discover = service.discover(origin).pipe(
         Effect.tap((instance) =>
-          Effect.promise((signal) => {
+          attempt((signal) => {
             signal.throwIfAborted();
             return storage.rememberMobileInstance(instance);
           }),
         ),
       );
       const cached = useCache
-        ? yield* Effect.promise(() => storage.readMobileInstance(origin))
+        ? yield* attempt(() => storage.readMobileInstance(origin))
         : null;
       const instance = cached ?? (yield* discover);
-      const configuredRuntime = yield* Effect.promise(async (signal) => {
+      const configuredRuntime = yield* attempt(async (signal) => {
         const { createMemexWebRuntimeConfig } =
           await import("@app/common/features/self-hosting/utils/runtime-config");
         signal.throwIfAborted();
@@ -100,7 +106,7 @@ export class InstanceSetupBackgroundLogic<
         publicOrigin,
         false,
       );
-      yield* Effect.promise(() =>
+      yield* attempt(() =>
         this.deps.storage.storeSelectedMobileOrigin(instance.selectedOrigin),
       );
       // Recreate WebViews, background jobs and auth clients together on the new instance.
