@@ -1,7 +1,9 @@
 import { Effect } from "effect";
-import { expect, it, onTestFinished, vi } from "vitest";
-import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
-import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
+import { expect, it, vi } from "vitest";
+import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
+import { setupLogicTest } from "@/features/core/tests/full-application";
+import { KindleImportBridgeService } from "../../services/kindle-import-bridge-service";
+import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { userSettingsWithKindle } from "../../logic/test-kindle-import-background-logic";
 import { NotebookSyncButtonLogic } from "./notebook-sync-button-logic";
@@ -10,10 +12,6 @@ const LAST_SYNC = "2026-12-20T08:00:00.000Z";
 
 async function setupNotebookSyncButton(options?: { notice?: string | null }) {
   const app = await setupSharedReadApp();
-  vi.stubGlobal("chrome", {
-    ...app.webExtAPIs,
-    runtime: { ...app.webExtAPIs.runtime, id: "kindle-test-extension-id" },
-  });
   await Effect.runPromise(
     app.storage.user.setUserSettings(
       app.first.user.id,
@@ -24,31 +22,32 @@ async function setupNotebookSyncButton(options?: { notice?: string | null }) {
       }),
     ),
   );
-  const services = setupContentScriptTestServices({
-    webExtAPIs: app.webExtAPIs,
-    window,
-    document,
-    runtimeConfig: createAppRuntimeConfig(),
-    bgModules: app.bgModules,
+  const webExtension = new WebExtensionService({
+    runtime: { ...app.webExtAPIs.runtime, id: "memex" },
   });
+  const bridgeService = new KindleImportBridgeService(
+    getImportBridgeDeps(webExtension),
+  );
   const bgModules = {
     errorHandling: app.bgModules.errorHandling,
     kindleImport: app.modules.kindleImport.remoteInterface,
   };
-  const logic = new NotebookSyncButtonLogic({
-    bgModules,
-    browserWindow: window,
-    document,
-    initialInputs: {
-      bridgeService: services.kindleImportBridge,
-      lastSyncAt: LAST_SYNC,
-      notice: options?.notice ?? null,
-      status: "success",
-      syncsPerDay: 4,
-    },
-  });
-  onTestFinished(() => logic.cleanup());
-  await logic.initialize();
+  const { logic } = await setupLogicTest(
+    {},
+    () =>
+      new NotebookSyncButtonLogic({
+        bgModules,
+        browserWindow: window,
+        document,
+        initialInputs: {
+          bridgeService,
+          lastSyncAt: LAST_SYNC,
+          notice: options?.notice ?? null,
+          status: "success",
+          syncsPerDay: 4,
+        },
+      }),
+  );
   return { app, bgModules, logic };
 }
 
