@@ -42,8 +42,8 @@ env:
   CLAUDE_CODE_VERSION: 2.1.303
   CLAUDE_MODEL: opus
   CLAUDE_EFFORT: high
-  CODEX_VERSION: 0.163.0
-  CODEX_MODEL: gpt-6.1-sol
+  CODEX_VERSION: 0.179.0
+  CODEX_MODEL: gpt-6.3-astra
   CODEX_EFFORT: high
 
 jobs:

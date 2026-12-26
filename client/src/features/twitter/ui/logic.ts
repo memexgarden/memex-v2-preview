@@ -57,131 +57,159 @@ export class TwitterInteractionLogic extends Logic<
     this.notificationEvents = events;
   }
 
-  private completeOnboardingSubstep(params: {
-    url: string;
-    saveType: TwitterSaveType;
-  }): void {
-    const substepId = ONBOARDING_SUBSTEP_BY_SAVE_TYPE[params.saveType];
-    if (substepId && this.deps.isOnboardingTwitterUrl(params.url)) {
-      this.notificationEvents?.emitDetached({
-        type: "onboarding_completeSubsteps",
-        substepIds: [substepId],
-      });
-    }
-  }
-
   saveTweetViaInteraction(params: TweetInteraction): Promise<void> {
-    return runBoundaryEffect(this.saveInteractionEffect(params));
-  }
-
-  /** The user saved this post on X, so the save and its result finish after a stop. */
-  private saveInteractionEffect(
-    params: TweetInteraction,
-  ): Effect.Effect<void, unknown> {
-    const { saveType } = params;
-    if (
-      saveType !== "like" &&
-      saveType !== "bookmark" &&
-      saveType !== "retweet"
-    ) {
-      return Effect.void;
-    }
-
-    const { bgModules, readUser } = this.deps;
-    const isSameAccount = trackAccount(() => ({ user: readUser() }));
-    const saveRequest = { id: generateUUID(), url: params.url };
-    return Effect.uninterruptible(
-      Effect.gen({ self: this }, function* () {
-        const user = yield* Effect.tryPromise({
-          try: () => bgModules.auth.getCachedCurrentUser(),
-          catch: (error) => error,
-        });
-        const integration = user?.settings?.xIntegration?.config;
-        const defaults = SETTINGS_CONFIG.xIntegration.config;
-        if (
-          !(integration?.enabled ?? defaults.enabled) ||
-          !(
-            integration?.enabledSaveTypes ?? defaults.enabledSaveTypes
-          ).includes(saveType)
-        ) {
-          return;
-        }
-        const syncStatus = params.xSyncStatus;
-        if (syncStatus) {
-          if (syncStatus.state === "signed-out") return;
-          if (
-            syncStatus.state === "error" ||
-            (user && user.id !== syncStatus.userId)
-          ) {
-            this.notificationEvents?.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "Could not confirm X sync status. Reload this X tab and try again.",
-            });
-            return;
-          }
-          if (syncStatus.status.connected && syncStatus.status.enabled) {
-            this.completeOnboardingSubstep(params);
-            return;
-          }
-        }
-
-        this.notificationEvents?.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "tweet",
-          status: "saving",
-          saveRequest,
-        });
-        const receipt = yield* Effect.tryPromise({
-          try: () =>
-            bgModules.pageInteractions.saveTweetFromFeed({
-              url: params.url,
-              saveType,
-              expectedUserId: params.userId,
-            }),
-          catch: (error) => error,
-        });
-        this.notificationEvents?.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "tweet",
-          status: "success",
-          saveRequest: {
-            ...saveRequest,
-            processingRequestId: receipt.processingRequestId,
-          },
-        });
-        this.completeOnboardingSubstep(params);
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed tweet save even after the content script stops.
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "save-tweet-via-interaction",
-                errorClass: "red",
-              },
-            });
-            const message =
-              error instanceof Error ? error.message : String(error);
-            this.notificationEvents?.emitDetached({
-              type: "showSaveNotification",
-              notificationType: "tweet",
-              status: "error",
-              saveRequest,
-            });
-            // The next account does not see a failure of this one.
-            if (isAccountChangedError(error) || !isSameAccount()) return;
-            this.notificationEvents?.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: `Error saving tweet (${params.saveType}): ${message}`,
-            });
-          }),
-        ),
-      ),
+    return runBoundaryEffect(
+      saveTweetInteractionEffect({
+        params,
+        deps: this.deps,
+        getNotificationEvents: () => this.notificationEvents,
+      }),
     );
   }
+}
+
+function completeOnboardingSubstep({
+  url,
+  saveType,
+  deps,
+  getNotificationEvents,
+}: {
+  url: string;
+  saveType: TwitterSaveType;
+  deps: Pick<TwitterInteractionLogicDependencies, "isOnboardingTwitterUrl">;
+  getNotificationEvents: () => EventEmitter<ExtUIEvent> | undefined;
+}): void {
+  const substepId = ONBOARDING_SUBSTEP_BY_SAVE_TYPE[saveType];
+  if (substepId && deps.isOnboardingTwitterUrl(url)) {
+    getNotificationEvents()?.emitDetached({
+      type: "onboarding_completeSubsteps",
+      substepIds: [substepId],
+    });
+  }
+}
+
+/** The user saved this post on X, so the save and its result finish after a stop. */
+function saveTweetInteractionEffect({
+  params,
+  deps,
+  getNotificationEvents,
+}: {
+  params: TweetInteraction;
+  deps: TwitterInteractionLogicDependencies;
+  getNotificationEvents: () => EventEmitter<ExtUIEvent> | undefined;
+}): Effect.Effect<void, unknown> {
+  const { saveType } = params;
+  if (
+    saveType !== "like" &&
+    saveType !== "bookmark" &&
+    saveType !== "retweet"
+  ) {
+    return Effect.void;
+  }
+
+  const { bgModules, readUser } = deps;
+  const isSameAccount = trackAccount(() => ({ user: readUser() }));
+  const saveRequest = { id: generateUUID(), url: params.url };
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const user = yield* Effect.tryPromise({
+        try: () => bgModules.auth.getCachedCurrentUser(),
+        catch: (error) => error,
+      });
+      const integration = user?.settings?.xIntegration?.config;
+      const defaults = SETTINGS_CONFIG.xIntegration.config;
+      if (
+        !(integration?.enabled ?? defaults.enabled) ||
+        !(integration?.enabledSaveTypes ?? defaults.enabledSaveTypes).includes(
+          saveType,
+        )
+      ) {
+        return;
+      }
+      const syncStatus = params.xSyncStatus;
+      if (syncStatus) {
+        if (syncStatus.state === "signed-out") return;
+        if (
+          syncStatus.state === "error" ||
+          (user && user.id !== syncStatus.userId)
+        ) {
+          getNotificationEvents()?.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message:
+              "Could not confirm X sync status. Reload this X tab and try again.",
+          });
+          return;
+        }
+        if (syncStatus.status.connected && syncStatus.status.enabled) {
+          completeOnboardingSubstep({
+            url: params.url,
+            saveType,
+            deps,
+            getNotificationEvents,
+          });
+          return;
+        }
+      }
+
+      getNotificationEvents()?.emitDetached({
+        type: "showSaveNotification",
+        notificationType: "tweet",
+        status: "saving",
+        saveRequest,
+      });
+      const receipt = yield* Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.saveTweetFromFeed({
+            url: params.url,
+            saveType,
+            expectedUserId: params.userId,
+          }),
+        catch: (error) => error,
+      });
+      getNotificationEvents()?.emitDetached({
+        type: "showSaveNotification",
+        notificationType: "tweet",
+        status: "success",
+        saveRequest: {
+          ...saveRequest,
+          processingRequestId: receipt.processingRequestId,
+        },
+      });
+      completeOnboardingSubstep({
+        url: params.url,
+        saveType,
+        deps,
+        getNotificationEvents,
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "save-tweet-via-interaction",
+              errorClass: "red",
+            },
+          });
+          const message =
+            error instanceof Error ? error.message : String(error);
+          getNotificationEvents()?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "tweet",
+            status: "error",
+            saveRequest,
+          });
+          // The next account does not see a failure of this one.
+          if (isAccountChangedError(error) || !isSameAccount()) return;
+          getNotificationEvents()?.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: `Error saving tweet (${params.saveType}): ${message}`,
+          });
+        }),
+      ),
+    ),
+  );
 }

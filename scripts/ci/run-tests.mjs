@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { installServiceDependencies } from "../../testing/e2e/scripts/service-dependencies.mjs";
+import { resolveLocalWorkers, withDevSlot } from "../dev-slot.ts";
 import { browserScenarios } from "./browser-scenarios.mjs";
 import { leftOutTests } from "./left-out-tests.mjs";
 import { namespaceTool, repoRoot, run, withStack } from "./stack.mjs";
@@ -126,9 +127,16 @@ function selectScriptTests(files, shard) {
 }
 
 async function runScriptTests(shard) {
-  const files = selectScriptTests(scriptTestFiles(), shard);
+  const { files: included, titles } = leaveOut("scripts", scriptTestFiles());
+  const files = selectScriptTests(included, shard);
   if (files.length === 0) return;
-  await run(process.execPath, ["--test", ...files]);
+  const localWorkers = resolveLocalWorkers();
+  await run(process.execPath, [
+    "--test",
+    ...(localWorkers ? [`--test-concurrency=${localWorkers}`] : []),
+    ...titles.map((title) => `--test-skip-pattern=/^${escapePattern(title)}$/`),
+    ...files,
+  ]);
 }
 
 const backendTestFiles = () => trackedFiles("server/src/**/*.test.ts");
@@ -136,8 +144,9 @@ const inServer = (files) => files.map((file) => path.relative("server", file));
 
 async function runClientTests(clientShard) {
   // Each client file has its own process and needs no shared service. A hosted
-  // runner has four cores.
-  const args = ["--fileParallelism", "--maxWorkers=4"];
+  // runner has four cores; local runs cap concurrency with resolveLocalWorkers.
+  const workers = resolveLocalWorkers() ?? 4;
+  const args = ["--fileParallelism", `--maxWorkers=${workers}`];
   if (clientShard) args.push(`--shard=${clientShard}`);
   await run("pnpm", ["run", "test:ext", ...args]);
 }
@@ -465,4 +474,18 @@ if (!jobs[job]) {
     `Unknown test job "${job}". Use ${Object.keys(jobs).join(", ")}.`,
   );
 }
-await jobs[job]();
+const slotPool =
+  job === "browser" || job === "live-start"
+    ? "bench"
+    : job === "app" || job === "scripts"
+      ? "heavy"
+      : null;
+
+if (slotPool) {
+  await withDevSlot(slotPool, () => jobs[job](), {
+    command: `run-tests ${job}`,
+    cwd: repoRoot,
+  });
+} else {
+  await jobs[job]();
+}

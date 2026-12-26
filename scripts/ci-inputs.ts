@@ -43,10 +43,14 @@ export interface ProjectCiInputs {
 
 export const PROJECT_INPUTS_FILE = "scripts/ci-inputs.project.json";
 
-// Changing the workflow, hash rules, or shared workspace toolchain invalidates
-// every job marker so old caches cannot hide workflow or dependency changes.
+// Changing the workflow, marker lookup action, hash rules, or shared workspace
+// toolchain invalidates every job marker so old caches cannot hide workflow or
+// dependency changes.
 const ALWAYS_INCLUDED = new Set([
   ".github/workflows/ci.yml",
+  ".github/actions/find-markers/action.yml",
+  "scripts/ci-browser-skip-blocked.sh",
+  "scripts/ci-main-markers.sh",
   "scripts/ci-inputs.ts",
   PROJECT_INPUTS_FILE,
   ".nvmrc",

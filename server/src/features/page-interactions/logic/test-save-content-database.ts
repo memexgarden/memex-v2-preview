@@ -30,6 +30,7 @@ type StoredContent = {
 export function useSaveContentDatabase() {
   let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
   let userId: string;
+  let addedContentCount = 0;
 
   beforeAll(async () => {
     database = await openIsolatedDatabase();
@@ -54,7 +55,11 @@ export function useSaveContentDatabase() {
       options: Omit<TestSaveContentBackendOptions, "database"> = {},
     ) => createTestSaveContentBackend({ userId, ...options, database }),
 
-    /** Stores content as an earlier save did. */
+    /**
+     * Stores content as an earlier save did. Each row is one second newer than
+     * the row before it. The clock of the database counts in milliseconds, so
+     * two rows can get the same time, and then their random IDs set the order.
+     */
     async addContent({
       id = randomUUID(),
       type,
@@ -74,9 +79,11 @@ export function useSaveContentDatabase() {
     }): Promise<string> {
       await query(
         `insert into public.content_entities
-           (id, type, external_id, user_id, lifecycle_status, metadata)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [id, type, externalId, owner, status, metadata],
+           (id, type, external_id, user_id, lifecycle_status, metadata,
+            created_at)
+         values ($1, $2, $3, $4, $5, $6,
+           timestamptz '2026-01-01 00:00:00Z' + $7 * interval '1 second')`,
+        [id, type, externalId, owner, status, metadata, ++addedContentCount],
       );
       if (inLibrary) {
         await query(

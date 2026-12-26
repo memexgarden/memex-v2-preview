@@ -169,19 +169,19 @@ export class DashboardEditorCommandsLogic extends Logic<
       if (!editorId) {
         return;
       }
+      const reportTimeout = Effect.sync(() =>
+        logger.error("Editor command timed out before execution", {
+          requestId: request.id,
+          target: request.target,
+          editorId,
+        }),
+      );
       const success = yield* this.deliverEditorCommand(
         request,
         editorId,
         options ?? {},
       );
-      if (!success) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a timed-out editor command even after the dashboard closes.
-        logger.error("Editor command timed out before execution", {
-          requestId: request.id,
-          target: request.target,
-          editorId,
-        });
-      }
+      if (!success) yield* reportTimeout;
     });
   }
 

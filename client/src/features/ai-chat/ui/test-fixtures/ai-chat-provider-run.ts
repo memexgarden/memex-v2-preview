@@ -2,8 +2,10 @@ import { afterAll, beforeAll } from "vitest";
 import type { Session } from "@supabase/supabase-js";
 import type { AiExecution } from "@app/common/features/ai-runtime/services/types";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
+import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
 import {
   runOnTestServer,
+  type setupSharedReadApp,
   takenTestServer,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
@@ -33,6 +35,35 @@ export function runOnProviderRuntime(): void {
     runtime = await startProviderRuntime(takenTestServer());
   }, 120_000);
   afterAll(() => runtime?.stop());
+}
+
+/**
+ * The first account saves its OpenRouter key on the server and reads its
+ * connections from the real provider runtime, which it reaches only while
+ * `network.isOnline`.
+ */
+export function connectOpenRouterKeys({
+  answerOnServer,
+  first,
+  services,
+}: Pick<
+  Awaited<ReturnType<typeof setupSharedReadApp>>,
+  "answerOnServer" | "first" | "services"
+>) {
+  if (!runtime)
+    throw new Error("The test file does not call runOnProviderRuntime");
+  const { origin, fetch: send } = runtime;
+  const network = { isOnline: true };
+  services.aiRuntime = new AiRuntimeClientService({
+    baseUrl: origin,
+    getAccessToken: async () => first.access_token,
+    fetch: async (input, init) => {
+      if (!network.isOnline) throw new TypeError("Failed to fetch");
+      return send(input, init);
+    },
+  });
+  answerOnServer("manage-openrouter-key");
+  return network;
 }
 
 /** The provider runtime as the account of `session` reaches it. */

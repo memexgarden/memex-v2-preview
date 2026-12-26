@@ -64,64 +64,73 @@ export function runXSyncAction(
 function manageXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
   input: ManageXSyncInput,
+  pageSignal?: AbortSignal,
 ): Effect.Effect<void, unknown> {
-  return Effect.suspend(() => {
-    const { globalLogic, bgModules } = ctx.deps;
-    const account = { expectedUserId: globalLogic.state.user?.id };
-    return showToSameAccount(
-      ctx,
-      request(() => bgModules.settings.manageXSync(input, account)),
-      ({ status, estimate }) =>
-        ctx.setState({
-          xSyncStatus: status,
-          ...(estimate ? { xSyncEstimate: estimate } : {}),
-        }),
-    );
+  const { globalLogic, bgModules } = ctx.deps;
+  const account = { expectedUserId: globalLogic.state.user?.id };
+  const work =
+    input.action === "status"
+      ? Effect.tryPromise({
+          try: (signal) =>
+            bgModules.settings.manageXSync(input, account, { signal }),
+          catch: (error) => error,
+        }).pipe(Effect.interruptible)
+      : request(() => bgModules.settings.manageXSync(input, account));
+  return showToSameAccount(ctx, work, ({ status, estimate }) => {
+    if (pageSignal?.aborted) return;
+    ctx.setState({
+      xSyncStatus: status,
+      ...(estimate ? { xSyncEstimate: estimate } : {}),
+    });
   });
 }
 
 /** Finishes a connect that left for X and came back with provider tokens. */
 export function refreshXSync(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "setState" | "getSignal" | "runSettingsWrite"
+  >,
 ): Promise<void> {
-  if (!ctx.deps.globalLogic.state.user?.id) return Promise.resolve();
+  const { globalLogic, bgModules } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  if (!userId) return Promise.resolve();
+  const signal = ctx.getSignal();
   return ctx
-    .runSettingsWrite("xSync", () => finishXSyncConnect(ctx))
+    .runSettingsWrite("xSync", () =>
+      Effect.gen(function* () {
+        const tokens = yield* request(() =>
+          bgModules.auth.consumeXSyncConnectProviderToken({ userId }),
+        );
+        // The tokens connect X to the account that left for X.
+        if (globalLogic.state.user?.id !== userId) return;
+        if (tokens?.providerToken && tokens.providerRefreshToken) {
+          yield* manageXSync(
+            ctx,
+            {
+              action: "connect",
+              providerToken: tokens.providerToken,
+              providerRefreshToken: tokens.providerRefreshToken,
+            },
+            signal,
+          );
+          return;
+        }
+        if (signal.aborted) return;
+        ctx.setState({ xSyncError: null });
+        yield* manageXSync(ctx, { action: "status" }, signal);
+        if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+        if (tokens?.providerToken) {
+          ctx.setState({
+            xSyncError:
+              "X did not return a refresh token, so sync could not be connected.",
+          });
+        }
+      }).pipe(reportActionFailure(ctx, { context: "settings-x-sync", userId })),
+    )
     .catch(() => {
       // The task shows the failure in the X sync row.
     });
-}
-
-function finishXSyncConnect(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
-): Effect.Effect<void, unknown> {
-  const { globalLogic, bgModules } = ctx.deps;
-  const userId = globalLogic.state.user?.id;
-  if (!userId) return Effect.void;
-  return Effect.gen(function* () {
-    const tokens = yield* request(() =>
-      bgModules.auth.consumeXSyncConnectProviderToken({ userId }),
-    );
-    // The tokens connect X to the account that left for X.
-    if (globalLogic.state.user?.id !== userId) return;
-    if (tokens?.providerToken && tokens.providerRefreshToken) {
-      yield* manageXSync(ctx, {
-        action: "connect",
-        providerToken: tokens.providerToken,
-        providerRefreshToken: tokens.providerRefreshToken,
-      });
-      return;
-    }
-    if (tokens?.providerToken) {
-      ctx.setState({
-        xSyncError:
-          "X did not return a refresh token, so sync could not be connected.",
-      });
-    }
-    // The state of the sync replaces the message above.
-    ctx.setState({ xSyncError: null });
-    yield* manageXSync(ctx, { action: "status" });
-  }).pipe(reportActionFailure(ctx, { context: "settings-x-sync", userId }));
 }
 
 /**

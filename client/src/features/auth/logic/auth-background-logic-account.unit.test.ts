@@ -162,7 +162,7 @@ describe("AuthBackgroundLogic server functions", () => {
     expect(t.trace).toEqual([
       `${migration} {"action":"preflight","firebaseIdToken":"token"} {"skipJwtCheck":true}`,
       `${migration} {"action":"start","firebaseIdToken":"token"}`,
-      `${migration} {"action":"status"}`,
+      `${migration} {"action":"status"} {"signal":{}}`,
       `${migration} {"action":"dismiss"}`,
       'function.resolve-twitter-bot-dashboard-viewer {"tid":"handle"} {"skipJwtCheck":true}',
     ]);

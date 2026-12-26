@@ -12,6 +12,40 @@ import { normalizeErrorMessage } from "../utils/views-route-format";
 import { rulesToViewExpression } from "./view-rules-draft";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
 
+/** The task owns the inline error. A closed modal leaves only the account's toast. */
+export function handleViewTaskFailure({
+  deps,
+  error,
+  context,
+  message,
+  isSameAccount,
+  isCurrent,
+}: {
+  deps: ViewsRouteOperationCore["deps"];
+  error: unknown;
+  context: string;
+  message?: string;
+  isSameAccount: () => boolean;
+  isCurrent: () => boolean;
+}): Effect.Effect<void, Error> {
+  return Effect.suspend(() => {
+    deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
+    });
+    if (!isSameAccount()) return Effect.void;
+    const text = message ?? normalizeErrorMessage(error);
+    if (isCurrent()) return Effect.fail(new Error(text));
+    deps.events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: text,
+    });
+    return Effect.void;
+  });
+}
+
 function syncSavedViewToLists(
   core: Pick<
     ViewsRouteOperationCore,
@@ -140,25 +174,12 @@ export async function saveViewsRouteEditor(
         });
       }).pipe(
         Effect.catch((error) =>
-          Effect.suspend(() => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed save even after the editor closes.
-            core.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: { context: "View save failed", errorClass: "red" },
-            });
-            if (!isSameAccount()) return Effect.void;
-            const message = normalizeErrorMessage(error);
-            if (isCurrentEditor()) {
-              return Effect.fail(new Error(message));
-            }
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface a failed save for the same account after the editor is replaced or closed.
-            core.deps.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message,
-            });
-            return Effect.void;
+          handleViewTaskFailure({
+            deps: core.deps,
+            error,
+            context: "View save failed",
+            isSameAccount,
+            isCurrent: isCurrentEditor,
           }),
         ),
       ),
@@ -222,7 +243,6 @@ function viewDeletion({
         if (isCurrentEditor()) {
           core.setState({ createError: message });
         } else {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface a failed deletion for the same account after the editor is replaced or closed.
           core.deps.events.emitDetached({
             type: "showError",
             errorCategory: "red",

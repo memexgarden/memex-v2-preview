@@ -36,6 +36,7 @@ const SHARED_INPUTS = [
   "pnpm-workspace.yaml",
   "scripts/build-tools",
   "scripts/checks/run-shared-check.mjs",
+  "scripts/checks/shared-check-slot.mjs",
   "scripts/checks/tsc-watch-status.mjs",
   "scripts/ci/build-distributions.mjs",
   "tsconfig.json",

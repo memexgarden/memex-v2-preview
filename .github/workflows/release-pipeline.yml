@@ -1,7 +1,7 @@
 name: Release pipeline
 
-# Release runs every six hours or on request. Release rehearsal runs on
-# request and takes every target up to its publish step, then stops:
+# Release runs after each merge into main or on request. Release rehearsal runs
+# on request and takes every target up to its publish step, then stops:
 # it changes no store, repository, deployment or ledger entry.
 on:
   workflow_call:

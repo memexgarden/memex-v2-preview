@@ -593,6 +593,9 @@ export type CloudFunctionCallOptions<
   ? CallOptions & { signal?: AbortSignal }
   : CallOptions & { signal?: never };
 
+export type CloudFunctionStatusInput<Input> = Input &
+  Record<Exclude<keyof Input, "action">, never>;
+
 export interface CloudFunctionsServiceInterface {
   /** @deprecated Use `callFunction` instead.  */
   call<T = unknown>(
@@ -636,6 +639,14 @@ export interface CloudFunctionsServiceInterface {
     options?: CloudFunctionCallOptions<"save-content-entity">,
   ): Promise<SaveContentFunctionOutput<Input>>;
 
+  callFunction<
+    Name extends "manage-x-sync" | "self-serve-user-data-migration",
+    Input extends { action: "status" },
+  >(
+    name: Name,
+    input: CloudFunctionStatusInput<Input>,
+    options?: CloudFunctionCallOptions,
+  ): Promise<CloudFunctionMap[Name]["output"]>;
   callFunction<Name extends Exclude<CloudFunctionName, "save-content-entity">>(
     name: Name,
     input: CloudFunctionMap[Name]["input"],

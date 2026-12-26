@@ -3,14 +3,19 @@
   "include": {
     "appTests": [
       ".github/actions/",
+      "client/build/local-workers.ts",
       "client/src/",
       "scripts/build-tools/",
       "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
+      "scripts/checks/shared-check-slot.mjs",
       "scripts/ci/",
       "scripts/deploy/",
+      "scripts/dev-slot.ts",
       "scripts/dev/local-web-origin.mjs",
       "scripts/edge-functions/",
+      "testing/e2e/captures/openrouter-*",
+      "testing/e2e/fake-openrouter/",
       "testing/e2e/pglite/",
       "testing/e2e/scripts/"
     ],
@@ -21,8 +26,10 @@
       "scripts/build-tools/",
       "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
+      "scripts/checks/shared-check-slot.mjs",
       "scripts/ci/",
       "scripts/deploy/",
+      "scripts/dev-slot.ts",
       "scripts/dev/local-web-origin.mjs",
       "scripts/edge-functions/",
       "testing/e2e/"
@@ -35,8 +42,10 @@
       "scripts/build-tools/",
       "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
+      "scripts/checks/shared-check-slot.mjs",
       "scripts/ci/",
       "scripts/deploy/",
+      "scripts/dev-slot.ts",
       "scripts/dev/local-web-origin.mjs",
       "scripts/edge-functions/",
       "testing/e2e/scripts/"

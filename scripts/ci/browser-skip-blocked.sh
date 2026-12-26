@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The step "Check whether this head failed a recent browser run" of the action
-# .github/actions/find-markers. Its comment there gives the reason.
+# .github/actions/memex-find-markers. Its comment there gives the reason.
 set -eo pipefail
 
 blocked=false
