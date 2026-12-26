@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { setupMobileAppTest } from "~/features/core/tests/setup";
+import { TestErrorHandlingService } from "~/features/error-handling/services/test-error-handling-service";
+
+async function setupTest() {
+  const { globalLogic, services, storage } = await setupMobileAppTest({});
+  const auth = globalLogic.plugins.auth;
+  onTestFinished(() => globalLogic.cleanup());
+  await globalLogic.initialize();
+  const reads: Promise<string | null>[] = [];
+  const get = storage.asyncStorage.getItem.bind(storage.asyncStorage);
+  let readCount = 0;
+  storage.asyncStorage.getItem = (key) => {
+    if (!key.includes("native-auth-session")) return get(key);
+    readCount++;
+    return reads.shift() ?? get(key);
+  };
+  const syncs: Promise<void>[] = [];
+  const users: (string | null)[] = [];
+  services.revenuecat.syncUser = async (id) => {
+    users.push(id);
+    await syncs.shift();
+  };
+  const errors = new TestErrorHandlingService();
+  services.errorHandling = errors;
+  const identities: unknown[] = [];
+  services.errorHandling.setUser = (user) => {
+    identities.push(user);
+  };
+  return {
+    auth,
+    globalLogic,
+    storage,
+    reads,
+    readCount: () => readCount,
+    capture: errors.errors,
+    identities,
+    syncs,
+    users,
+  };
+}
+
+describe("Mobile auth session lifecycle", () => {
+  it("shares reads only within the same run", async () => {
+    const { auth, reads, readCount, capture } = await setupTest();
+    const old = Promise.withResolvers<string | null>();
+    const fresh = Promise.withResolvers<string | null>();
+    reads.push(old.promise, fresh.promise);
+    const first = auth.loadNativeAuthSession();
+    await auth.cleanup();
+    await auth.initialize();
+    const second = auth.loadNativeAuthSession();
+    old.reject(new Error("closed storage"));
+    await first;
+    const shared = auth.loadNativeAuthSession();
+    expect(readCount()).toBe(2);
+    expect(auth.state.nativeAuthSessionState).toBe("running");
+    expect(capture).toEqual([]);
+    fresh.resolve(null);
+    await Promise.all([second, shared]);
+    expect(readCount()).toBe(2);
+    expect(auth.state.hasAuthSession).toBe(false);
+    expect(auth.state.nativeAuthSessionState).toBe("success");
+  });
+
+  it("discards a failed read after explicit sign-out", async () => {
+    const { auth, globalLogic, reads, capture } = await setupTest();
+    await globalLogic.cleanup();
+    const pending = Promise.withResolvers<string | null>();
+    reads.push(pending.promise);
+    const load = globalLogic.initialize();
+    await vi.waitFor(() =>
+      expect(auth.state.nativeAuthSessionState).toBe("running"),
+    );
+    auth.setNativeAuthSession(null);
+    pending.reject(new Error("obsolete read"));
+    await load;
+    expect(globalLogic.state.loadState).toBe("success");
+    expect(auth.state.hasAuthSession).toBe(false);
+    expect(auth.state.nativeAuthSessionError).toBeNull();
+    expect(auth.state.nativeAuthSessionState).toBe("success");
+    expect(capture).toEqual([]);
+  });
+
+  it("reports a current read failure and permits a new read", async () => {
+    const { auth, reads, capture } = await setupTest();
+    const error = new Error("storage unavailable");
+    reads.push(Promise.reject(error));
+    await auth.loadNativeAuthSession();
+    expect(auth.state.nativeAuthSessionError).toBe(error.message);
+    expect(auth.state.hasAuthSession).toBe(false);
+    expect(capture).toEqual([error]);
+    await auth.loadNativeAuthSession();
+    expect(auth.state.nativeAuthSessionState).toBe("success");
+    expect(auth.state.nativeAuthSessionError).toBeNull();
+  });
+
+  it("keeps the new identity when billing finishes logout after login", async () => {
+    const { auth, syncs, identities, users } = await setupTest();
+    const pending = Promise.withResolvers<void>();
+    syncs.push(pending.promise);
+    const logout = auth.setWebAuthState({ hasAuthSession: false });
+    const userId = randomUUID();
+    await auth.setWebAuthState({ hasAuthSession: true, userId });
+    expect(users).toEqual([null, userId]);
+    pending.resolve();
+    await logout;
+    expect(auth.state.currentUserId).toBe(userId);
+    expect(identities).toEqual([]);
+    await auth.setWebAuthState({ hasAuthSession: false });
+    expect(identities).toEqual([null]);
+  });
+
+  it("finishes sign-out and reports a failed billing sync", async () => {
+    const { auth, syncs, identities, capture } = await setupTest();
+    const error = new Error("billing unavailable");
+    syncs.push(Promise.reject(error));
+    await auth.setWebAuthState({ hasAuthSession: false });
+    expect(identities).toEqual([null]);
+    expect(capture).toEqual([error]);
+  });
+
+  it("keeps a replacement native session and persists it after cleanup", async () => {
+    const { auth, globalLogic, storage, syncs, identities } = await setupTest();
+    const billing = Promise.withResolvers<void>();
+    syncs.push(billing.promise);
+    const logout = auth.setWebAuthState({ hasAuthSession: false });
+    const write = Promise.withResolvers<void>();
+    const save = storage.asyncStorage.setItem.bind(storage.asyncStorage);
+    const persisted = Promise.withResolvers<void>();
+    storage.asyncStorage.setItem = async (key, value) => {
+      await write.promise;
+      await save(key, value);
+      persisted.resolve();
+    };
+    const session = {
+      accessToken: randomUUID(),
+      refreshToken: randomUUID(),
+      expiresAt: null,
+      tokenType: null,
+      providerToken: null,
+      providerRefreshToken: null,
+    };
+    auth.setNativeAuthSession(session);
+    billing.resolve();
+    await logout;
+    expect(identities).toEqual([]);
+    await globalLogic.cleanup();
+    expect(await storage.nativeAuthSession.getAuthSession()).toBeNull();
+    write.resolve();
+    await persisted.promise;
+    expect(await storage.nativeAuthSession.getAuthSession()).toEqual(session);
+  });
+
+  it("ignores logout completion from a previous run", async () => {
+    const { auth, globalLogic, syncs, identities } = await setupTest();
+    const pending = Promise.withResolvers<void>();
+    syncs.push(pending.promise);
+    const logout = auth.setWebAuthState({ hasAuthSession: false });
+    await globalLogic.cleanup();
+    await globalLogic.initialize();
+    pending.resolve();
+    await logout;
+    expect(identities).toEqual([]);
+  });
+});
