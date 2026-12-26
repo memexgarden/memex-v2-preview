@@ -1,4 +1,5 @@
 import { Cause, Effect, Exit } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { RefObject } from "react";
 import type { WebView } from "react-native-webview";
@@ -239,16 +240,27 @@ export class SavedPageRendererLogic extends Logic<
     const read =
       request.methodName === "loadSavedPage" ||
       request.methodName === "loadSavedPageTags";
-    void Effect.runPromiseExit(
-      this.answer(request, signal),
+    void runBoundaryEffect(
+      Effect.exit(this.answer(request, signal)),
       read ? { signal } : undefined,
-    ).then((exit) => {
-      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-        this.deps.errorHandling.captureError(Cause.squash(exit.cause), {
-          context: `mobile-saved-page:${request.methodName}`,
-          errorClass: "yellow",
-        });
-      }
+    ).then(
+      (exit) => {
+        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+          this.reportRequestError(request, Cause.squash(exit.cause));
+        }
+      },
+      (error: unknown) => {
+        // Cancelling a read interrupts the boundary itself.
+        if (read && signal.aborted) return;
+        this.reportRequestError(request, error);
+      },
+    );
+  }
+
+  private reportRequestError(request: MobileRpcRequest, error: unknown) {
+    this.deps.errorHandling.captureError(error, {
+      context: `mobile-saved-page:${request.methodName}`,
+      errorClass: "yellow",
     });
   }
 
@@ -283,10 +295,7 @@ export class SavedPageRendererLogic extends Logic<
       onSuccess: (result) => respond({ result }),
       onFailure: (error) => {
         if (signal.aborted && write) {
-          this.deps.errorHandling.captureError(error, {
-            context: `mobile-saved-page:${request.methodName}`,
-            errorClass: "yellow",
-          });
+          this.reportRequestError(request, error);
           return;
         }
         respond(serializeRpcError(error));
