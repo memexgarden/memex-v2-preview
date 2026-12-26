@@ -417,6 +417,55 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     });
     expect(t.capturedErrors()).toEqual([failure]);
   });
+
+  it.each(["success", "failure"])(
+    "finishes an accepted sidebar preference save's %s after teardown and restart",
+    async (outcome) => {
+      const t = await start();
+      const { asyncStorage } = t.app.storage;
+      const sidebarKey = "memex-mobile-action-sidebar-visible-v1";
+      const reached = Promise.withResolvers<string>();
+      const release = Promise.withResolvers<void>();
+      const setItem = asyncStorage.setItem.bind(asyncStorage);
+      const write = vi
+        .spyOn(asyncStorage, "setItem")
+        .mockImplementation(async (key, value) => {
+          if (key !== sidebarKey) return setItem(key, value);
+          write.mockRestore();
+          reached.resolve(value);
+          await release.promise;
+          return setItem(key, value);
+        });
+
+      t.sendFromDashboard({
+        type: MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
+        isVisible: false,
+        reason: "user-preference",
+      });
+      expect(await reached.promise).toBe("false");
+      await t.logic.cleanup();
+
+      const failure = new Error("disk full");
+      if (outcome === "success") release.resolve();
+      else release.reject(failure);
+      await t.flush();
+
+      if (outcome === "success") {
+        expect(await asyncStorage.getItem(sidebarKey)).toBe("false");
+        expect(t.capturedErrors()).toEqual([]);
+        await t.logic.initialize();
+        await t.flush();
+        expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
+        expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
+      } else {
+        expect(await asyncStorage.getItem(sidebarKey)).toBeNull();
+        expect(t.capturedErrors()).toEqual([failure]);
+        await t.logic.initialize();
+        await t.flush();
+        expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
+      }
+    },
+  );
 });
 
 describe("WelcomeScreenLogic image fullscreen", () => {
