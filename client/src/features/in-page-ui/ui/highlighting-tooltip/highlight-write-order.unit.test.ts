@@ -316,7 +316,7 @@ it.each(["color first", "move first"])(
   "stores the color and the place of a drawing (%s)",
   async (order) => {
     const app = await setupDrawing();
-    const updates = app.holdUpdates();
+    const updates = app.holdRequests("POST", ["update_owned_selector"]);
     const changeColor = () => app.tooltip.selectColor(3);
     let coloring: Promise<void>;
     if (order === "color first") {
@@ -345,7 +345,7 @@ it.each(["color first", "move first"])(
 
 it("reports a failed move of a drawing and keeps its stored place", async () => {
   const app = await setupDrawing();
-  const updates = app.holdUpdates();
+  const updates = app.holdRequests("POST", ["update_owned_selector"]);
 
   app.drag(70);
   app.drag(90);
