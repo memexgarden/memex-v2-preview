@@ -46,6 +46,11 @@ export interface SharingStorageInterface {
     sharedResourceId: string;
     granteeUserId: string;
   }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
+  listGrantedChatsReferencing(params: {
+    granteeUserId: string;
+    contentId: string;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;

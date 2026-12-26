@@ -248,6 +248,7 @@ export class OptionsPageLogic extends Logic<
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed permission grant even after the options page closes.
             logger.error("Failed to grant the page permission", { error });
             showFailedAttempt();
           }),

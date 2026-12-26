@@ -98,6 +98,16 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     return userId;
   }
 
+  private requireWriteAccount(
+    expectedUserId?: string,
+  ): Effect.Effect<string, unknown> {
+    if (expectedUserId === undefined)
+      return attempt(() => this.requireCurrentUserId());
+    return requireCurrentAccount(this.deps.services.auth, expectedUserId).pipe(
+      Effect.as(expectedUserId),
+    );
+  }
+
   protected async onInitialize(): Promise<void> {
     // The createFolder method creates folders for the current user.
   }
@@ -156,14 +166,15 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
    * reported here, so a caller only shows it.
    */
   private changeFolders<A>(
-    context: string,
+    operation: string,
+    expectedUserId: string | undefined,
     change: (step: FolderStep) => Effect.Effect<A, unknown>,
   ): Promise<A> {
     const { services, storage, folderLocks } = this.deps;
     return runBoundaryEffect(
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
-          const userId = yield* attempt(() => this.requireCurrentUserId());
+          const userId = yield* this.requireWriteAccount(expectedUserId);
           yield* Effect.try({
             try: () => assertUserCanWrite(userId),
             catch: (error) => error,
@@ -183,7 +194,7 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
           Effect.sync(() => {
             if (isAccountChangedError(error)) return;
             services.errorHandling.captureError(error, {
-              context,
+              context: `tag-picker:${operation}`,
               errorClass: "red",
             });
           }),
@@ -197,9 +208,10 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     parent_id: string,
     id?: string,
     position?: number,
+    expectedUserId?: string,
   ): Promise<string> {
     const folderId = this.normalizeId(id) ?? generateUUID();
-    return this.changeFolders("tag-picker:create-folder", (step) =>
+    return this.changeFolders("create-folder", expectedUserId, (step) =>
       Effect.gen(function* () {
         const parent = parent_id
           ? yield* step((folders, userId) =>
@@ -231,8 +243,12 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  renameFolder(id: string, name: string): Promise<void> {
-    return this.changeFolders("tag-picker:rename-folder", (step) =>
+  renameFolder(
+    id: string,
+    name: string,
+    expectedUserId?: string,
+  ): Promise<void> {
+    return this.changeFolders("rename-folder", expectedUserId, (step) =>
       step((folders, userId) =>
         folders.updateFolder(userId, id, { name, updated_at: Date.now() }),
       ),
@@ -244,8 +260,8 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
    * leaves the lists last: a stop leaves an ID that no view shows, never a
    * folder that no list has. The same deletion again completes it.
    */
-  deleteFolder(id: string): Promise<void> {
-    return this.changeFolders("tag-picker:delete-folder", (step) =>
+  deleteFolder(id: string, expectedUserId?: string): Promise<void> {
+    return this.changeFolders("delete-folder", expectedUserId, (step) =>
       Effect.gen(function* () {
         const all = yield* step((folders, userId) => folders.getAll(userId));
         const listedIn = all.filter((folder) =>
@@ -354,6 +370,7 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
    * completes it.
    */
   reorderFolderChild(params: {
+    expectedUserId?: string;
     sourceLocationId: string | undefined;
     targetLocationId: string | undefined;
     reorderedEntity: {
@@ -364,9 +381,10 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     isCopy?: boolean;
   }): Promise<void> {
     const { id, type, newOrder } = params.reorderedEntity;
+    const { expectedUserId } = params;
     const askedSourceId = this.normalizeId(params.sourceLocationId);
     const askedTargetId = this.normalizeId(params.targetLocationId);
-    return this.changeFolders("tag-picker:move-folder-member", (step) =>
+    return this.changeFolders("move-folder-member", expectedUserId, (step) =>
       Effect.gen(function* () {
         const all =
           type === "folder" || !askedTargetId
@@ -438,10 +456,12 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
   }
 
   removeFolderMember(params: {
+    expectedUserId?: string;
     folderId: string;
     memberId: string;
   }): Promise<void> {
-    return this.changeFolders("tag-picker:remove-folder-member", (step) =>
+    const { expectedUserId } = params;
+    return this.changeFolders("remove-folder-member", expectedUserId, (step) =>
       step((folders, userId) =>
         folders.deleteFolderMember(userId, params.folderId, params.memberId),
       ),
@@ -453,7 +473,7 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     viewId: string;
     position?: number;
   }): Promise<void> {
-    return this.changeFolders("tag-picker:add-view-to-folder", (step) =>
+    return this.changeFolders("add-view-to-folder", undefined, (step) =>
       Effect.gen(function* () {
         const target = yield* step((folders, userId) =>
           folders.getFolder(userId, params.folderId),

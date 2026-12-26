@@ -91,7 +91,8 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
     const { selectedEntities, isSameAccount } = params;
     const { bgModules, globalLogic } = ctx.deps;
     const { errorHandling } = bgModules;
-    return cacheRead((signal) =>
+    const signal = ctx.getSignal();
+    return cacheRead((requestSignal) =>
       params.hydrate({
         entities: params.entitiesForFormattedCopy,
         resultTemplateSettings: params.resultTemplateSettings,
@@ -101,7 +102,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
               contentIds,
               includeTranscript: fields.includes("transcript"),
             },
-            { signal },
+            { signal: requestSignal },
           ),
       }),
     ).pipe(
@@ -115,6 +116,7 @@ export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
       }),
       Effect.catch((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return selectedEntities;
           errorHandling.events.emitDetached({
             type: "captureError",
             error,

@@ -334,6 +334,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
       if (!hasHost || globalLogic.state.user?.id !== userId) return false;
       yield* Effect.tryPromise({
         try: () =>
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: user-started host-chat handoff finishes after unmount for the same account.
           chatgptComposer.addReference({
             kind: "search",
             id: `search:${JSON.stringify(searchScope)}`,

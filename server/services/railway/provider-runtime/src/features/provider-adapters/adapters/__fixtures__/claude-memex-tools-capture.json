@@ -1,0 +1,238 @@
+{
+  "capturedAt": "2026-12-25",
+  "note": "Claude Code 2.1.352 (the version pinned in package.json), driven on Linux through Memex's own protocol session and MCP proxy. No account was used: the network had only the loopback device, a local model server asked for one call of a Memex tool, and a local server answered it in place of Memex. refusedRead: launched without --allowedTools for the Memex tools. read and write: launched with the arguments that allow both. Only the frames of the tool call are kept, unchanged.",
+  "refusedRead": [
+    {
+      "type": "assistant",
+      "message": {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "local",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "mcp__memex__read",
+            "input": {
+              "path": "tags.search",
+              "input": {
+                "query": "x"
+              }
+            }
+          }
+        ],
+        "stop_reason": null,
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "40b674fb-1ec9-4432-9f2c-10130fd5fc7d",
+      "uuid": "d47c3226-e4e1-49ab-b3c5-7094e7281fed",
+      "timestamp": "2026-12-25T16:56:12.960Z",
+      "tool_use_meta": [
+        {
+          "id": "toolu_1",
+          "display_name": "Read",
+          "server_display_name": "memex-mcp-server",
+          "tool_name": "read"
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "content": "Claude requested permissions to use mcp__memex__read, but you haven't granted it yet.",
+            "is_error": true,
+            "tool_use_id": "toolu_1"
+          }
+        ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "40b674fb-1ec9-4432-9f2c-10130fd5fc7d",
+      "uuid": "8c1392a3-3f69-4a61-abfb-5ed8b335103c",
+      "timestamp": "2026-12-25T16:56:13.023Z",
+      "tool_use_result": "Error: Claude requested permissions to use mcp__memex__read, but you haven't granted it yet.",
+      "tool_result_meta": [
+        {
+          "id": "toolu_1",
+          "non_execution_kind": "user-rejected",
+          "permission_decision": {
+            "decision": "reject",
+            "source": "config"
+          }
+        }
+      ]
+    }
+  ],
+  "read": [
+    {
+      "type": "assistant",
+      "message": {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "local",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "mcp__memex__read",
+            "input": {
+              "path": "tags.search",
+              "input": {
+                "query": "x"
+              }
+            }
+          }
+        ],
+        "stop_reason": null,
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "3385fbae-fc2d-456a-88f7-817cc671fd9e",
+      "uuid": "cbfa03d8-1a14-4d2a-82d7-83ba0f1987c6",
+      "timestamp": "2026-12-25T16:56:26.183Z",
+      "tool_use_meta": [
+        {
+          "id": "toolu_1",
+          "display_name": "Read",
+          "server_display_name": "memex-mcp-server",
+          "tool_name": "read"
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "tool_use_id": "toolu_1",
+            "type": "tool_result",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ]
+          }
+        ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "3385fbae-fc2d-456a-88f7-817cc671fd9e",
+      "uuid": "3891e2e3-e598-4152-9407-e9108647e279",
+      "timestamp": "2026-12-25T16:56:26.225Z",
+      "tool_use_result": [
+        {
+          "type": "text",
+          "text": "ok"
+        }
+      ],
+      "tool_result_meta": [
+        {
+          "id": "toolu_1",
+          "permission_decision": {
+            "decision": "accept",
+            "source": "config",
+            "reason_type": "rule"
+          }
+        }
+      ]
+    }
+  ],
+  "write": [
+    {
+      "type": "assistant",
+      "message": {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "local",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "mcp__memex__write",
+            "input": {
+              "path": "tags.create",
+              "input": {
+                "name": "Reading"
+              }
+            }
+          }
+        ],
+        "stop_reason": null,
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "2584cf64-f465-425a-9301-d1faf74a5e2d",
+      "uuid": "d3e56373-be1b-4421-94fa-51a4f9eebd5c",
+      "timestamp": "2026-12-25T16:56:32.146Z",
+      "tool_use_meta": [
+        {
+          "id": "toolu_1",
+          "display_name": "Write",
+          "server_display_name": "memex-mcp-server",
+          "tool_name": "write"
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "tool_use_id": "toolu_1",
+            "type": "tool_result",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ]
+          }
+        ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "2584cf64-f465-425a-9301-d1faf74a5e2d",
+      "uuid": "c2dbe81f-8087-49f5-a330-9479c4d5f7f9",
+      "timestamp": "2026-12-25T16:56:32.210Z",
+      "tool_use_result": [
+        {
+          "type": "text",
+          "text": "ok"
+        }
+      ],
+      "tool_result_meta": [
+        {
+          "id": "toolu_1",
+          "permission_decision": {
+            "decision": "accept",
+            "source": "config",
+            "reason_type": "rule"
+          }
+        }
+      ]
+    }
+  ]
+}

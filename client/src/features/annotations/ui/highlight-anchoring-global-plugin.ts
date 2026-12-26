@@ -341,6 +341,7 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
         yield* annotations.renderHighlights(inputs);
       if (signal.aborted) {
         for (const highlights of newlyRenderedHighlights.values()) {
+          // oxlint-disable-next-line architecture/logic-signal -- Cleanup after abort: remove highlights rendered before the plugin stopped.
           annotations.removeHighlights(highlights);
         }
         return;

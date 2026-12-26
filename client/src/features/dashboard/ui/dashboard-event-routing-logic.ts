@@ -98,6 +98,7 @@ export class DashboardEventRoutingLogic extends Logic<
         yield* routeDashboardEventCommands(commands, this.getHandlers()).pipe(
           Effect.catch((error) =>
             Effect.sync(() =>
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed dashboard event command even after the dashboard closes.
               services.logger.error("Error routing dashboard event", { error }),
             ),
           ),

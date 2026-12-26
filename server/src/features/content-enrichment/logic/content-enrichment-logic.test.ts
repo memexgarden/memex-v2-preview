@@ -155,7 +155,9 @@ describe("the end of an enrichment", () => {
         },
       ],
     ]);
-    expect(inputs["index-content"]).toEqual([[indexPayload("reddit")]]);
+    expect(inputs["index-content"]).toEqual([
+      [{ ...indexPayload("reddit"), summary_in_enrichment: false }],
+    ]);
     expect(result.entity).toMatchObject({ id: "entity", status: "indexed" });
   });
 

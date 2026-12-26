@@ -64,6 +64,7 @@ const resolveExistingSelectorNoteEffect = (
   selectorId: string,
 ): Effect.Effect<AnnotationEntity | undefined> =>
   Effect.gen(function* () {
+    const { signal } = deps;
     const cachedAnnotation = getOwnSelectorAnnotations(
       deps.globalLogic,
       selectorId,
@@ -90,7 +91,7 @@ const resolveExistingSelectorNoteEffect = (
           getOwnSelectorAnnotations(deps.globalLogic, selectorId)[0],
         onFailure: (error) => {
           // The lookup only finds a note to reopen. A new note still works.
-          if (!deps.signal.aborted) {
+          if (!signal.aborted) {
             deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,

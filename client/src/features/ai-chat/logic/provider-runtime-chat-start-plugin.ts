@@ -61,6 +61,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
       this.pending.set(executionId, started);
       return yield* this.prepareAndStart(input).pipe(
         // A closed view cannot report the failure.
+        // oxlint-disable-next-line architecture/logic-signal -- Background plugin (Rule W): report a failed chat start even when the originating view has closed.
         Effect.tapError((error) => Effect.sync(() => onFailure(error))),
         Effect.onExit((exit) => {
           this.pending.delete(executionId);

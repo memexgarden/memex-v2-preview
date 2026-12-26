@@ -72,6 +72,10 @@ Object.assign(process.env, {
   MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
+  X_SYNC_TOKEN_ENCRYPTION_KEY: randomUUID(),
+  X_OAUTH_CLIENT_ID: randomUUID(),
+  X_OAUTH_CLIENT_SECRET: randomUUID(),
+  X_SYNC_WEBHOOK_ID: randomUUID(),
 });
 const dataRoute = /^\/api\/v1\/(auth|rest|storage)(?=\/|$)/;
 const functionApp = new AsyncLocalStorage<

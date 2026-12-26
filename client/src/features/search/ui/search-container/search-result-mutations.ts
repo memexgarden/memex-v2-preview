@@ -156,10 +156,6 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
       undefined,
     );
 
-  /**
-   * The save finishes after a close, and the app shows why it failed. The
-   * next account does not see it.
-   */
   const showSaveFailure = <A>(
     save: Effect.Effect<A, unknown>,
     onShown?: (error: unknown) => void,
@@ -173,6 +169,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
             globalLogic.state.user?.id === userId &&
             !(error instanceof SaveInsufficientCreditsError)
           ) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a submitted save failure to the same account after the search closes.
             globalLogic.events.emitDetached({
               type: "showError",
               errorCategory: "red",
@@ -204,6 +201,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
           catch: (error) => error,
         }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
         if (globalLogic.state.user?.id === userId) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: update the global entity cache after the submitted library save succeeds for the same account.
           globalLogic.addContentEntitiesToCache([savedEntity]);
           ctx.setState({
             filteredResults: ctx

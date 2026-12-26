@@ -123,6 +123,7 @@ export class VerifySignInLogic extends Logic<
       ),
       Effect.tapError((error) =>
         Effect.sync(() => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed sign-in verification even after the page closes.
           errorHandling.captureError(error, {
             context: "self-hosted-setup-verify-sign-in",
             errorClass: "yellow",

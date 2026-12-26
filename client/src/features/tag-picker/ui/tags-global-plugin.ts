@@ -33,7 +33,7 @@ import {
   type TagSave,
 } from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
-import { isInFolder, MOVE_INTO_ITSELF_MESSAGE } from "../utils/folder-tree";
+import { prepareFolderMove } from "./folder-operations";
 import {
   addNewItemToTagLibrary,
   addViewToTagFolder,
@@ -42,7 +42,6 @@ import {
   deleteFromTagLibrary,
   getRootFolderId,
   mergeTagEntities,
-  moveInTagFolders,
   normalizeTagId,
   removeFromTagFolder,
   renameInTagLibrary,
@@ -180,6 +179,11 @@ export class TagsGlobalPlugin extends LogicPlugin<
     return saveTagOfAccount(this.deps, { context, save });
   }
 
+  private saveFolder(save: TagSave<void>) {
+    const expectedUserId = this.deps.getGlobalState().user?.id;
+    return cacheRead(() => save(expectedUserId));
+  }
+
   /** Rule W: the user learns that a change was not saved, also after cleanup. */
   private showWriteError(message: string, error: unknown): void {
     this.deps.events.emitDetached({
@@ -241,7 +245,9 @@ export class TagsGlobalPlugin extends LogicPlugin<
           shown: renameInTagLibrary(this.state, { id, name, type }),
           save:
             type === "folder"
-              ? cacheRead(() => this.deps.folders.renameFolder(id, name))
+              ? this.saveFolder((expectedUserId) =>
+                  this.deps.folders.renameFolder(id, name, expectedUserId),
+                )
               : this.saveTag("tags-plugin:rename-tag", (expectedUserId) =>
                   this.deps.pageInteractions.renameTag({
                     tagId: id,
@@ -295,50 +301,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
   }): Promise<void> =>
     this.changeLibrary({
       failureMessage: "Error moving tag/folder: ",
-      prepare: () => {
-        const { itemId, newparent_id, newPosition, oldparent_id } = params;
-        const { tagFolders } = this.state;
-        if (!tagFolders) return undefined;
-
-        const isFolder = !!tagFolders[itemId];
-        const isMove = isFolder || (params.isMove ?? true);
-        const itemType = params.itemType ?? (isFolder ? "folder" : "tag");
-        const rootFolderId = getRootFolderId(tagFolders);
-        const targetId = newparent_id ?? rootFolderId;
-        if (
-          isFolder &&
-          isInFolder(Object.values(tagFolders), {
-            folderId: targetId,
-            outerFolderId: itemId,
-          })
-        ) {
-          throw new Error(MOVE_INTO_ITSELF_MESSAGE);
-        }
-        return {
-          shown: {
-            tagFolders: moveInTagFolders(tagFolders, {
-              itemId,
-              itemType,
-              sourceId: oldparent_id ?? rootFolderId,
-              targetId,
-              position: newPosition,
-              isMove,
-            }),
-          },
-          save: cacheRead(() =>
-            this.deps.folders.reorderFolderChild({
-              sourceLocationId: oldparent_id,
-              targetLocationId: newparent_id,
-              reorderedEntity: {
-                id: itemId,
-                type: itemType,
-                newOrder: newPosition,
-              },
-              isCopy: !isMove,
-            }),
-          ),
-        };
-      },
+      prepare: () =>
+        prepareFolderMove(this.deps, this.state.tagFolders, params),
     });
 
   addViewToFolder = (params: {
@@ -568,19 +532,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
         };
         return {
           shown: addNewItemToTagLibrary(this.state, item),
-          save: saveNewTagOrFolder(
-            {
-              folders: this.deps.folders,
-              createTag: (tag) =>
-                this.saveTag("tags-plugin:create-tag", (expectedUserId) =>
-                  this.deps.pageInteractions.createNewTag({
-                    ...tag,
-                    expectedUserId,
-                  }),
-                ),
-            },
-            item,
-          ),
+          save: saveNewTagOrFolder(this.deps, item),
           // The library shows an ID that does not exist.
           needsReload: (storedId) => storedId !== item.id,
         };
@@ -597,7 +549,9 @@ export class TagsGlobalPlugin extends LogicPlugin<
         shown: deleteFromTagLibrary(this.state, params),
         save:
           params.type === "folder"
-            ? cacheRead(() => this.deps.folders.deleteFolder(params.id))
+            ? this.saveFolder((expectedUserId) =>
+                this.deps.folders.deleteFolder(params.id, expectedUserId),
+              )
             : this.saveTag(
                 "tags-plugin:delete-tag-or-folder",
                 (expectedUserId) =>
@@ -621,8 +575,12 @@ export class TagsGlobalPlugin extends LogicPlugin<
         const { folderId, memberId } = params;
         return {
           shown: { tagFolders: removeFromTagFolder(tagFolders, params) },
-          save: cacheRead(() =>
-            this.deps.folders.removeFolderMember({ folderId, memberId }),
+          save: this.saveFolder((expectedUserId) =>
+            this.deps.folders.removeFolderMember({
+              folderId,
+              memberId,
+              expectedUserId,
+            }),
           ),
         };
       },

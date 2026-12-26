@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { LANDING_DEMO_DEFAULT_SLUG } from "@app/common/features/demo-mode/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { detectViewerContentType } from "./content-type";
@@ -9,6 +8,7 @@ import { pdfViewerBackend } from "./pdf-backend";
 import type { PdfViewerServices } from "./pdf-resolve";
 import { unsupportedViewerBackend } from "../ui/unsupported-renderer";
 import { youtubeViewerBackend } from "./youtube-backend";
+import { needsStoredHtml } from "./stored-html";
 import { webViewerBackend } from "./web-backend";
 
 type GenericViewerBackend = ViewerBackend<
@@ -74,6 +74,7 @@ export function resolveViewerBackend(params: {
   publicNoteId?: string;
   publicToken?: string;
   sharedResourceId?: string;
+  openedEntity?: ContentEntity | null;
   runtimeConfig: ImageUrlRuntimeConfig;
   bgModules: {
     pageInteractions: Pick<
@@ -86,14 +87,14 @@ export function resolveViewerBackend(params: {
     const contentId = params.contentId?.trim() || null;
     const url = params.url?.trim() || null;
 
-    let contentEntity: ContentEntity | null = null;
-    if (contentId) {
+    let contentEntity = params.openedEntity ?? null;
+    if (contentId && !contentEntity) {
       const [nextContentEntity] = yield* Effect.tryPromise({
         try: (signal) =>
           params.bgModules.pageInteractions.getContentEntities(
             {
               contentIds: [contentId],
-              includeHtml: params.demoId !== LANDING_DEMO_DEFAULT_SLUG,
+              includeHtml: needsStoredHtml(params.demoId),
               publicNoteId: params.publicNoteId,
               publicToken: params.publicToken,
               sharedResourceId: params.sharedResourceId,

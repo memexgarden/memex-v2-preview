@@ -47,6 +47,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         Effect.catch((error) =>
           Effect.sync(() => {
             removed.delete(key);
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed inbox cleanup write even after the search view closes.
             errorHandling.events.emitDetached({
               type: "captureError",
               error,

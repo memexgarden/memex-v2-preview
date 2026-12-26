@@ -103,16 +103,16 @@ extension locations.
   The job does not run when nothing changed or when the same inputs passed
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
-- **Tests** and **Backend tests** run `test:app`. Six client shards, one
-  `server-unit` shard and one `mobile-provider` shard start immediately after
-  `plan`. Four `Backend tests` shards wait for the test build and partition the
-  stack-backed server tests across four isolated backends (with serial files on
-  shard 4). A local `pnpm run test:app` still runs all suites.
+- **Tests** and **Backend tests** run `test:app`. Six client shards, two
+  `server-unit` shards and one `mobile-provider` shard start immediately after
+  `plan`. Eight `Backend tests` shards wait for the test build and partition the
+  stack-backed server tests across eight isolated backends (with serial files on
+  shard 8). A local `pnpm run test:app` still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
-  two parallel browser shards (`test:browser --shard=1/2` and `2/2`,
+  four parallel browser shards (`test:browser --shard=1/4` through `4/4`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
   `test:live-start` in parallel against clean backends. The **Browser tests and
-  live start** gate job (`browser`) waits for all three, fails if any fails,
+  live start** gate job (`browser`) waits for all five, fails if any fails,
   saves pass markers only on full success, and keeps the head commit job name
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
@@ -330,9 +330,9 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- Memex splits non-backend app tests across eight runners (six client shards,
-  `server-unit`, and `mobile-provider`) and runs stack-backed server tests
-  across four parallel runners against the cached build.
+- Memex splits non-backend app tests across nine runners (six client shards,
+  two server unit shards and `mobile-provider`) and runs stack-backed server tests
+  across eight parallel runners against the cached build.
 - `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
   on pushes to `main`) and `lockfile-verified.jsonl` across workflows.
 - The build job restores an older build, builds stale `runtime` and `web` parts

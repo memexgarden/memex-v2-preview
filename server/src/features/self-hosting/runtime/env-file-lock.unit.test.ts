@@ -282,3 +282,116 @@ it("ends the turn of a save that stops at any moment", async () => {
   expect(await readValues()).toMatchObject({ LAST: "saved" });
   expect(await listFolder()).toEqual(["memex.env"]);
 });
+
+it.each(["configure", "server"] as const)(
+  "keeps both changes when %s is between its read and its write during configure",
+  async (first) => {
+    const app = await createEnvFile();
+    await app.configure("https://initial.example.com");
+    const pause = await app.pauseAt("read");
+    const changes = {
+      configure: (env?: Record<string, string>) =>
+        app.configure("https://updated.example.com", { env }),
+      server: (env?: Record<string, string>) =>
+        app.saveInServer("OPENROUTER_API_KEY", "new-key", { env }),
+    };
+    const paused = changes[first](pause.env);
+    await pause.reached();
+    const other = changes[first === "configure" ? "server" : "configure"]();
+    // Without a lock, the other change ends in this time.
+    await Promise.race([other, delay(1_500)]);
+    await pause.goOn();
+    await Promise.all([paused, other]);
+
+    expect(await app.readValues()).toMatchObject({
+      MEMEX_PUBLIC_ORIGIN: "https://updated.example.com",
+      OPENROUTER_API_KEY: "new-key",
+    });
+    expect(await app.listFolder()).toEqual(["memex.env"]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "hides the new text of configure from other accounts before it has its name",
+  async () => {
+    const app = await createEnvFile();
+    const pause = await app.pauseAt("rename");
+    const change = app.configure("https://updated.example.com", {
+      env: pause.env,
+    });
+    await Promise.race([pause.reached(), change]);
+    const temporary = (await app.listFolder()).find((name) =>
+      name.endsWith(".tmp"),
+    );
+    if (!temporary) throw new Error("Expected a temporary file");
+    const { mode } = await stat(path.join(app.folder, temporary));
+    expect(mode & 0o777).toBe(0o600);
+    await pause.goOn();
+    await change;
+    expect((await stat(app.envPath)).mode & 0o777).toBe(0o600);
+    expect(await app.listFolder()).toEqual(["memex.env"]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "keeps the env file and leaves no other file when configure write fails",
+  async () => {
+    const app = await createEnvFile();
+    await app.configure("https://initial.example.com");
+    const original = await readFile(app.envPath, "utf8");
+
+    await expect(
+      app.configure("https://updated.example.com", { blocks: 1 }),
+    ).rejects.toMatchObject({
+      stderr: expect.stringContaining("EFBIG"),
+    });
+    expect(await readFile(app.envPath, "utf8")).toBe(original);
+    expect(await app.listFolder()).toEqual(["memex.env"]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "changes the file behind a link in configure and keeps the link",
+  async () => {
+    const app = await createEnvFile();
+    const target = path.join(app.root, "real.env");
+    await rename(app.envPath, target);
+    await symlink(target, app.envPath);
+    await app.configure("https://updated.example.com");
+
+    expect((await lstat(app.envPath)).isSymbolicLink()).toBe(true);
+    expect(await readFile(target, "utf8")).toContain(
+      "MEMEX_PUBLIC_ORIGIN=https://updated.example.com",
+    );
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "changes nothing in configure and says why when another process keeps the lock",
+  async () => {
+    const app = await createEnvFile();
+    const lock = await leaveLock(app.envPath, 0);
+    const heartbeat = setInterval(() => {
+      const now = new Date();
+      void utimes(lock, now, now);
+    }, 100);
+    onTestFinished(() => clearInterval(heartbeat));
+    const env = await app.fastClock();
+
+    const failure = await app
+      .configure("https://updated.example.com", { env })
+      .then(
+        () => null,
+        (error: { stderr: string }) => error,
+      );
+    expect(failure?.stderr).toContain(
+      `the lock file ${lock} cannot be used: It was in use for 60 seconds`,
+    );
+    expect(await app.readValues()).toEqual({ MEMEX_SERVER_VERSION: "1.0.0" });
+  },
+  TEST_TIMEOUT_MS,
+);

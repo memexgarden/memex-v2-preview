@@ -80,6 +80,7 @@ export type ContentViewerPageInputs = {
     navigateOpts?: { replace?: boolean },
   ) => void;
   onSavedContentEntityId: ((contentId: string) => void) | undefined;
+  takeOpenedEntity?: (contentId: string) => ContentEntity | null;
   viewerPublicToken: string | undefined;
   viewerPublicNoteId: string | undefined;
   viewerSharedResourceId: string | undefined;

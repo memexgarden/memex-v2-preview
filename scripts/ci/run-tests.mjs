@@ -3,15 +3,16 @@
 // local ship step call the same package scripts, so both run the same tests.
 //
 //   node scripts/ci/run-tests.mjs hooks
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/4
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
-//   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit|mobile-provider|backend-N/4|N/2]
+//   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit-N/2|mobile-provider|backend-N/8|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
 //   node scripts/ci/run-tests.mjs live-start
 //
 // Hosted jobs split client files across client-1/6..client-6/6, run server unit
-// tests in server-unit, common + mobile + provider-runtime in mobile-provider,
-// and split backend stack tests across backend-1/4..backend-4/4 (with serial
-// stack files on backend-4/4). Local runs without --shard and the two-way split
+// tests in two shards, common + mobile + provider-runtime in mobile-provider,
+// and split backend stack tests across backend-1/8..backend-8/8 (with serial
+// stack files on backend-8/8). Local runs without --shard and the two-way split
 // still work.
 //
 // browser-scenarios.mjs lists the browser scenarios that run here, and why.
@@ -141,7 +142,7 @@ async function runClientTests(clientShard) {
   await run("pnpm", ["run", "test:ext", ...args]);
 }
 
-async function runServerUnitTests() {
+async function runServerUnitTests(shard) {
   // Non-stack server tests import and spawn server/services/railway/{auth,storage-gateway}.
   await ensureServiceDependencies();
   const files = backendTestFiles().filter(
@@ -153,6 +154,7 @@ async function runServerUnitTests() {
     "exec",
     "vitest",
     "run",
+    ...(shard ? [`--shard=${shard}`] : []),
     ...inServer(files),
   ]);
 }
@@ -227,8 +229,8 @@ async function runAppTests(shard) {
     await runBackendTests();
     return;
   }
-  if (shard === "server-unit") {
-    await runServerUnitTests();
+  if (shard.startsWith("server-unit")) {
+    await runServerUnitTests(shard.split("-")[2]);
     return;
   }
   if (shard === "mobile-provider") {
@@ -240,15 +242,18 @@ async function runAppTests(shard) {
     await runClientTests(clientMatch[1]);
     return;
   }
-  const backendMatch = /^backend-([1-4])\/4$/.exec(shard);
+  const backendMatch = /^backend-(\d)\/(\d)$/.exec(shard);
   if (backendMatch) {
-    await runBackendTests({ index: Number(backendMatch[1]), total: 4 });
+    await runBackendTests({
+      index: Number(backendMatch[1]),
+      total: Number(backendMatch[2]),
+    });
     return;
   }
   throw new Error(`Unsupported app test shard "${shard}".`);
 }
 
-// Relative durations (seconds at 2 workers) from CI runs so both browser shards
+// Relative durations (seconds at 2 workers) from CI runs so browser shards
 // finish together even though the e2e runner visits files alphabetically.
 const BROWSER_SCENARIO_WEIGHTS = {
   "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
@@ -399,9 +404,10 @@ async function runLiveStart() {
 }
 
 const APP_SHARD =
-  /^(?:client-[1-6]\/6|server-unit|mobile-provider|backend-[1-4]\/4|[12]\/2)$/;
+  /^(?:client-[1-6]\/6|server-unit(?:-[12]\/2)?|mobile-provider|backend-(?:[1-4]\/4|[1-8]\/8)|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
-const BROWSER_SHARD = /^[12]\/2$/;
+// Hosted browser jobs use N/4. Keep the original N/2 split for local runs.
+const BROWSER_SHARD = /^(?:[12]\/2|[1-4]\/4)$/;
 
 const [job, ...options] = process.argv.slice(2);
 const shardOptions = options.filter((option) => option.startsWith("--shard="));

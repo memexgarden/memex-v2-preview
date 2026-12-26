@@ -40,7 +40,7 @@ export function planRelease({ currentHashes, ledger = {}, rehearsal = false }) {
   }
 
   // A store build carries the bundle, so the native job also records the
-  // update target; otherwise the next merge would publish the same bundle.
+  // update target. Otherwise the next release run would publish the same bundle.
   const bundledUpdates = {};
   for (const [nativeTarget, otaTarget] of NATIVE_TO_OTA_PAIR) {
     if (rehearsal || !(nativeTarget in scheduled)) continue;
