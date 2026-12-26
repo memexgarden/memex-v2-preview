@@ -1,5 +1,4 @@
 /** A save of a page that the person already has uses the stored copy. */
-import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   NOTE_TEXT,
@@ -117,32 +116,6 @@ it(
   },
   TIMEOUT_MS,
 );
-
-describe("a save that failed because the site did not answer", () => {
-  it(
-    "uses the stored copy when the client sends it again",
-    async () => {
-      const test = await setupStoredPageSaves();
-      const user = await test.newUser();
-      test.web.site = "offline";
-      const pageId = randomUUID();
-      await expect(test.saveNote(user, pageId)).rejects.toThrow("fetch failed");
-      expect(await test.library(user)).toEqual([]);
-      test.web.site = "online";
-      const { entity } = await test.savePage(user);
-
-      test.web.site = "offline";
-      const note = await test.callsOf(() => test.saveNote(user, pageId));
-
-      expect(note.calls).toEqual(NO_CALLS);
-      expect(await test.pagesOfNote(note.result.entity.id)).toEqual([
-        entity.id,
-      ]);
-      expect(await test.library(user)).toHaveLength(1);
-    },
-    TIMEOUT_MS,
-  );
-});
 
 describe("the page is retrieved again", () => {
   it(

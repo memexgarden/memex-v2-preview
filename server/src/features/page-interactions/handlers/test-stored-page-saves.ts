@@ -264,6 +264,32 @@ export async function setupStoredPageSaves() {
     web.site = site;
     return saved;
   };
+  /** The save requests that failed, a note before its page. */
+  const failedRequests = (user: TestUser) =>
+    rows(
+      `select id, original_payload->'data'->>'type' as type
+         from public.content_processing_requests
+        where user_id = $1 and source = 'save-content-entity'
+          and overall_status = 'failed' and last_error_stage = 'fetch'
+        order by type`,
+      [user.id],
+    );
+  const requestOf = async (requestId: string) =>
+    (
+      await rows(
+        `select fetch_status, content_entity_id,
+                (result_payload->'asyncProcessing'->>'forced')::boolean
+                  as is_forced
+           from public.content_processing_requests where id = $1`,
+        [requestId],
+      )
+    )[0];
+  /** What the app sends when the person retries a failed save. */
+  const retryRequest = (user: TestUser, processingRequestId: string) =>
+    save(user, {
+      action: "retryFailedSaveContentProcessingRequest",
+      processingRequestId,
+    });
   /** The save on the server of the test stack, which is self-hosted. */
   const savePageSelfHosted = async (user: TestUser, html: string) => {
     const saved = await backend.callFunction("save-content-entity", {
@@ -284,7 +310,11 @@ export async function setupStoredPageSaves() {
   };
   return {
     web,
+    url,
     newUser,
+    failedRequests,
+    requestOf,
+    retryRequest,
     savePage,
     savePageSelfHosted,
     saveLinkedArticle,
