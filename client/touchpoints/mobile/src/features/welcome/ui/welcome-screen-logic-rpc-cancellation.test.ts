@@ -14,7 +14,6 @@ import {
   openCache,
   publishRuntime,
 } from "~/features/mobile-content-script-cache/logic/test-fixtures/content-script-cache-harness";
-import { WelcomeStorage } from "../storage/welcome-storage";
 import { buildDocumentGuardedScript } from "../utils/web-view-injected-scripts";
 import { buildMobileNativeBridgeDispatchScript } from "../utils/native-dispatch-scripts";
 import {
@@ -192,7 +191,8 @@ describe("WelcomeScreenLogic mobile native RPC cancellation and isolation", () =
         shareIntent: { ...emptyShareIntent, webUrl: PAGE_URL },
       },
     });
-    const storage = new WelcomeStorage(t.app.storage);
+    const readQueue = () =>
+      t.app.storage.asyncStorage.getItem("memex:mobile-link-save-queue:v2");
     const { save, finish } = holdCloudSave(t);
     signIn(t);
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
@@ -200,17 +200,24 @@ describe("WelcomeScreenLogic mobile native RPC cancellation and isolation", () =
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({ url: PAGE_URL }),
     );
-    expect(await storage.readLinkSaveQueue()).toMatchObject([
-      { id: requestId, url: PAGE_URL, status: "sending" },
+    const pending = await readQueue();
+    if (pending === null) throw new Error("Missing submitted link in storage");
+    expect(JSON.parse(pending)).toEqual([
+      {
+        id: requestId,
+        url: PAGE_URL,
+        userId: "user-1",
+        apiUrl: t.app.services.nativeRuntime.getNativeMobileApiUrl(),
+        createdAt: expect.any(Number),
+        status: "sending",
+      },
     ]);
 
     await t.logic.cleanup();
     const calls = t.webViewCalls.length;
-    expect(await storage.readLinkSaveQueue()).toHaveLength(1);
+    expect(await readQueue()).toBe(pending);
     finish();
-    await vi.waitFor(async () =>
-      expect(await storage.readLinkSaveQueue()).toEqual([]),
-    );
+    await vi.waitFor(async () => expect(await readQueue()).toBe("[]"));
     expect(t.webViewCalls).toHaveLength(calls);
   });
 
