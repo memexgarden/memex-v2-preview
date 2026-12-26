@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   ContentEntity,
   ContentReferences,
@@ -190,10 +193,10 @@ function getTagIdsFromEntity(entity: ContentEntity): string[] {
     : [];
 }
 
-async function mapGroupedCurrentUserPageAnnotationsRpcResponse(
+function loadGroupedPageAnnotations(
   db: CommonDataClient,
   response: CommonJson | null | undefined,
-): Promise<ContentReferences> {
+): Effect.Effect<ContentReferences> {
   const groupedResponse = isRecord(response)
     ? (response as GroupedCurrentUserPageAnnotationsRpcResponse)
     : null;
@@ -260,13 +263,13 @@ async function mapGroupedCurrentUserPageAnnotationsRpcResponse(
     rows.push({ shared_note_sources: sharedNoteSources });
   }
 
-  return mapPageContentRpcRows(db, rows);
+  return loadPageContent(db, rows);
 }
 
-async function getPublicProfilesForContentEntities(
+function getPublicProfilesForContentEntities(
   db: CommonDataClient,
   contentEntities: ContentEntity[],
-): Promise<NonNullable<ContentReferences["userProfiles"]>> {
+): Effect.Effect<NonNullable<ContentReferences["userProfiles"]>> {
   const userIds = [
     ...new Set(
       contentEntities
@@ -277,45 +280,56 @@ async function getPublicProfilesForContentEntities(
     ),
   ];
   if (userIds.length === 0) {
-    return [];
+    return Effect.succeed([]);
   }
 
-  const { data: publicProfiles, error: publicProfileError } = await db
-    .from("user_public_profiles")
-    .select("user_id, display_name, bio, memex_handle, metadata")
-    .in("user_id", userIds);
-
-  if (publicProfileError) {
-    throw publicProfileError;
-  }
-
-  return (publicProfiles ?? []).map((row) => {
-    const socialLinks = mapUserPublicProfileSocialLinks(row.metadata);
-    return {
-      userId: row.user_id,
-      name: row.display_name,
-      bio: row.bio,
-      socials: {
-        memex: row.memex_handle,
-        x_com: getTwitterHandleFromPublicProfileMetadata(row.metadata),
-        website: socialLinks.website,
-        facebook: socialLinks.facebook,
-        reddit: socialLinks.reddit,
-        tiktok: socialLinks.tiktok,
-        instagram: socialLinks.instagram,
-        substack: socialLinks.substack,
-        youtube: socialLinks.youtube,
-        other: socialLinks.other,
-      },
-    };
-  });
+  return readDatabase(() =>
+    db
+      .from("user_public_profiles")
+      .select("user_id, display_name, bio, memex_handle, metadata")
+      .in("user_id", userIds),
+  ).pipe(
+    Effect.map((publicProfiles) =>
+      (publicProfiles ?? []).map((row) => {
+        const socialLinks = mapUserPublicProfileSocialLinks(row.metadata);
+        return {
+          userId: row.user_id,
+          name: row.display_name,
+          bio: row.bio,
+          socials: {
+            memex: row.memex_handle,
+            x_com: getTwitterHandleFromPublicProfileMetadata(row.metadata),
+            website: socialLinks.website,
+            facebook: socialLinks.facebook,
+            reddit: socialLinks.reddit,
+            tiktok: socialLinks.tiktok,
+            instagram: socialLinks.instagram,
+            substack: socialLinks.substack,
+            youtube: socialLinks.youtube,
+            other: socialLinks.other,
+          },
+        };
+      }),
+    ),
+  );
 }
 
-async function mapPageContentRpcRows(
+function loadPageContent(
   db: CommonDataClient,
   rows: PageContentRpcRow[],
+  requestedAnnotationIds?: string[],
+): Effect.Effect<ContentReferences> {
+  const references = mapPageContentRpcRows(rows, requestedAnnotationIds);
+  return getPublicProfilesForContentEntities(
+    db,
+    references.contentEntities,
+  ).pipe(Effect.map((userProfiles) => ({ ...references, userProfiles })));
+}
+
+function mapPageContentRpcRows(
+  rows: PageContentRpcRow[],
   requestedAnnotationIds: string[] = [],
-): Promise<ContentReferences> {
+): ContentReferences {
   const referencesByContentEntityId: NonNullable<
     ContentReferences["referencesByContentEntityId"]
   > = Object.fromEntries(
@@ -458,89 +472,50 @@ async function mapPageContentRpcRows(
     tagEntities: [],
     rootReferenceIds: [...new Set(rootReferenceIds)],
     sharedNoteSources: [...sharedNoteSourcesById.values()],
-    userProfiles: await getPublicProfilesForContentEntities(
-      db,
-      contentEntities,
-    ),
     relationshipCountsByContentEntityId,
     referencesByContentEntityId,
   };
 }
 
-async function getPageContentViaRpc(
-  db: CommonDataClient,
-  contentIds: string | string[],
-  options: {
-    includeRelationships?: boolean;
-    selectorScope?: PageAnnotationSelectorScope;
-  },
-  rpcName: "get_social_page_annotations",
-): Promise<ContentReferences> {
-  const requestedContentIds = [
-    ...new Set(
-      (Array.isArray(contentIds) ? contentIds : [contentIds]).filter(
-        isUuidString,
-      ),
-    ),
-  ];
-  if (requestedContentIds.length === 0) {
-    return { contentEntities: [], tagEntities: [] };
-  }
-
-  const { data, error } = await db.rpc(rpcName, {
-    p_content_entity_ids: requestedContentIds,
-    p_include_relationships: options.includeRelationships ?? false,
-    p_selector_scope: options.selectorScope ?? "page",
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  return mapPageContentRpcRows(db, (data ?? []) as PageContentRpcRow[]);
-}
-
-export async function getCurrentUserPageAnnotations(
+export function getCurrentUserPageAnnotations(
   db: CommonDataClient,
   contentIds: string | string[],
   options: {
     includeRelationships?: boolean;
     selectorScope?: PageAnnotationSelectorScope;
     currentContentEntityId?: string | null;
+    signal?: AbortSignal;
   } = {},
 ): Promise<ContentReferences> {
-  const requestedContentIds = [
-    ...new Set(
-      (Array.isArray(contentIds) ? contentIds : [contentIds]).filter(
-        isUuidString,
-      ),
-    ),
-  ];
-  if (requestedContentIds.length === 0) {
-    return { contentEntities: [], tagEntities: [] };
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const requestedContentIds = [
+        ...new Set(
+          (Array.isArray(contentIds) ? contentIds : [contentIds]).filter(
+            isUuidString,
+          ),
+        ),
+      ];
+      if (requestedContentIds.length === 0) {
+        return { contentEntities: [], tagEntities: [] };
+      }
 
-  const { data, error } = await db.rpc(
-    "get_current_user_page_annotations_grouped",
-    {
-      p_content_entity_ids: requestedContentIds,
-      p_include_relationships: options.includeRelationships ?? false,
-      p_selector_scope: options.selectorScope ?? "page",
-      p_current_content_entity_id:
-        options.currentContentEntityId &&
-        isUuidString(options.currentContentEntityId)
-          ? options.currentContentEntityId
-          : undefined,
-    },
-  );
+      const data = yield* readDatabase(() =>
+        db.rpc("get_current_user_page_annotations_grouped", {
+          p_content_entity_ids: requestedContentIds,
+          p_include_relationships: options.includeRelationships ?? false,
+          p_selector_scope: options.selectorScope ?? "page",
+          p_current_content_entity_id:
+            options.currentContentEntityId &&
+            isUuidString(options.currentContentEntityId)
+              ? options.currentContentEntityId
+              : undefined,
+        }),
+      );
 
-  if (error) {
-    throw error;
-  }
-
-  return mapGroupedCurrentUserPageAnnotationsRpcResponse(
-    db,
-    data as CommonJson | null,
+      return yield* loadGroupedPageAnnotations(db, data as CommonJson | null);
+    }),
+    options,
   );
 }
 
@@ -587,54 +562,77 @@ export async function getPageAnnotationsForServiceUser(
     throw error;
   }
 
-  return mapGroupedCurrentUserPageAnnotationsRpcResponse(
-    db,
-    data as CommonJson | null,
+  return runBoundaryEffect(
+    loadGroupedPageAnnotations(db, data as CommonJson | null),
   );
 }
 
-export async function getSocialPageAnnotations(
+export function getSocialPageAnnotations(
   db: CommonDataClient,
   contentIds: string | string[],
   options: {
     includeRelationships?: boolean;
     selectorScope?: PageAnnotationSelectorScope;
+    signal?: AbortSignal;
   } = {},
 ): Promise<ContentReferences> {
-  return getPageContentViaRpc(
-    db,
-    contentIds,
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const requestedContentIds = [
+        ...new Set(
+          (Array.isArray(contentIds) ? contentIds : [contentIds]).filter(
+            isUuidString,
+          ),
+        ),
+      ];
+      if (requestedContentIds.length === 0) {
+        return { contentEntities: [], tagEntities: [] };
+      }
+
+      const data = yield* readDatabase(() =>
+        db.rpc("get_social_page_annotations", {
+          p_content_entity_ids: requestedContentIds,
+          p_include_relationships: options.includeRelationships ?? false,
+          p_selector_scope: options.selectorScope ?? "page",
+        }),
+      );
+
+      return yield* loadPageContent(db, (data ?? []) as PageContentRpcRow[]);
+    }),
     options,
-    "get_social_page_annotations",
   );
 }
 
-export async function getAnnotationRelationshipContext(
+export function getAnnotationRelationshipContext(
   db: CommonDataClient,
   annotationIds: string[],
+  options?: { signal?: AbortSignal },
 ): Promise<ContentReferences> {
-  const requestedAnnotationIds = [
-    ...new Set(annotationIds.filter(isUuidString)),
-  ];
-  if (requestedAnnotationIds.length === 0) {
-    return {
-      contentEntities: [],
-      tagEntities: [],
-      referencesByContentEntityId: {},
-    };
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const requestedAnnotationIds = [
+        ...new Set(annotationIds.filter(isUuidString)),
+      ];
+      if (requestedAnnotationIds.length === 0) {
+        return {
+          contentEntities: [],
+          tagEntities: [],
+          referencesByContentEntityId: {},
+        };
+      }
 
-  const { data, error } = await db.rpc("get_annotation_relationship_context", {
-    p_annotation_ids: requestedAnnotationIds,
-  });
+      const data = yield* readDatabase(() =>
+        db.rpc("get_annotation_relationship_context", {
+          p_annotation_ids: requestedAnnotationIds,
+        }),
+      );
 
-  if (error) {
-    throw error;
-  }
-
-  return mapPageContentRpcRows(
-    db,
-    (data ?? []) as AnnotationRelationshipContextRpcRow[],
-    requestedAnnotationIds,
+      return yield* loadPageContent(
+        db,
+        (data ?? []) as AnnotationRelationshipContextRpcRow[],
+        requestedAnnotationIds,
+      );
+    }),
+    options,
   );
 }

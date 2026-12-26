@@ -32,7 +32,8 @@ import type {
 } from "../logic/types";
 import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
-import { getContentProcessingJobStatus } from "./content-processing-operations";
+import { readJobStatus } from "./content-processing-operations";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
@@ -472,8 +473,17 @@ export function saveAnnotationWithRelationships(
                     Effect.andThen(
                       waitForStoredNote(
                         {
-                          getContentProcessingJobStatus: (job) =>
-                            getContentProcessingJobStatus(ctx, job),
+                          // The outbox owns confirmation after the receipt.
+                          getContentProcessingJobStatus: ({ jobId }) =>
+                            runBoundaryEffect(
+                              tryAsync(() =>
+                                requireCurrentUserId(deps, userId),
+                              ).pipe(
+                                Effect.andThen(() =>
+                                  readJobStatus(ctx, { jobId, userId }),
+                                ),
+                              ),
+                            ),
                         },
                         saved.processingRequestId,
                       ),
