@@ -58,7 +58,8 @@ export class BackendProfilesBackgroundLogic extends Logic<
             // both cases.
             return origins.length === 0
               ? Effect.void
-              : extensionPermissions.removeOrigins(origins).pipe(Effect.ignore);
+              : // oxlint-disable-next-line architecture/logic-signal -- Background Logic (Rule W): remove unused origins after server removal completes.
+                extensionPermissions.removeOrigins(origins).pipe(Effect.ignore);
           }),
         ),
     );

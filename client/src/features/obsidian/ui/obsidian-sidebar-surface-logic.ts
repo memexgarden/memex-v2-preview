@@ -216,21 +216,16 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
       iframeOrigin: this.iframeOrigin,
       bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
       onReady: () => {
+        const { signal } = this;
         void this.sendInitialHostState()
           .then(() => {})
           .then(() => {
-            if (
-              !this.signal.aborted &&
-              this.controllerRef.current === controller
-            ) {
+            if (!signal.aborted && this.controllerRef.current === controller) {
               this.currentInputs.onHostBridgeReady?.(this.postHostMessage);
             }
           })
           .catch((error) => {
-            if (
-              this.signal.aborted ||
-              this.controllerRef.current !== controller
-            )
+            if (signal.aborted || this.controllerRef.current !== controller)
               return;
             this.deps.runtime.logger.warn(
               "[Memex Obsidian] Failed to initialize hosted dashboard state",

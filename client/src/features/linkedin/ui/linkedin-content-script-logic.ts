@@ -558,39 +558,42 @@ export class LinkedInContentScriptLogic extends Logic<
           type: "onboarding_completeSubsteps",
           substepIds: ["save-content-linkedin"],
         });
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            if (isCurrentSave()) {
-              setMenuItemState(this.deps, menuItem, "error");
-            }
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "linkedin:save-post",
-                errorClass: "red",
-              },
-            });
-            this.uiEvents?.emitDetached({
-              type: "showSaveNotification",
-              notificationType: "linkedin",
-              status: "error",
-              saveRequest,
-            });
-            services.logger.error("Memex: Failed to save LinkedIn post", {
-              error,
-            });
-          }),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (this.pendingSaves.get(menuItem) === saveRequest.id) {
-              this.pendingSaves.delete(menuItem);
-            }
-          }),
-        ),
+      }),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (isCurrentSave()) {
+            setMenuItemState(this.deps, menuItem, "error");
+          }
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed LinkedIn save even after the content script stops.
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "linkedin:save-post",
+              errorClass: "red",
+            },
+          });
+          this.uiEvents?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "linkedin",
+            status: "error",
+            saveRequest,
+          });
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed LinkedIn save even after the content script stops.
+          services.logger.error("Memex: Failed to save LinkedIn post", {
+            error,
+          });
+        }),
       ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.pendingSaves.get(menuItem) === saveRequest.id) {
+            this.pendingSaves.delete(menuItem);
+          }
+        }),
+      ),
+      Effect.uninterruptible,
     );
   }
 }

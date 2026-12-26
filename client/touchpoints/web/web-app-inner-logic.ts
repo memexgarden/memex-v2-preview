@@ -328,12 +328,13 @@ export class WebAppInnerLogic extends Logic<
         isReadOnly: true as const,
       });
     }
+    const signal = this.signal;
     void auth
       .resolveTwitterBotDashboardViewer({
         tid: twitterBotDashboardTid,
       })
       .then((viewerState) => {
-        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
+        if (runId !== this.twitterBotViewerRunId || signal.aborted) {
           return;
         }
         settle();
@@ -343,7 +344,7 @@ export class WebAppInnerLogic extends Logic<
         });
       })
       .catch((error: unknown) => {
-        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
+        if (runId !== this.twitterBotViewerRunId || signal.aborted) {
           return;
         }
         settle();

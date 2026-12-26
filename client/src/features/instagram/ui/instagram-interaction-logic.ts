@@ -120,6 +120,7 @@ export class InstagramInteractionLogic extends Logic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed Instagram save even after the content script stops.
             bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,

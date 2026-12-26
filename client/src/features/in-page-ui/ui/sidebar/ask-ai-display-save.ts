@@ -21,7 +21,7 @@ export function saveAskAiDisplayEffect(
   },
   display: "floating" | "sidebar",
 ): Effect.Effect<void, unknown> {
-  const { saves } = deps;
+  const { saves, signal } = deps;
   const isFloating = display === "floating";
   return Effect.suspend(() => {
     if (saves.running === 0) saves.savedFloating = deps.getState().isFloating;
@@ -40,7 +40,7 @@ export function saveAskAiDisplayEffect(
           Effect.sync(() => {
             saves.running -= 1;
             if (Exit.isSuccess(exit)) saves.savedFloating = isFloating;
-            else if (saves.running === 0 && !deps.signal.aborted)
+            else if (saves.running === 0 && !signal.aborted)
               deps.setState({ isFloating: saves.savedFloating });
           }),
         ),

@@ -270,6 +270,7 @@ export class SearchAnnotationResultLogic extends Logic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() =>
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed annotation save preparation even after the view closes.
             errorHandling.events.emitDetached({
               type: "captureError",
               error,

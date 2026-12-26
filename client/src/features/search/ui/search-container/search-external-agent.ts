@@ -314,6 +314,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     Effect.gen(function* () {
       const { chatgptComposer } = ctx.deps.bgModules;
       const { globalLogic } = ctx.deps;
+      const signal = ctx.getSignal();
       const userId = globalLogic.state.user?.id;
       const searchScope = getMemexAskSearchScope();
       const query = ctx.getState().draftQuery.trim();
@@ -331,7 +332,8 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
         try: () => chatgptComposer.hasHostConnection(),
         catch: (error) => error,
       });
-      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
+      if (signal.aborted || !hasHost || globalLogic.state.user?.id !== userId)
+        return false;
       yield* Effect.tryPromise({
         try: () =>
           chatgptComposer.addReference({

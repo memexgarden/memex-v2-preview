@@ -95,6 +95,7 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
           Effect.sync(() => {
             const error = Cause.squash(cause);
             if (isAccountChangedError(error)) return;
+            // oxlint-disable-next-line architecture/logic-signal -- Background Logic: no UI page closes, so schedule failures are always reported.
             errorHandling.captureError(error, {
               context,
               errorClass: "yellow",
@@ -448,6 +449,7 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
         ) {
           return yield* Effect.fail(error);
         }
+        // oxlint-disable-next-line architecture/logic-signal -- Background Logic: no UI page closes, so retry warnings are always logged.
         logger.warn("Kindle import save attempt failed; retrying", {
           attempt,
           maxAttempts: MAX_SAVE_ATTEMPTS,
@@ -488,6 +490,7 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
         if (Result.isSuccess(stored)) return;
         settingsError = stored.failure;
         if (!isAccountChangedError(settingsError)) {
+          // oxlint-disable-next-line architecture/logic-signal -- Background Logic: no UI page closes, so sync error persistence failures are always reported.
           errorHandling.captureError(settingsError, {
             context: "kindle-import:save-sync-error",
             errorClass: "yellow",

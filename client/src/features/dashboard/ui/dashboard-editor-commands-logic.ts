@@ -168,6 +168,7 @@ export class DashboardEditorCommandsLogic extends Logic<
         options?.skipProviderCheck === true,
       );
       if (!success) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a timed-out editor command even after the dashboard closes.
         logger.error("Editor command timed out before execution", {
           requestId: request.id,
           target: request.target,

@@ -186,17 +186,22 @@ export class NotesSharePlugin extends LogicPlugin<
 
   private loadShareGrants(sharedResourceId: string): Promise<void> {
     const { globalLogic, search, view } = this.deps;
+    const signal = this.deps.getSignal();
     const userId = globalLogic.state.user?.id;
     return runCacheRead(
-      cacheRead((signal) =>
-        search.listSharedResourceGrants({ sharedResourceId }, { signal }),
+      cacheRead((requestSignal) =>
+        search.listSharedResourceGrants(
+          { sharedResourceId },
+          { signal: requestSignal },
+        ),
       ).pipe(
         Effect.map(({ grants }) => {
+          if (signal.aborted) return;
           if (userId != null && globalLogic.state.user?.id !== userId) return;
           view.setState({ shareGrants: grants });
         }),
       ),
-      this.deps.getSignal(),
+      signal,
     );
   }
 
