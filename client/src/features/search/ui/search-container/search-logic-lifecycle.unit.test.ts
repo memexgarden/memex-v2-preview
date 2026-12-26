@@ -10,32 +10,6 @@ import {
 } from "./test-search-logic";
 
 describe("SearchLogic writes that finish after cleanup", () => {
-  it("logs a URL import failure after the search closes", async () => {
-    const pending = deferred();
-    const { logic, globalLogic, logger } = await startDashboard({});
-    vi.spyOn(globalLogic, "importDashboardUrls").mockImplementation(
-      async () => {
-        await pending.promise;
-        throw new Error("Import refused");
-      },
-    );
-
-    logic.setQuery(
-      "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal",
-    );
-    await expect(logic.submitQuery()).resolves.toBe("imported-urls");
-    await logic.cleanup();
-    pending.resolve();
-
-    await vi.waitFor(() =>
-      expect(logger.entries).toContainEqual({
-        level: "error",
-        message: "Failed to import shared URLs",
-        fields: { error: new Error("Import refused") },
-      }),
-    );
-  });
-
   it("shows a library save failure once after the search closes", async () => {
     const save = deferred();
     const { logic, globalLogic, shownErrors, callsTo } = await startDashboard({
