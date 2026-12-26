@@ -32,26 +32,21 @@ function setup() {
     window: target,
     logger,
   });
-  function reply(id: string, result: unknown) {
+  function respond(
+    id: string,
+    outcome: { result: unknown } | { error: string },
+  ) {
     target.dispatchEvent(
       new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
         detail: {
           type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
-          response: { type: "RPC_RESPONSE", id, result },
+          response: { type: "RPC_RESPONSE", id, ...outcome },
         },
       }),
     );
   }
-  function fail(id: string, error: string) {
-    target.dispatchEvent(
-      new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
-        detail: {
-          type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
-          response: { type: "RPC_RESPONSE", id, error },
-        },
-      }),
-    );
-  }
+  const reply = (id: string, result: unknown) => respond(id, { result });
+  const fail = (id: string, error: string) => respond(id, { error });
   return { bridge, messages, reply, fail, target, requestAt, logger };
 }
 
@@ -63,6 +58,8 @@ it("cancels the page and tag reads on cleanup and ignores late replies after res
   });
   onTestFinished(() => logic.cleanup());
   await logic.initialize();
+  const draft = crypto.randomUUID();
+  logic.setNote(draft);
   const load = logic.loadTags();
   await vi.waitFor(() => expect(messages).toHaveLength(2));
   const page = requestAt(0);
@@ -79,16 +76,20 @@ it("cancels the page and tag reads on cleanup and ignores late replies after res
     ),
   );
   await logic.initialize();
+  expect(logic.state.note).toBe(draft);
   const replacement = requestAt(4);
   reply(page.id, {});
   reply(tags.id, []);
   expect(logic.state.loadPageState).toBe("running");
   expect(logic.state.tagsError).toBeNull();
   const contentId = crypto.randomUUID();
-  reply(replacement.id, { contentId, tagIds: [] });
+  logic.receiveInputs({ processingRequestId: crypto.randomUUID() });
+  expect(logic.state.note).toBe("");
+  reply(replacement.id, { contentId: crypto.randomUUID(), tagIds: [] });
+  reply(requestAt(6).id, { contentId, tagIds: [] });
   await vi.waitFor(() => expect(logic.state.contentId).toBe(contentId));
   await logic.cleanup();
-  expect(messages).toHaveLength(5);
+  expect(messages).toHaveLength(7);
 });
 
 async function loadedPage() {
@@ -253,7 +254,7 @@ it("does not publish a late save on a replacement page", async () => {
   expect(logic.state.savedTagIds).toEqual([otherTag]);
 });
 
-it.each(["unchanged", "edited"])(
+it.each(["unchanged", "edited", "hidden"])(
   "shows a failed note save only for its original draft after restart (%s)",
   async (draft) => {
     const { logic, fail, reply, requestAt } = await loadedPage();
@@ -262,9 +263,9 @@ it.each(["unchanged", "edited"])(
     const write = requestAt(1);
     expect(write.methodName).toBe("savePageNote");
     await logic.cleanup();
-    await logic.initialize();
+    if (draft !== "hidden") await logic.initialize();
     if (draft === "edited") logic.setNote(crypto.randomUUID());
-    const restarted = logic.state;
+    const note = logic.state.note;
     fail(write.id, "Note save failed");
     await save;
     const report = requestAt(2);
@@ -274,15 +275,20 @@ it.each(["unchanged", "edited"])(
       "mobile-saved-page:note-save",
     ]);
     reply(report.id, undefined);
-    expect(logic.state).toEqual({
-      ...restarted,
-      saveNoteState: "pristine",
-      saveNoteError: draft === "unchanged" ? "Note save failed" : null,
-    });
+    if (draft === "hidden") await logic.initialize();
+    expect(logic.state.note).toBe(note);
+    expect(logic.state.saveNoteState).toBe("pristine");
+    expect(logic.state.saveNoteError).toBe(
+      draft === "edited" ? null : "Note save failed",
+    );
+    logic.setNote(crypto.randomUUID());
+    await logic.cleanup();
+    await logic.initialize();
+    expect(logic.state.saveNoteError).toBeNull();
   },
 );
 
-it.each(["same", "replacement"])(
+it.each(["same", "replacement", "hidden"])(
   "shows a failed tag save only on its original page after restart (%s)",
   async (page) => {
     const { logic, tagId, fail, reply, requestAt } = await loadedPage();
@@ -291,7 +297,7 @@ it.each(["same", "replacement"])(
     logic.toggleTag(tagId);
     const save = logic.saveTags();
     await logic.cleanup();
-    await logic.initialize();
+    if (page !== "hidden") await logic.initialize();
     if (page === "replacement") {
       const load = logic.loadPage(crypto.randomUUID());
       reply(requestAt(3).id, { contentId: crypto.randomUUID(), tagIds: [] });
@@ -299,16 +305,24 @@ it.each(["same", "replacement"])(
     }
     fail(requestAt(2).id, "Tag save failed");
     await save;
-    reply(requestAt(page === "same" ? 3 : 4).id, undefined);
+    reply(requestAt(page === "replacement" ? 4 : 3).id, undefined);
+    if (page === "hidden") await logic.initialize();
     expect(logic.state.saveTagsError).toBe(
-      page === "same" ? "Tag save failed" : null,
+      page === "replacement" ? null : "Tag save failed",
     );
     if (page === "replacement") return;
     const retry = logic.retryTags();
     expect(logic.state.saveTagsError).toBeNull();
     expect(requestAt(4).args).toEqual(requestAt(2).args);
+    await logic.cleanup();
+    if (page !== "hidden") {
+      await logic.initialize();
+      expect(logic.state.saveTagsError).toBeNull();
+    }
     reply(requestAt(4).id, undefined);
     await retry;
+    if (page === "hidden") await logic.initialize();
+    expect(logic.state.saveTagsError).toBeNull();
     expect(logic.state.savedTagIds).toEqual([]);
   },
 );
@@ -474,18 +488,11 @@ it("logs a cancellation that the closed WebView cannot take", async () => {
 });
 
 it("rejects a native error and ignores a later reply for the same read", async () => {
-  const { bridge, messages, reply, requestAt, target } = setup();
+  const { bridge, messages, reply, requestAt, fail } = setup();
   const controller = new AbortController();
   const read = bridge.loadSavedPageTags(controller.signal);
   const { id } = requestAt(0);
-  target.dispatchEvent(
-    new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
-      detail: {
-        type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
-        response: { type: "RPC_RESPONSE", id, error: "Tag read failed" },
-      },
-    }),
-  );
+  fail(id, "Tag read failed");
   reply(id, []);
   controller.abort();
   await expect(read).rejects.toThrow("Tag read failed");
