@@ -1,11 +1,9 @@
 import { Cause, Effect } from "effect";
-import { canSaveSharedItem } from "../utils/can-save-shared-item";
+import { isOpenThroughShare } from "../utils/save-target-access";
+import type { LibraryEntrySaveInput } from "../logic/types";
 import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
-import type {
-  SaveUserLibraryEntryInput,
-  SaveUserLibraryEntryOutput,
-} from "@app/common/features/page-interactions/handlers/types";
+import type { SaveUserLibraryEntryOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -14,10 +12,7 @@ import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
 export function saveUserLibraryEntry(
-  input: SaveUserLibraryEntryInput & {
-    sharedResourceId?: string;
-    publicToken?: string;
-  },
+  input: LibraryEntrySaveInput,
   deps: FunctionHandlerDeps,
 ): Promise<SaveUserLibraryEntryOutput> {
   return runBoundaryEffect(
@@ -26,7 +21,7 @@ export function saveUserLibraryEntry(
         input,
         userId: deps.userId,
         isOpenThroughShare: (userId, contentId) =>
-          canSaveSharedItem({ deps, userId, contentId, input }),
+          isOpenThroughShare({ deps, userId }, contentId),
         syncSocialTargets: (postId, libraryId, tweet) =>
           deps.socialSaveWorkflow.syncSavedSocialPostTargets({
             deps,

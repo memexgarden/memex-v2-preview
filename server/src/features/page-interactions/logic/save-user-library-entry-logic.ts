@@ -1,11 +1,18 @@
 import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
-import type { SaveUserLibraryEntryLogicInterface } from "./types";
+import type {
+  LibraryEntrySaveInput,
+  SaveUserLibraryEntryLogicInterface,
+} from "./types";
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { SaveUserLibraryEntryOutput } from "@app/common/features/page-interactions/handlers/types";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
-import type { BackendStorageModules } from "~/features/core/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
+import type { SharingStorageInterface } from "../../sharing/storage/types";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
+import { readEffect } from "../../core/utils/read-effect";
+import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -63,8 +70,31 @@ function isEntityAccessibleForLibrarySave(params: {
   return true;
 }
 
-type SaveUserLibraryEntryLogicDeps = {
-  storage: Pick<BackendStorageModules, "pageInteractions">;
+type LibraryShareCheck = {
+  userId: string;
+  contentId: string;
+  input: LibraryEntrySaveInput;
+};
+
+type SaveUserLibraryEntryLogicDeps = BackendLogicProps<
+  "pageInteractions",
+  "crypto"
+> & {
+  storage: {
+    sharing: Pick<
+      SharingStorageInterface,
+      | "getSharedResourceByPublicTokenHash"
+      | "getSharedResourceById"
+      | "getActiveGrant"
+      | "listGrantedChatsReferencing"
+      | "getShareableContentEntityById"
+    >;
+  };
+  isContentIdWithinSharedLibraryEntryReadScope: (params: {
+    rootContentEntityId: string;
+    rootContentType: string;
+    requestedContentId: string;
+  }) => Effect.Effect<boolean, unknown>;
   resolveLibrarySaveChargeMicros: (params: {
     userId: string;
     contentType: string;
@@ -78,6 +108,79 @@ export class SaveUserLibraryEntryLogic extends Logic<
 > {
   constructor(deps: SaveUserLibraryEntryLogicDeps) {
     super({ deps, initialState: {} });
+  }
+
+  private findAuthorizedShares({
+    userId,
+    contentId,
+    input,
+  }: LibraryShareCheck) {
+    return Effect.gen({ self: this }, function* () {
+      const { sharing } = this.deps.storage;
+      const id =
+        typeof input.sharedResourceId === "string"
+          ? input.sharedResourceId.trim()
+          : "";
+      const token =
+        typeof input.publicToken === "string" ? input.publicToken.trim() : "";
+      if (id && !isUuidString(id)) return [];
+
+      if (token) {
+        const hash = yield* readEffect(() =>
+          hashSecretToken(this.deps.services.crypto, token),
+        );
+        const resource =
+          yield* sharing.getSharedResourceByPublicTokenHash(hash);
+        return resource &&
+          (!id || resource.id === id) &&
+          isPublicSharedResourceAccessMode(resource.access_mode)
+          ? [resource]
+          : [];
+      }
+      if (id) {
+        const resource = yield* sharing.getSharedResourceById(id);
+        if (!resource) return [];
+        const allowed =
+          resource.owner_user_id === userId ||
+          isPublicSharedResourceAccessMode(resource.access_mode) ||
+          (yield* sharing.getActiveGrant({
+            sharedResourceId: id,
+            granteeUserId: userId,
+          }));
+        return allowed ? [resource] : [];
+      }
+
+      // Opening a chat link while signed in stores a grant. Later saves send only the item ID.
+      return yield* sharing.listGrantedChatsReferencing({
+        granteeUserId: userId,
+        contentId,
+      });
+    });
+  }
+
+  private canSaveSharedItem(
+    check: LibraryShareCheck,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { deps } = this;
+      for (const resource of yield* this.findAuthorizedShares(check)) {
+        if (resource.resource_type !== "library_entry" || !resource.resource_id)
+          continue;
+        const root = yield* deps.storage.sharing.getShareableContentEntityById({
+          ownerUserId: resource.owner_user_id,
+          contentEntityId: resource.resource_id,
+        });
+        if (!root) continue;
+        const inScope =
+          yield* deps.isContentIdWithinSharedLibraryEntryReadScope({
+            rootContentEntityId: root.id,
+            rootContentType: root.content_type,
+            requestedContentId: check.contentId,
+          });
+        if (inScope) return true;
+      }
+      return false;
+    });
   }
 
   execute(
@@ -117,6 +220,11 @@ export class SaveUserLibraryEntryLogic extends Logic<
         });
         if (
           accessible.length === 0 &&
+          !(yield* this.canSaveSharedItem({
+            input,
+            userId,
+            contentId: contentEntityId,
+          })) &&
           !(yield* params.isOpenThroughShare(userId, contentEntityId))
         ) {
           return yield* Effect.fail(new ContentEntityNotSavableError());

@@ -493,9 +493,14 @@ export interface SaveTagsLogicInterface {
   }): Effect.Effect<TagEntity[], unknown>;
 }
 
+export type LibraryEntrySaveInput = SaveUserLibraryEntryInput & {
+  sharedResourceId?: string;
+  publicToken?: string;
+};
+
 export interface SaveUserLibraryEntryLogicInterface {
   execute(params: {
-    input: SaveUserLibraryEntryInput;
+    input: LibraryEntrySaveInput;
     isOpenThroughShare: (
       userId: string,
       contentId: string,
