@@ -275,13 +275,7 @@ export const SettingsComponent = forwardRef<
   );
   if (!settings || !searchItems) {
     return (
-      <div
-        className={cn(
-          "relative flex h-full box-border items-center justify-center p-8",
-          // Narrow windows show a short sheet, where the button is over the alert.
-          onClose && "pt-16 sm:pt-8",
-        )}
-      >
+      <div className="relative flex h-full box-border items-center justify-center p-8">
         {onClose && (
           <Button
             variant="ghost"
@@ -293,19 +287,27 @@ export const SettingsComponent = forwardRef<
             <XIcon className="shrink-0" />
           </Button>
         )}
-        {hasSettingsLoadFailed(state, settingsPluginState) ? (
-          <Alert variant="error" role="alert">
-            <CircleXIcon aria-hidden="true" />
-            <AlertDescription>Could not load your settings.</AlertDescription>
-            <AlertAction>
-              <Button variant="outline" onClick={logic.retryLoad}>
-                Try again
-              </Button>
-            </AlertAction>
-          </Alert>
-        ) : (
-          <Spinner role={"status"} aria-label={"Loading"} />
-        )}
+        <div
+          className={cn(
+            "flex w-full justify-center",
+            // Narrow windows show a short sheet, where the button is over the alert.
+            onClose && "pt-8 sm:pt-0",
+          )}
+        >
+          {hasSettingsLoadFailed(state, settingsPluginState) ? (
+            <Alert variant="error" role="alert">
+              <CircleXIcon aria-hidden="true" />
+              <AlertDescription>Could not load your settings.</AlertDescription>
+              <AlertAction>
+                <Button variant="outline" onClick={logic.retryLoad}>
+                  Try again
+                </Button>
+              </AlertAction>
+            </Alert>
+          ) : (
+            <Spinner role={"status"} aria-label={"Loading"} />
+          )}
+        </div>
       </div>
     );
   }
