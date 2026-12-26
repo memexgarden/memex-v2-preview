@@ -1,6 +1,7 @@
 # Automated release pipeline
 
-GitHub schedules `.github/workflows/release.yml` at 23 minutes past each hour.
+GitHub schedules `.github/workflows/release.yml` every six hours at
+00:23, 06:23, 12:23 and 18:23 UTC.
 It calls `release-pipeline.yml` on the latest commit on `main` so several merges
 can share one deployment. Only targets whose inputs changed since their last
 successful release ship. Merging the pull request approves the release.
@@ -26,7 +27,7 @@ Mobile releases and the local mobile review are in
 2. **Ledger** (`scripts/deploy/release/ledger.mjs`). The live state of each
    target is a GitHub Deployment in environment `release/<targetId>` with the
    payload `{ "hash", "sha" }`. A target is recorded only after it ships, so a
-   failed target remains eligible for the next hourly or manual run.
+   failed target remains eligible for the next scheduled or manual run.
 3. **Plan** (`scripts/deploy/release/plan.mjs`). Compares the hashes with the
    ledger and schedules every target whose hash changed. When
    `mobile-native-<platform>` ships, `mobile-ota-<platform>` is dropped,
