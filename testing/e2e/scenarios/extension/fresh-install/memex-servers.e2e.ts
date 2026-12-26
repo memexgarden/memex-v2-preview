@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
 import { ExtensionServersPageObject } from "../../../page-objects/extension-servers-page-object.ts";
@@ -55,3 +58,41 @@ test("adding a server address that is not a web address is refused", async ({
   await expect(servers.error).not.toContainText(/failed to fetch/i);
   await expect(servers.server("not a server address")).toBeHidden();
 });
+
+for (const status of [401, 403]) {
+  test(`adding a server that answers with HTTP ${status} says that it did not allow access`, async ({
+    browser,
+    screen,
+    extension,
+    evidence,
+  }) => {
+    // A password page or a proxy before the server refuses every request.
+    const guarded = createServer((_request, response) => {
+      response.writeHead(status, {
+        "Access-Control-Allow-Origin": "*",
+        "Content-Type": "text/plain",
+      });
+      response.end("Refused");
+    });
+    guarded.listen(0, "localhost");
+    await once(guarded, "listening");
+    try {
+      const { port } = guarded.address() as AddressInfo;
+      const address = `http://localhost:${port}`;
+      await extension.openOptions(browser, "instances");
+      const servers = new ExtensionServersPageObject(screen);
+      await expect(servers.heading).toBeVisible();
+      await servers.add(address);
+
+      await expect(servers.error).toBeVisible();
+      await evidence.capture(`server-refused-${status}`, servers.error);
+      await expect(servers.error).toContainText(
+        `localhost:${port} did not allow access.`,
+      );
+      await expect(servers.server(address)).toBeHidden();
+    } finally {
+      guarded.closeAllConnections();
+      guarded.close();
+    }
+  });
+}
