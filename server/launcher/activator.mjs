@@ -205,6 +205,7 @@ const runActivatorProcess = Effect.fnUntraced(function* (specPath) {
 
   const recordActivity = createThrottledActivityToucher(
     () => spec.activityFile,
+    { run: Effect.runFork },
   );
   const ctx = {
     isShuttingDown: () => shuttingDown,
