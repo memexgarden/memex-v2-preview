@@ -3,7 +3,7 @@
  * or come from another user, on the isolated backend.
  */
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { VideoScreenshotSelectorEntity } from "@app/common/features/page-interactions/types";
 import { createTestBackend } from "../../core/tests/api";
 import {
@@ -50,25 +50,31 @@ describe("a change of a highlight", () => {
   }
 
   const readPages = async (highlightId: string) => {
-    const { rows } = await backend.db.query<{ target_id: string }>(
-      "select target_id from public.content_entities_relationships where source_id = $1",
-      [highlightId],
-    );
-    return rows.map((row) => row.target_id);
+    const { data, error } = await owner.client
+      .from("content_entities_relationships")
+      .select("target_id")
+      .eq("source_id", highlightId);
+    expect(error).toBeNull();
+    return data!.map((row) => row.target_id);
   };
   const readMetadata = async (highlightId: string) => {
-    const { rows } = await backend.db.query(
-      "select metadata from public.content_entities where id = $1",
-      [highlightId],
-    );
-    return rows[0]?.metadata;
+    const { data, error } = await owner.client
+      .from("content_entities")
+      .select("metadata")
+      .eq("id", highlightId)
+      .single();
+    expect(error).toBeNull();
+    const metadata = data!.metadata;
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+      throw new Error("Expected screenshot metadata");
+    }
+    return metadata;
   };
 
   it.each(["updateSelector", "saveSelector"] as const)(
     "%s never leaves the highlight without its page when it stops",
     async (method) => {
-      const pagesAfterStop: string[][] = [];
-      for (let stopAfter = 1, stopped = true; stopped; stopAfter += 1) {
+      for (let stopAfter = 0, stopped = true; stopped; stopAfter += 1) {
         const { page, selector } = await addScreenshotHighlight();
         const change = (pages: Pages) =>
           pages[method]({
@@ -78,62 +84,88 @@ describe("a change of a highlight", () => {
         stopped = await isStopped(
           change(createPages({ user: owner, stopAfter })),
         );
-        pagesAfterStop.push(
-          (await readPages(selector.id)).map((id) =>
-            id === page ? "page" : id,
-          ),
-        );
+        expect(await readPages(selector.id)).toEqual([page]);
+        if (stopAfter === 0) {
+          expect(stopped).toBe(true);
+          expect(await readMetadata(selector.id)).toMatchObject({ color: 1 });
+        }
         if (stopped) await change(createPages({ user: owner }));
         expect(await readPages(selector.id)).toEqual([page]);
         expect(await readMetadata(selector.id)).toMatchObject({ color: 2 });
       }
-      expect(pagesAfterStop.length).toBeGreaterThan(1);
-      expect(pagesAfterStop).toEqual(pagesAfterStop.map(() => ["page"]));
     },
   );
 
-  it("moves the highlight to another page, also when it stops", async () => {
-    for (let stopAfter = 1, stopped = true; stopped; stopAfter += 1) {
-      const { selector } = await addScreenshotHighlight();
-      const nextPage = await addPage();
-      const move = (pages: Pages) =>
-        pages.updateSelector({
-          userId: owner.id,
-          selector: { ...selector, target_id: nextPage },
-        });
-      stopped = await isStopped(move(createPages({ user: owner, stopAfter })));
-      expect(await readPages(selector.id)).not.toEqual([]);
-      if (stopped) await move(createPages({ user: owner }));
-      expect(await readPages(selector.id)).toEqual([nextPage]);
-    }
+  it("moves the highlight in one write and accepts a replay", async () => {
+    const { page, selector } = await addScreenshotHighlight();
+    const nextPage = await addPage();
+    const move = (pages: Pages) =>
+      pages.updateSelector({
+        userId: owner.id,
+        selector: { ...selector, target_id: nextPage },
+        changedFields: ["target_id"],
+      });
+    expect(
+      await isStopped(move(createPages({ user: owner, stopAfter: 0 }))),
+    ).toBe(true);
+    expect(await readPages(selector.id)).toEqual([page]);
+    await move(createPages({ user: owner, stopAfter: 1 }));
+    expect(await readPages(selector.id)).toEqual([nextPage]);
+    await move(createPages({ user: owner }));
+    expect(await readPages(selector.id)).toEqual([nextPage]);
   });
 
-  it("keeps a page when two moves to different pages overlap", async () => {
-    const { page, selector } = await addScreenshotHighlight();
+  it("keeps one destination when two moves overlap", async () => {
+    const { selector } = await addScreenshotHighlight();
     const nextPages = [await addPage(), await addPage()];
-    // Neither move deletes a link before both have written their new one.
-    let waiting = 0;
-    const bothWritten = Promise.withResolvers<void>();
-    const beforeDelete = {
-      run: () => {
-        waiting += 1;
-        if (waiting === nextPages.length) bothWritten.resolve();
-        return bothWritten.promise;
-      },
-    };
+    const lock = await backend.db.connect();
+    try {
+      await lock.query("begin");
+      const { rows } = await lock.query<{ pid: number }>(
+        "select pg_backend_pid() as pid from public.content_entities where id = $1 for update",
+        [selector.id],
+      );
+      const moves = Promise.allSettled(
+        nextPages.map((target_id) =>
+          createPages({ user: owner }).updateSelector({
+            userId: owner.id,
+            selector: { ...selector, target_id },
+            changedFields: ["target_id"],
+          }),
+        ),
+      );
 
-    await Promise.all(
-      nextPages.map((target_id) =>
-        createPages({ user: owner, beforeDelete }).updateSelector({
-          userId: owner.id,
-          selector: { ...selector, target_id },
-        }),
-      ),
-    );
-
+      // The second transaction can wait on the first instead of the lock holder.
+      let results;
+      try {
+        await vi.waitFor(
+          async () => {
+            const waiting = await backend.db.query(
+              `with recursive blocked(pid) as (
+               select $1::int
+               union
+               select a.pid from pg_stat_activity a
+               join blocked b on b.pid = any(pg_blocking_pids(a.pid))
+             ) select pid from blocked where pid <> $1`,
+              [rows[0]!.pid],
+            );
+            expect(waiting.rows).toHaveLength(2);
+          },
+          { timeout: 10000 },
+        );
+      } finally {
+        await lock.query("rollback");
+        results = await moves;
+      }
+      for (const result of results) {
+        if (result.status === "rejected") throw result.reason;
+      }
+    } finally {
+      lock.release();
+    }
     const pages = await readPages(selector.id);
-    expect(pages).not.toEqual([]);
-    expect(pages).not.toContain(page);
+    expect(pages).toHaveLength(1);
+    expect(nextPages).toContain(pages[0]);
   });
 
   it("keeps the image description that the server added after the client read the highlight", async () => {
