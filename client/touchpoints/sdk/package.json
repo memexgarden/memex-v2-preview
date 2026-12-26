@@ -32,7 +32,7 @@
     "scripts": {
         "build": "tsc --project tsconfig.build.json && node stage.mjs",
         "check": "tsc --noEmit --project tsconfig.json",
-        "lint": "oxlint index.ts types.ts",
+        "lint": "node ../../../lint/run-oxlint.ts index.ts types.ts",
         "test": "vitest run --silent=passed-only",
         "test:human": "vitest",
         "test:run:human": "vitest run"

@@ -1,11 +1,7 @@
 /**
  * Project-owned E2E prerequisite fixture adapter.
  *
- * Scenarios call these helpers instead of importing application code or
- * calling backend routes. A rewrite of Memex updates only this file and the
- * `fixtures-*.ts` files it re-exports, so the
- * black-box scenarios stay decoupled from implementation details.
- *
+ * Scenarios use this adapter and its fixture exports for backend setup.
  * Isolation: mutating tests get fresh accounts through the trusted Memex Auth
  * admin route of their namespace (optionally populated via `accounts.copy()`
  * from a seeded preset without re-fetching URLs); read-only tests can reuse
@@ -47,6 +43,8 @@ export * from "./fixtures-chat.ts";
 export * from "./fixtures-chat-cited-pdf.ts";
 export * from "./fixtures-connector.ts";
 export * from "./fixtures-storage.ts";
+export * from "./fixtures-routes.ts";
+export * from "./fixtures-stripe.ts";
 
 interface CreateAccountOptions {
   /**
@@ -916,42 +914,6 @@ export const test = base.extend<{ accounts: Accounts; backend: BackendProbe }>(
   prerequisiteFixtures,
 );
 
-/** Providers whose real API key a namespace can hold for live AI scenarios. */
-export type LiveAiProvider = "openrouter";
-
-/**
- * The real API key of an AI provider for live AI scenarios: the
- * `E2E_OPENROUTER_API_KEY` environment variable, or the same line in
- * `provider-keys.env` beside the namespace's env file (a refresh of the
- * namespace keeps that file; copy the key there from the repo's local env
- * files; never commit or print it). Scenarios type it into the app's own
- * connect form, so connecting stays a UI action. Throws when the key is
- * missing, so a live AI scenario fails instead of passing without a provider.
- */
-export function providerApiKey(provider: LiveAiProvider): string {
-  const { backend } = credentials();
-  const name = `E2E_${provider.toUpperCase()}_API_KEY`;
-  const fromEnv = process.env[name]?.trim();
-  if (fromEnv) return fromEnv;
-  const keysFile = join(dirname(backend.envFile), "provider-keys.env");
-  let text = "";
-  try {
-    text = readFileSync(keysFile, "utf8");
-  } catch {
-    // Reported below.
-  }
-  for (const line of text.split("\n")) {
-    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (match?.[1] === name) {
-      const value = match[2]!.replace(/^(['"])(.*)\1$/, "$2").trim();
-      if (value) return value;
-    }
-  }
-  throw new Error(
-    `${name} is not set and not in ${keysFile}. Put a working OpenRouter key there as ${name}=<key>.`,
-  );
-}
-
 /**
  * Saves several real public pages for the account in parallel (see
  * `savePage`), in the given order of the list. Returns them in that order.
@@ -1275,37 +1237,6 @@ export const testWithViews = test.extend<{ viewOwners: ViewOwners }>({
     }
   },
 });
-
-/**
- * Pays the Stripe test-mode Checkout page in the browser's active tab with
- * Stripe's public test card 4242 4242 4242 4242. Stripe's hosted page is
- * outside Memex, and its card form lives in Stripe's own frame, so this
- * adapter reaches into that frame; scenarios cannot. Test mode only: the
- * namespace must hold a `sk_test_` key.
- */
-export async function payStripeTestCheckout(browser: Browser): Promise<void> {
-  const form = browser.frameLocator(
-    'iframe[title="Secure embedded form frame"]',
-  );
-  const fill = async (label: RegExp, value: string) => {
-    const field = form.getByRole("textbox", { name: label }).first();
-    await field.waitFor({ state: "visible", timeout: 60_000 });
-    await field.fill(value);
-  };
-  // Memex opens Checkout for the account's Stripe customer, so the email
-  // is already filled in. Checkout lists several payment methods; the card form opens on "Card".
-  const card = form.getByText("Card", { exact: true }).first();
-  await card.waitFor({ state: "visible", timeout: 60_000 });
-  await card.click();
-  await fill(/Card number/i, "4242 4242 4242 4242");
-  await fill(/Expiration/i, "12 / 34");
-  await fill(/CVC|Security code/i, "123");
-  await fill(/Cardholder name|Name on card/i, "E2E Tester");
-  const zip = form.getByRole("textbox", { name: /ZIP|Postal/i }).first();
-  if (await zip.isVisible().catch(() => false)) await zip.fill("10001");
-  // Exactly "Pay": the Apple Pay and Link buttons start with the same word.
-  await form.getByRole("button", { name: "Pay", exact: true }).click();
-}
 
 /**
  * Deletes a view through the app's own delete-view function. Scenarios that

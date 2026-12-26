@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
@@ -14,10 +17,11 @@ import { getNowIso } from "@app/common/features/core/database/database-helpers";
 type DynamicDatabaseRpc = (
   functionName: string,
   args: Record<string, unknown>,
-) => PromiseLike<{
-  data: unknown;
-  error: { message: string } | null;
-}>;
+) => {
+  abortSignal(
+    signal: AbortSignal,
+  ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
 
 const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 
@@ -52,6 +56,8 @@ function readTimestamp(value: unknown): number {
   return Date.now();
 }
 
+const MEMBER_CHANGE_ATTEMPTS = 5;
+
 export class TagPickerStorage {
   constructor(private readonly deps: ClientStorageModuleDeps) {}
 
@@ -72,48 +78,65 @@ export class TagPickerStorage {
     return folders.filter(isRecord).map((row) => this.mapRowToFolder(row));
   }
 
-  getAll = async (userId: string): Promise<TagFolder[]> => {
-    assertAuthenticatedUserId(userId);
-    const { data, error } = await this.deps.storage.rpc(
-      "list_library_resources",
-      { p_scope: { type: "user", userId } },
+  getAll = (
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<TagFolder[]> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        assertAuthenticatedUserId(userId);
+        const data = yield* readDatabase(() =>
+          this.deps.storage.rpc("list_library_resources", {
+            p_scope: { type: "user", userId },
+          }),
+        ).pipe(
+          Effect.catchDefect((error) =>
+            Effect.die(toStorageError(error, "Failed to load tag folders")),
+          ),
+        );
+        if (!data) {
+          return [];
+        }
+        return this.mapLibraryResourceFolders(data);
+      }),
+      options,
     );
-    if (error) {
-      throw toStorageError(error, "Failed to load tag folders");
-    }
-    if (!data) {
-      return [];
-    }
-    return this.mapLibraryResourceFolders(data);
-  };
 
-  searchUserTags = async (
+  searchUserTags = (
     userId: string,
     params: SearchUserTagsParams = {},
-  ): Promise<SearchUserTagsResult> => {
-    assertAuthenticatedUserId(userId);
-    const storage = this.deps.storage as typeof this.deps.storage & {
-      rpc: DynamicDatabaseRpc;
-    };
-    const { data, error } = await storage.rpc("search_user_tags", {
-      p_query: params.query ?? "",
-      p_limit: params.limit ?? 50,
-      p_offset: params.offset ?? 0,
-      p_include_hidden: params.includeHidden ?? false,
-    });
-    if (error) {
-      throw toStorageError(error, "Failed to search user tags");
-    }
-    const payload = isRecord(data) ? data : {};
-    const rawTags = Array.isArray(payload.tags) ? payload.tags : [];
-    const tags = rawTags
-      .map((tag) => mapTagEntity(tag, { userId }))
-      .filter((tag): tag is TagEntity => tag != null);
-    return {
-      tags,
-      hasMore: payload.hasMore === true,
-    };
-  };
+    options?: { signal?: AbortSignal },
+  ): Promise<SearchUserTagsResult> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        assertAuthenticatedUserId(userId);
+        const storage = this.deps.storage as typeof this.deps.storage & {
+          rpc: DynamicDatabaseRpc;
+        };
+        const data = yield* readDatabase(() =>
+          storage.rpc("search_user_tags", {
+            p_query: params.query ?? "",
+            p_limit: params.limit ?? 50,
+            p_offset: params.offset ?? 0,
+            p_include_hidden: params.includeHidden ?? false,
+          }),
+        ).pipe(
+          Effect.catchDefect((error) =>
+            Effect.die(toStorageError(error, "Failed to search user tags")),
+          ),
+        );
+        const payload = isRecord(data) ? data : {};
+        const rawTags = Array.isArray(payload.tags) ? payload.tags : [];
+        const tags = rawTags
+          .map((tag) => mapTagEntity(tag, { userId }))
+          .filter((tag): tag is TagEntity => tag != null);
+        return {
+          tags,
+          hasMore: payload.hasMore === true,
+        };
+      }),
+      options,
+    );
 
   createFolder = async (userId: string, folder: TagFolder): Promise<void> => {
     assertAuthenticatedUserId(userId);
@@ -181,53 +204,84 @@ export class TagPickerStorage {
     return data ? this.mapRowToFolder(data) : null;
   };
 
-  getFolderMembers = async (
-    userId: string,
-    folderId: string,
-  ): Promise<FolderMember[]> => {
-    const folder = await this.getFolder(userId, folderId);
-    return folder?.members ?? [];
-  };
-
-  updateFolderMembers = async (
-    userId: string,
-    folderId: string,
-    members: FolderMember[],
-  ): Promise<void> => {
-    assertAuthenticatedUserId(userId);
-    const { error } = await this.deps.storage
-      .from("user_folders")
-      .update({
-        members: toCommonJson(members),
-        updated_at: getNowIso(),
-      })
-      .eq("id", folderId)
-      .eq("user_id", userId);
-    if (error) {
-      throw error;
-    }
-  };
-
-  addFolderMember = async (
+  addFolderMember = (
     userId: string,
     folderId: string,
     member: FolderMember,
-  ): Promise<void> => {
-    const members = await this.getFolderMembers(userId, folderId);
-    const filtered = members.filter((m) => m.id !== member.id);
-    await this.updateFolderMembers(userId, folderId, [...filtered, member]);
-  };
+  ): Promise<void> =>
+    this.changeFolderMembers({
+      userId,
+      folderId,
+      change: (members) => [
+        ...members.filter((m) => m.id !== member.id),
+        member,
+      ],
+    });
 
-  deleteFolderMember = async (
+  deleteFolderMember = (
     userId: string,
     folderId: string,
     memberId: string,
-  ): Promise<void> => {
-    const members = await this.getFolderMembers(userId, folderId);
-    await this.updateFolderMembers(
+  ): Promise<void> =>
+    this.changeFolderMembers({
       userId,
       folderId,
-      members.filter((member) => member.id !== memberId),
+      change: (members) => members.filter((member) => member.id !== memberId),
+    });
+
+  /**
+   * A folder stores its members as one value, and another device can write it
+   * between the read and the write. The write then finds no row with the time
+   * that was read, and the change starts again with the new members. A folder
+   * that does not exist stays unchanged.
+   */
+  private changeFolderMembers(params: {
+    userId: string;
+    folderId: string;
+    change: (members: FolderMember[]) => FolderMember[];
+  }): Promise<void> {
+    const { userId, folderId, change } = params;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        assertAuthenticatedUserId(userId);
+        for (let attempt = 0; attempt < MEMBER_CHANGE_ATTEMPTS; attempt++) {
+          const [folder] =
+            (yield* readDatabase(() =>
+              this.deps.storage
+                .from("user_folders")
+                .select("members, updated_at")
+                .eq("id", folderId)
+                .eq("user_id", userId),
+            ).pipe(
+              Effect.catchDefect((error) =>
+                Effect.die(toStorageError(error, "Failed to load tag folder")),
+              ),
+            )) ?? [];
+          if (!folder) return;
+          const { data, error } = yield* Effect.promise(async () =>
+            this.deps.storage
+              .from("user_folders")
+              .update({
+                members: toCommonJson(
+                  change((folder.members ?? []) as unknown as FolderMember[]),
+                ),
+                // A device clock can be behind the time of the row.
+                updated_at: getNowIso(
+                  Math.max(Date.now(), Date.parse(folder.updated_at) + 1),
+                ),
+              })
+              .eq("id", folderId)
+              .eq("user_id", userId)
+              .eq("updated_at", folder.updated_at)
+              .select("id"),
+          );
+          if (error) return yield* Effect.die(error);
+          if (data.length > 0) return;
+        }
+        return yield* Effect.die(
+          new Error("The folder changed on another device. Try again."),
+        );
+      }),
     );
-  };
+  }
 }

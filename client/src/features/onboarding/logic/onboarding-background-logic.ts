@@ -1,3 +1,4 @@
+import { Effect, Semaphore } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -24,14 +25,10 @@ import type {
 import type { OnboardingStorage } from "../storage/onboarding-storage";
 import { applyAnnotationSaveProgress } from "../utils/annotation-save-progress";
 import {
-  createSelectionContextMenus,
-  runContextMenuAction,
-} from "../utils/context-menu-actions";
-import {
   updateCurrentOnboardingPath,
   type CurrentPathUpdate,
 } from "../utils/current-path-update";
-import { openFromExtensionAction } from "../utils/extension-action-navigation";
+import { listenForExtensionClicks } from "../utils/extension-click-listeners";
 import {
   injectMissingContentScript,
   replaceContentScripts,
@@ -45,6 +42,9 @@ import {
   keepRecordedProgress,
   startExtensionTutorialPath,
 } from "../utils/onboarding-path-updates";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 export interface Deps extends BackgroundModuleDeps {
   onboardingStorage: OnboardingStorage;
@@ -63,12 +63,12 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
 > {
   remoteInterface!: OnboardingBackgroundRemoteInterface;
   private inFlightInjectChecks = new Map<number, Promise<void>>();
-  private pendingPathUpdate: Promise<unknown> = Promise.resolve();
+  private readonly pathUpdates = Semaphore.makeUnsafe(1);
   private hasReloadCommandListener = false;
 
   constructor(deps: Deps) {
     super({ deps, initialState: {} });
-    this.remoteInterface = {
+    this.remoteInterface = this.createRemoteInterface({
       events: this.events,
       openOptionsPage: this.openOptionsPage,
       getCurrentOnboardingPath: this.getCurrentOnboardingPath,
@@ -87,106 +87,99 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       simulateUpdate: this.simulateUpdate,
       requestAutoUpdatePermission: this.requestAutoUpdatePermission,
       onAutoUpdatePermissionGranted: this.onAutoUpdatePermissionGranted,
-    };
+    });
   }
 
-  getCurrentOnboardingPath = async (): Promise<OnboardingPathDoc | null> => {
-    const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
-    if (!userId) {
-      return null;
-    }
+  getCurrentOnboardingPath = (): Promise<OnboardingPathDoc | null> =>
+    Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const { auth } = this.deps.services;
+        const { user: users, pageInteractions } = this.deps.storage;
+        const userId = (yield* call(() => auth.getCurrentUser()))?.uid;
+        if (!userId) return null;
 
-    const user = await this.deps.storage.user.getUser(userId);
-    const path = user?.onboardingPath;
-    if (path == null) return null;
-    const pendingSave = getPendingContentSave(path);
-    if (pendingSave == null) return path;
-    const { contentType, contentTypes, startedAt } = pendingSave;
-    const savedContent =
-      await this.deps.storage.pageInteractions.getLatestContentEntities(
-        {
-          limit: 1,
-          filters: {
-            tag_ids: [],
-            contentTypes,
-            timeRange: { start: startedAt },
-          },
-        },
-        userId,
-      );
-    if (savedContent.length === 0) return path;
-    return (await this.trackContentSaved({ contentType })) ?? path;
-  };
+        const user = yield* call(() => users.getUser(userId));
+        const path = user?.onboardingPath;
+        if (path == null) return null;
+        const pendingSave = getPendingContentSave(path);
+        if (pendingSave == null) return path;
+        const { contentType, contentTypes, startedAt } = pendingSave;
+        const savedContent = yield* call(() =>
+          pageInteractions.getLatestContentEntities(
+            {
+              limit: 1,
+              filters: {
+                tag_ids: [],
+                contentTypes,
+                timeRange: { start: startedAt },
+              },
+            },
+            userId,
+          ),
+        );
+        if (savedContent.length === 0) return path;
+        const nextPath = yield* this.completeContentSave({
+          contentType,
+          expectedUserId: userId,
+        });
+        return nextPath ?? path;
+      }),
+    );
 
-  private withCurrentOnboardingPath = async <T>(
+  private queuePathUpdate<T>(update: Effect.Effect<T, unknown>): Promise<T> {
+    return Effect.runPromise(this.pathUpdates.withPermit(update));
+  }
+
+  private withCurrentOnboardingPath = <T>(
     params: Pick<CurrentPathUpdate<T>, "update">,
-  ): Promise<T | null> => {
-    const update = this.pendingPathUpdate
-      .catch(() => undefined)
-      .then(() =>
-        updateCurrentOnboardingPath({
-          update: params.update,
-          auth: this.deps.services.auth,
-          users: this.deps.storage.user,
-          updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
-          onPathChanged: (onboardingPath) =>
-            this.events.emitDetached({
-              type: "onboardingPathChanged",
-              onboardingPath,
-            }),
-        }),
-      );
-    this.pendingPathUpdate = update;
-    return update;
-  };
+  ): Promise<T | null> => Effect.runPromise(this.updatePath(params));
+
+  /** Runs one path update at a time, in the order of the calls. */
+  private updatePath<T>(
+    params: Pick<CurrentPathUpdate<T>, "update" | "expectedUserId">,
+  ): Effect.Effect<T | null, unknown> {
+    return this.pathUpdates.withPermit(
+      updateCurrentOnboardingPath({
+        ...params,
+        auth: this.deps.services.auth,
+        users: this.deps.storage.user,
+        updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
+        onPathChanged: (onboardingPath, userId) =>
+          this.events.emitDetached({
+            type: "onboardingPathChanged",
+            userId,
+            onboardingPath,
+          }),
+      }),
+    );
+  }
 
   saveCurrentOnboardingPath = (
     path: OnboardingPathDoc,
     options?: { expectedUserId: string },
-  ): Promise<OnboardingPathDoc> => {
-    const save = this.pendingPathUpdate
-      .catch(() => undefined)
-      .then(() => this.persistCurrentOnboardingPath(path, options));
-    this.pendingPathUpdate = save;
-    return save;
-  };
+  ): Promise<OnboardingPathDoc> =>
+    this.queuePathUpdate(
+      Effect.gen({ self: this }, function* () {
+        const { user, userId } = yield* this.currentUserForUpdate(options);
+        const nextPath = keepRecordedProgress({
+          path,
+          recordedProgress: user?.onboardingPath?.progress ?? {},
+        });
+        yield* Effect.promise(() =>
+          this.deps.storage.user.updateUser(userId, {
+            onboardingPath: nextPath,
+          }),
+        );
+        yield* this.publishPath(nextPath, userId);
+        return nextPath;
+      }),
+    );
 
-  private async persistCurrentOnboardingPath(
-    path: OnboardingPathDoc,
-    options?: { expectedUserId: string },
-  ): Promise<OnboardingPathDoc> {
-    const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
-    if (!userId) {
-      throw new Error("User ID is required");
-    }
-    if (options && options.expectedUserId !== userId) {
-      throw new Error("The account changed before saving onboarding.");
-    }
-
-    const currentUser = await this.deps.storage.user.getUser(userId);
-    path = keepRecordedProgress({
-      path,
-      recordedProgress: currentUser?.onboardingPath?.progress ?? {},
-    });
-
-    await this.deps.storage.user.updateUser(userId, {
-      onboardingPath: path,
-    });
-    await this.deps.updateCachedCurrentUserOnboardingPath(path, userId);
-    this.events.emitDetached({
-      type: "onboardingPathChanged",
-      onboardingPath: path,
-      userId,
-    });
-
-    return path;
-  }
-
-  completeSubsteps = async (params: {
+  completeSubsteps = (params: {
     substepIds: OnboardingSubstepId[];
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = completeOnboardingSubsteps({
           path,
           substepIds: params.substepIds,
@@ -201,7 +194,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackAnnotationSave = async (params: {
+  trackAnnotationSave = (params: {
     newSelectors: Array<{
       id: string;
       metadata: Record<string, unknown>;
@@ -209,28 +202,25 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     }>;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path, userId }) => {
-        const nextPath = await applyAnnotationSaveProgress({
+      update: ({ path, userId }) => {
+        return applyAnnotationSaveProgress({
           path,
           userId,
           selectors: params.newSelectors,
           pageInteractions: this.deps.storage.pageInteractions,
-        });
-
-        return {
-          path: nextPath,
-          result: nextPath,
-        };
+        }).pipe(
+          Effect.map((nextPath) => ({ path: nextPath, result: nextPath })),
+        );
       },
     });
   };
 
-  trackAction = async (params: {
+  trackAction = (params: {
     action: "save-page" | "tag-page" | "open-search" | "save-image";
     url?: string;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = applyOnboardingActionEvent({
           path,
           event: {
@@ -248,11 +238,20 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackContentSaved = async (params: {
+  trackContentSaved = (params: {
     contentType: OnboardingContentType;
-  }): Promise<OnboardingPathDoc | null> => {
-    return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+  }): Promise<OnboardingPathDoc | null> =>
+    Effect.runPromise(
+      this.completeContentSave({ contentType: params.contentType }),
+    );
+
+  private completeContentSave(params: {
+    contentType: OnboardingContentType;
+    expectedUserId?: string;
+  }): Effect.Effect<OnboardingPathDoc | null, unknown> {
+    return this.updatePath({
+      expectedUserId: params.expectedUserId,
+      update: ({ path }) => {
         const nextPath = applyOnboardingContentSavedEvent({
           path,
           contentType: params.contentType,
@@ -264,11 +263,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
         return { path: nextPath, result: nextPath };
       },
     });
-  };
+  }
 
-  startExtensionTutorial = async (): Promise<OnboardingPathDoc | null> => {
+  startExtensionTutorial = (): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         if (
           path.status !== "in_progress" ||
           path.progress.onboarding_complete != null
@@ -284,12 +283,12 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackTwitterInteraction = async (params: {
+  trackTwitterInteraction = (params: {
     url: string;
     interaction: "save" | "like" | "bookmark" | "retweet";
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = applyOnboardingAnnotationEvent({
           path,
           event: {
@@ -308,11 +307,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackSummarizeStart = async (params: {
+  trackSummarizeStart = (params: {
     url: string;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const target = resolveOnboardingFlowTargetFromUrl(params.url);
         if (!target) {
           return null;
@@ -337,83 +336,89 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
 
   applyCurrentOfferAction = (params: {
     action: "dismiss" | "checkout-start" | "checkout-success";
-  }) => {
-    const update = this.pendingPathUpdate
-      .catch(() => undefined)
-      .then(() => this.applyOfferAction(params));
-    this.pendingPathUpdate = update;
-    return update;
-  };
+  }) => this.queuePathUpdate(this.applyOfferAction(params));
 
-  private async applyOfferAction(params: {
-    action: "dismiss" | "checkout-start" | "checkout-success";
-  }): Promise<{
-    path: OnboardingPathDoc | null;
-    entitlements:
-      ReturnType<typeof applyOnboardingOfferAction>["entitlements"] | null;
-  }> {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser?.uid) {
-      throw new Error("User ID is required");
-    }
-
-    const user = await this.deps.storage.user.getUser(authUser.uid);
-    if (!user?.onboardingPath || !user.entitlements) {
-      return {
-        path: user?.onboardingPath ?? null,
-        entitlements: user?.entitlements ?? null,
-      };
-    }
-
-    const result = applyOnboardingOfferAction({
-      path: user.onboardingPath,
-      entitlements: user.entitlements,
-      userId: authUser.uid,
-      now: new Date().toISOString(),
-      action: params.action,
+  private currentUserForUpdate(options?: { expectedUserId: string }) {
+    return Effect.gen({ self: this }, function* () {
+      const authUser = yield* call(() =>
+        this.deps.services.auth.getCurrentUser(),
+      );
+      if (!authUser?.uid)
+        return yield* Effect.fail(new Error("User ID is required"));
+      if (options && options.expectedUserId !== authUser.uid)
+        return yield* Effect.fail(
+          new Error("The account changed before saving onboarding."),
+        );
+      const user = yield* Effect.promise(() =>
+        this.deps.storage.user.getUser(authUser.uid),
+      );
+      return { user, userId: authUser.uid };
     });
-
-    await this.deps.storage.user.updateUser(authUser.uid, {
-      onboardingPath: result.path,
-    });
-    await this.deps.updateCachedCurrentUserOnboardingPath(result.path);
-    this.events.emitDetached({
-      type: "onboardingPathChanged",
-      onboardingPath: result.path,
-    });
-
-    return result;
   }
 
-  completeCurrentOnboarding =
-    async (): Promise<CompleteOnboardingOutput | null> => {
-      const authUser = await this.deps.services.auth.getCurrentUser();
-      if (!authUser?.uid) {
-        throw new Error("User ID is required");
-      }
-
-      const user = await this.deps.storage.user.getUser(authUser.uid);
-      if (!user?.onboardingPath) {
-        return null;
-      }
-
-      const result = await this.deps.services.cloudFunctions.callFunction(
-        "complete-onboarding",
-        {},
+  private publishPath(path: OnboardingPathDoc, userId: string) {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.promise(() =>
+        this.deps.updateCachedCurrentUserOnboardingPath(path, userId),
       );
-      await this.deps.updateCachedCurrentUserOnboardingPath(result.path);
-
       this.events.emitDetached({
         type: "onboardingPathChanged",
-        onboardingPath: result.path,
+        onboardingPath: path,
+        userId,
+      });
+    });
+  }
+
+  private applyOfferAction(params: {
+    action: "dismiss" | "checkout-start" | "checkout-success";
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      const { user, userId } = yield* this.currentUserForUpdate();
+      if (!user?.onboardingPath || !user.entitlements) {
+        return {
+          path: user?.onboardingPath ?? null,
+          entitlements: user?.entitlements ?? null,
+        };
+      }
+
+      const result = applyOnboardingOfferAction({
+        path: user.onboardingPath,
+        entitlements: user.entitlements,
+        userId,
+        now: new Date().toISOString(),
+        action: params.action,
       });
 
+      yield* Effect.promise(() =>
+        this.deps.storage.user.updateUser(userId, {
+          onboardingPath: result.path,
+        }),
+      );
+      yield* this.publishPath(result.path, userId);
       return result;
-    };
+    });
+  }
+
+  completeCurrentOnboarding = (): Promise<CompleteOnboardingOutput | null> =>
+    Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const { user, userId } = yield* this.currentUserForUpdate();
+        if (!user?.onboardingPath) return null;
+        const result = yield* call(() =>
+          this.deps.services.cloudFunctions.callFunction(
+            "complete-onboarding",
+            {},
+          ),
+        );
+        yield* this.publishPath(result.path, userId);
+        return result;
+      }),
+    );
 
   private setupUpdateManagement() {
-    const { webExtAPIs } = this.deps;
-    const backgroundEvent1 = webExtAPIs.runtime.onUpdateAvailable;
+    const { webExtAPIs, wakeEvents } = this.deps;
+    const backgroundEvent1 =
+      wakeEvents?.updateAvailable ?? webExtAPIs.runtime.onUpdateAvailable;
     const backgroundListener1: Parameters<
       NonNullable<typeof backgroundEvent1>["addListener"]
     >[0] = (details) => {
@@ -430,15 +435,13 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     const backgroundEvent2 = webExtAPIs.tabs.onActivated;
     const backgroundListener2: Parameters<
       NonNullable<typeof backgroundEvent2>["addListener"]
-    >[0] = async (activeInfo) => {
-      await this.checkAndInject(activeInfo.tabId);
-    };
+    >[0] = (activeInfo) => this.checkAndInject(activeInfo.tabId);
     backgroundEvent2.addListener(backgroundListener2);
     this.registerCleanup(() =>
       backgroundEvent2.removeListener(backgroundListener2),
     );
 
-    const backgroundEvent3 = webExtAPIs.tabs.onUpdated;
+    const backgroundEvent3 = wakeEvents?.tabLoaded ?? webExtAPIs.tabs.onUpdated;
     const backgroundListener3: Parameters<
       NonNullable<typeof backgroundEvent3>["addListener"]
     >[0] = async (tabId, changeInfo) => {
@@ -451,54 +454,55 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       backgroundEvent3.removeListener(backgroundListener3),
     );
 
-    webExtAPIs.tabs.query({ active: true }, async (tabs) => {
-      for (const tab of tabs) {
-        if (tab.id) {
-          await this.checkAndInject(tab.id);
-        }
-      }
-    });
+    webExtAPIs.tabs.query({ active: true }, (tabs) =>
+      Effect.runPromise(
+        Effect.forEach(
+          tabs,
+          ({ id }) =>
+            id ? Effect.promise(() => this.checkAndInject(id)) : Effect.void,
+          { discard: true },
+        ),
+      ),
+    );
   }
 
-  async simulateUpdate(params: {
+  simulateUpdate(params: {
     newVersion?: string;
     reason?: "update" | "updateAnnouncement";
-  }) {
+  }): Promise<void> {
     const { webExtAPIs, contentScriptRpcClient, services } = this.deps;
-    await replaceContentScripts({
-      newVersion: params.newVersion,
-      webExtAPIs,
-      contentScriptRpcClient,
-      permissions: services.permissions,
-      logger: services.logger,
-    });
-
-    if (params.reason === "updateAnnouncement") {
-      webExtAPIs.runtime.reload();
-    }
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        yield* replaceContentScripts({
+          newVersion: params.newVersion,
+          webExtAPIs,
+          contentScriptRpcClient,
+          permissions: services.permissions,
+          logger: services.logger,
+        });
+        if (params.reason === "updateAnnouncement") {
+          webExtAPIs.runtime.reload();
+        }
+      }),
+    );
   }
 
-  private async checkAndInject(tabId: number) {
+  private checkAndInject(tabId: number): Promise<void> {
     const existingRun = this.inFlightInjectChecks.get(tabId);
-    if (existingRun) {
-      await existingRun;
-      return;
-    }
+    if (existingRun) return existingRun;
 
     const { webExtAPIs, contentScriptRpcClient, services } = this.deps;
-    const run = injectMissingContentScript({
-      tabId,
-      webExtAPIs,
-      contentScriptRpcClient,
-      permissions: services.permissions,
-      logger: services.logger,
-    });
+    const run = Effect.runPromise(
+      injectMissingContentScript({
+        tabId,
+        webExtAPIs,
+        contentScriptRpcClient,
+        permissions: services.permissions,
+        logger: services.logger,
+      }),
+    ).finally(() => this.inFlightInjectChecks.delete(tabId));
     this.inFlightInjectChecks.set(tabId, run);
-    try {
-      await run;
-    } finally {
-      this.inFlightInjectChecks.delete(tabId);
-    }
+    return run;
   }
 
   async openOptionsPage(params: { requestAutoUpdate?: boolean }) {
@@ -512,54 +516,60 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     return this.rpcContext?.callingTabId ?? null;
   }
 
-  closeCurrentTab = async (): Promise<void> => {
+  closeCurrentTab(): Promise<void> {
     const tabId = this.rpcContext?.callingTabId;
-    if (tabId == null) {
-      return;
-    }
+    const { skipExtensionSetup, webExtAPIs } = this.deps;
+    // The web app cannot close its page. Its stand-in for the tabs API would
+    // only report the tab as closed, which stops the live updates of the page.
+    if (tabId == null || skipExtensionSetup) return Promise.resolve();
+    return Effect.runPromise(call(() => webExtAPIs.tabs.remove(tabId)));
+  }
 
-    await this.deps.webExtAPIs.tabs.remove(tabId);
-  };
+  requestAutoUpdatePermission(): Promise<void> {
+    return Effect.runPromise(
+      openAutoUpdatePermissionPopup({
+        webExtAPIs: this.deps.webExtAPIs,
+        tabId: this.rpcContext?.callingTabId,
+      }),
+    );
+  }
 
-  requestAutoUpdatePermission = async () => {
-    await openAutoUpdatePermissionPopup({
-      webExtAPIs: this.deps.webExtAPIs,
-      tabId: this.rpcContext?.callingTabId,
-    });
-  };
+  // Once permission is granted, we should try to inject into all tabs that are missing the script
+  onAutoUpdatePermissionGranted = () =>
+    this.simulateUpdate({ reason: "update" });
 
-  onAutoUpdatePermissionGranted = async () => {
-    // Once permission is granted, we should try to inject into all tabs that are missing the script
-    await this.simulateUpdate({ reason: "update" });
-  };
+  setupEasyExtReload(): Promise<void> {
+    return Effect.runPromise(this.setupEasyExtReloadEffect());
+  }
 
-  async setupEasyExtReload() {
-    if (this.hasReloadCommandListener || this.signal.aborted) return;
+  private setupEasyExtReloadEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
+      if (this.hasReloadCommandListener || signal.aborted) return;
 
-    const { webExtAPIs } = this.deps;
-    const onCommand = (command: string) => {
-      if (command === "reload") {
-        this.deps.onboardingStorage.setReloadTabFlag(() => {
-          webExtAPIs.runtime.reload();
-        });
-      }
-    };
-    webExtAPIs.commands.onCommand.addListener(onCommand);
-    this.hasReloadCommandListener = true;
-    this.registerCleanup(() => {
-      webExtAPIs.commands.onCommand.removeListener(onCommand);
-      this.hasReloadCommandListener = false;
-    });
+      const { webExtAPIs, onboardingStorage } = this.deps;
+      const onCommand = (command: string) => {
+        if (command === "reload") {
+          onboardingStorage.setReloadTabFlag(() => {
+            webExtAPIs.runtime.reload();
+          });
+        }
+      };
+      webExtAPIs.commands.onCommand.addListener(onCommand);
+      this.hasReloadCommandListener = true;
+      this.registerCleanup(() => {
+        webExtAPIs.commands.onCommand.removeListener(onCommand);
+        this.hasReloadCommandListener = false;
+      });
 
-    const shouldReloadTab =
-      await this.deps.onboardingStorage.takeReloadTabFlag();
-    if (!this.signal.aborted && shouldReloadTab) {
+      const shouldReloadTab = yield* onboardingStorage.takeReloadTabFlag();
+      if (signal.aborted || !shouldReloadTab) return;
       webExtAPIs.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs[0]?.id) {
           webExtAPIs.tabs.reload(tabs[0].id);
         }
       });
-    }
+    });
   }
 
   protected async onInitialize(): Promise<void> {
@@ -590,40 +600,12 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       backgroundEvent1.removeListener(backgroundListener1),
     );
 
-    const backgroundEvent2 = webExtAPIs.action.onClicked;
-    const backgroundListener2: Parameters<
-      NonNullable<typeof backgroundEvent2>["addListener"]
-    >[0] = (tab) =>
-      openFromExtensionAction({
-        tab,
+    this.registerCleanup(
+      listenForExtensionClicks({
+        ...this.deps,
         onboardingUrl,
         auth: this.deps.services.auth,
-        webExtAPIs,
-        contentScriptRpcClient: this.deps.contentScriptRpcClient,
-      });
-    backgroundEvent2.addListener(backgroundListener2);
-    this.registerCleanup(() =>
-      backgroundEvent2.removeListener(backgroundListener2),
-    );
-
-    createSelectionContextMenus(webExtAPIs.contextMenus);
-
-    const backgroundEvent3 = webExtAPIs.contextMenus.onClicked;
-    const backgroundListener3: Parameters<
-      NonNullable<typeof backgroundEvent3>["addListener"]
-    >[0] = (info, tab) => {
-      if (!tab?.id) {
-        return;
-      }
-      runContextMenuAction({
-        info,
-        contextMenu: this.deps.contentScriptRpcClient({ tabId: tab.id })
-          .contextMenu,
-      });
-    };
-    backgroundEvent3.addListener(backgroundListener3);
-    this.registerCleanup(() =>
-      backgroundEvent3.removeListener(backgroundListener3),
+      }),
     );
   }
 }

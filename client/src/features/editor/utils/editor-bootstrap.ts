@@ -1,3 +1,4 @@
+import { Cause, Effect } from "effect";
 import type { Editor, JSONContent } from "@tiptap/react";
 import type { EditorCommandRequest } from "@/features/dashboard/types";
 import {
@@ -8,66 +9,85 @@ import type { InitialEditorDocumentCommand } from "./initial-editor-document";
 import type { EditorContext } from "./live-editor";
 import { waitForAnimationFrame } from "./wait-for-animation-frame";
 
-async function waitForRenderedReferenceDom(
-  getEditorWrapper: () => HTMLDivElement | null,
-  createdEditor: Editor,
-  signal: AbortSignal,
-  expectedReferenceCount = countReferenceNodes(
-    createdEditor.getJSON() as JSONContent,
-  ),
-) {
-  if (expectedReferenceCount === 0) return;
-  for (let attempts = 0; attempts < 4 && !signal.aborted; attempts++) {
-    await waitForAnimationFrame(signal);
-    if (
-      countRenderedReferenceNodes(getEditorWrapper()) >= expectedReferenceCount
-    )
-      return;
-  }
+function waitForRenderedReferences({
+  getEditorWrapper,
+  editor,
+  signal,
+}: PendingCommandRun): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const expectedCount = countReferenceNodes(editor.getJSON() as JSONContent);
+    if (expectedCount === 0) return;
+    for (let attempts = 0; attempts < 4 && !signal.aborted; attempts++) {
+      yield* waitForAnimationFrame(signal);
+      if (countRenderedReferenceNodes(getEditorWrapper()) >= expectedCount) {
+        return;
+      }
+    }
+  });
 }
 
-/** Runs the commands that waited for the editor, then tells that it shows them. */
-export async function runPendingEditorCommands(
-  context: Pick<EditorContext, "deps" | "getInputs">,
-  {
-    editor,
-    signal,
-    initialCommand,
-    getEditorWrapper,
-    executeCommand,
-    onDisplayReady,
-  }: {
-    editor: Editor;
-    /** Aborts when a newer editor starts, or when the Logic closes. */
-    signal: AbortSignal;
-    /** The command whose document the editor already has. */
-    initialCommand: InitialEditorDocumentCommand | null;
-    getEditorWrapper: () => HTMLDivElement | null;
-    executeCommand: (command: EditorCommandRequest) => Promise<boolean>;
-    onDisplayReady: () => void;
-  },
-) {
-  const commands =
-    context.deps.globalLogic.getPendingEditorCommands?.(
-      context.getInputs().editorId,
-    ) ?? [];
-  if (commands.length === 0) {
-    await waitForRenderedReferenceDom(getEditorWrapper, editor, signal);
-    await waitForAnimationFrame(signal);
-    if (signal.aborted) return;
-    onDisplayReady();
-    return;
-  }
-  for (const command of commands) {
-    try {
+interface PendingCommandRun {
+  editor: Editor;
+  /** Aborts when a newer editor starts, or when the Logic closes. */
+  signal: AbortSignal;
+  /** The command whose document the editor already has. */
+  initialCommand: InitialEditorDocumentCommand | null;
+  getEditorWrapper: () => HTMLDivElement | null;
+  executeCommand: (
+    command: EditorCommandRequest,
+  ) => Effect.Effect<boolean, unknown>;
+}
+
+type PendingCommandContext = Pick<EditorContext, "deps" | "getInputs">;
+
+function reportCommandError(
+  context: PendingCommandContext,
+  error: unknown,
+): void {
+  context.deps.services.logger.error("Error executing pending editor command", {
+    error,
+  });
+}
+
+function waitForDisplay(run: PendingCommandRun): Effect.Effect<void> {
+  return Effect.andThen(
+    waitForRenderedReferences(run),
+    waitForAnimationFrame(run.signal),
+  );
+}
+
+function showCommand(
+  run: PendingCommandRun,
+  command: EditorCommandRequest,
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const isAccepted = yield* run.executeCommand(command);
+    if (isAccepted) yield* waitForDisplay(run);
+    return isAccepted;
+  });
+}
+
+/**
+ * Rule W: a command that started finishes and leaves the queue, also when the
+ * Logic closes during a wait. A failed command is logged and stays queued.
+ */
+function runPendingCommand(
+  context: PendingCommandContext,
+  run: PendingCommandRun,
+  command: EditorCommandRequest,
+): Effect.Effect<void> {
+  const { initialCommand, signal } = run;
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
       const isInitial =
         initialCommand != null &&
         (command === initialCommand.command ||
           (typeof command.id === "number" &&
             command.id === initialCommand.command.id));
+      let commandToExecute = command;
       if (isInitial && initialCommand) {
-        await waitForAnimationFrame(signal);
-        const contentCommand: EditorCommandRequest = {
+        yield* waitForAnimationFrame(signal);
+        const isShown = yield* showCommand(run, {
           ...command,
           requireEmpty: false,
           operations: [
@@ -77,46 +97,61 @@ export async function runPendingEditorCommands(
               contentEntities: initialCommand.contentEntities,
             },
           ],
+        });
+        if (!isShown) return;
+        commandToExecute = {
+          ...command,
+          requireEmpty: false,
+          operations: command.operations.filter(
+            (operation) =>
+              !initialCommand.bootstrappedOperations.includes(operation),
+          ),
         };
-        if (
-          contentCommand.operations.length > 0 &&
-          !(await executeCommand(contentCommand))
-        )
-          continue;
-        await waitForRenderedReferenceDom(getEditorWrapper, editor, signal);
-        await waitForAnimationFrame(signal);
       }
-      const commandToExecute: EditorCommandRequest =
-        isInitial && initialCommand
-          ? {
-              ...command,
-              requireEmpty: false,
-              operations: command.operations.filter(
-                (operation) =>
-                  !initialCommand.bootstrappedOperations.includes(operation),
-              ),
-            }
-          : command;
       if (commandToExecute.operations.length > 0) {
-        if (!(await executeCommand(commandToExecute))) continue;
-        await waitForRenderedReferenceDom(getEditorWrapper, editor, signal);
-        await waitForAnimationFrame(signal);
+        const isShown = yield* showCommand(run, commandToExecute);
+        if (!isShown) return;
       }
-      if (typeof command.id === "number") {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the command is acknowledged once it was attempted; an editor destroyed during the wait loses it (memex-4dcr)
-        context.deps.globalLogic.acknowledgePendingEditorCommands?.(
+      const { id } = command;
+      if (typeof id === "number") {
+        yield* Effect.tryPromise({
+          try: async () =>
+            context.deps.globalLogic.acknowledgePendingEditorCommands?.(
+              context.getInputs().editorId,
+              [id],
+            ),
+          catch: (error) => error,
+        });
+      }
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => reportCommandError(context, Cause.squash(cause))),
+      ),
+    ),
+  );
+}
+
+/** Runs the commands that waited for the editor, then tells that it shows them. */
+export function runPendingEditorCommandsEffect(
+  context: PendingCommandContext,
+  {
+    onDisplayReady,
+    ...run
+  }: PendingCommandRun & { onDisplayReady: () => void },
+): Effect.Effect<void> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const commands =
+        context.deps.globalLogic.getPendingEditorCommands?.(
           context.getInputs().editorId,
-          [command.id],
-        );
+        ) ?? [];
+      if (commands.length === 0) {
+        yield* waitForDisplay(run);
       }
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of a queued command is logged also when its editor closed
-      context.deps.services.logger.error(
-        "Error executing pending editor command",
-        { error },
-      );
-    }
-  }
-  if (signal.aborted) return;
-  onDisplayReady();
+      for (const command of commands) {
+        yield* runPendingCommand(context, run, command);
+      }
+      if (!run.signal.aborted) onDisplayReady();
+    }),
+  );
 }

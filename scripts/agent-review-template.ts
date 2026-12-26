@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { root } from "./agent-review-constants.ts";
+import { reviewRoot } from "./agent-review-constants.ts";
 import type { Range } from "./agent-review-types.ts";
 import {
   PATHS_FILE,
@@ -17,7 +17,7 @@ interface PathsFile {
 
 function readAt(commit: string, file: string): string | undefined {
   const shown = spawnSync("git", ["show", `${commit}:${file}`], {
-    cwd: root,
+    cwd: reviewRoot(),
     encoding: "utf8",
   });
   return shown.status === 0 ? shown.stdout : undefined;
@@ -35,7 +35,7 @@ function parseJson<Value>(text: string | undefined): Value | undefined {
 }
 
 export function syncedTemplateFiles({ base, head }: Range): Set<string> {
-  const versionPath = path.join(root, VERSION_FILE);
+  const versionPath = path.join(reviewRoot(), VERSION_FILE);
   if (!existsSync(versionPath)) {
     return new Set();
   }
@@ -53,7 +53,7 @@ export function syncedTemplateFiles({ base, head }: Range): Set<string> {
   if (baseVersion?.commit === headVersion.commit) {
     return new Set();
   }
-  const pathsPath = path.join(root, PATHS_FILE);
+  const pathsPath = path.join(reviewRoot(), PATHS_FILE);
   const pathsFile = parseJson<PathsFile>(
     readAt(head, PATHS_FILE) ??
       (existsSync(pathsPath) ? readFileSync(pathsPath, "utf8") : undefined),
@@ -63,7 +63,7 @@ export function syncedTemplateFiles({ base, head }: Range): Set<string> {
     return new Set();
   }
   const changed = spawnSync("git", ["diff", "--name-only", "-z", base, head], {
-    cwd: root,
+    cwd: reviewRoot(),
     encoding: "utf8",
   });
   if (changed.status !== 0) {

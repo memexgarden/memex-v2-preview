@@ -1,7 +1,9 @@
 # Publishing
 
 Follow [the change guide](../../core/development/change.md#publish-this-change).
-Run checks and review locally. Open a draft only when authorized.
+Run the review locally. The bundled shipping commands run the checks in
+[draft CI or locally](../../../docs/agents/ci.md#draft-ci-or-local-checks).
+Other projects run them locally. Open a draft only when authorized.
 Never bypass a repository guard or a required approval.
 
 For a hosted project, check its configured workflows and required checks.

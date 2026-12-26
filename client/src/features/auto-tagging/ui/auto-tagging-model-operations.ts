@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import { normalizeErrorMessage } from "./auto-tagging-manager-helpers";
 import type { AutoTaggingManagerState } from "./auto-tagging-manager-state";
 
@@ -61,7 +63,7 @@ export function requireAiProvider(
 }
 
 /** Loads the connections and the model lists that are not cached yet. */
-export async function loadProviderRuntimeModels(
+export function loadProviderRuntimeModels(
   deps: {
     globalLogic: {
       plugins: {
@@ -73,46 +75,66 @@ export async function loadProviderRuntimeModels(
     };
   },
   params: { signal: AbortSignal; applyPatch: ApplyModelPatch },
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { signal, applyPatch } = params;
   const settings = deps.globalLogic.plugins.settings;
-  try {
-    await settings.refreshDeferredSettings();
+  return Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: () => settings.refreshDeferredSettings(),
+      catch: (error) => error,
+    });
     if (signal.aborted) return;
     // The settings plugin reports a failed list to the error system.
-    await settings.loadMissingProviderRuntimeModels();
-  } catch (error) {
-    if (signal.aborted) return;
-    applyPatch({
-      modelPreferenceError: `Could not load the available models: ${normalizeErrorMessage(error)}`,
+    yield* Effect.tryPromise({
+      try: () => settings.loadMissingProviderRuntimeModels(),
+      catch: (error) => error,
     });
-  }
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        applyPatch({
+          modelPreferenceError: `Could not load the available models: ${normalizeErrorMessage(error)}`,
+        });
+      }),
+    ),
+  );
 }
 
-export async function loadAutoTaggingModelPreference(
+export function loadAutoTaggingModelPreference(
   deps: TaskPreferenceDeps<"getTaskPreference">,
   params: { signal: AbortSignal; applyPatch: ApplyModelPatch },
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { signal, applyPatch } = params;
-  try {
-    const preference =
-      await deps.bgModules.aiExecutions.getTaskPreference("auto_tagging");
+  return Effect.gen(function* () {
+    const preference = yield* Effect.tryPromise({
+      try: (readSignal) =>
+        withRpcSignal(
+          deps.bgModules.aiExecutions,
+          readSignal,
+        ).getTaskPreference("auto_tagging"),
+      catch: (error) => error,
+    });
     if (signal.aborted) return;
     applyPatch({ autoTaggingModelPreference: preference ?? null });
-  } catch (error) {
-    if (signal.aborted) return;
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Auto-tagging model preference load failed",
-        errorClass: "red",
-      },
-    });
-    applyPatch({
-      modelPreferenceError: `Could not load the auto-tagging model: ${normalizeErrorMessage(error)}`,
-    });
-  }
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "Auto-tagging model preference load failed",
+            errorClass: "red",
+          },
+        });
+        applyPatch({
+          modelPreferenceError: `Could not load the auto-tagging model: ${normalizeErrorMessage(error)}`,
+        });
+      }),
+    ),
+  );
 }
 
 /**
@@ -121,7 +143,7 @@ export async function loadAutoTaggingModelPreference(
  * Rule W: the save and the report of its failure run to the end after
  * cleanup. The signal only stops the state changes.
  */
-export async function saveAutoTaggingModel(
+export function saveAutoTaggingModel(
   deps: TaskPreferenceDeps<"updateTaskPreference">,
   params: {
     modelId: string;
@@ -129,40 +151,52 @@ export async function saveAutoTaggingModel(
     signal: AbortSignal;
     applyPatch: ApplyModelPatch;
   },
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { modelId, previous, signal, applyPatch } = params;
-  const betaEnabled = previous?.betaEnabled ?? true;
-  applyPatch({
-    autoTaggingModelPreference: {
-      taskKind: "auto_tagging",
-      connectionId: null,
-      modelId,
-      betaEnabled,
-      updatedAt: previous?.updatedAt ?? new Date().toISOString(),
-    },
-  });
-  try {
-    const preference = await deps.bgModules.aiExecutions.updateTaskPreference(
-      "auto_tagging",
-      { connectionId: null, modelId, betaEnabled },
-    );
-    if (signal.aborted) return;
-    applyPatch({ autoTaggingModelPreference: preference });
-  } catch (error) {
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Auto-tagging model preference update failed",
-        errorClass: "red",
-      },
-    });
-    if (!signal.aborted) {
-      applyPatch({ autoTaggingModelPreference: previous });
-    }
-    throw new Error(
-      `Could not change the auto-tagging model: ${normalizeErrorMessage(error)}`,
-      { cause: error },
-    );
-  }
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const betaEnabled = previous?.betaEnabled ?? true;
+      applyPatch({
+        autoTaggingModelPreference: {
+          taskKind: "auto_tagging",
+          connectionId: null,
+          modelId,
+          betaEnabled,
+          updatedAt: previous?.updatedAt ?? new Date().toISOString(),
+        },
+      });
+      const preference = yield* Effect.tryPromise({
+        try: () =>
+          deps.bgModules.aiExecutions.updateTaskPreference("auto_tagging", {
+            connectionId: null,
+            modelId,
+            betaEnabled,
+          }),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      applyPatch({ autoTaggingModelPreference: preference });
+    }).pipe(
+      Effect.catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W requires reporting a submitted preference failure after cleanup.
+        deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "Auto-tagging model preference update failed",
+            errorClass: "red",
+          },
+        });
+        if (!signal.aborted) {
+          applyPatch({ autoTaggingModelPreference: previous });
+        }
+        return Effect.fail(
+          new Error(
+            `Could not change the auto-tagging model: ${normalizeErrorMessage(error)}`,
+            { cause: error },
+          ),
+        );
+      }),
+    ),
+  );
 }

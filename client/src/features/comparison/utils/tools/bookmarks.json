@@ -1,0 +1,318 @@
+[
+  {
+    "id": "notion",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.7/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Notion",
+        "description": "Notion is great for structured knowledge management, but it often lacks the \"flow-state\" capture that creators need when reading online.",
+        "targetGroup": "Teams and individuals who want a single, highly customizable workspace for all their notes, tasks, and bookmarks.",
+        "features": ["Flexibility", "Databases", "All-in-one"],
+        "advantages": [
+          "Infinite flexibility with databases and templates.",
+          "Powerful \"Web Clipper\" (though often basic).",
+          "Integrated AI writing and summarizing tools."
+        ],
+        "disadvantages": [
+          "Can become cluttered and slow with too much data.",
+          "Highlighting process is clunky compared to browser-native tools."
+        ],
+        "pricing": "Free / $10/mo+"
+      }
+    }
+  },
+  {
+    "id": "obsidian",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.9/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Obsidian",
+        "description": "Obsidian is where your deep thinking happens. It complements capture tools like Memex by providing a local home for your long-term synthesis.",
+        "targetGroup": "Privacy-focused power users who want a networked knowledge base using Markdown files.",
+        "features": ["Graph view", "Plugin ecosystem", "Markdown-based"],
+        "advantages": [
+          "Complete data ownership (plain text files).",
+          "Massive plugin ecosystem (including Readwise/Memex sync).",
+          "Graph view for visualising connections between ideas."
+        ],
+        "disadvantages": [
+          "Requires significant setup and technical \"tinkering\".",
+          "Mobile experience is less seamless than cloud-native apps."
+        ],
+        "pricing": "Free (Personal)"
+      }
+    }
+  },
+  {
+    "id": "matter",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "App Store",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Matter",
+        "description": "Matter is for people who love the experience of reading. It's less about the utility of highlights and more about the joy of consumption.",
+        "targetGroup": "Social readers who want a premium, high-fidelity reading environment and discovered content.",
+        "features": ["Reading UI", "Audio mode", "Newsletter sync"],
+        "advantages": [
+          "Arguably the best \"clean reading\" UI on the market.",
+          "Innovative features like \"Read-it-to-me\" (high-quality audio).",
+          "Strong social discovery features."
+        ],
+        "disadvantages": [
+          "Limited to the iOS and Web \"Reader\" view.",
+          "Subscription cost is higher than simple bookmarkers."
+        ],
+        "pricing": "Free / Premium"
+      }
+    }
+  },
+  {
+    "id": "goodlinks",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "App Store",
+        "rating": "4.9/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "GoodLinks",
+        "description": "GoodLinks is for the Apple purist. It's a beautifully crafted app that respects your privacy and doesn't charge you monthly.",
+        "targetGroup": "Apple users who value privacy, simplicity, and a one-time purchase model.",
+        "features": ["Apple native", "One-time pay", "Simple"],
+        "advantages": [
+          "One-time fee (no subscription!).",
+          "iCloud sync and local-first data.",
+          "Native iOS/macOS design patterns."
+        ],
+        "disadvantages": [
+          "Apple ecosystem only (no Android/Windows).",
+          "No AI or advanced knowledge retrieval features."
+        ],
+        "pricing": "One-time fee"
+      }
+    }
+  },
+  {
+    "id": "start-me",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Chrome Web Store",
+        "rating": "4.6/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Start.me",
+        "description": "Start.me gives you a personalized start page for your browser. It works like a digital board for you or your team to manage bookmarks, notes, and tasks.",
+        "targetGroup": "Users who want a highly customizable start page to organize bookmarks, RSS feeds, and widgets in one place.",
+        "features": ["Custom dashboards", "RSS integration", "Team support"],
+        "advantages": [
+          "Organize bookmarks, notes, and feeds on one page.",
+          "Great for teams and sharing dashboards.",
+          "Works on almost any device via browser."
+        ],
+        "disadvantages": [
+          "Some special features need a premium plan.",
+          "Focuses more on dashboarding than deep reading."
+        ],
+        "pricing": "Free / $20/yr"
+      }
+    }
+  },
+  {
+    "id": "bookmark-ninja",
+    "userFriendliness": 4,
+    "ratings": [],
+    "locales": {
+      "en": {
+        "title": "Bookmark Ninja",
+        "description": "Bookmark Ninja is a cloud-based bookmark manager designed for speed and simplicity. It helps you organize your links into custom dashboards accessible from any device.",
+        "targetGroup": "Users looking for a fast, clean, and dashboard-oriented bookmark manager that works across all devices.",
+        "features": ["Speed", "Clean UI", "Cross-device"],
+        "advantages": [
+          "Organize bookmarks with tags and search easily.",
+          "Fast and light interface.",
+          "Dashboard allows grouping by dragging."
+        ],
+        "disadvantages": [
+          "No permanent free plan (only 30-day trial).",
+          "Not many integrations with other productivity apps."
+        ],
+        "pricing": "$1.99/mo (billed yearly)"
+      }
+    }
+  },
+  {
+    "id": "diigo",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.2/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Diigo",
+        "description": "Diigo is a research-oriented bookmarking tool that allows you to treat the entire web like a notepad, adding highlights and sticky notes directly to live pages.",
+        "targetGroup": "Researchers and students who need powerful web annotation, highlighting, and collaborative research tools.",
+        "features": ["Web annotation", "Sticky notes", "Outliner"],
+        "advantages": [
+          "Advanced web highlighting and sticky notes.",
+          "Great for organizing research with its Outliner tool.",
+          "Strong collaboration features for groups."
+        ],
+        "disadvantages": [
+          "The user interface feels quite dated compared to modern alternatives.",
+          "Can be complex for users who just want simple bookmarking."
+        ],
+        "pricing": "Free / $40/yr+"
+      }
+    }
+  },
+  {
+    "id": "toby",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Chrome Web Store",
+        "rating": "4.4/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Toby",
+        "description": "Toby is a tab manager that lives in your \"New Tab\" page. It helps you organize your digital workspace by grouping tabs into collections for easy access.",
+        "targetGroup": "Users who struggle with tab overload and want to organize their browser tabs into functional workspaces.",
+        "features": ["Tab management", "Workspaces", "Visual"],
+        "advantages": [
+          "Organize browser tabs into collections with one click.",
+          "Saves browser memory by closing inactive tabs.",
+          "Great for switching between different projects or workflows."
+        ],
+        "disadvantages": [
+          "Primarily a browser extension; limited standalone experience.",
+          "Not ideal for long-term archival or deep annotation."
+        ],
+        "pricing": "Free / Paid for teams"
+      }
+    }
+  },
+  {
+    "id": "bookmark-os",
+    "userFriendliness": 4,
+    "ratings": [],
+    "locales": {
+      "en": {
+        "title": "Bookmark OS",
+        "description": "Bookmark OS provides a powerful, visual way to manage your digital life by treating your bookmarks like files in a desktop environment.",
+        "targetGroup": "Users who want an \"operating system\" for their bookmarks, combining links, notes, and tasks in a file-manager-like UI.",
+        "features": ["File manager UI", "Tasks & Notes", "Visual"],
+        "advantages": [
+          "Unique desktop-like interface for managing links.",
+          "Combines bookmarking with task management and note-taking.",
+          "Supports automatic screenshots and metadata fetching."
+        ],
+        "disadvantages": [
+          "The \"OS\" interface might feel unnatural to some users.",
+          "Limited mobile optimization compared to simpler bookmarkers."
+        ],
+        "pricing": "Free / $12/yr Pro"
+      }
+    }
+  },
+  {
+    "id": "karakeep",
+    "userFriendliness": 4,
+    "ratings": [],
+    "locales": {
+      "en": {
+        "title": "Karakeep",
+        "description": "Karakeep is a modern, privacy-first bookmark manager that leverages AI to help you keep your digital library organized without sacrificing data control.",
+        "targetGroup": "Privacy-conscious users looking for a simple, open-source bookmark manager with AI capabilities.",
+        "features": ["Open-source", "Privacy", "AI tagging"],
+        "advantages": [
+          "Open-source code ensures transparency and privacy.",
+          "Uses AI to help with tagging and organizing links.",
+          "Simple, clean, and distraction-free interface."
+        ],
+        "disadvantages": [
+          "Less mature ecosystem compared to Raindrop or Pocket.",
+          "Fewer third-party integrations available."
+        ],
+        "pricing": "Free / Paid"
+      }
+    }
+  },
+  {
+    "id": "pinboard",
+    "userFriendliness": 5,
+    "ratings": [],
+    "locales": {
+      "en": {
+        "title": "Pinboard",
+        "description": "Pinboard is the bookmark manager for people who value speed and reliability above all else. It is a simple, text-based service that focuses on being a permanent archive.",
+        "targetGroup": "Minimalists and long-term archivers who want a fast, reliable, and \"permanent\" place for their links.",
+        "features": ["Speed", "Stability", "Privacy"],
+        "advantages": [
+          "Incredibly fast and reliable, even with thousands of links.",
+          "No ads, no tracking, and a strong focus on privacy.",
+          "Supports full-text search and permanent archiving of saved pages."
+        ],
+        "disadvantages": [
+          "The interface is text-only and hasn't changed in over a decade.",
+          "Requires an upfront payment with no free tier."
+        ],
+        "pricing": "$22/yr"
+      }
+    }
+  },
+  {
+    "id": "linkwarden",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "GitHub",
+        "rating": "7k+ stars"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Linkwarden",
+        "description": "Linkwarden is a collaborative bookmark manager that allows you to organize links and archive pages for future reference, ensuring you never lose content to link rot.",
+        "targetGroup": "Teams and power users who need an open-source, self-hostable solution for bookmarking and web archiving.",
+        "features": ["Self-hostable", "Web archiving", "Collaboration"],
+        "advantages": [
+          "Open-source and can be completely self-hosted for maximum privacy.",
+          "Automatically takes screenshots and saves copies of bookmarked pages.",
+          "Built with collaboration in mind, featuring shared collections and roles."
+        ],
+        "disadvantages": [
+          "Self-hosting requires some technical knowledge.",
+          "The cloud version is more expensive than basic bookmarkers."
+        ],
+        "pricing": "Free (Self-hosted) / $10/mo (Cloud)"
+      }
+    }
+  }
+]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The step "Look for markers of a passed pull request" of the plan job of
-# .github/workflows/ci.yml. Its comment there gives the reason.
+# The step "Look for markers of a passed pull request" of the action
+# .github/actions/find-markers. Its comment there gives the reason.
 set -eo pipefail
 
 lookup() {
@@ -17,3 +17,4 @@ lookup app-found "$APP_KEY"
 lookup scripts-found "$SCRIPTS_KEY"
 lookup browser-found "$BROWSER_KEY"
 lookup live-start-found "$LIVE_START_KEY"
+lookup distributions-found "$DISTRIBUTIONS_KEY"

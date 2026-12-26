@@ -1,5 +1,8 @@
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -12,6 +15,7 @@ import type {
 } from "@/features/core/live/background-worker/common";
 import type {
   AiRuntimeApprovalDecisionInput,
+  AiRuntimeSubscriptionCeremony,
   CreateAiRuntimeApiKeyConnectionInput,
   StartAiRuntimeSubscriptionInput,
   UpdateAiRuntimeTaskPreferenceInput,
@@ -37,22 +41,22 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
   }
 
   remoteInterface = {
-    resolveTaskSelection: this.resolveTaskSelection.bind(this),
-    listConnections: this.listConnections.bind(this),
-    listConnectionModels: this.listConnectionModels.bind(this),
+    resolveTaskSelection: this.resolveTaskSelection,
+    listConnections: this.listConnections,
+    listConnectionModels: this.listConnectionModels,
     refreshConnectionModels: this.refreshConnectionModels.bind(this),
     createApiKeyConnection: this.createApiKeyConnection.bind(this),
     startSubscription: this.startSubscription.bind(this),
-    getSubscription: this.getSubscription.bind(this),
-    streamSubscription: this.streamSubscription.bind(this),
+    getSubscription: this.getSubscription,
+    streamSubscription: this.streamSubscription,
     cancelSubscription: this.cancelSubscription.bind(this),
     submitSubscriptionCode: this.submitSubscriptionCode.bind(this),
     validateConnection: this.validateConnection.bind(this),
     deleteConnection: this.deleteConnection.bind(this),
-    getTaskPreference: this.getTaskPreference.bind(this),
+    getTaskPreference: this.getTaskPreference,
     updateTaskPreference: this.updateTaskPreference.bind(this),
     startExecution: this.startExecution.bind(this),
-    getExecution: this.getExecution.bind(this),
+    getExecution: this.getExecution,
     streamExecution: this.streamExecution,
     decideApproval: this.decideApproval.bind(this),
     steerExecution: this.steerExecution.bind(this),
@@ -85,28 +89,48 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     }
   }
 
-  async listConnections() {
-    return this.runtimeService.listConnections({
-      signal: this.rpcSignal,
-    });
+  listConnections() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.runtimeService.listConnectionsEffect({ signal }), signal),
+    );
   }
 
-  async listConnectionModels(connectionId: string) {
-    return this.runtimeService.listConnectionModels(connectionId, {
-      signal: this.rpcSignal,
-    });
+  listConnectionModels(connectionId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.listConnectionModelsEffect(connectionId, {
+          signal,
+        }),
+        signal,
+      ),
+    );
   }
 
   async refreshConnectionModels(connectionId: string) {
-    return this.runtimeService.refreshConnectionModels(connectionId, {
-      signal: this.rpcSignal,
-    });
+    return this.runtimeService.refreshConnectionModels(connectionId);
   }
 
-  async createApiKeyConnection(input: CreateAiRuntimeApiKeyConnectionInput) {
-    const connection = await this.runtimeService.createApiKeyConnection(input);
-    this.events.emitDetached({ type: "connectionChanged", connection });
-    return connection;
+  /** An accepted key is stored also when its caller goes away. */
+  createApiKeyConnection(
+    input: CreateAiRuntimeApiKeyConnectionInput,
+    { expectedUserId }: { expectedUserId?: string } = {},
+  ) {
+    const { auth } = this.deps.services;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const accessToken =
+          expectedUserId === undefined
+            ? undefined
+            : yield* readAccountAccessToken(auth, expectedUserId);
+        const connection = yield* Effect.tryPromise({
+          try: () =>
+            this.runtimeService.createApiKeyConnection(input, { accessToken }),
+          catch: (error) => error,
+        });
+        this.events.emitDetached({ type: "connectionChanged", connection });
+        return connection;
+      }),
+    );
   }
 
   async startSubscription(input: StartAiRuntimeSubscriptionInput) {
@@ -115,17 +139,33 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     return ceremony;
   }
 
-  async getSubscription(ceremonyId: string) {
-    return this.runtimeService.getSubscription(ceremonyId, {
-      signal: this.rpcSignal,
-    });
+  getSubscription(ceremonyId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.getSubscriptionEffect(ceremonyId, { signal }),
+        signal,
+      ),
+    );
   }
 
-  async *streamSubscription(ceremonyId: string) {
-    const stream = await this.runtimeService.streamSubscription(ceremonyId, {
-      signal: this.rpcSignal,
-    });
+  streamSubscription(
+    ceremonyId: string,
+  ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony> {
+    return this.withRpcReadStream((signal) =>
+      this.readSubscription(ceremonyId, signal),
+    );
+  }
+
+  private async *readSubscription(
+    ceremonyId: string,
+    signal: AbortSignal,
+  ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony> {
+    const stream = await runRpcRead(
+      this.runtimeService.streamSubscriptionEffect(ceremonyId, { signal }),
+      signal,
+    );
     for await (const ceremony of stream) {
+      signal.throwIfAborted();
       this.events.emitDetached({ type: "subscriptionChanged", ceremony });
       if (ceremony.connection) {
         this.events.emitDetached({
@@ -164,11 +204,23 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
   ) {
-    return this.runtimeService.resolveTaskSelection(taskKind, selection);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.resolveTaskSelectionEffect(taskKind, selection, {
+          signal,
+        }),
+        signal,
+      ),
+    );
   }
 
   async getTaskPreference(taskKind: AiRuntimeTaskKind) {
-    return this.runtimeService.getTaskPreference(taskKind);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.getTaskPreferenceEffect(taskKind, { signal }),
+        signal,
+      ),
+    );
   }
 
   async updateTaskPreference(
@@ -184,35 +236,36 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     return execution;
   }
 
-  async getExecution(executionId: string) {
-    return this.runtimeService.getExecution(executionId, {
-      signal: this.rpcSignal,
-    });
+  getExecution(executionId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.getExecutionEffect(executionId, { signal }),
+        signal,
+      ),
+    );
   }
 
-  async *streamExecution(
+  streamExecution(
     executionId: string,
     options: { after?: number } = {},
   ): AsyncIterableIterator<AiExecutionEvent> {
-    const rpcContextSignal = this.rpcContext?.signal;
-    const lifetime = rpcContextSignal ? new AbortController() : undefined;
-    const signal =
-      rpcContextSignal && lifetime
-        ? combineSignals(this.signal, rpcContextSignal, lifetime.signal)
-        : this.signal;
+    return this.withRpcReadStream((signal) =>
+      this.readExecution(executionId, { ...options, signal }),
+    );
+  }
 
-    try {
-      const stream = await this.runtimeService.streamExecution(executionId, {
-        ...options,
-        signal,
-      });
-      for await (const event of stream) {
-        signal.throwIfAborted();
-        this.broadcastExecutionEvent(event);
-        yield event;
-      }
-    } finally {
-      lifetime?.abort();
+  private async *readExecution(
+    executionId: string,
+    options: { after?: number; signal: AbortSignal },
+  ): AsyncIterableIterator<AiExecutionEvent> {
+    const stream = await this.runtimeService.streamExecution(
+      executionId,
+      options,
+    );
+    for await (const event of stream) {
+      options.signal.throwIfAborted();
+      this.broadcastExecutionEvent(event);
+      yield event;
     }
   }
 

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { createTagReferenceId } from "@app/common/features/annotations/types";
 import type { ResourcePickerRow } from "@/features/core/ui/components/resource-picker/types";
@@ -29,6 +31,7 @@ import {
   confirmNewEntry,
   confirmRename,
   removeMemberFromFolder,
+  showMemberRemovalError,
   requestDeleteItem,
   requestRemoveMember,
   setEditingTag,
@@ -193,12 +196,11 @@ export function dropOnRow(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
   >,
   row: ResourcePickerRow,
   event: React.DragEvent,
@@ -242,13 +244,12 @@ export function selectTagRow(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   event: React.SyntheticEvent,
@@ -269,12 +270,11 @@ export function selectViewRow(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
   >,
   event: React.SyntheticEvent,
   rowId: string,
@@ -295,13 +295,12 @@ export function deleteOrRemoveNode(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   event: React.MouseEvent,
@@ -330,13 +329,12 @@ export function cancelEntryEdit(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   event: React.MouseEvent,
@@ -356,13 +354,12 @@ export function confirmEntryEdit(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   event: React.MouseEvent,
@@ -431,13 +428,12 @@ export function runResourcePickerRowMenuAction(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   row: ResourcePickerRow,
@@ -447,17 +443,14 @@ export function runResourcePickerRowMenuAction(
   if (action.id === "remove-from-favourites") {
     const node = findVisibleNode(ctx, row.rowId);
     if (node != null && (node.type === "tag" || node.type === "view")) {
-      void removeMemberFromFolder(ctx, {
-        memberId: node.id,
-        folderId: node.parent_id,
-      }).catch(() => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure report of a user write must reach the user after the picker closes.
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Could not remove the item from favourites.",
-        });
-      });
+      void runBoundaryEffect(
+        removeMemberFromFolder(ctx, {
+          memberId: node.id,
+          folderId: node.parent_id,
+        }).pipe(
+          Effect.catch(() => Effect.sync(() => showMemberRemovalError(ctx))),
+        ),
+      );
       focusSearch(ctx);
     }
     return;
@@ -500,13 +493,12 @@ export function runRowMenuItem(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   event: React.MouseEvent,
@@ -525,13 +517,12 @@ export function selectResourcePickerRow(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   row: ResourcePickerRow,
@@ -622,12 +613,11 @@ export function chooseFavoriteAddMenuItem(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
   >,
   id: "tag" | "folder" | "view",
 ): void {

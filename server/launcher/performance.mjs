@@ -5,7 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPostgresPerformanceArgs } from "./postgres-performance.mjs";
 import { readConfiguredSettings } from "./performance-values.mjs";
-import { IDLE_SLEEP_SERVICES } from "./socket-sleep.mjs";
+import {
+  IDLE_SLEEP_SERVICES,
+  resolveIdleSleepMinutes,
+} from "./socket-sleep.mjs";
 export {
   NATIVE_SOCKET_SLEEP_SERVICES,
   PROXIED_SOCKET_SLEEP_SERVICES,
@@ -191,6 +194,7 @@ export const buildPostgresPerformanceArgs = Effect.fnUntraced(function* (
     env: pgEnv,
     values: pgValues,
     isRailway: config?.mode === "railway",
+    mode: config?.mode,
   });
 });
 
@@ -489,12 +493,11 @@ export const applyPerformanceSettings = Effect.fnUntraced(function* (
     for (const serviceName of IDLE_SLEEP_SERVICES) {
       const service = registry.get(serviceName);
       if (!service) continue;
-      const values = readConfiguredSettings(
-        getServicePerfEnv(service),
-        profiles,
-      );
-      const idleMinutes = values["sleep.idleMinutes"];
-      if (idleMinutes === undefined) continue;
+      const serviceEnv = getServicePerfEnv(service);
+      const values = readConfiguredSettings(serviceEnv, profiles);
+      const idleMinutes =
+        values["sleep.idleMinutes"] ??
+        resolveIdleSleepMinutes({ ...config, env: serviceEnv });
       if (idleMinutes > 0) {
         service.env.MEMEX_IDLE_SLEEP_MINUTES = String(idleMinutes);
       } else {

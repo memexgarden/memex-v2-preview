@@ -21,6 +21,7 @@ import { OpenRouterEmbeddingService } from "../../open-router/services/open-rout
 import { OpenRouterService } from "../../open-router/services/open-router-service";
 import type {
   OpenRouterBillingContext,
+  OpenRouterCallOptions,
   OpenRouterChatOptions,
   OpenRouterChatServiceInterface,
   OpenRouterDecisionOptions,
@@ -76,24 +77,28 @@ export function createLazyOpenRouter(
     streamChat: (options) => getOpenRouter().streamChat(options),
     openChatStream: (options) => getOpenRouter().openChatStream(options),
     proxyChatCompletions: (options) =>
-      getOpenRouter().proxyChatCompletions(options),
+      Effect.try({ try: getOpenRouter, catch: (error) => error }).pipe(
+        Effect.flatMap((openRouter) =>
+          openRouter.proxyChatCompletions(options),
+        ),
+      ),
     listModels: (options) => getOpenRouter().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouter().listModelCatalogEntries(options),
-    generateEmbedding: (text, billingContext) =>
-      getOpenRouter().generateEmbedding(text, billingContext),
-    generateEmbeddings: (texts, billingContext) =>
-      getOpenRouter().generateEmbeddings(texts, billingContext),
+    generateEmbedding: (text, billingContext, options) =>
+      getOpenRouter().generateEmbedding(text, billingContext, options),
+    generateEmbeddings: (texts, billingContext, options) =>
+      getOpenRouter().generateEmbeddings(texts, billingContext, options),
     generateImageEmbedding: (imageUrl, billingContext) =>
       getOpenRouter().generateImageEmbedding(imageUrl, billingContext),
     evaluateChatSearchNeed: (input, billingContext) =>
       getOpenRouter().evaluateChatSearchNeed(input, billingContext),
     planChatSearchQueries: (query, billingContext) =>
       getOpenRouter().planChatSearchQueries(query, billingContext),
-    rewriteSearchQuery: (query, billingContext) =>
-      getOpenRouter().rewriteSearchQuery(query, billingContext),
-    translateQuery: (query, billingContext) =>
-      getOpenRouter().translateQuery(query, billingContext),
+    rewriteSearchQuery: (query, billingContext, options) =>
+      getOpenRouter().rewriteSearchQuery(query, billingContext, options),
+    translateQuery: (query, billingContext, options) =>
+      getOpenRouter().translateQuery(query, billingContext, options),
   };
 }
 
@@ -109,7 +114,9 @@ export function createLazyOpenRouterChat(
     streamChat: (options) => getOpenRouterChat().streamChat(options),
     openChatStream: (options) => getOpenRouterChat().openChatStream(options),
     proxyChatCompletions: (options) =>
-      getOpenRouterChat().proxyChatCompletions(options),
+      Effect.try({ try: getOpenRouterChat, catch: (error) => error }).pipe(
+        Effect.flatMap((chat) => chat.proxyChatCompletions(options)),
+      ),
     listModels: (options) => getOpenRouterChat().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouterChat().listModelCatalogEntries(options),
@@ -251,22 +258,41 @@ export function createOpenRouter(params: {
     planChatSearchQueries: (
       ...args: Parameters<typeof chat.planChatSearchQueries>
     ) => runBoundaryEffect(chat.planChatSearchQueries(...args)),
-    rewriteSearchQuery: (...args: Parameters<typeof chat.rewriteSearchQuery>) =>
-      runBoundaryEffect(chat.rewriteSearchQuery(...args)),
-    translateQuery: (...args: Parameters<typeof chat.translateQuery>) =>
-      runBoundaryEffect(chat.translateQuery(...args)),
+    rewriteSearchQuery: (
+      query: string,
+      billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(chat.rewriteSearchQuery(query, billingContext), {
+        signal: options?.signal,
+      }),
+    translateQuery: (
+      query: string,
+      billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(chat.translateQuery(query, billingContext), {
+        signal: options?.signal,
+      }),
     supportsEmbeddings: () =>
       runBoundaryEffect(embeddings.supportsEmbeddings()),
     supportsEmbeddingsEffect: () => embeddings.supportsEmbeddings(),
     generateEmbedding: (
       text: string,
       billingContext: OpenRouterBillingContext,
-    ) => runBoundaryEffect(embeddings.generateEmbedding(text, billingContext)),
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(embeddings.generateEmbedding(text, billingContext), {
+        signal: options?.signal,
+      }),
     generateEmbeddings: (
       texts: string[],
       billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
     ) =>
-      runBoundaryEffect(embeddings.generateEmbeddings(texts, billingContext)),
+      runBoundaryEffect(embeddings.generateEmbeddings(texts, billingContext), {
+        signal: options?.signal,
+      }),
     generateImageEmbedding: (
       imageUrl: string,
       billingContext: OpenRouterBillingContext,

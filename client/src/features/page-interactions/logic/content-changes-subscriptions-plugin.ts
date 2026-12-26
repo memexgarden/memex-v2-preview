@@ -121,9 +121,9 @@ export class ContentChangesSubscriptionsPlugin extends LogicPlugin<
     )
       return;
     this.pendingContentChangesSubscriptions.delete(subscriptionId);
-    const cancelled = read.aborted;
+    if (read.aborted) return;
     request.cancel();
-    if (cancelled || outcome.kind === "interrupted") return;
+    if (outcome.kind === "interrupted") return;
     if (outcome.kind === "error") throw outcome.error;
     if (outcome.kind === "defect") throw new Error(outcome.message);
     if (!userId) throw new Error("User ID is required");
@@ -131,20 +131,21 @@ export class ContentChangesSubscriptionsPlugin extends LogicPlugin<
     this.contentChangesSubscriptions.set(subscriptionId, tabId);
     this.deps.services.contentChangesRealtime.start({
       userId,
-      onJoin: (work, onFailure) => {
-        const join = new LatestRequest(signal);
-        const joinSignal = join.start();
+      runSubscriptionTask: (work, onFailure) => {
+        const task = new LatestRequest(signal);
+        const taskSignal = task.start();
         void runTask({
-          name: "joinContentChanges",
-          signal: joinSignal,
+          name: "contentChangesSubscription",
+          signal: taskSignal,
           deps: this.deps,
           task: () => work,
         }).then((result) => {
-          if (joinSignal.aborted) return;
+          if (taskSignal.aborted) return;
+          task.cancel();
           if (result.kind === "error") onFailure(result.error);
           if (result.kind === "defect") onFailure(new Error(result.message));
         });
-        return () => join.cancel();
+        return () => task.cancel();
       },
       onLeave: (work, onFailure) => {
         // Channel removal must finish even after the plugin signal aborts.

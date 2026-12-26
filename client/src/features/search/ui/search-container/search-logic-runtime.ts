@@ -1,7 +1,7 @@
+import type { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedDashboardContentScope } from "./filter-sidebar-model";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 
 /** Mutable bookkeeping of one SearchLogic instance that more than one of its modules reads or writes. The Logic owns the record. */
 export interface SearchLogicRuntime {
@@ -10,19 +10,13 @@ export interface SearchLogicRuntime {
     entity: ContentEntity;
   }> | null;
   libraryBrowseCursor: string | undefined;
-  pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
-  latestFilterSidebarSearchRequestId: number;
   hasPendingLoadMoreRequest: boolean;
   inputsReady: boolean;
   pendingScopeRefresh: boolean;
   hasUserChangedContentScope: boolean;
   lastNonPageContentScope: PersistedDashboardContentScope;
-  pendingNamedEntityFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
-  latestNamedEntityFilterSearchRequestId: number;
   hasLoadedNamedEntityFilterOptions: boolean;
   hasStartedDomainFilterLoad: boolean;
-  pendingWebDomainFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
-  latestWebDomainFilterSearchRequestId: number;
   initialSearchSettled: boolean;
   userRequestedFilterDataEarly: boolean;
   warmUpSearchInFlight: boolean;
@@ -31,6 +25,8 @@ export interface SearchLogicRuntime {
     actionLabel: string;
     userId: string | undefined;
     window: Window | null;
+    /** Does the same request in Memex's own AI chat, where there is one. */
+    openInMemexChat: (() => void) | null;
   } | null;
   /** The run signal that `summaryRequest` belongs to. */
   summaryRequestOwner: AbortSignal;
@@ -43,7 +39,7 @@ export interface SearchLogicRuntime {
   observedContainerElement: HTMLDivElement | null;
   unobserveContainerResize: (() => void) | null;
   latestSearchId: number;
-  activeSearchStreams: Set<AsyncIterator<SearchStreamEvent>>;
+  activeSearchStreams: Set<Effect.Effect<void, unknown>>;
   pendingAnnotationHydrationCount: number;
   hasAnnotationHydrationError: boolean;
 }
@@ -54,19 +50,13 @@ export function createSearchLogicRuntime(
   return {
     pendingEntityEvents: null,
     libraryBrowseCursor: undefined,
-    pendingTimeRangeSearchTimeout: null,
-    latestFilterSidebarSearchRequestId: 0,
     hasPendingLoadMoreRequest: false,
     inputsReady: false,
     pendingScopeRefresh: false,
     hasUserChangedContentScope: false,
     lastNonPageContentScope: "library",
-    pendingNamedEntityFilterSearchTimeout: null,
-    latestNamedEntityFilterSearchRequestId: 0,
     hasLoadedNamedEntityFilterOptions: false,
     hasStartedDomainFilterLoad: false,
-    pendingWebDomainFilterSearchTimeout: null,
-    latestWebDomainFilterSearchRequestId: 0,
     initialSearchSettled: false,
     userRequestedFilterDataEarly: false,
     warmUpSearchInFlight: false,
@@ -77,7 +67,7 @@ export function createSearchLogicRuntime(
     observedContainerElement: null,
     unobserveContainerResize: null,
     latestSearchId: 0,
-    activeSearchStreams: new Set<AsyncIterator<SearchStreamEvent>>(),
+    activeSearchStreams: new Set<Effect.Effect<void, unknown>>(),
     pendingAnnotationHydrationCount: 0,
     hasAnnotationHydrationError: false,
   };

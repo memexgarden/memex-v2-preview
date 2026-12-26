@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { waitForPostgresExit } from "./postgres-exit.mjs";
 import {
   httpReady,
   objectStorageReadyOnPort,
@@ -159,6 +160,7 @@ export function databaseServices({
               ),
             );
           }
+          yield* waitForPostgresExit({ pgDataDir });
           yield* makeSocketDirEffect(config.pgSocketDir);
         });
       },

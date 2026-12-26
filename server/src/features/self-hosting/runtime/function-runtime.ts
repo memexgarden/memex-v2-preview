@@ -1,8 +1,14 @@
-import { jsonResponse, withHeaders } from "./function-response";
+import {
+  jsonResponse,
+  normalizeFunctionError,
+  resolveFunctionCorsHeaders,
+  withHeaders,
+} from "./function-response";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { Cause, Effect } from "effect";
 import {
   BACKGROUND_WORKER_USER_ID_HEADER,
   backgroundWorkerFunctionNames,
@@ -12,6 +18,7 @@ import {
   invokeDirectFunction,
   invokeDirectStreamFunction,
 } from "~/features/core/live/direct-invoke";
+import { nestedReadSignal } from "~/features/core/live/internal-invoke";
 import { loadRegisteredFunctionOptions } from "~/features/core/live/generated-options";
 import type {
   RegisteredFunctionName,
@@ -24,10 +31,17 @@ import type {
 } from "~/features/core/handlers/types";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
 import { selfHostedOAuthRequestHandlers as oauth } from "~/features/core/live/self-hosted-oauth";
+import { readFunctionInputEffect } from "~/features/core/handlers/function-input";
+import { shouldCancelHandlerOnDisconnect } from "~/features/core/handlers/handler-effect";
+import { attempt, attemptSync } from "~/features/core/utils/attempt";
 import {
+  isRequestDisconnectError,
+  runBoundaryEffect,
+} from "~/features/core/utils/boundary-effect";
+import {
+  readWebRequest,
   RequestBodyTooLargeError,
-  toWebRequest,
-  writeWebResponse,
+  sendWebResponse,
 } from "../../core/utils/node-http";
 import type { SelfHostedServerConfig } from "./config";
 
@@ -51,6 +65,18 @@ const DEFAULT_ALLOWED_HEADERS = [
 ].join(", ");
 
 type RuntimeDependencies = ReturnType<typeof setupDatabaseDeps>;
+
+type DispatchedCall = {
+  request: IncomingMessage;
+  response: ServerResponse;
+  url: URL;
+};
+
+type FunctionCaller = {
+  userId: string | null;
+  authClaims: Record<string, unknown> | null;
+  isServiceRequest: boolean;
+};
 
 function constantTimeEquals(expected: string, actual: string): boolean {
   const expectedHash = createHash("sha256").update(expected).digest();
@@ -92,23 +118,46 @@ function hasConfiguredServiceAuth(
   );
 }
 
-function createBackgroundTaskTracker(
-  logger: LoggerServiceInterface,
-): BackgroundFunctionTaskTracker {
+function createBackgroundTaskOwner(logger: LoggerServiceInterface): {
+  tracker: BackgroundFunctionTaskTracker;
+  waitUntil: (promise: Promise<unknown>) => void;
+  waitForAll: () => Promise<void>;
+} {
   const activeTasks = new Set<Promise<unknown>>();
+  const trackedPromises = new WeakSet<Promise<unknown>>();
+
+  const trackPromise = (
+    promise: Promise<unknown>,
+    onFailure: (error: unknown) => void,
+  ) => {
+    const task = Promise.resolve(promise);
+    if (trackedPromises.has(task)) return;
+    trackedPromises.add(task);
+    activeTasks.add(task);
+    void task.catch(onFailure).finally(() => activeTasks.delete(task));
+  };
 
   return {
-    track: ({ functionName, promise, contextLabel }) => {
-      activeTasks.add(promise);
-      void promise
-        .catch((error: unknown) => {
+    tracker: {
+      track: ({ functionName, promise, contextLabel }) => {
+        trackPromise(promise, (error: unknown) => {
           logger.error("Background function task failed", {
             functionName,
             contextLabel,
             error,
           });
-        })
-        .finally(() => activeTasks.delete(promise));
+        });
+      },
+    },
+    waitUntil: (promise) => {
+      trackPromise(promise, (error: unknown) => {
+        logger.error("Background function failed", { error });
+      });
+    },
+    waitForAll: async () => {
+      while (activeTasks.size > 0) {
+        await Promise.allSettled(activeTasks);
+      }
     },
   };
 }
@@ -134,75 +183,53 @@ function getFunctionName(
     : null;
 }
 
-function resolveCorsHeaders(params: {
-  request: Request;
-  options: FunctionHandlerOptions;
-  config: SelfHostedServerConfig;
-}): { allowed: boolean; headers: Record<string, string> } {
-  const origin = params.request.headers.get("origin");
-  if (!origin) return { allowed: true, headers: {} };
-
-  const functionOrigins = params.options.cors?.allowedOrigins ?? [];
-  const allowed =
-    functionOrigins.includes("*") ||
-    functionOrigins.includes(origin) ||
-    params.config.allowedCorsOrigins.includes(origin) ||
-    params.config.allowedExtensionOrigins.includes(origin);
-  if (!allowed) return { allowed: false, headers: {} };
-
-  const headers: Record<string, string> = {
-    "Access-Control-Allow-Origin": origin,
-    Vary: "Origin",
-  };
-  if (params.options.cors?.allowCredentials ?? true) {
-    headers["Access-Control-Allow-Credentials"] = "true";
-  }
-  return { allowed: true, headers };
+function preflightResponse(request: Request): Response {
+  const requestedHeaders = request.headers
+    .get("access-control-request-headers")
+    ?.trim();
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Methods":
+        "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers":
+        requestedHeaders || DEFAULT_ALLOWED_HEADERS,
+      "Access-Control-Max-Age": "3600",
+    },
+  });
 }
 
-function readValidHttpErrorStatus(value: unknown): number | undefined {
-  return typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 400 &&
-    value <= 599
-    ? value
-    : undefined;
+function failureResponse(error: unknown): Response {
+  const {
+    message,
+    errorCode,
+    httpStatus = 500,
+  } = normalizeFunctionError(error);
+  if (error instanceof RequestBodyTooLargeError) {
+    return jsonResponse({ error: "request_body_too_large", message }, 413);
+  }
+  return jsonResponse(
+    {
+      error: httpStatus >= 500 ? "Internal server error" : message,
+      message,
+      ...(errorCode ? { errorCode } : {}),
+    },
+    httpStatus,
+  );
 }
 
-function getErrorMessage(error: unknown): {
-  message: string;
-  errorCode?: string;
-  httpStatus?: number;
-} {
-  if (error instanceof Error) {
-    const typedError = error as Error & {
-      errorCode?: unknown;
-      httpStatus?: unknown;
-    };
-    const httpStatus = readValidHttpErrorStatus(typedError.httpStatus);
-    return {
-      message: error.message,
-      ...(typeof typedError.errorCode === "string"
-        ? { errorCode: typedError.errorCode }
-        : {}),
-      ...(httpStatus !== undefined ? { httpStatus } : {}),
-    };
-  }
-  if (error && typeof error === "object") {
-    const value = error as Record<string, unknown>;
-    const httpStatus = readValidHttpErrorStatus(value.httpStatus);
-    return {
-      message:
-        typeof value.message === "string"
-          ? value.message
-          : JSON.stringify(value),
-      ...(typeof value.errorCode === "string"
-        ? { errorCode: value.errorCode }
-        : {}),
-      ...(httpStatus !== undefined ? { httpStatus } : {}),
-    };
-  }
-  return { message: String(error) };
+function isDisconnect(
+  error: unknown,
+  { request }: DispatchedCall,
+  signal: AbortSignal,
+): boolean {
+  const uploadStopped =
+    signal.aborted &&
+    !request.complete &&
+    error instanceof Error &&
+    "code" in error &&
+    error.code === "ECONNRESET";
+  return uploadStopped || isRequestDisconnectError(error, signal);
 }
 
 export function createSelfHostedFunctionRuntime({
@@ -217,30 +244,37 @@ export function createSelfHostedFunctionRuntime({
   /** Supplies the Services in place of the production ones. Test mode needs it. */
   createServices?: () => FunctionHandlerDeps["services"];
 }) {
-  let dependenciesPromise: Promise<RuntimeDependencies> | null = null;
-  const backgroundTaskTracker = createBackgroundTaskTracker(logger);
-
-  const getDependencies = async (): Promise<RuntimeDependencies> => {
-    if (!dependenciesPromise) {
-      dependenciesPromise = Promise.resolve().then(() =>
-        setupDatabaseDeps({ services: createServices?.() }),
-      );
+  let sharedDependencies: RuntimeDependencies | undefined;
+  const backgroundTasks = createBackgroundTaskOwner(logger);
+  const backgroundTaskTracker = backgroundTasks.tracker;
+  (
+    globalThis as typeof globalThis & {
+      EdgeRuntime?: { waitUntil: (promise: Promise<unknown>) => void };
     }
-    try {
-      return await dependenciesPromise;
-    } catch (error) {
-      dependenciesPromise = null;
-      throw error;
-    }
-  };
+  ).EdgeRuntime = { waitUntil: backgroundTasks.waitUntil };
 
-  const buildHandlerDependencies = (
-    dependencies: RuntimeDependencies,
-    request: Request,
-    userId: string | null,
+  const getDependencies = attemptSync(
+    () =>
+      (sharedDependencies ??= setupDatabaseDeps({
+        services: createServices?.(),
+      })),
+  );
+
+  const buildHandlerDependencies = ({
+    dependencies,
+    request,
+    userId,
     isServiceRequest = false,
-    authClaims: Record<string, unknown> | null = null,
-  ): FunctionHandlerDeps => {
+    authClaims = null,
+    detachNestedSignals = false,
+  }: {
+    dependencies: RuntimeDependencies;
+    request: Request;
+    userId: string | null;
+    isServiceRequest?: boolean;
+    authClaims?: Record<string, unknown> | null;
+    detachNestedSignals?: boolean;
+  }): FunctionHandlerDeps => {
     const handlerDependencies: FunctionHandlerDeps = {
       ...dependencies,
       getApiUrl: () => config.discovery.publicOrigin,
@@ -251,292 +285,277 @@ export function createSelfHostedFunctionRuntime({
       isServiceRequest,
       backgroundTaskTracker,
       invokeRegisteredFunction: async (name, input, invokeOptions) => {
-        const nestedUserId = invokeOptions?.userId ?? userId;
-        const nestedDependencies = buildHandlerDependencies(
-          dependencies,
-          request,
-          nestedUserId,
-          backgroundWorkerFunctionNames.has(name),
-          nestedUserId === userId ? authClaims : null,
-        );
-        if (functionNames.isRegisteredUnaryFunctionName(name)) {
-          return invokeDirectFunction(name, input as never, nestedDependencies);
+        const isUnary = functionNames.isRegisteredUnaryFunctionName(name);
+        const isStream =
+          !isUnary && functionNames.isRegisteredStreamFunctionName(name);
+        if (!isUnary && !isStream) {
+          throw new Error(`Function "${name}" is not registered`);
         }
-        if (functionNames.isRegisteredStreamFunctionName(name)) {
-          return invokeDirectStreamFunction(
+        const nestedOptions = await loadRegisteredFunctionOptions(name);
+        const nestedUserId = invokeOptions?.userId ?? userId;
+        const isBackgroundWorker = backgroundWorkerFunctionNames.has(name);
+        const nestedSignal = nestedReadSignal({
+          owner:
+            invokeOptions?.signal ??
+            (detachNestedSignals ? undefined : request.signal),
+          name,
+          options: nestedOptions,
+        });
+        const shouldDetachSignal = !nestedSignal;
+        const nestedRequest =
+          nestedSignal === request.signal
+            ? request
+            : new Request(request.url, {
+                method: request.method,
+                headers: request.headers,
+                signal: nestedSignal,
+              });
+        const nestedDependencies = buildHandlerDependencies({
+          dependencies,
+          request: nestedRequest,
+          userId: nestedUserId,
+          // Hosted Memex makes this call with a service token. Without the same
+          // mark, the X key actions refuse a user of the MCP server.
+          isServiceRequest: isBackgroundWorker || name === "execute-action",
+          authClaims: nestedUserId === userId ? authClaims : null,
+          detachNestedSignals: shouldDetachSignal,
+        });
+        const invocationOptions = {
+          ...nestedOptions,
+          cancelOnDisconnect: !shouldDetachSignal,
+        };
+        if (isUnary) {
+          return invokeDirectFunction(
             name,
             input as never,
             nestedDependencies,
+            invocationOptions,
           );
         }
-        throw new Error(`Function "${name}" is not registered`);
+        return invokeDirectStreamFunction(
+          name,
+          input as never,
+          nestedDependencies,
+          invocationOptions,
+        );
       },
     };
     return handlerDependencies;
   };
 
-  return {
-    async dispatch(params: {
-      request: IncomingMessage;
-      response: ServerResponse;
-      url: URL;
-    }): Promise<void> {
-      const functionName = getFunctionName(params.url.pathname, functionNames);
-      if (!functionName) {
-        await writeWebResponse({
-          requestMethod: params.request.method ?? "GET",
-          source: jsonResponse(
-            {
-              error: "function_not_found",
-              message: "Function route not found",
-            },
-            404,
-          ),
-          target: params.response,
-        });
-        return;
-      }
+  /** Finds who makes the call. A `Response` refuses it. */
+  const resolveCaller = Effect.fnUntraced(function* (
+    request: Request,
+    options: FunctionHandlerOptions,
+    dependencies: RuntimeDependencies,
+  ): Effect.fn.Return<FunctionCaller | Response, unknown> {
+    const anonymous = {
+      userId: null,
+      authClaims: null,
+      isServiceRequest: false,
+    };
+    if (hasConfiguredServiceAuth(request, options.serviceAuth)) {
+      const userId = getServiceAuthUserId(request, options.serviceAuth);
+      return options.serviceAuth?.userIdHeader && !userId
+        ? jsonResponse({ error: "Missing internal service user id" }, 401)
+        : { userId, authClaims: null, isServiceRequest: true };
+    }
+    if (options.skipAuthResolution) return anonymous;
 
-      let request: Request | null = null;
-      let corsHeaders: Record<string, string> = {};
-      try {
-        const options = await loadRegisteredFunctionOptions(functionName);
-        request = await toWebRequest({
-          request: params.request,
-          url: params.url,
-          maxBodyBytes: config.maxRequestBodyBytes,
-        });
-
-        const cors = resolveCorsHeaders({ request, options, config });
-        corsHeaders = cors.headers;
-        if (request.method === "OPTIONS") {
-          const requestedHeaders = request.headers
-            .get("access-control-request-headers")
-            ?.trim();
-          await writeWebResponse({
-            requestMethod: request.method,
-            source: cors.allowed
-              ? new Response(null, {
-                  status: 204,
-                  headers: {
-                    ...cors.headers,
-                    "Access-Control-Allow-Methods":
-                      "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
-                    "Access-Control-Allow-Headers":
-                      requestedHeaders || DEFAULT_ALLOWED_HEADERS,
-                    "Access-Control-Max-Age": "3600",
-                  },
-                })
-              : jsonResponse({ error: "Origin not allowed" }, 403),
-            target: params.response,
-          });
-          return;
-        }
-        if (!cors.allowed) {
-          await writeWebResponse({
-            requestMethod: request.method,
-            source: jsonResponse({ error: "Origin not allowed" }, 403),
-            target: params.response,
-          });
-          return;
-        }
-
-        if (
-          options.serviceAuth &&
-          !options.requiresAuth &&
-          !options.anonymousAccessAllowed &&
-          !hasConfiguredServiceAuth(request, options.serviceAuth)
-        ) {
-          await writeWebResponse({
-            requestMethod: request.method,
-            source: withHeaders(
-              jsonResponse({ error: "Unauthorized" }, 401),
-              corsHeaders,
-            ),
-            target: params.response,
-          });
-          return;
-        }
-
-        const dependencies = await getDependencies();
-        let userId: string | null = null;
-        let authClaims: Record<string, unknown> | null = null;
-        const hasServiceAuth = hasConfiguredServiceAuth(
-          request,
-          options.serviceAuth,
-        );
-        const serviceAuthUserId = hasServiceAuth
-          ? getServiceAuthUserId(request, options.serviceAuth)
-          : null;
-        const requiresAuth = options.requiresAuth ?? false;
-        const oauthExposure =
-          options.oauthExposure ?? (requiresAuth ? "auto" : false);
-
-        if (hasServiceAuth) {
-          if (options.serviceAuth?.userIdHeader && !serviceAuthUserId) {
-            await writeWebResponse({
-              requestMethod: request.method,
-              source: withHeaders(
-                jsonResponse(
-                  {
-                    error: "Missing internal service user id",
-                  },
-                  401,
-                ),
-                corsHeaders,
+    const requiresAuth = options.requiresAuth ?? false;
+    const requireServerVerifiedAuth =
+      options.requireServerVerifiedAuth ?? false;
+    const oauthExposure =
+      options.oauthExposure ?? (requiresAuth ? "auto" : false);
+    const oauthContext =
+      requiresAuth && !requireServerVerifiedAuth && oauthExposure === "auto"
+        ? oauth.buildApiAuthContext(request)
+        : null;
+    const authResult = yield* attempt(() =>
+      oauth.resolveAuthenticatedRequestUser({
+        request,
+        deps: buildHandlerDependencies({ dependencies, request, userId: null }),
+        allowApiKey: options.allowApiKey,
+        requireServerVerifiedAuth,
+        oauth: oauthContext
+          ? {
+              exposure: "auto",
+              context: oauthContext,
+              requiredScope: oauth.deriveRequiredScopeFromMethod(
+                request.method,
               ),
-              target: params.response,
-            });
-            return;
-          }
-          userId = serviceAuthUserId;
-        } else if (!options.skipAuthResolution) {
-          const baseDependencies = buildHandlerDependencies(
-            dependencies,
-            request,
-            null,
-          );
-          const oauthContext =
-            requiresAuth &&
-            !options.requireServerVerifiedAuth &&
-            oauthExposure === "auto"
-              ? oauth.buildApiAuthContext(request)
-              : null;
-          const authResult = await oauth.resolveAuthenticatedRequestUser({
-            request,
-            deps: baseDependencies,
-            allowApiKey: options.allowApiKey,
-            requireServerVerifiedAuth:
-              options.requireServerVerifiedAuth ?? false,
-            oauth: oauthContext
-              ? {
-                  exposure: "auto",
-                  context: oauthContext,
-                  requiredScope: oauth.deriveRequiredScopeFromMethod(
-                    request.method,
-                  ),
-                }
-              : undefined,
-          });
-
-          if (!authResult.ok) {
-            if (oauthContext) {
-              await writeWebResponse({
-                requestMethod: request.method,
-                source: withHeaders(
-                  oauth.buildOAuthUnauthorizedResponse(
-                    oauthContext,
-                    authResult,
-                  ),
-                  corsHeaders,
-                ),
-                target: params.response,
-              });
-              return;
             }
-            if (
-              requiresAuth ||
-              (authResult.invalidToken && !options.passThroughInvalidAuth)
-            ) {
-              await writeWebResponse({
-                requestMethod: request.method,
-                source: withHeaders(
-                  jsonResponse(
-                    {
-                      error: authResult.invalidToken
-                        ? "Unauthorized"
-                        : "Authentication required",
-                    },
-                    401,
-                  ),
-                  corsHeaders,
-                ),
-                target: params.response,
-              });
-              return;
-            }
-          } else {
-            userId = authResult.userId;
-            authClaims = authResult.authClaims ?? null;
-          }
-        }
+          : undefined,
+      }),
+    );
+    if (authResult.ok) {
+      return {
+        userId: authResult.userId,
+        authClaims: authResult.authClaims ?? null,
+        isServiceRequest: false,
+      };
+    }
+    if (oauthContext) {
+      return oauth.buildOAuthUnauthorizedResponse(oauthContext, authResult);
+    }
+    if (authResult.invalidToken) {
+      return requiresAuth || !options.passThroughInvalidAuth
+        ? jsonResponse({ error: "Unauthorized" }, 401)
+        : anonymous;
+    }
+    return requiresAuth
+      ? jsonResponse({ error: "Authentication required" }, 401)
+      : anonymous;
+  });
 
-        if (options.demoAccess !== "read") assertUserCanWrite(userId);
+  const callFunction = Effect.fnUntraced(function* (
+    functionName: RegisteredFunctionName,
+    request: Request,
+    options: FunctionHandlerOptions,
+  ): Effect.fn.Return<Response, unknown> {
+    if (
+      options.serviceAuth &&
+      !options.requiresAuth &&
+      !options.anonymousAccessAllowed &&
+      !hasConfiguredServiceAuth(request, options.serviceAuth)
+    ) {
+      return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const dependencies = yield* getDependencies;
+    const caller = yield* resolveCaller(request, options, dependencies);
+    if (caller instanceof Response) return caller;
+    if (options.demoAccess !== "read") {
+      yield* attemptSync(() => assertUserCanWrite(caller.userId));
+    }
 
-        const input = options.skipBodyParsing
-          ? undefined
-          : request.method === "POST"
-            ? await request.json().catch(() => ({}))
-            : Object.fromEntries(new URL(request.url).searchParams.entries());
-        const handlerDependencies = buildHandlerDependencies(
-          dependencies,
-          request,
-          userId,
-          hasServiceAuth,
-          authClaims,
-        );
-        const result = functionNames.isRegisteredStreamFunctionName(
-          functionName,
-        )
-          ? await invokeDirectStreamFunction(
-              functionName,
-              input as never,
-              handlerDependencies,
-            )
-          : await invokeDirectFunction(
-              functionName,
-              input as never,
-              handlerDependencies,
-            );
-        const response =
-          result instanceof Response ? result : jsonResponse(result, 200);
-        await writeWebResponse({
-          requestMethod: request.method,
-          source: withHeaders(response, corsHeaders),
-          target: params.response,
-        });
-      } catch (error: unknown) {
-        const bodyTooLarge = error instanceof RequestBodyTooLargeError;
-        const normalized = getErrorMessage(error);
-        const status = bodyTooLarge ? 413 : (normalized.httpStatus ?? 500);
-        if (status >= 500) {
-          logger.error("Self-hosted function failed", {
+    const input = options.skipBodyParsing
+      ? undefined
+      : request.method === "POST"
+        ? yield* readFunctionInputEffect(request)
+        : Object.fromEntries(new URL(request.url).searchParams.entries());
+    const handlerDependencies = buildHandlerDependencies({
+      dependencies,
+      request,
+      ...caller,
+      detachNestedSignals: !shouldCancelHandlerOnDisconnect(request, options),
+    });
+    const result: unknown = yield* attempt(() =>
+      functionNames.isRegisteredStreamFunctionName(functionName)
+        ? invokeDirectStreamFunction(
             functionName,
-            error,
-          });
-        }
-        if (params.response.headersSent) {
-          params.response.destroy(error as Error);
-          return;
-        }
-        await writeWebResponse({
-          requestMethod: request?.method ?? params.request.method ?? "GET",
-          source: withHeaders(
-            jsonResponse(
-              bodyTooLarge
-                ? {
-                    error: "request_body_too_large",
-                    message: normalized.message,
-                  }
-                : {
-                    error:
-                      status >= 500
-                        ? "Internal server error"
-                        : normalized.message,
-                    message: normalized.message,
-                    ...(normalized.errorCode
-                      ? {
-                          errorCode: normalized.errorCode,
-                        }
-                      : {}),
-                  },
-              status,
-            ),
-            corsHeaders,
+            input as never,
+            handlerDependencies,
+            options,
+          )
+        : invokeDirectFunction(
+            functionName,
+            input as never,
+            handlerDependencies,
+            options,
           ),
-          target: params.response,
-        });
+    );
+    return result instanceof Response ? result : jsonResponse(result, 200);
+  });
+
+  const answerCall = Effect.fnUntraced(function* (
+    call: DispatchedCall,
+    functionName: RegisteredFunctionName,
+    signal: AbortSignal,
+  ): Effect.fn.Return<void, unknown> {
+    const { response: target } = call;
+    let requestMethod = call.request.method ?? "GET";
+    let corsHeaders: Record<string, string> = {};
+    const send = (source: Response) =>
+      Effect.suspend(() =>
+        sendWebResponse({
+          requestMethod,
+          source: withHeaders(source, corsHeaders),
+          target,
+          signal,
+        }),
+      );
+
+    const answer = Effect.gen(function* () {
+      const options = yield* attempt(() =>
+        loadRegisteredFunctionOptions(functionName),
+      );
+      const request = yield* readWebRequest({
+        request: call.request,
+        url: call.url,
+        maxBodyBytes: config.maxRequestBodyBytes,
+        signal,
+      });
+      requestMethod = request.method;
+      const cors = resolveFunctionCorsHeaders({ request, options, config });
+      corsHeaders = cors.headers;
+      if (!cors.allowed) {
+        return yield* send(jsonResponse({ error: "Origin not allowed" }, 403));
       }
-    },
+      yield* send(
+        request.method === "OPTIONS"
+          ? preflightResponse(request)
+          : yield* callFunction(functionName, request, options),
+      );
+    });
+
+    const answerFailure = (error: unknown) =>
+      Effect.suspend(() => {
+        const failure = failureResponse(error);
+        if (failure.status >= 500 && !isDisconnect(error, call, signal)) {
+          logger.error("Self-hosted function failed", { functionName, error });
+        }
+        if (signal.aborted || target.destroyed || target.writableEnded) {
+          return Effect.void;
+        }
+        if (target.headersSent) {
+          target.destroy(error as Error);
+          return Effect.void;
+        }
+        return send(failure);
+      });
+
+    // A handler or an adapter can also throw, so a defect gets an answer too.
+    yield* answer.pipe(
+      Effect.catchCause((cause) => answerFailure(Cause.squash(cause))),
+    );
+  });
+
+  const dispatchCall = (call: DispatchedCall): Effect.Effect<void, unknown> => {
+    const functionName = getFunctionName(call.url.pathname, functionNames);
+    if (!functionName) {
+      return sendWebResponse({
+        requestMethod: call.request.method ?? "GET",
+        source: jsonResponse(
+          {
+            error: "function_not_found",
+            message: "Function route not found",
+          },
+          404,
+        ),
+        target: call.response,
+      });
+    }
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const disconnected = new AbortController();
+        const onClose = () => {
+          if (!call.response.writableFinished) disconnected.abort();
+        };
+        call.response.once("close", onClose);
+        return { signal: disconnected.signal, onClose };
+      }),
+      ({ signal }) => answerCall(call, functionName, signal),
+      ({ onClose }) => Effect.sync(() => call.response.off("close", onClose)),
+    );
+  };
+
+  return {
+    /**
+     * The client that leaves does not stop this work: the handler decides
+     * whether its read stops or its accepted write finishes.
+     */
+    dispatch: (call: DispatchedCall): Promise<void> =>
+      runBoundaryEffect(dispatchCall(call)),
+    waitForBackgroundTasks: backgroundTasks.waitForAll,
   };
 }

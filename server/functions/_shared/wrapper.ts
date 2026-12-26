@@ -1,10 +1,13 @@
+import { backendLogger } from "~/features/core/live/backend-logger.ts";
+import { invokeHostedFunction } from "~/features/core/live/internal-invoke.ts";
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import { handleCors, withCors } from "./cors.ts";
+import { createErrorResponse } from "./error-response.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client.ts";
-import { createObjectStorageService } from "~/features/core/live/object-storage.ts";
+import { createObjectStorageAccess } from "~/features/core/live/object-storage.ts";
 import type { Database as EdgeDatabase } from "@app/common/features/core/database/database.types.ts";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config.ts";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types.ts";
@@ -15,6 +18,13 @@ import {
   backgroundWorkerServiceAuth,
 } from "~/features/core/utils/background-worker-service-auth.ts";
 import { getEnv } from "~/features/core/utils/env.ts";
+import { isRequestDisconnectError } from "~/features/core/utils/boundary-effect.ts";
+import {
+  runFunctionHandler,
+  shouldCancelHandlerOnDisconnect,
+  type FunctionHandlerReturn,
+} from "~/features/core/handlers/handler-effect.ts";
+import { readFunctionInput } from "~/features/core/handlers/function-input.ts";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
 import {
   bindSearchHandlerWorkflows,
@@ -42,7 +52,7 @@ export type WrapperDeps = Omit<FunctionHandlerDeps, "storage"> & {
 export type EdgeHandler<Input = unknown, Output = unknown> = (
   input: Input,
   deps: WrapperDeps,
-) => Promise<Output | Response>;
+) => FunctionHandlerReturn<Output>;
 
 function hasConfiguredServiceAuth(
   request: Request,
@@ -200,7 +210,7 @@ export function createDatabaseClient() {
   if (!url || !key) {
     throw new Error("Missing MEMEX_API_URL or scoped MEMEX_SERVICE_ROLE_KEY");
   }
-  return createRoutedDatabaseClient(fetch, key);
+  return createRoutedDatabaseClient({ logger: backendLogger, fetch, key });
 }
 
 function createEdgeRuntimeDeps({
@@ -239,10 +249,13 @@ function createEdgeRuntimeDeps({
     localPublicImageFunctionBaseUrl: apiUrl,
   });
   const getServerTimestamp = () => Date.now();
-  const objectStorage = createObjectStorageService(fetch);
+  const objects = createObjectStorageAccess({ logger: backendLogger, fetch });
   const createStorage = (client: SupabaseClient<EdgeDatabase>) =>
-    createEdgeStorage(client, objectStorage, getServerTimestamp);
-  const storage = createStorage(db);
+    createEdgeStorage(client, objects, getServerTimestamp);
+  // All functions of the process share these workflows and their storage.
+  const storage = createEdgeStorage(db, objects, getServerTimestamp, {
+    keepUserProfiles: false,
+  });
 
   return createServices({ fixtureBundleId, db }).then((edgeServices) => {
     const services = { ...edgeServices, runtimeConfig };
@@ -355,16 +368,24 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
       let authClaims: Record<string, unknown> | null = null;
       const invokeRegisteredFunction: NonNullable<
         WrapperDeps["invokeRegisteredFunction"]
-      > = async (name, input, invokeOptions) => {
-        return services.cloudFunctions.invoke(name, input, {
-          headers: getForwardedFunctionInvokeHeaders({
-            request,
-            functionName: name,
-            userId: invokeOptions?.userId ?? userId,
-            serviceAuth: options.serviceAuth,
-          }),
+      > = (name, input, invokeOptions) =>
+        invokeHostedFunction({
+          name,
+          owner:
+            invokeOptions?.signal ??
+            (shouldCancelHandlerOnDisconnect(request, options)
+              ? request.signal
+              : undefined),
+          invoke: () =>
+            services.cloudFunctions.invoke(name, input, {
+              headers: getForwardedFunctionInvokeHeaders({
+                request,
+                functionName: name,
+                userId: invokeOptions?.userId ?? userId,
+                serviceAuth: options.serviceAuth,
+              }),
+            }),
         });
-      };
 
       const requiresAuth = options.requiresAuth ?? false;
       const anonymousAccessAllowed = options.anonymousAccessAllowed ?? false;
@@ -475,14 +496,13 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
 
       if (options.demoAccess !== "read") assertUserCanWrite(userId);
 
-      let payload: Input;
-      if (options.skipBodyParsing) {
-        payload = undefined as Input;
-      } else if (request.method === "POST") {
-        payload = (await request.json().catch(() => ({}))) as Input;
-      } else {
-        payload = {} as Input;
-      }
+      const payload = (
+        options.skipBodyParsing
+          ? undefined
+          : request.method === "POST"
+            ? await readFunctionInput(request)
+            : {}
+      ) as Input;
 
       const deps: WrapperDeps = {
         ...baseDeps,
@@ -490,7 +510,12 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
         authClaims,
         isServiceRequest: hasServiceAuth,
       };
-      const result = await fn(payload, deps);
+      const result = await runFunctionHandler({
+        handler: fn,
+        input: payload,
+        deps,
+        options,
+      });
 
       if (result instanceof Response) {
         return withCors(result, corsHeaders);
@@ -500,79 +525,22 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     } catch (error: unknown) {
-      let message: string;
-      let errorCode: string | undefined;
-      let provider: string | undefined;
-      let httpStatus: number | undefined;
-      if (error instanceof Error) {
-        message = error.message;
-        const typedError = error as Error & {
-          errorCode?: unknown;
-          provider?: unknown;
-          httpStatus?: unknown;
-        };
-        if (typeof typedError.errorCode === "string") {
-          errorCode = typedError.errorCode;
-        }
-        if (typeof typedError.provider === "string") {
-          provider = typedError.provider;
-        }
-        if (
-          typeof typedError.httpStatus === "number" &&
-          Number.isInteger(typedError.httpStatus) &&
-          typedError.httpStatus >= 400 &&
-          typedError.httpStatus <= 599
-        ) {
-          httpStatus = typedError.httpStatus;
-        }
-      } else if (error && typeof error === "object") {
-        const errObj = error as Record<string, unknown>;
-        if (typeof errObj.errorCode === "string") {
-          errorCode = errObj.errorCode;
-        }
-        if (typeof errObj.provider === "string") {
-          provider = errObj.provider;
-        }
-        if (
-          typeof errObj.httpStatus === "number" &&
-          Number.isInteger(errObj.httpStatus) &&
-          errObj.httpStatus >= 400 &&
-          errObj.httpStatus <= 599
-        ) {
-          httpStatus = errObj.httpStatus;
-        }
-        message = errObj.message
-          ? String(errObj.message)
-          : errObj.details
-            ? String(errObj.details)
-            : errObj.code
-              ? `Error code: ${errObj.code}`
-              : Object.keys(errObj).length > 0
-                ? JSON.stringify(errObj, Object.getOwnPropertyNames(errObj))
-                : "Unknown error object";
-      } else {
-        message = String(error);
-      }
-      const status = httpStatus ?? 500;
-      const publicMessage = status >= 500 ? "Internal server error" : message;
-      if (status >= 500) {
-        console.error("Function error:", message, error);
-      }
-      return new Response(
-        JSON.stringify({
-          error: publicMessage,
-          message: publicMessage,
-          ...(errorCode ? { errorCode } : {}),
-          ...(provider ? { provider } : {}),
-        }),
-        {
-          status,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json",
+      if (isRequestDisconnectError(error, request.signal)) {
+        return new Response(
+          JSON.stringify({
+            error: "Request cancelled",
+            message: "Request cancelled",
+          }),
+          {
+            status: 499,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "application/json",
+            },
           },
-        },
-      );
+        );
+      }
+      return createErrorResponse(error, corsHeaders);
     }
   };
 }

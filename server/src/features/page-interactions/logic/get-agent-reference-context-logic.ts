@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type {
@@ -18,7 +19,9 @@ import {
   getReferencedContentEntityUrl,
 } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { getContentEntities } from "../utils/get-content-entities";
+import { finishAfterStop } from "../../core/utils/stop-within";
+import { getContentEntitiesEffect } from "../utils/get-content-entities";
+import { NoReadableContentError } from "../../core/errors/no-readable-content-error";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import {
@@ -150,18 +153,22 @@ async function getStoredSourceChunks(params: {
   });
 }
 
-async function getAgentReferenceContext(
+/** One step of the read. It starts only when the steps before it are done. */
+const step = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+const getAgentReferenceContext = Effect.fnUntraced(function* (
   input: GetAgentReferenceContextInput,
   deps: FunctionHandlerDeps,
-): Promise<GetAgentReferenceContextOutput> {
+) {
   const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
   const userId = deps.userId;
   if (!userId) {
-    throw new Error("User is not authenticated");
+    return yield* Effect.fail(new Error("User is not authenticated"));
   }
 
   const startedAt = performance.now();
-  const loadedContentEntities = await getContentEntities(
+  const loadedContentEntities = yield* getContentEntitiesEffect(
     {
       contentIds: uniqueContentIds(input.contentIds),
       includeHtml: false,
@@ -169,24 +176,36 @@ async function getAgentReferenceContext(
     deps,
   );
   const contentLoadMs = Math.round(performance.now() - startedAt);
-  const projected = await Promise.all(
-    loadedContentEntities.map(async (loadedEntity) => {
+  const projected = yield* Effect.forEach(
+    loadedContentEntities,
+    Effect.fnUntraced(function* (loadedEntity) {
       const sourceStartedAt = performance.now();
-      const [storedChunks, userAnnotations, activeRequest] = await Promise.all([
-        getStoredSourceChunks({
-          contentEntityId: loadedEntity.id,
-          deps,
-        }),
-        getUserAnnotations({
-          contentEntityId: loadedEntity.id,
-          userId,
-          deps,
-        }),
-        contentProcessing.findActiveContentProcessingRequestForContentEntity({
-          contentEntityId: loadedEntity.id,
-          deps,
-        }),
-      ]);
+      const [storedChunks, userAnnotations, activeRequest] = yield* Effect.all(
+        [
+          step(() =>
+            getStoredSourceChunks({
+              contentEntityId: loadedEntity.id,
+              deps,
+            }),
+          ),
+          step(() =>
+            getUserAnnotations({
+              contentEntityId: loadedEntity.id,
+              userId,
+              deps,
+            }),
+          ),
+          step(() =>
+            contentProcessing.findActiveContentProcessingRequestForContentEntity(
+              {
+                contentEntityId: loadedEntity.id,
+                deps,
+              },
+            ),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
       const reuseStoredChunks =
         !activeRequest &&
         "status" in loadedEntity &&
@@ -240,13 +259,16 @@ async function getAgentReferenceContext(
             allowUnavailableTranscripts: false,
           })
         ) {
-          await contentProcessing.waitForContentProcessingStage({
-            deps,
-            requestId: activeRequest.id,
-            stage: "enrichment",
-          });
+          yield* step((signal) =>
+            contentProcessing.waitForContentProcessingStage({
+              deps,
+              requestId: activeRequest.id,
+              stage: "enrichment",
+              signal,
+            }),
+          );
         }
-        const [fullEntity] = await getContentEntities(
+        const [fullEntity] = yield* getContentEntitiesEffect(
           {
             contentIds: [loadedEntity.id],
             includeHtml: true,
@@ -255,23 +277,35 @@ async function getAgentReferenceContext(
           deps,
         );
         if (!fullEntity) {
-          throw new Error(`Content entity ${loadedEntity.id} is unavailable`);
+          return yield* Effect.fail(
+            new Error(`Content entity ${loadedEntity.id} is unavailable`),
+          );
         }
-        rootContentEntity = await ensureContentEntityRequiredEnrichment({
-          deps,
-          entity: fullEntity,
-          allowUnavailableTranscripts: false,
-        });
+        const enrichedEntity = yield* finishAfterStop(
+          ensureContentEntityRequiredEnrichment({
+            deps,
+            entity: fullEntity,
+            allowUnavailableTranscripts: false,
+          }),
+          {
+            onLateFailure: (error) =>
+              deps.services.backendSentry.captureException(error, {
+                context: "agent-reference-context:enrichment",
+                extras: { contentEntityId: fullEntity.id },
+              }),
+          },
+        );
+        rootContentEntity = enrichedEntity;
         const preparedChunks =
-          await deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks(
+          yield* deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks(
             {
               deps,
               userId,
-              parentContentEntityId: rootContentEntity.id,
-              parentLibraryId: rootContentEntity.id,
-              parentContentType: rootContentEntity.type,
-              externalId: rootContentEntity.external_id,
-              row: { ...rootContentEntity },
+              parentContentEntityId: enrichedEntity.id,
+              parentLibraryId: enrichedEntity.id,
+              parentContentType: enrichedEntity.type,
+              externalId: enrichedEntity.external_id,
+              row: { ...enrichedEntity },
             },
           );
         canonicalChunks = preparedChunks;
@@ -285,8 +319,10 @@ async function getAgentReferenceContext(
         );
       }
       if (canonicalChunks.length === 0) {
-        throw new Error(
-          `Full content is unavailable for ${rootContentEntity.id}: enrichment produced no readable content blocks`,
+        return yield* Effect.fail(
+          new NoReadableContentError(
+            `Full content is unavailable for ${rootContentEntity.id}: enrichment produced no readable content blocks`,
+          ),
         );
       }
       deps.services.logger.warn(
@@ -303,8 +339,10 @@ async function getAgentReferenceContext(
         deps.services.runtimeConfig,
       );
       if (!sourceUrl) {
-        throw new Error(
-          `Full content is unavailable for ${rootContentEntity.id}: source has no citable URL`,
+        return yield* Effect.fail(
+          new Error(
+            `Full content is unavailable for ${rootContentEntity.id}: source has no citable URL`,
+          ),
         );
       }
       const blockEntitiesById = new Map(
@@ -357,6 +395,7 @@ async function getAgentReferenceContext(
         annotationEntities: userAnnotations.contentEntities,
       };
     }),
+    { concurrency: "unbounded" },
   );
   const sources = projected.map((item) => item.source);
   const annotations = projected.flatMap((item) => item.annotations);
@@ -402,7 +441,7 @@ async function getAgentReferenceContext(
     sources,
     annotations,
   };
-}
+});
 
 export class GetAgentReferenceContextLogic extends Logic<
   FunctionHandlerDeps,
@@ -412,7 +451,9 @@ export class GetAgentReferenceContextLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  execute(input: GetAgentReferenceContextInput) {
+  execute(
+    input: GetAgentReferenceContextInput,
+  ): Effect.Effect<GetAgentReferenceContextOutput, unknown> {
     return getAgentReferenceContext(input, this.deps);
   }
 }

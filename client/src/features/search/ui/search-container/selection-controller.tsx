@@ -1,3 +1,5 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { Effect } from "effect";
 import { useSyncExternalStore } from "react";
 import type { SearchPersistenceBackgroundRemoteInterface } from "../../logic/types";
 
@@ -24,6 +26,8 @@ export class SearchSelectionController {
   };
 
   private listeners = new Set<() => void>();
+  /** Counts the changes of the selection that go to storage. */
+  private savedChanges = 0;
 
   constructor(
     private readonly persistence: Pick<
@@ -41,17 +45,28 @@ export class SearchSelectionController {
 
   getStateSnapshot = (): SearchSelectionState => this.state;
 
-  async initializeFromStorage(): Promise<void> {
-    const persistedIds = await this.persistence.getSelectedContentIds();
+  /** Restores the stored selection. A selection made during the read stays. */
+  initializeFromStorage(): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const changesBeforeRead = this.savedChanges;
+        const persistedIds = yield* Effect.tryPromise({
+          try: () => this.persistence.getSelectedContentIds(),
+          catch: (error) => error,
+        });
+        if (
+          !Array.isArray(persistedIds) ||
+          this.savedChanges !== changesBeforeRead
+        ) {
+          return;
+        }
 
-    if (!persistedIds || !Array.isArray(persistedIds)) {
-      return;
-    }
-
-    this.setSelectedContentIds(persistedIds, {
-      persist: false,
-      resetLastClickedIndex: true,
-    });
+        this.setSelectedContentIds(persistedIds, {
+          persist: false,
+          resetLastClickedIndex: true,
+        });
+      }),
+    );
   }
 
   getResultsListSelectionSnapshot(): {
@@ -226,6 +241,7 @@ export class SearchSelectionController {
         nextState.selectedContentIds,
       )
     ) {
+      this.savedChanges += 1;
       void this.persistence.setSelectedContentIds(nextState.selectedContentIds);
     }
 

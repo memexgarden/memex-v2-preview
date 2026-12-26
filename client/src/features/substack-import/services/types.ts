@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { SubstackImportInput } from "../logic/types";
 
 export interface SubstackImportHttpServiceInterface {
@@ -9,11 +10,6 @@ export interface SubstackImportHttpServiceInterface {
 
 export interface SubstackImportHttpServiceDeps {
   fetch: typeof fetch;
-}
-
-export interface SubstackImportBridgeServiceInterface {
-  canUseDirectExtensionRuntime(): boolean;
-  sendStartImportCommand(input: SubstackImportInput): Promise<void>;
 }
 
 interface SubstackImportStartMessage {
@@ -37,5 +33,5 @@ export interface SubstackImportBrowserServiceInterface {
   ): () => void;
   hasHostPermission(origin: string): Promise<boolean>;
   requestHostPermission(origin: string): Promise<boolean>;
-  extractHtmlFromPopup(url: string): Promise<string | null>;
+  extractHtmlFromPopup(url: string): Effect.Effect<string | null, unknown>;
 }

@@ -1,8 +1,11 @@
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+
 import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type {
   OnboardingContentType,
@@ -47,6 +50,11 @@ type OnboardingRemote = Pick<
 
 export interface OnboardingGlobalLogicPluginDependencies {
   logger: LoggerServiceInterface;
+  saveProgress(
+    key: string,
+    work: () => Effect.Effect<void, unknown>,
+  ): Promise<boolean>;
+  captureError(error: unknown, context: string): void;
   events: {
     listen(listener: (event: OnboardingPluginEvent) => void): () => void;
   };
@@ -65,8 +73,10 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
   OnboardingGlobalLogicPluginDependencies,
   OnboardingGlobalLogicPluginState
 > {
+  private readonly refresh = new LatestRequest(() => this.signal);
   private unsubscribeUIEvents: (() => void) | null = null;
   private unsubscribeBackgroundEvents: (() => void) | null = null;
+  private pathUserId: string | undefined;
   private currentPath: OnboardingPathDoc | null = null;
   private pollIntervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -80,6 +90,8 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     super({
       deps,
       initialState: {
+        pollingState: "pristine",
+        pollingError: null,
         refreshPathState: "pristine",
         refreshPathError: null,
         isActiveOnboardingPage: false,
@@ -89,6 +101,11 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
   }
 
   protected async onInitialize(): Promise<void> {
+    this.setState({
+      refreshPathState: "pristine",
+      refreshPathError: null,
+      isActiveOnboardingPage: false,
+    });
     this.unsubscribeUIEvents = this.listen(this.deps.events, (event) => {
       if (event.type === "page_urlChanged") {
         void this.syncForCurrentPage(event.url);
@@ -104,12 +121,16 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
         (event.type === "entityCreated" || event.type === "entityUpdated") &&
         isOnboardingContentType(event.entity.type)
       ) {
-        void this.trackContentSaved(event.entity.type).catch((error) => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the write of the saved content finishes after cleanup, so its failure is still logged.
-          this.deps.logger.error("Failed to track saved onboarding content", {
-            error,
+        if (this.state.isActiveOnboardingPage) {
+          const contentType = event.entity.type;
+          void this.submit({
+            key: contentType,
+            write: () =>
+              this.deps.onboarding.trackContentSaved({ contentType }),
+            message: "Failed to track saved onboarding content",
+            contentType,
           });
-        });
+        }
       }
     });
 
@@ -152,56 +173,84 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       return null;
     }
 
-    const signal = this.signal;
-    const nextPath = await this.deps.onboarding
-      .completeSubsteps({
-        substepIds,
-      })
-      .catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the write of the completed substeps finishes after cleanup, so its failure is still logged.
-        this.deps.logger.error("Failed to complete onboarding substeps", {
-          error,
-        });
-        return null;
-      });
-
-    if (nextPath && !signal.aborted) {
-      this.applyPath(nextPath);
-    }
-    return nextPath;
+    return this.submit({
+      key: substepIds.join(","),
+      write: () => this.deps.onboarding.completeSubsteps({ substepIds }),
+      message: "Failed to complete onboarding substeps",
+    });
   }
 
-  private async trackContentSaved(
-    contentType: OnboardingContentType,
-  ): Promise<void> {
-    if (!this.state.isActiveOnboardingPage) {
-      return;
-    }
+  private async submit({
+    key,
+    write,
+    message,
+    contentType,
+  }: {
+    key: string;
+    write: () => Promise<OnboardingPathDoc | null>;
+    message: string;
+    contentType?: OnboardingContentType;
+  }) {
     const signal = this.signal;
-    const { applyOnboardingContentSavedEvent } =
-      await import("@app/common/features/core/utils/onboarding/onboarding-flow");
-    if (!signal.aborted && !this.state.isActiveOnboardingPage) {
-      return;
-    }
-    if (!signal.aborted && this.currentPath) {
-      this.applyPath(
-        applyOnboardingContentSavedEvent({
-          path: this.currentPath,
-          contentType,
-          now: new Date().toISOString(),
-        }),
-      );
-    }
-    const nextPath = await this.deps.onboarding.trackContentSaved({
-      contentType,
+    const { getCurrentUserId } = this.deps;
+    const userId = getCurrentUserId();
+    const current = () => !signal.aborted && userId === getCurrentUserId();
+    const work = Effect.gen({ self: this }, function* () {
+      if (contentType) {
+        const { applyOnboardingContentSavedEvent } = yield* loadFlow();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before applying an uninterruptible onboarding write.
+        if (userId !== getCurrentUserId()) return null;
+        if (
+          current() &&
+          this.currentPath &&
+          this.state.isActiveOnboardingPage
+        ) {
+          this.applyPath(
+            applyOnboardingContentSavedEvent({
+              path: this.currentPath,
+              contentType,
+              now: new Date().toISOString(),
+            }),
+          );
+        }
+      }
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check the active account before submitting an uninterruptible onboarding write.
+      if (userId !== getCurrentUserId()) return null;
+      const path = yield* Effect.tryPromise({
+        try: write,
+        catch: (error) => error,
+      });
+      if (path && current()) this.applyPath(path);
+      return path;
     });
-    if (nextPath && !signal.aborted) {
-      this.applyPath(nextPath);
-    }
+    let saved: OnboardingPathDoc | null = null;
+    await this.deps.saveProgress(userId + ":" + key, () =>
+      work.pipe(
+        Effect.map((path) => {
+          saved = path;
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => this.report(error, message)),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
+    return saved;
+  }
+
+  private report(error: unknown, message: string) {
+    this.deps.logger.error("Onboarding operation failed", {
+      error,
+      operation: message,
+    });
+    this.deps.captureError(error, message);
   }
 
   private async syncForCurrentPage(url: string): Promise<void> {
     if (this.signal.aborted) return;
+    this.cancelRefresh();
+    if (this.pathUserId !== this.deps.getCurrentUserId())
+      this.currentPath = null;
     const nextUrl = url.trim();
     const isTutorialPage = isOnboardingTutorialUrl(nextUrl);
 
@@ -227,31 +276,62 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     await this.refreshPath();
   }
 
-  private async refreshPath(): Promise<void> {
-    const signal = this.signal;
+  private cancelRefresh() {
+    this.refresh.cancel();
+    if (this.state.refreshPathState === "running")
+      this.setState({ refreshPathState: "pristine" });
+  }
+
+  private async refreshPath({ isPoll = false } = {}): Promise<void> {
+    const owner = this.signal;
+    const signal = this.refresh.start();
     if (signal.aborted) return;
-    await this.executeTask("refreshPath", () =>
-      Effect.tryPromise({
-        try: () => this.deps.onboarding.getCurrentOnboardingPath(),
-        catch: (error) => error,
-      }).pipe(
-        Effect.map((onboardingPath) => {
-          if (!signal.aborted) {
-            this.applyPath(onboardingPath);
-          }
-        }),
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            if (!signal.aborted) {
-              this.deps.logger.error("Failed to sync onboarding state", {
-                error,
-              });
-              this.applyPath(null);
-            }
+    // Polls run every few seconds, so only the first failure is reported.
+    const isReported = isPoll && this.state.refreshPathState === "error";
+    const userId = this.deps.getCurrentUserId();
+    this.setState({ refreshPathState: "running", refreshPathError: null });
+    let path: OnboardingPathDoc | null = null;
+    const outcome = await runTask({
+      name: "refreshPath",
+      signal,
+      deps: this.deps,
+      task: () =>
+        Effect.tryPromise({
+          try: () => this.deps.onboarding.getCurrentOnboardingPath(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((value) => {
+            path = value;
           }),
         ),
-      ),
-    );
+    });
+    if (owner.aborted || signal.aborted) return;
+    if (
+      userId !== this.deps.getCurrentUserId() ||
+      outcome.kind === "interrupted"
+    ) {
+      this.cancelRefresh();
+      return;
+    }
+    if (outcome.kind === "success") {
+      this.setState({ refreshPathState: "success" });
+      this.applyPath(path);
+    } else {
+      if (!isReported) {
+        this.deps.logger.error("Failed to sync onboarding state", {
+          error: outcome.error,
+        });
+        this.deps.captureError(
+          outcome.error,
+          "Failed to sync onboarding state",
+        );
+      }
+      // The last path stays, so the tutorial and its polls go on.
+      this.setState({
+        refreshPathState: "error",
+        refreshPathError: outcome.message,
+      });
+    }
   }
 
   private applyPath(
@@ -259,6 +339,8 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     options: { fromUserProfile?: boolean } = {},
   ): void {
     if (this.signal.aborted) return;
+    this.cancelRefresh();
+    this.pathUserId = this.deps.getCurrentUserId();
     this.currentPath = path;
     this.setState({
       isActiveOnboardingPage:
@@ -284,41 +366,50 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
     );
   }
 
-  private async updatePolling(): Promise<void> {
+  private updatePolling(): void {
     if (!this.state.isActiveOnboardingPage) {
       this.stopPolling();
       return;
     }
-    const signal = this.signal;
-    const { resolveOnboardingState } =
-      await import("@app/common/features/core/utils/onboarding/onboarding-flow");
-    if (signal.aborted || !this.state.isActiveOnboardingPage) return;
-    const resolved =
-      this.currentPath != null
-        ? resolveOnboardingState({ path: this.currentPath })
-        : null;
-    const currentStep =
-      resolved?.currentStepId != null
-        ? resolved.steps[resolved.currentStepId]
-        : null;
-    const contentType = currentStep?.contentType;
-    const shouldPoll =
-      this.state.isActiveOnboardingPage &&
-      contentType != null &&
-      isGenericOnboardingContentType(contentType) &&
-      doesUrlMatchGenericOnboardingContentType({
-        url: this.state.currentUrl ?? "",
-        contentType,
-      });
-    if (!shouldPoll) {
-      this.stopPolling();
-      return;
-    }
-    if (this.pollIntervalId == null) {
-      this.pollIntervalId = setInterval(() => {
-        void this.refreshPath();
-      }, 3000);
-    }
+    void this.executeTask("polling", () =>
+      loadFlow().pipe(
+        Effect.map(({ resolveOnboardingState }) => {
+          if (!this.state.isActiveOnboardingPage) return;
+          const resolved =
+            this.currentPath != null
+              ? resolveOnboardingState({ path: this.currentPath })
+              : null;
+          const currentStep =
+            resolved?.currentStepId != null
+              ? resolved.steps[resolved.currentStepId]
+              : null;
+          const contentType = currentStep?.contentType;
+          const shouldPoll =
+            this.state.isActiveOnboardingPage &&
+            contentType != null &&
+            isGenericOnboardingContentType(contentType) &&
+            doesUrlMatchGenericOnboardingContentType({
+              url: this.state.currentUrl ?? "",
+              contentType,
+            });
+          if (!shouldPoll) {
+            this.stopPolling();
+            return;
+          }
+          if (this.pollIntervalId == null) {
+            this.pollIntervalId = setInterval(() => {
+              if (this.state.refreshPathState !== "running")
+                void this.refreshPath({ isPoll: true });
+            }, 3000);
+          }
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.report(error, "Failed to load onboarding steps"),
+          ),
+        ),
+      ),
+    );
   }
 
   private stopPolling(): void {
@@ -340,4 +431,12 @@ function isActiveExtensionTutorialPath(
     path.progress.questionnaire != null &&
     path.progress[EXTENSION_ONBOARDING_STARTED_PROGRESS_ID] != null
   );
+}
+
+function loadFlow() {
+  return Effect.tryPromise({
+    try: () =>
+      import("@app/common/features/core/utils/onboarding/onboarding-flow"),
+    catch: (error) => error,
+  });
 }

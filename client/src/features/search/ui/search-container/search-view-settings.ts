@@ -1,12 +1,8 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SearchLogicCore } from "./search-logic-core";
-import type { SearchLogicRuntime } from "./search-logic-runtime";
-import type { SearchResultEntity } from "../../types";
-import type {
-  SearchFilterCommitStateUpdates,
-  SearchFilterSearchMode,
-} from "./search-logic-types";
+import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
-import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage/search-storage";
 import { clampSearchResultsGridColumnCount } from "./grid-layout";
 import type {
   NotesListSourceContext,
@@ -19,23 +15,14 @@ export interface SearchViewSettingsContext extends Pick<
   SearchLogicCore,
   "deps" | "events" | "getInputs" | "getState" | "setState"
 > {
-  readonly runtime: Pick<SearchLogicRuntime, "summaryRequest">;
-  readonly handleSelectSummary: (entity: SearchResultEntity) => Promise<void>;
-  readonly handleSelect: (entity: SearchResultEntity) => void;
-  readonly applySearchFilterUpdates: (
-    updates: SearchFilterCommitStateUpdates,
-    options?: {
-      beforeSearch?: () => Promise<void>;
-      resetSelectionView?: boolean;
-      runSearch?: () => Promise<void>;
-      searchMode?: SearchFilterSearchMode;
-    },
-  ) => Promise<void>;
+  readonly clearSummarySelection: () => void;
+  readonly filterUpdates: () => Pick<
+    SearchFilterUpdates,
+    "applySearchFilterUpdatesEffect"
+  >;
   readonly persist: () => Pick<
     SearchDashboardPersistence,
-    | "persistDashboardGridMaxColumnCount"
-    | "reportDashboardPreferenceSaveFailure"
-    | "shouldPersistDashboardResultViewMode"
+    "persistDashboardGridMaxColumnCount" | "persistDashboardViewMode"
   >;
 }
 
@@ -48,12 +35,8 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
       return;
     }
 
-    ctx.runtime.summaryRequest.cancel();
-    ctx.setState({
-      selectedReferenceMode,
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-    });
+    ctx.clearSummarySelection();
+    ctx.setState({ selectedReferenceMode });
   };
 
   const toggleResultPreviewMode = () => {
@@ -65,50 +48,22 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
     });
   };
 
-  const selectResultEntity = async (entity: SearchResultEntity) => {
-    if (ctx.getState().selectedReferenceMode === "summary") {
-      await ctx.handleSelectSummary(entity);
-      return;
-    }
-
-    ctx.runtime.summaryRequest.cancel();
-    ctx.setState({
-      selectSummaryState: "pristine",
-      selectSummaryError: null,
-    });
-    ctx.handleSelect(entity);
-  };
-
-  const setSortBy = async (sortBy?: "date-asc" | "date-desc") => {
-    if (ctx.getState().isSharedSortLocked) {
-      return;
-    }
-
-    await ctx.applySearchFilterUpdates({ sortBy });
-  };
+  const setSortBy = (sortBy?: "date-asc" | "date-desc"): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() => {
+        const state = ctx.getState();
+        return state.isSharedSortLocked || state.sortBy === sortBy
+          ? Effect.void
+          : ctx.filterUpdates().applySearchFilterUpdatesEffect({ sortBy });
+      }),
+    );
 
   const setViewMode = (viewMode: "list" | "grid") => {
     if (ctx.getState().viewMode === viewMode) {
       return;
     }
     ctx.setState({ viewMode });
-    if (
-      ctx.getInputs().displayContext === "dashboard" &&
-      ctx.getInputs().persistDashboardViewMode !== false
-    ) {
-      void ctx.deps.bgModules.dashboard
-        .persistStateCachePatch({
-          search: {
-            viewMode,
-          },
-        })
-        .catch(ctx.persist().reportDashboardPreferenceSaveFailure);
-    }
-    if (ctx.persist().shouldPersistDashboardResultViewMode()) {
-      void ctx.deps.bgModules.dashboard
-        .setPersistedValue(DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY, viewMode)
-        .catch(ctx.persist().reportDashboardPreferenceSaveFailure);
-    }
+    ctx.persist().persistDashboardViewMode(viewMode);
     ctx.events.emitDetached({ type: "stateChanged", state: ctx.getState() });
     ctx.getInputs().events.emitDetached({
       type: "searchViewModeChanged",
@@ -189,7 +144,6 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
   return {
     setSelectedReferenceMode,
     toggleResultPreviewMode,
-    selectResultEntity,
     setSortBy,
     setViewMode,
     setGridMaxColumnCount,

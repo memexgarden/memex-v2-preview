@@ -1,4 +1,4 @@
-// `pnpm run review:approve [--local | --pr <number>] <ID> ...` approves agent
+// `pnpm run review:approve [--local] [--pr <number>] <ID> ...` approves agent
 // review findings with the `gh` login of this machine. With a CI review of the
 // head, it checks the boxes and adds the label that makes the verdict read
 // them. With a local review and no CI review of the head (or with `--local`),
@@ -8,7 +8,6 @@
 import {
   BOT_LOGINS,
   BOX,
-  LABEL,
   LINE_PATTERN,
   MARKER_FIELDS,
   MASTER_MARKER,
@@ -18,12 +17,17 @@ import {
   readLocalState,
   writeLocalState,
 } from "./agent-review-local-state.ts";
+import {
+  checkMaintainer,
+  Refusal,
+  requestVerdict,
+} from "./agent-review-maintainer.ts";
+import { pullStateName, readOpenPull } from "./agent-review-pull.ts";
 import { reviewComment } from "./agent-review-plan.ts";
 import { permitsApproval, reviewIssues } from "./agent-review-rules.ts";
 import {
   callApi,
   git,
-  isMaintainer,
   readOne,
   readPages,
   repositoryName,
@@ -33,9 +37,7 @@ import type { GithubComment, Issue } from "./agent-review-types.ts";
 import { isOpenFinding } from "./agent-review-view.ts";
 
 const USAGE =
-  "Usage: pnpm run review:approve [--local | --pr <number>] <ID> [<ID> ...]";
-
-class Refusal extends Error {}
+  "Usage: pnpm run review:approve [--local] [--pr <number>] <ID> [<ID> ...]";
 
 interface PullInfo {
   number: number;
@@ -78,7 +80,7 @@ function parseArguments(args: string[]): {
       throw new Refusal(USAGE);
     }
   }
-  if (ids.length === 0 || (local && pr !== undefined)) {
+  if (ids.length === 0) {
     throw new Refusal(USAGE);
   }
   return { local, ...(pr !== undefined && { pr }), ids: [...new Set(ids)] };
@@ -116,28 +118,6 @@ function pullNumber({
   return pull.number;
 }
 
-function checkMaintainer(repository: string): string {
-  const { login } = readOne<{ login: string }>("user");
-  let list: string;
-  try {
-    list = readOne<{ value: string }>(
-      `repos/${repository}/actions/variables/TEMPLATE_MAINTAINERS`,
-    ).value;
-  } catch {
-    console.log(
-      `warning: GitHub refused the read of TEMPLATE_MAINTAINERS, so the script cannot confirm that ${login} is a maintainer.`,
-    );
-    return login;
-  }
-  process.env.TEMPLATE_MAINTAINERS = list;
-  if (!isMaintainer(login)) {
-    throw new Refusal(
-      `${login} is not in TEMPLATE_MAINTAINERS, so the review would not count the approval of this login.`,
-    );
-  }
-  return login;
-}
-
 /** The line comments of the bot, for an issue whose box the master lacks. */
 function lineComments(repository: string, number: number): GithubComment[] {
   return readPages<GithubComment[]>(
@@ -147,28 +127,48 @@ function lineComments(repository: string, number: number): GithubComment[] {
     .filter((comment) => BOT_LOGINS.has(comment.user?.login));
 }
 
-function approveLocal({
+/** The local review of the pull request, or else of the current branch. */
+function localReview({
   repository,
-  ids,
+  pr,
 }: {
   repository: string;
-  ids: string[];
-}): void {
+  pr: number | undefined;
+}): { name: string; head: string } {
+  if (pr !== undefined) {
+    return {
+      name: pullStateName(pr),
+      head: readOpenPull(repository, pr).head.sha,
+    };
+  }
   const branch = git("rev-parse", "--abbrev-ref", "HEAD");
   if (branch === "HEAD") {
     throw new Refusal("The checkout has no branch. Switch to a branch first.");
   }
-  const head = git("rev-parse", "HEAD");
-  const file = localStateFile(branch);
+  return { name: branch, head: git("rev-parse", "HEAD") };
+}
+
+function approveLocal({
+  repository,
+  ids,
+  pr,
+}: {
+  repository: string;
+  ids: string[];
+  pr: number | undefined;
+}): void {
+  const { name, head } = localReview({ repository, pr });
+  const command = `pnpm run review:local${pr === undefined ? "" : ` --pr ${pr}`}`;
+  const file = localStateFile(name);
   const state = readLocalState(file);
   if (!state) {
     throw new Refusal(
-      "No local review exists for this branch. Run pnpm run review:local first.",
+      `No local review exists for this ${pr === undefined ? "branch" : "pull request"}. Run ${command} first.`,
     );
   }
   if (state.head !== head) {
     throw new Refusal(
-      "The local review of the head commit has not finished. Run pnpm run review:local first.",
+      `The local review of the head commit has not finished. Run ${command} first.`,
     );
   }
   const issues = new Map(
@@ -252,7 +252,7 @@ function approve(): void {
   );
   const repository = repositoryName();
   if (local || (pr === undefined && shouldApproveLocally(repository))) {
-    approveLocal({ repository, ids });
+    approveLocal({ repository, ids, pr });
     return;
   }
   const number = pullNumber({ repository, given: pr });
@@ -352,27 +352,12 @@ function approve(): void {
       body: { body },
     });
   }
-  // GitHub starts a run only when a label is added.
-  if (pull.labels.some((label) => label.name === LABEL)) {
-    callApi({
-      method: "DELETE",
-      route: `repos/${repository}/issues/${number}/labels/${LABEL}`,
-    });
-  }
-  callApi({
-    method: "POST",
-    route: `repos/${repository}/issues/${number}/labels`,
-    body: { labels: [LABEL] },
-  });
   console.log(
     checked.length > 0
       ? `Checked the boxes of ${checked.join(", ")}.`
       : "No box needed a change.",
   );
-  console.log(`Added the label ${LABEL}.`);
-  console.log(
-    `The "Agent review" check gives the result in about a minute: https://github.com/${repository}/pull/${number}/checks`,
-  );
+  requestVerdict({ repository, number, labels: pull.labels });
 }
 
 try {

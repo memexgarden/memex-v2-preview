@@ -12,8 +12,17 @@
 // - `test:app`, `test:browser` and `test:live-start`, each when its inputs
 //   changed. They build the test backend that they use. Hosted CI: "Tests" and
 //   "Browser tests and live start".
-// - `ci:local:project`: the dashboard rendering benchmark when a rendering
-//   input changed. Hosted CI: "Rendering benchmark".
+// - The parts of `ci:local:project` that run on any computer: the dashboard
+//   rendering benchmark when enabled and its inputs changed (hosted CI: "Rendering
+//   benchmark"), the customization checks of an instance, and the import check
+//   of the mobile share receptor.
+// - The builds of the extension, the mobile JavaScript, the Obsidian plugin,
+//   the provider runtime, the SDK and the agent plugins, each when its inputs
+//   changed. Hosted CI: "Distribution builds".
+//
+// It prints each check that it leaves to a maintainer. The native mobile
+// review needs a Mac with Xcode, a simulator and provider keys, so only
+// `ci:local:project` of `pr:ship` and `pr:push` runs it.
 //
 // The base is the merge base with the default branch of the `upstream`
 // remote, or of `origin` when there is no `upstream`. Each check gets it in
@@ -32,8 +41,9 @@ import {
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadProjectCiInputs } from "./ci-inputs.ts";
+import { selectDistributions } from "./ci/build-distributions.mjs";
+import { mobileReviewInputs } from "./dev/local-mobile-review-plan.mjs";
 import {
-  hasProjectLocalCiScript,
   needsAppTests,
   needsBrowserTests,
   needsLiveStart,
@@ -63,7 +73,10 @@ export interface Base {
 }
 
 export type Step =
-  { label: string; command: string[] } | { label: string; skipped: string };
+  | { label: string; command: string[] }
+  | { label: string; skipped: string }
+  /** The branch needs the check, and a maintainer runs it. */
+  | { label: string; omitted: string };
 
 function git(root: string, ...args: string[]) {
   const result = spawnSync("git", args, {
@@ -121,9 +134,11 @@ export function resolveBase(root: string): Base {
     remote,
     `+refs/heads/${branch}:refs/remotes/${ref}`,
   );
+  const shallow =
+    git(root, "rev-parse", "--is-shallow-repository").stdout === "true";
   const commit = required(
     root,
-    `HEAD has no commit in common with ${ref}.`,
+    `HEAD has no commit in common with ${ref}.${shallow ? " This is a shallow clone. Get the full history: git fetch --unshallow." : ""}`,
     "merge-base",
     "HEAD",
     ref,
@@ -145,21 +160,25 @@ export function changedFiles(root: string, base: string): string[] {
     .filter(Boolean);
 }
 
-async function benchmarkRuns(root: string, base: string): Promise<boolean> {
+async function benchmarkSkipReason(
+  root: string,
+  base: string,
+): Promise<string | null> {
   const module = pathToFileURL(
     path.join(root, "testing/performance/project.mjs"),
   ).href;
   if (!existsSync(new URL(module))) {
-    return false;
+    return "no benchmark runner";
   }
   const { changedInputs, loadProject } = (await import(module)) as {
     loadProject: () => Promise<{ automatic: { local: boolean } } | null>;
     changedInputs: (project: unknown, base: string) => string[];
   };
   const project = await loadProject();
-  return Boolean(
-    project?.automatic.local && changedInputs(project, base).length,
-  );
+  if (!project?.automatic.local) return "automatic local runs are off";
+  return changedInputs(project, base).length
+    ? null
+    : "no rendering input changed";
 }
 
 export async function planChecks({
@@ -210,12 +229,24 @@ export async function planChecks({
       ".",
     ],
   });
-  job(
-    needsAppTests(files, project),
-    "App tests",
-    [["pnpm", "run", "test:app"]],
-    "app test",
-  );
+  const appTests = needsAppTests(files, project);
+  const skipBenchmark = await benchmarkSkipReason(root, base);
+  // Hosted CI starts the Chrome of its runner for the app tests. Elsewhere they
+  // start the Chromium of Playwright, which a new computer does not have.
+  if (appTests || skipBenchmark === null) {
+    steps.push({
+      label: "Chromium of the app tests and the benchmark",
+      command: [
+        "pnpm",
+        "exec",
+        "playwright",
+        "install",
+        "--only-shell",
+        "chromium",
+      ],
+    });
+  }
+  job(appTests, "App tests", [["pnpm", "run", "test:app"]], "app test");
   job(
     needsBrowserTests(files, project),
     "Browser tests",
@@ -231,40 +262,68 @@ export async function planChecks({
     [["pnpm", "run", "test:live-start"]],
     "live start",
   );
-  if (!hasProjectLocalCiScript(root)) {
+  const label = "Rendering benchmark";
+  steps.push(
+    skipBenchmark === null
+      ? {
+          label,
+          command: [
+            "pnpm",
+            "exec",
+            "node",
+            "scripts/dev/publication-performance.mjs",
+          ],
+        }
+      : { label, skipped: skipBenchmark },
+  );
+  if (existsSync(path.join(root, "memex-version.json"))) {
     steps.push({
-      label: "Rendering benchmark",
-      skipped: "the project has no ci:local:project script",
-    });
-  } else if (await benchmarkRuns(root, base)) {
-    steps.push(
-      {
-        label: "Rendering benchmark",
-        command: [
-          "pnpm",
-          "exec",
-          "playwright",
-          "install",
-          "--only-shell",
-          "chromium",
-        ],
-      },
-      {
-        label: "Rendering benchmark",
-        command: ["pnpm", "run", "ci:local:project"],
-      },
-    );
-  } else {
-    // The project script can also run other local checks of an instance.
-    steps.push({
-      label: "Project checks",
-      command: ["pnpm", "run", "ci:local:project"],
-    });
-    steps.push({
-      label: "Rendering benchmark",
-      skipped: "no rendering input changed",
+      label: "Customization checks",
+      command: ["pnpm", "run", "memex:sync", "check-publish"],
     });
   }
+  steps.push({
+    label: "Share receptor imports",
+    command: [
+      "pnpm",
+      "exec",
+      "node",
+      "scripts/checks/check-share-receptor-paths.mjs",
+    ],
+  });
+  const { names } = await selectDistributions({ root, base });
+  job(
+    names.length > 0,
+    "Distribution builds",
+    [
+      [
+        "pnpm",
+        "exec",
+        "node",
+        "scripts/ci/build-distributions.mjs",
+        "--targets",
+        names.join(","),
+      ],
+    ],
+    "distribution",
+  );
+  const mobile = mobileReviewInputs(root, base);
+  steps.push(
+    mobile.length === 0
+      ? {
+          label: "Native mobile review",
+          skipped: "no mobile app input changed",
+        }
+      : {
+          label: "Native mobile review",
+          omitted: `it needs a Mac with Xcode, an iPhone simulator and provider keys. ${mobile.length} changed file(s) can affect the mobile app, such as ${mobile[0]}. A maintainer runs \`pnpm run ci:local:project\`, which builds the app, runs its native tests and checks the store release notes`,
+        },
+    {
+      label: "Agent review",
+      omitted:
+        "it needs AI accounts. A maintainer runs it with their own models after accepting the intent of the change",
+    },
+  );
   return steps;
 }
 
@@ -309,9 +368,14 @@ export function ensureGitleaks(root: string): string {
         ],
         { stdio: "inherit" },
       );
-      if (fetched.error || fetched.status !== 0) {
+      if (fetched.error) {
         throw new CheckError(
-          `curl could not download ${archive}. Check the network and that curl is installed.`,
+          `curl could not start (${fetched.error.message}). Install curl.`,
+        );
+      }
+      if (fetched.status !== 0) {
+        throw new CheckError(
+          `curl could not download ${archive}. Check the network.`,
         );
       }
       const digest = createHash("sha256")
@@ -327,7 +391,12 @@ export function ensureGitleaks(root: string): string {
         ["--extract", "--gzip", "--file", archive, "gitleaks"],
         { cwd: download, stdio: "inherit" },
       );
-      if (extracted.error || extracted.status !== 0) {
+      if (extracted.error) {
+        throw new CheckError(
+          `tar could not start (${extracted.error.message}). Install tar and gzip.`,
+        );
+      }
+      if (extracted.status !== 0) {
         throw new CheckError(`tar could not extract gitleaks from ${archive}.`);
       }
       chmodSync(path.join(download, "gitleaks"), 0o755);
@@ -344,6 +413,15 @@ export function ensureGitleaks(root: string): string {
     );
   }
   return binary;
+}
+
+function describe(step: Step): string {
+  if ("skipped" in step) {
+    return `- ${step.label}: not needed, ${step.skipped}`;
+  }
+  return "omitted" in step
+    ? `- ${step.label}: not run here, ${step.omitted}`
+    : `- ${step.label}: ${step.command.join(" ")}`;
 }
 
 function ensureClean(root: string) {
@@ -363,7 +441,7 @@ async function main() {
   );
   ensureClean(root);
   if (!existsSync(path.join(root, "node_modules"))) {
-    throw new CheckError("Run pnpm install first.");
+    throw new CheckError("Run pnpm install --frozen-lockfile first.");
   }
   const head = required(root, "HEAD has no commit.", "rev-parse", "HEAD");
   const base = resolveBase(root);
@@ -389,15 +467,9 @@ async function main() {
   console.log(
     `Checks of ${head.slice(0, 12)} against ${base.ref} (merge base ${base.commit.slice(0, 12)}), ${files.length} changed file(s):`,
   );
+  steps.forEach((step) => console.log(describe(step)));
   for (const step of steps) {
-    console.log(
-      "skipped" in step
-        ? `- ${step.label}: not needed, ${step.skipped}`
-        : `- ${step.label}: ${step.command.join(" ")}`,
-    );
-  }
-  for (const step of steps) {
-    if ("skipped" in step) {
+    if (!("command" in step)) {
       continue;
     }
     const [program, ...args] = step.command;
@@ -418,8 +490,11 @@ async function main() {
     throw new CheckError("HEAD changed during the checks. Run them again.");
   }
   console.log(
-    `\nAll applicable checks passed at ${head.slice(0, 12)}. Hosted CI runs them again on the pull request, and a maintainer reviews it.`,
+    `\nAll applicable checks passed at ${head.slice(0, 12)}. Hosted CI runs them again on the pull request, and a maintainer reviews it.\nA maintainer still runs:`,
   );
+  steps
+    .filter((step) => "omitted" in step)
+    .forEach((step) => console.log(describe(step)));
 }
 
 if (import.meta.main) {

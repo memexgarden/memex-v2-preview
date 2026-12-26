@@ -1,10 +1,26 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://x.com/home"}
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
+
+import {
+  icon,
+  player,
+  status,
+  show,
+  post,
+  buttons,
+  click,
+  createTestDeps,
+  listening,
+  LOGO,
+  page,
+  settle,
+  setTime,
+} from "./x-video-summary-content-script-logic-test-fixtures";
 
 const NOW = 1_700_000_000_000;
 beforeEach(() => {
@@ -15,109 +31,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const settle = async () => {
-  for (let turn = 0; turn < 6; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#123" fill-opacity="0.5" stroke="red"/></svg>`;
-const page = { id: "row-1", type: "twitter", external_id: "11" };
-
 async function start({
-  loadLogo = () => Promise.resolve(LOGO),
-  storedPage,
+  attachOnStart = true,
   userId = "reader",
   color,
-  findPage = () => Promise.resolve({ page: storedPage }),
-  trackStart = () => Promise.resolve(),
-  target = document,
-  supportsCss = () => true,
+  ...options
 }: {
-  loadLogo?: () => Promise<string>;
-  storedPage?: object;
+  attachOnStart?: boolean;
   userId?: string | null;
   color?: number;
-  findPage?: () => Promise<unknown>;
-  trackStart?: () => Promise<void>;
-  target?: Document;
-  supportsCss?: () => boolean;
-} = {}) {
-  const emitted: Record<string, unknown>[] = [];
-  const reported: unknown[] = [];
+} & Parameters<typeof createTestDeps>[0] = {}) {
   const cached: unknown[] = [];
-  const tracked: unknown[] = [];
-  const logoLoads: string[] = [];
-  const events = new EventEmitter<ExtUIEvent>();
-  events.listen((event) => {
-    emitted.push(event as unknown as Record<string, unknown>);
-  });
-  const deps = {
-    document: target,
-    supportsCss,
-    webExtAPIs: {
-      runtime: { getURL: (path: string) => `extension:/${path}` },
-    },
-    bgModules: {
-      pageInteractions: { getContentInfoByExternalId: findPage },
-      onboarding: {
-        trackSummarizeStart: (input: unknown) => {
-          tracked.push(input);
-          return trackStart();
-        },
-      },
-      errorHandling: {
-        events: { emitDetached: (event: unknown) => reported.push(event) },
-      },
-    },
-    assetService: {
-      fetchSvg: (url: string) => {
-        logoLoads.push(url);
-        return loadLogo();
-      },
-    },
-  } as unknown as ConstructorParameters<
-    typeof XVideoSummaryContentScriptLogic
-  >[0];
-  const { logic } = await setupLogicTest({}, () => {
-    const created = new XVideoSummaryContentScriptLogic(deps);
+  const { deps, events, ...recorded } = createTestDeps(options);
+  const attach = (created: XVideoSummaryContentScriptLogic) =>
     created.attachEvents(events, {
       getUserId: () => userId ?? undefined,
       getHighlightColor: () => color,
       cacheEntities: (entities) => cached.push(...entities),
     });
+  const { logic } = await setupLogicTest({}, () => {
+    const created = new XVideoSummaryContentScriptLogic(deps);
+    if (attachOnStart) {
+      attach(created);
+      created.onErrorListenerReady(listening);
+    }
     return created;
   });
-  return { logic, events, emitted, reported, cached, tracked, logoLoads };
+  return { logic, events, cached, attach, ...recorded };
 }
 
-const icon = `<svg viewBox="0 0 9 9"><circle/><path/></svg>`;
-const player = (label = "Play") =>
-  `<div class="player"><video></video><div><button id="play" data-testid="x" aria-label="${label}">${icon}</button></div></div>`;
-const status = (id: number, name = "writer") =>
-  `<a href="/${name}/status/${id}"><time>1h</time></a>`;
-const show = (html: string) => {
-  const element = document.createElement("div");
-  element.innerHTML = html;
-  document.body.append(element);
-  return element;
-};
-const post = (id: number) =>
-  show(`<article>${status(id)}<p> A  video post </p>${player()}</article>`);
-const buttons = (root: ParentNode = document) =>
-  Array.from(
-    root.querySelectorAll<HTMLButtonElement>(".memex-x-video-summary-button"),
-  );
-const click = (button: Element, shiftKey = false) => {
-  const event = new MouseEvent("click", {
-    bubbles: true,
-    cancelable: true,
-    shiftKey,
-  });
-  button.dispatchEvent(event);
-  return event;
-};
-const setTime = (video: HTMLVideoElement, value: number) =>
-  Object.defineProperty(video, "currentTime", { value, configurable: true });
 const types = (events: Record<string, unknown>[]) =>
   events.map(({ type }) => type);
 
@@ -311,8 +253,6 @@ it("reports each failure of a summary", async () => {
   const untracked = await start({ trackStart: () => Promise.reject(error) });
   untracked.events.emit(request("ask"));
   await settle();
-  document.querySelector("article a")!.remove();
-  untracked.events.emit(request("ask"));
 
   expect(broken.reported).toEqual([
     {
@@ -327,25 +267,18 @@ it("reports each failure of a summary", async () => {
   expect(broken.emitted.at(-1)).toEqual({
     type: "showError",
     errorCategory: "red",
-    message: "Could not load the X post for this video.",
+    message: "Could not load the X post for this video. Try again.",
   });
   expect(untracked.reported).toMatchObject([
     { options: { context: "onboarding X summary progress" } },
   ]);
-  expect(untracked.emitted.at(-1)).toEqual({
-    type: "showError",
-    errorCategory: "yellow",
-    message: "Could not find the X post for this video.",
-  });
 });
 
 it("opens the transcript of the post", async () => {
   const { events, emitted } = await start();
-  const root = post(11);
+  post(11);
   await settle();
 
-  events.emit(request("transcript"));
-  root.querySelector("a")!.remove();
   events.emit(request("transcript"));
 
   expect(emitted.filter(({ type }) => type !== "videoActionRequested")).toEqual(
@@ -359,11 +292,6 @@ it("opens the transcript of the post", async () => {
           type: "twitter-video-transcript",
           sourceUrl: "https://x.com/writer/status/11",
         },
-      },
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find the X post for this video.",
       },
     ],
   );
@@ -405,12 +333,10 @@ it("adds a note at a time of the video", async () => {
 });
 
 it("shows why a note was not added", async () => {
-  const { events, emitted } = await start({ userId: null });
-  const root = post(11);
+  const { events, emitted, reported } = await start({ userId: null });
+  post(11);
   await settle();
 
-  events.emit(request("timestamp", { startTime: 0 }));
-  root.querySelector("a")!.remove();
   events.emit(request("timestamp", { startTime: 0 }));
   await settle();
 
@@ -418,19 +344,15 @@ it("shows why a note was not added", async () => {
     {
       type: "showError",
       errorCategory: "red",
-      message:
-        "Failed to add video timestamp: You need to be logged in to add notes",
-    },
-    {
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not find the X post for this video.",
+      message: "Sign in to Memex, then add the timestamp.",
     },
   ]);
+  expect(reported).toEqual([]);
 });
 
 it("adds the time of the active video for a shortcut", async () => {
   const { events, emitted, cached } = await start({ storedPage: page });
+  const shown = await openErrorBox(events);
   const shortcut = {
     type: "videoTimestampReferenceRequested",
     routing: "last-active-editor",
@@ -464,9 +386,31 @@ it("adds the time of the active video for a shortcut", async () => {
     "entityCreated",
     "sidebarOpen",
   ]);
-  expect(emitted[1].message).toBe("Could not find an X video on this page.");
+  expect(shown()).toEqual([
+    "Could not find an X video on this page. Open a video and try again.",
+  ]);
   expect(emitted[6].selectorReferenceRouting).toBe("last-active-editor");
   expect(cached[1]).toMatchObject({ start_time: 5, color: 1 });
+});
+
+it("shows an error for each action on a video without a post", async () => {
+  const { events } = await start();
+  const root = post(11);
+  await settle();
+  root.querySelector("a")!.remove();
+  const failedActions = [
+    request("ask"),
+    request("transcript"),
+    request("timestamp", { startTime: 0 }),
+  ];
+  for (const action of failedActions) {
+    const shown = await openErrorBox(events);
+    events.emit(action);
+    await settle();
+    expect(shown()).toEqual([
+      "Could not find the X post for this video. Open the post and try again.",
+    ]);
+  }
 });
 
 it("finds the post of each video in a quoted post", async () => {
@@ -536,23 +480,26 @@ it("waits for the body of a page that still loads, until the stop", async () => 
   expect(logoLoads).toEqual([]);
 });
 
-it("opens no summary when it stops during the page lookup", async () => {
-  let answer!: (value: unknown) => void;
-  const { logic, events, emitted, cached, tracked } = await start({
-    findPage: () => new Promise((resolve) => (answer = resolve)),
-  });
-  post(11);
-  await settle();
-  events.emit(request("ask"));
-  await settle();
-  void logic.cleanup();
-  answer({ page });
-  await settle();
+it.each(["ask", "timestamp"] as const)(
+  "opens nothing for %s when it stops during the page lookup",
+  async (action) => {
+    let answer!: (value: unknown) => void;
+    const { logic, events, emitted, cached, tracked } = await start({
+      findPage: () => new Promise((resolve) => (answer = resolve)),
+    });
+    post(11);
+    await settle();
+    events.emit(request(action, { startTime: 5 }));
+    await settle();
+    void logic.cleanup();
+    answer({ page });
+    await settle();
 
-  expect(types(emitted)).toEqual(["videoActionRequested"]);
-  expect(cached).toEqual([]);
-  expect(tracked).toEqual([]);
-});
+    expect(types(emitted)).toEqual(["videoActionRequested"]);
+    expect(cached).toEqual([]);
+    expect(tracked).toEqual([]);
+  },
+);
 
 it("works again after a restart, one time for each request", async () => {
   const { logic, events, emitted } = await start({ storedPage: page });
@@ -569,4 +516,86 @@ it("works again after a restart, one time for each request", async () => {
     "entityCreated",
     "sidebarOpen",
   ]);
+});
+
+it("shares the logo only until cleanup and ignores a late response after restart", async () => {
+  const pending = Promise.withResolvers<string>();
+  const signals: (AbortSignal | undefined)[] = [];
+  const first = post(1);
+  const { logic, logoLoads, reported } = await start({
+    loadLogo: (signal) => {
+      signals.push(signal);
+      return signals.length === 1 ? pending.promise : Promise.resolve(LOGO);
+    },
+  });
+  const second = post(2);
+  await settle();
+  expect(logoLoads).toHaveLength(1);
+  await logic.cleanup();
+  expect(signals[0]?.aborted).toBe(true);
+  await logic.initialize();
+  const current = post(3);
+  pending.resolve(LOGO);
+  await settle();
+
+  for (const root of [first, second]) {
+    expect(buttons(root)[0].querySelector("img")).toBeTruthy();
+  }
+  expect(logoLoads).toHaveLength(2);
+  expect(buttons(current)[0].querySelector("svg")).toBeTruthy();
+  expect(reported).toEqual([]);
+});
+
+it("reports one active logo failure for all waiting buttons", async () => {
+  const error = new Error("Logo unavailable");
+  const { reported, emitted } = await start({
+    loadLogo: () => Promise.reject(error),
+  });
+  post(1);
+  post(2);
+  await settle();
+  expect(reported).toEqual([expect.objectContaining({ error })]);
+  expect(types(emitted)).toEqual(["showError"]);
+});
+
+it("waits for the error listener after attaching the X actions", async () => {
+  post(1);
+  post(2);
+  const error = new Error("Logo unavailable");
+  const { logic, attach, reported, emitted } = await start({
+    attachOnStart: false,
+    loadLogo: () => Promise.reject(error),
+  });
+  await settle();
+  expect(reported).toEqual([expect.objectContaining({ error })]);
+  expect(emitted).toEqual([]);
+  logic.onErrorListenerReady(AbortSignal.abort());
+  attach(logic);
+  attach(logic);
+  expect(emitted).toEqual([]);
+  logic.onErrorListenerReady(listening);
+  logic.onErrorListenerReady(listening);
+  await settle();
+  expect(emitted).toEqual([
+    expect.objectContaining({ type: "showError", errorCategory: "red" }),
+  ]);
+  expect(reported).toHaveLength(1);
+});
+
+it("discards an early logo failure when the session stops", async () => {
+  post(1);
+  const { logic, attach, reported, emitted } = await start({
+    attachOnStart: false,
+    loadLogo: () => Promise.reject(new Error("Logo unavailable")),
+  });
+  await settle();
+  expect(reported).toHaveLength(1);
+  const cleanup = logic.cleanup();
+  attach(logic);
+  await cleanup;
+  await logic.initialize();
+  attach(logic);
+  logic.onErrorListenerReady(listening);
+  await settle();
+  expect(emitted).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { OpenRouterUsageMetadata } from "~/features/open-router/types";
 import type {
   CreateAutoTaggingRuleInput,
@@ -6,6 +7,10 @@ import type {
   RelevanceRubric,
   RelevanceScore,
 } from "@app/common/features/auto-tagging/types";
+import type {
+  AutoTaggingBackfillQueueUpsertResult,
+  AutoTaggingStorageInterface,
+} from "./storage/types";
 import type { AutoTagConfidenceBand } from "./utils/confidence-band";
 
 export type AutoTagClassificationInput = {
@@ -33,19 +38,15 @@ export type AutoTagClassificationResult = Array<{
 export interface AutoTaggingAiServiceInterface {
   classifyTags(
     input: AutoTagClassificationInput,
-  ): Promise<AutoTagClassificationResult>;
+  ): Effect.Effect<AutoTagClassificationResult, unknown>;
 }
 
-export type AutoTaggingBackfillRunnerTriggerInput = {
-  batchSize?: number;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
-};
+export type AutoTaggingBackfillRunnerTriggerInput = { batchId: string };
 
 export interface AutoTaggingBackfillRunnerServiceInterface {
-  trigger(input?: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
+  trigger(
+    input: AutoTaggingBackfillRunnerTriggerInput,
+  ): Effect.Effect<void, unknown>;
 }
 
 export type AutoTagContentInput = {
@@ -89,11 +90,25 @@ export type ApplyAutoTaggingResult = {
 export interface AutoTaggingLogicInterface {
   applyAutoTagging(
     input: ApplyAutoTaggingInput,
-  ): Promise<ApplyAutoTaggingResult>;
+  ): Effect.Effect<ApplyAutoTaggingResult, unknown>;
+}
+
+export type AutoTaggingBackfillQueueRows = Parameters<
+  AutoTaggingStorageInterface["upsertBackfillQueueRows"]
+>[0];
+
+export interface AutoTaggingBackfillQueueLogicInterface {
+  queueRows(
+    rows: AutoTaggingBackfillQueueRows,
+  ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
+  /** Queues only the pages of `itemIds` that failed before a worker took them. */
+  queueUnstartedRows(
+    rows: AutoTaggingBackfillQueueRows & { itemIds: string[] },
+  ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
 }
 
 export interface AutoTaggingRulesLogicInterface {
-  list(userId: string): Promise<ListAutoTaggingRulesOutput>;
+  list(userId: string): Effect.Effect<ListAutoTaggingRulesOutput, unknown>;
   create(
     input: CreateAutoTaggingRuleInput,
     userId: string,

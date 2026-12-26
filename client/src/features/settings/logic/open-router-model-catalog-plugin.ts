@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
@@ -7,6 +7,12 @@ import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 const OPENROUTER_CATALOG_CACHE_MS = 5 * 60 * 1000;
 
 interface OpenRouterModelCatalogDeps {
+  services: {
+    cloudFunctions: Pick<
+      BackgroundModuleDeps["services"]["cloudFunctions"],
+      "callFunction"
+    >;
+  };
   storage: {
     aiModelCatalog: Pick<
       BackgroundModuleDeps["storage"]["aiModelCatalog"],
@@ -52,13 +58,19 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
         // AI chat's full model list is loaded only when its shortlist editor
         // opens, so it reads the tool-capable list without the shared cache.
         if (options?.requireTools) {
-          return yield* cacheRead(() =>
+          const readModels =
             this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
               modelIds:
                 normalizedModelIds.length > 0 ? normalizedModelIds : undefined,
               requireTools: true,
-            }),
-          );
+            });
+          const models = yield* readModels;
+          if (models.length > 0 || normalizedModelIds.length > 0) return models;
+          // A new installation has no list until someone first needs it.
+          const { refreshed } = yield* this.requestRefresh({
+            onlyIfMissing: true,
+          });
+          return refreshed ? yield* readModels : models;
         }
         const now = Date.now();
         if (
@@ -74,21 +86,7 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
         if (normalizedModelIds.length === 0) {
           if (this.allModels) return this.allModels;
           if (!this.allModelsLoad) {
-            const load = runCacheRead(
-              cacheRead(() =>
-                this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels(),
-              ).pipe(
-                Effect.map((models) => {
-                  this.allModels = models;
-                  this.cacheModels(models);
-                  return models;
-                }),
-              ),
-              owner,
-            ).finally(() => {
-              if (this.allModelsLoad === load) this.allModelsLoad = null;
-            });
-            this.allModelsLoad = load;
+            this.allModelsLoad = this.loadAllModels(owner);
           }
           const all = this.allModelsLoad;
           return yield* cacheRead(() => all);
@@ -128,22 +126,62 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
     );
   }
 
-  private loadModelsById(modelIds: string[]): Promise<void> {
-    const load = runCacheRead(
-      cacheRead(() =>
-        this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
-          modelIds,
-        }),
-      ).pipe(
-        Effect.map((models) => {
-          this.cacheModels(models);
-          const returnedModelIds = new Set(models.map((model) => model.id));
-          for (const modelId of modelIds) {
-            if (!returnedModelIds.has(modelId))
-              this.unavailableModelIds.add(modelId);
-          }
+  async refresh(): Promise<void> {
+    await runCacheRead(this.requestRefresh({ onlyIfMissing: false }));
+  }
+
+  private requestRefresh(input: {
+    onlyIfMissing: boolean;
+  }): Effect.Effect<{ refreshed: boolean }, unknown> {
+    const refresh = cacheRead(() =>
+      this.deps.services.cloudFunctions.callFunction(
+        "refresh-openrouter-models",
+        input,
+      ),
+    ).pipe(
+      Effect.tap(({ refreshed }) =>
+        Effect.sync(() => {
+          if (refreshed) this.catalogExpiresAt = 0;
         }),
       ),
+    );
+    // The server finishes the refresh also when the viewer leaves, so the
+    // cache must then expire too. Only the wait of the viewer stops.
+    return Effect.forkDetach(refresh, { startImmediately: true }).pipe(
+      Effect.flatMap(Fiber.join),
+    );
+  }
+
+  private loadAllModels(owner: AbortSignal): Promise<OpenRouterModelSummary[]> {
+    const load = runCacheRead(
+      this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels().pipe(
+        Effect.map((models) => {
+          this.allModels = models;
+          this.cacheModels(models);
+          return models;
+        }),
+      ),
+      owner,
+    ).finally(() => {
+      if (this.allModelsLoad === load) this.allModelsLoad = null;
+    });
+    return load;
+  }
+
+  private loadModelsById(modelIds: string[]): Promise<void> {
+    const load = runCacheRead(
+      this.deps.storage.aiModelCatalog
+        .listAvailableOpenRouterModels({ modelIds })
+        .pipe(
+          Effect.map((models) => {
+            this.cacheModels(models);
+            const returnedModelIds = new Set(models.map((model) => model.id));
+            for (const modelId of modelIds) {
+              if (!returnedModelIds.has(modelId))
+                this.unavailableModelIds.add(modelId);
+            }
+          }),
+        ),
       this.signal,
     ).finally(() => {
       for (const id of modelIds) {

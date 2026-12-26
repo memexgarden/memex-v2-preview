@@ -4,6 +4,7 @@ import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-i
 import { createHmac } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { OPENROUTER_API_BASE_URL } from "../../subscription-auth/types";
 
 const packageRequire = createRequire(import.meta.url);
 
@@ -29,6 +30,8 @@ export interface ProviderRuntimeEnv {
   authRoot: string;
   workspaceRoot: string;
   codexCommand: string;
+  /** Where an OpenRouter agent sends its requests. A test backend sets it. */
+  openRouterBaseUrl: string;
   claudeCommand: string;
   grokCommand: string;
   museCommand: string;
@@ -218,6 +221,9 @@ export function loadEnv(): ProviderRuntimeEnv {
         dirname(packageRequire.resolve("@openai/codex/package.json")),
         "bin/codex.js",
       ),
+    openRouterBaseUrl:
+      readEnv("PROVIDER_RUNTIME_OPENROUTER_BASE_URL") ||
+      OPENROUTER_API_BASE_URL,
     claudeCommand: readEnv("PROVIDER_RUNTIME_CLAUDE_COMMAND") || "claude",
     grokCommand: readEnv("PROVIDER_RUNTIME_GROK_COMMAND") || "grok",
     museCommand: readEnv("PROVIDER_RUNTIME_MUSE_COMMAND") || "muse",

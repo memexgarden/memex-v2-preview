@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   getPdfSaveUsageMicros,
@@ -11,6 +12,7 @@ import {
   normalizeUsageMicros,
 } from "@app/common/features/core/utils/billing/usage-balance";
 import type { BackendLogicProps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 import type { UsersAccountLogic } from "../../users/types";
 import {
   EntitlementsUnavailableError,
@@ -41,9 +43,12 @@ export class ContentBillingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getTotalRemainingUsageBalanceMicros(userId: string): Promise<number> {
-    const entitlement = await this.deps.users.getEntitlement(userId);
-    return getTotalUsageBalanceMicros(entitlement);
+  getTotalRemainingUsageBalanceMicros(
+    userId: string,
+  ): Effect.Effect<number, unknown> {
+    return readEffect((signal) =>
+      this.deps.users.getEntitlement(userId, { signal }),
+    ).pipe(Effect.map(getTotalUsageBalanceMicros));
   }
 
   // What adding this content to the user's library costs. PDFs are priced by
@@ -81,17 +86,20 @@ export class ContentBillingLogic extends Logic<
     return listPriceMicros;
   }
 
-  async getMaxBillablePdfPages(userId: string): Promise<number | undefined> {
+  getMaxBillablePdfPages(
+    userId: string,
+  ): Effect.Effect<number | undefined, unknown> {
     if (this.deps.selfHosted) {
-      return undefined;
+      return Effect.succeed(undefined);
     }
-    const balanceMicros =
-      await this.getTotalRemainingUsageBalanceMicros(userId);
-    const affordableBlocks = Math.floor(
-      balanceMicros / USAGE_LIST_PRICE_MICROS.PDF_PER_PAGE_BLOCK,
+    return this.getTotalRemainingUsageBalanceMicros(userId).pipe(
+      Effect.map((balanceMicros) => {
+        const affordableBlocks = Math.floor(
+          balanceMicros / USAGE_LIST_PRICE_MICROS.PDF_PER_PAGE_BLOCK,
+        );
+        return affordableBlocks * PDF_PAGES_PER_BILLING_BLOCK;
+      }),
     );
-
-    return affordableBlocks * PDF_PAGES_PER_BILLING_BLOCK;
   }
 
   async assertCanStartSaveStep(

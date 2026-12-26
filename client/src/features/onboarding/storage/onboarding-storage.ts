@@ -1,4 +1,9 @@
+import { Effect } from "effect";
+
 const RELOAD_TAB_FLAG = "reloadcurrenttabafterrefresh";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 export class OnboardingStorage {
   constructor(
@@ -9,12 +14,13 @@ export class OnboardingStorage {
     this.deps.storage.set({ [RELOAD_TAB_FLAG]: true }, onStored);
   }
 
-  async takeReloadTabFlag(): Promise<boolean> {
-    const result = await this.deps.storage.get([RELOAD_TAB_FLAG]);
-    if (result[RELOAD_TAB_FLAG]) {
-      await this.deps.storage.remove([RELOAD_TAB_FLAG]);
+  takeReloadTabFlag(): Effect.Effect<boolean, unknown> {
+    const { storage } = this.deps;
+    return Effect.gen(function* () {
+      const result = yield* call(() => storage.get([RELOAD_TAB_FLAG]));
+      if (!result[RELOAD_TAB_FLAG]) return false;
+      yield* call(() => storage.remove([RELOAD_TAB_FLAG]));
       return true;
-    }
-    return false;
+    });
   }
 }

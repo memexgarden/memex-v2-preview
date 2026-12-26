@@ -1,7 +1,8 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AiExecutionEvent } from "@app/common/features/ai-runtime/services/types";
+import { waitForAbort } from "@/features/core/utils/cache-read";
+import type { ProviderRuntimeChatStarted } from "../logic/types";
 import { isAbortError } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
 export type ChatStreamTermination = "explicit-stop" | "view-release";
@@ -15,8 +16,14 @@ export interface ActiveChatStreamSession {
   readonly isConversationRestart: boolean;
   streamStarted: boolean;
   providerIterator: AsyncIterator<AiExecutionEvent> | null;
+  /** The run that the background prepares, or starts, for this session. */
+  submittedExecutionId?: string;
   providerExecutionId?: string;
+  /** Its answer. Null when a Stop prevented the start of the run. */
+  startedChat?: Promise<Pick<ProviderRuntimeChatStarted, "execution"> | null>;
   cancelledExecutionId?: string;
+  /** While one is open, a refused Stop shows no error: the server can still accept another. */
+  unansweredStops: number;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;
 }
@@ -42,6 +49,7 @@ export function createChatStreamSession(params: {
     providerIterator: null,
     providerExecutionId: undefined,
     cancelledExecutionId: undefined,
+    unansweredStops: 0,
     termination: null,
     preservePartialResponse: false,
   };
@@ -61,96 +69,59 @@ export function disposeChatStreamSession(
   }
 }
 
-export async function runViewerTask<T, E = unknown>(params: {
-  name: string;
-  signal: AbortSignal;
-  deps: unknown;
-  work: () => Promise<T> | Effect.Effect<T, E>;
-}): Promise<{ kind: "value"; value: T } | { kind: "interrupted" }> {
-  if (params.signal.aborted) {
-    return { kind: "interrupted" };
-  }
-  let settled: { value: T } | undefined;
-  const outcome = await runTask({
-    name: params.name,
-    signal: params.signal,
-    deps: params.deps,
-    task: () => {
-      const work = params.work();
-      const effect: Effect.Effect<T, unknown> = Effect.isEffect(work)
-        ? work
-        : Effect.tryPromise({
-            try: () => work,
-            catch: (error) => error,
-          });
-      return Effect.map(effect, (value) => {
-        if (!params.signal.aborted) {
-          settled = { value };
-        }
-      });
-    },
-  });
-  if (outcome.kind === "interrupted" || params.signal.aborted) {
-    return { kind: "interrupted" };
-  }
-  if (outcome.kind === "error") {
-    throw outcome.error;
-  }
-  if (outcome.kind === "defect") {
-    throw new Error(outcome.message);
-  }
-  if (!settled) {
-    return { kind: "interrupted" };
-  }
-  return { kind: "value", value: settled.value };
+/** Gives none, and stops the work, when the view stops waiting for it. */
+export function viewerTaskEffect<A, E>(
+  signal: AbortSignal,
+  work: Effect.Effect<A, E>,
+): Effect.Effect<Option.Option<A>, E> {
+  return Effect.raceFirst(
+    waitForAbort(signal).pipe(Effect.as(Option.none<A>())),
+    Effect.asSome(work),
+  ).pipe(
+    Effect.catch((error) =>
+      signal.aborted ? Effect.succeedNone : Effect.fail(error),
+    ),
+    Effect.map((value) => (signal.aborted ? Option.none() : value)),
+  );
 }
 
 /**
- * Consumes an async iterable inside a single interruptible viewer task.
- * Obtains the iterator via `[Symbol.asyncIterator]()` so RPC hybrids that
- * only implement `AsyncIterable` work uniformly across transports.
+ * Consumes an async iterable until it ends, an item stops it or the view
+ * closes. Obtains the iterator via `[Symbol.asyncIterator]()` so RPC hybrids
+ * that only implement `AsyncIterable` work uniformly across transports.
  */
-export async function consumeAsyncIterable<T>(params: {
-  name: string;
+export function consumeAsyncIterableEffect<T>(params: {
   iterable: AsyncIterable<T>;
   signal: AbortSignal;
-  deps: unknown;
-  onIterator: (iterator: AsyncIterator<T> | null) => void;
-  onItem: (item: T) => "continue" | "stop" | void;
-}): Promise<"completed" | "interrupted"> {
-  if (params.signal.aborted) {
-    return "interrupted";
-  }
-  const iterator = params.iterable[Symbol.asyncIterator]();
-  params.onIterator(iterator);
-  const outcome = await runViewerTask({
-    name: params.name,
-    signal: params.signal,
-    deps: params.deps,
-    work: async () => {
-      try {
-        for (;;) {
-          const step = await iterator.next();
-          if (params.signal.aborted) {
-            return;
-          }
-          if (step.done) {
-            params.onIterator(null);
-            return;
-          }
-          if (params.onItem(step.value) === "stop" || params.signal.aborted) {
-            return;
-          }
-        }
-      } catch (error) {
-        if (params.signal.aborted) {
-          return;
-        }
-        throw error;
+  onIterator?: (iterator: AsyncIterator<T> | null) => void;
+  onItem: (item: T) => "stop" | void;
+}): Effect.Effect<"completed" | "interrupted", unknown> {
+  const { iterable, signal, onIterator, onItem } = params;
+  const consume = Effect.gen(function* () {
+    const iterator = iterable[Symbol.asyncIterator]();
+    onIterator?.(iterator);
+    for (;;) {
+      const step = yield* Effect.tryPromise({
+        try: () => iterator.next(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      if (step.done) {
+        onIterator?.(null);
+        return;
       }
-    },
+      const next = yield* Effect.try({
+        try: () => onItem(step.value),
+        catch: (error) => error,
+      });
+      if (next === "stop") return;
+    }
   });
-  return outcome.kind === "interrupted" ? "interrupted" : "completed";
+  return viewerTaskEffect(signal, consume).pipe(
+    Effect.map((outcome) =>
+      Option.isSome(outcome) ? "completed" : "interrupted",
+    ),
+  );
 }
 
 export function closeProviderIterator(params: {

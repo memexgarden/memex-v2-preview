@@ -49,9 +49,13 @@ describe("OnboardingBackgroundLogic progress", () => {
         expect.any(String),
       );
       expect(context.user.onboardingPath).toEqual(path);
-      expect(context.updateCachedPath).toHaveBeenCalledWith(path);
+      expect(context.updateCachedPath).toHaveBeenCalledWith(path, USER_ID);
       expect(context.emitted).toEqual([
-        { type: "onboardingPathChanged", onboardingPath: path },
+        {
+          type: "onboardingPathChanged",
+          onboardingPath: path,
+          userId: USER_ID,
+        },
       ]);
     },
   );
@@ -469,6 +473,24 @@ describe("OnboardingBackgroundLogic browser actions", () => {
       "sidebar 9",
       `open ${getMemexUrl("/auth")}`,
     ]);
+  });
+
+  it("answers the clicks that started the service worker, once", async () => {
+    const context = setupOnboardingBackgroundLogic({ holdsClicks: true });
+    await context.events.onActionClicked.emit({ id: 9, url: PAGE_URL });
+    await context.events.onMenuClicked.emit(
+      { menuItemId: "memex-add-highlight" },
+      { id: 9 },
+    );
+    expect(context.calls).toEqual([]);
+
+    await context.logic.initialize();
+    await settled();
+    expect(context.calls.toSorted()).toEqual(["highlight 9", "sidebar 9"]);
+
+    await context.logic.cleanup();
+    expect(context.events.onActionClicked.listeners.size).toBe(0);
+    expect(context.events.onMenuClicked.listeners.size).toBe(0);
   });
 
   it("opens a PDF tab in the Memex viewer", async () => {

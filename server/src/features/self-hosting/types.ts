@@ -1,4 +1,5 @@
 import type { Effect } from "effect";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   MemexServicesCredential,
   MemexServicesCredentialKind,
@@ -29,6 +30,9 @@ export type ApiRoutingOperations = {
     functionBases: string[];
     resolveFunctionEndpoint: (slug: string) => string;
     routeApiFetch: (fetchImpl: typeof fetch) => typeof fetch;
-    clientFetch: (fetchImpl: typeof fetch) => typeof fetch;
+    clientFetch: (
+      fetchImpl: typeof fetch,
+      logger: LoggerServiceInterface,
+    ) => typeof fetch;
   };
 };

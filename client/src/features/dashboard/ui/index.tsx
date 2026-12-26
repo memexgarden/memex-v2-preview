@@ -4,6 +4,7 @@ import {
   loadDashboardBootstrap,
   readDashboardBootstrapSync,
 } from "../utils/dashboard-bootstrap";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -44,7 +45,16 @@ export const preloadDashboardAIChatRouteSurface = (): Promise<void> =>
   DashboardAIChatRouteSurface.preload();
 export const preloadDashboardNotesRouteSurface = (): Promise<void> =>
   DashboardNotesRouteSurface.preload();
+/**
+ * Starts again for the next account, so that no search, note, chat or draft of
+ * the earlier one stays open.
+ */
 export const Dashboard = (props: Props) => {
+  const { globalLogic } = useUIContext();
+  const { accountChangeCount } = useLogicState(globalLogic);
+  return <AccountDashboard key={accountChangeCount} {...props} />;
+};
+const AccountDashboard = (props: Props) => {
   const uiContext = useUIContext();
   const globalState = useLogicState(uiContext.globalLogic);
   const deviceInfo = globalState.deviceInfo;
@@ -141,10 +151,14 @@ export const Dashboard = (props: Props) => {
     context: props.context,
   };
   const loadBootstrap = () =>
-    loadDashboardBootstrap({
-      ...bootstrapParams,
-      localStorage: props.services.localStorage,
-    });
+    runBoundaryEffect(
+      loadDashboardBootstrap({
+        ...bootstrapParams,
+        localStorage: props.services.localStorage,
+        loadUserId: () =>
+          props.bgModules.auth.getCurrentAuthUser().then((user) => user?.uid),
+      }),
+    );
   const ownedLogicInputs5: DashboardBootstrapLogicProps<
     typeof initialBootstrap
   > = {
@@ -153,6 +167,7 @@ export const Dashboard = (props: Props) => {
       readDashboardBootstrapSync({
         ...bootstrapParams,
         storage: dashboard.getPageLocalStorage(),
+        getUserId: () => userId ?? dashboard.getStoredUserId(),
       }),
     loadBootstrap,
     isLandingDemoRoute,

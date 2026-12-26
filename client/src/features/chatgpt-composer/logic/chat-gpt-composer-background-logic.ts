@@ -1,3 +1,6 @@
+import { Effect, Semaphore } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   ChatGptComposerEvent,
@@ -7,83 +10,107 @@ import type {
   ComposerServiceInterface,
 } from "../types";
 
+function buildAttachment(reference: ComposerReference): ComposerAttachment {
+  const source =
+    reference.kind === "search"
+      ? reference.sourceUrl
+      : reference.metadata.share_url;
+  if (typeof source !== "string" || !source) {
+    throw new Error("The Memex item has no source reference.");
+  }
+  const excerpts =
+    reference.kind === "search"
+      ? [reference.text]
+      : ["text", "transcript", "summary", "description"]
+          .map((key) => reference.metadata[key])
+          .filter(
+            (value): value is string =>
+              typeof value === "string" && !!value.trim(),
+          );
+  return {
+    type: "text",
+    text: [
+      reference.title,
+      `Source: ${source}`,
+      ...(reference.kind === "search"
+        ? []
+        : [`Memex content ID: ${reference.id}`]),
+      ...new Set(excerpts),
+    ].join("\n\n"),
+    _meta: {
+      "openai/title": reference.title,
+      "memex/contentId": reference.id,
+    },
+  };
+}
+
 export class ChatGptComposerBackgroundLogic extends LogicWithRPC<
   { composerService?: ComposerServiceInterface },
   Record<string, never>,
   ChatGptComposerEvent,
   ChatGptComposerRemoteInterface
 > {
-  private pendingUpdate: Promise<void> = Promise.resolve();
+  /** Each update reads the list of the host and writes it back. */
+  private readonly updateLock = Semaphore.makeUnsafe(1);
 
-  remoteInterface: ChatGptComposerRemoteInterface = {
-    hasHostConnection: async () => !!this.deps.composerService,
-    isAvailable: () => this.isAvailable(),
-    addReference: (reference) => this.addReference(reference),
+  remoteInterface: ChatGptComposerRemoteInterface = this.createRemoteInterface({
+    hasHostConnection: this.hasHostConnection,
+    isAvailable: this.isAvailable,
+    addReference: this.addReference,
     events: this.events,
-  };
+  });
 
   constructor(deps: { composerService?: ComposerServiceInterface }) {
     super({ deps, initialState: {} });
   }
 
-  isAvailable(): Promise<boolean> {
-    return this.deps.composerService
-      ? this.deps.composerService
-          .getContext()
-          .then((context) => context.available)
-      : Promise.resolve(false);
+  async hasHostConnection(): Promise<boolean> {
+    return !!this.deps.composerService;
   }
 
+  isAvailable(): Promise<boolean> {
+    const service = this.deps.composerService;
+    if (!service) return Promise.resolve(false);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        service.getContext().pipe(Effect.map(({ available }) => available)),
+        signal,
+      ),
+    );
+  }
+
+  /** An addition that the user started finishes, also after its caller closes. */
   addReference(reference: ComposerReference): Promise<void> {
-    const update = this.pendingUpdate.then(async () => {
+    return runBoundaryEffect(
+      this.updateLock.withPermit(this.addReferenceEffect(reference)),
+    );
+  }
+
+  private addReferenceEffect(
+    reference: ComposerReference,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
       const service = this.deps.composerService;
       if (!service) {
-        throw new Error("The ChatGPT composer is unavailable.");
+        return yield* Effect.fail(
+          new Error("The ChatGPT composer is unavailable."),
+        );
       }
-      const context = await service.getContext();
+      const context = yield* service.getContext();
       if (!context.available) {
-        throw new Error("This host does not support composer attachments.");
+        return yield* Effect.fail(
+          new Error("This host does not support composer attachments."),
+        );
       }
-
-      const source =
-        reference.kind === "search"
-          ? reference.sourceUrl
-          : reference.metadata.share_url;
-      if (typeof source !== "string" || !source) {
-        throw new Error("The Memex item has no source reference.");
-      }
-      const excerpts =
-        reference.kind === "search"
-          ? [reference.text]
-          : ["text", "transcript", "summary", "description"]
-              .map((key) => reference.metadata[key])
-              .filter(
-                (value): value is string =>
-                  typeof value === "string" && !!value.trim(),
-              );
-      const attachment: ComposerAttachment = {
-        type: "text",
-        text: [
-          reference.title,
-          `Source: ${source}`,
-          ...(reference.kind === "search"
-            ? []
-            : [`Memex content ID: ${reference.id}`]),
-          ...new Set(excerpts),
-        ].join("\n\n"),
-        _meta: {
-          "openai/title": reference.title,
-          "memex/contentId": reference.id,
-        },
-      };
+      const attachment = yield* Effect.try({
+        try: () => buildAttachment(reference),
+        catch: (error) => error,
+      });
       // Read the host's current selection so removed attachments stay removed.
       const content = context.content.filter(
         (item) => item._meta["memex/contentId"] !== reference.id,
       );
-      await service.updateContext([...content, attachment]);
+      yield* service.updateContext([...content, attachment]);
     });
-    // A failed operation is returned to its caller; later additions can still run.
-    this.pendingUpdate = update.catch(() => {});
-    return update;
   }
 }

@@ -57,16 +57,18 @@ export const AIChatInputPrimaryAction = ({
     <LazyTooltip
       render={
         <Button
-          onClick={() => composerLogic.stop()}
+          onClick={() => void composerLogic.stop()}
           onPointerDown={(event) => event.preventDefault()}
           aria-label="Stop generating"
-          disabled={composerState.stopPending}
+          disabled={composerState.stopState === "running"}
           variant="destructive"
           size="icon"
         />
       }
       side={"top"}
-      content={composerState.stopPending ? "Stopping…" : "Interrupt"}
+      content={
+        composerState.stopState === "running" ? "Stopping…" : "Interrupt"
+      }
     >
       <SquareIcon className="size-3.5 fill-current" />
     </LazyTooltip>

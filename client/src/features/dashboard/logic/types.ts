@@ -5,10 +5,15 @@ import type { SearchBackgroundContentInput } from "@/features/search/logic/types
 export type DashboardBackgroundEvent = { type: "nothing" };
 
 export interface DashboardBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<DashboardBackgroundEvent> {
-  persistStateCachePatch(patch: DashboardStateCachePatch): Promise<void>;
+  /** `pageUserId` is the account that the page shows. */
+  persistStateCachePatch(
+    patch: DashboardStateCachePatch,
+    pageUserId: string | undefined,
+  ): Promise<void>;
   /** Saves the search request the boot script sends again; null clears it. */
   persistBootSearchParams(
     params: SearchBackgroundContentInput | null,
+    pageUserId: string | undefined,
   ): Promise<void>;
   getPersistedValue(key: string): Promise<unknown>;
   setPersistedValue(key: string, value: unknown): Promise<void>;

@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { getKindleClippingsLogic } from "./workflow-logic-caches";
 import type { KindleClippingsWorkflow } from "../handlers/types";
 
@@ -8,16 +9,18 @@ export function createKindleClippingsWorkflow(
 
   return {
     enrichBooks: (payload, deps) =>
-      kindleClippings.enrichBooks({
-        payload,
-        userId: deps.userId,
-        saveBatch: (batch) =>
-          deps.pageInteractionsRuntimeWorkflow.saveContentBatch({
-            payload: batch,
-            deps,
-          }),
-        logger: deps.services.logger,
-        backgroundTaskTracker: deps.backgroundTaskTracker,
-      }),
+      runBoundaryEffect(
+        kindleClippings.enrichBooks({
+          payload,
+          userId: deps.userId,
+          saveBatch: (batch) =>
+            deps.pageInteractionsRuntimeWorkflow.saveContentBatch({
+              payload: batch,
+              deps,
+            }),
+          logger: deps.services.logger,
+          backgroundTaskTracker: deps.backgroundTaskTracker,
+        }),
+      ),
   };
 }

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   AuthSessionPayload,
   OAuthProviderId,
@@ -9,14 +11,17 @@ import {
   type OffscreenAuthStartResponse,
 } from "./offscreen-messages";
 import type { AuthBrowserWindow } from "../services/types";
+import type { ExtensionOAuthRequest } from "./extension-oauth-request";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
 import { getNewUserLandingUrl } from "./new-user-onboarding-url";
 import type { AuthOperationContext } from "./operation-context";
 import { redirectNewUser } from "./redirect-new-user";
+import { watchSignIn } from "./require-sign-in-account";
 
 type OAuthSignInContext = Pick<
   AuthOperationContext,
   | "auth"
+  | "authSession"
   | "logger"
   | "userStorage"
   | "optionsScriptRpcClient"
@@ -26,11 +31,16 @@ type OAuthSignInContext = Pick<
   | "extensionOAuth"
 >;
 
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+const POPUP_WAIT_MS = 30_000;
+
 /**
- * Signs in through the provider's page in the offscreen document. The
- * promise ends when that page sends its result.
+ * Signs in through the provider's page in the offscreen document. Ends when
+ * that page sends its result, or when a newer request starts.
  */
-export async function requestExtensionOAuth(
+export function requestExtensionOAuth(
   context: Pick<
     AuthOperationContext,
     | "logger"
@@ -42,53 +52,56 @@ export async function requestExtensionOAuth(
   >,
   provider: OAuthProviderId,
   options?: OAuthRequestOptions,
-): Promise<{
-  isNewUser?: boolean;
-} | void> {
+): Effect.Effect<{ isNewUser?: boolean } | void, unknown> {
   const { extensionBrowser, logger, extensionOAuth } = context;
-  extensionOAuth.start();
-  context.setPendingOAuth({
-    tabId: context.callingTabId ?? null,
-    provider: provider,
-  });
-  const focusPopup = (win: AuthBrowserWindow) => {
-    if (win.type === "popup") {
-      extensionBrowser
-        .updateWindow(win.id!, {
-          focused: true,
-          drawAttention: true,
-        })
-        .catch(() => {});
-      extensionBrowser.removeWindowOpenedListener(focusPopup);
-    }
-  };
-
-  if (extensionBrowser.hasWindowOpenedEvent()) {
-    extensionBrowser.addWindowOpenedListener(focusPopup);
-  }
-
-  // Remove listener after 30 seconds if no popup appeared (safety cleanup)
-  const timeoutId = setTimeout(() => {
-    if (extensionBrowser.hasWindowOpenedEvent()) {
-      extensionBrowser.removeWindowOpenedListener(focusPopup);
-    }
-  }, 30000);
-  try {
-    await createOffscreenDocument(context, provider, options);
-  } catch (error) {
-    logger.error("BACKGROUND: Error creating offscreen document", { error });
-    clearTimeout(timeoutId);
-    if (extensionBrowser.hasWindowOpenedEvent()) {
-      extensionBrowser.removeWindowOpenedListener(focusPopup);
-    }
-    logger.error("Error creating offscreen document", {
-      error,
+  return Effect.gen(function* () {
+    const request = extensionOAuth.start();
+    context.setPendingOAuth({
+      tabId: context.callingTabId ?? null,
+      provider,
     });
-    context.setPendingOAuth({ tabId: null, provider: null });
-    throw error;
-  }
-  // Null when the result came before the runtime confirmed the start.
-  return extensionOAuth.pendingResult!;
+    // The wait for the popup ends with this request.
+    yield* focusNextPopup(extensionBrowser).pipe(
+      Effect.forkChild({ startImmediately: true }),
+    );
+    yield* createOffscreenDocument(context, {
+      request,
+      provider,
+      options,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          logger.error("BACKGROUND: Error creating offscreen document", {
+            error,
+          });
+          logger.error("Error creating offscreen document", { error });
+          if (request.isReplaced) return;
+          context.setPendingOAuth({ tabId: null, provider: null });
+        }),
+      ),
+    );
+    return yield* call(() => request.result);
+  });
+}
+
+/** Brings the first popup that opens to the front. */
+function focusNextPopup(
+  extensionBrowser: AuthOperationContext["extensionBrowser"],
+): Effect.Effect<void> {
+  if (!extensionBrowser.hasWindowOpenedEvent()) return Effect.void;
+  return Effect.callback<void>((resume) => {
+    const stop = () => extensionBrowser.removeWindowOpenedListener(focusPopup);
+    const focusPopup = (win: AuthBrowserWindow) => {
+      if (win.type !== "popup") return;
+      stop();
+      extensionBrowser
+        .updateWindow(win.id!, { focused: true, drawAttention: true })
+        .catch(() => {});
+      resume(Effect.void);
+    };
+    extensionBrowser.addWindowOpenedListener(focusPopup);
+    return Effect.sync(stop);
+  }).pipe(Effect.timeoutOption(POPUP_WAIT_MS), Effect.asVoid);
 }
 
 /** Takes the results of the offscreen document; returns the unsubscribe. */
@@ -111,6 +124,9 @@ export function listenForExtensionOAuthResults(
           logger.error("Received OAuth result but no pending request");
           return false;
         }
+        const request = extensionOAuth.currentRequest;
+        // A late result of an earlier request does not answer the newer one.
+        if (request?.id !== oauthMessage.requestId) return false;
         if (
           getPendingOAuth().provider &&
           oauthMessage.provider !== getPendingOAuth().provider
@@ -123,10 +139,7 @@ export function listenForExtensionOAuthResults(
             },
           );
         }
-        const tabId = getPendingOAuth().tabId ?? undefined;
-        if (tabId == null) {
-          return false;
-        }
+        const { tabId } = getPendingOAuth();
         const expectedProvider = getPendingOAuth().provider;
         context.setPendingOAuth({ tabId: null, provider: null });
         const provider = oauthMessage.provider ?? expectedProvider ?? "google";
@@ -134,23 +147,32 @@ export function listenForExtensionOAuthResults(
           oauthMessage.type === "MEMEX_OFFSCREEN_AUTH_RESULT" &&
           oauthMessage.credential
         ) {
-          loginWithOAuth(context, tabId, provider, oauthMessage.credential);
+          void runBoundaryEffect(
+            loginWithOAuth(context, {
+              request,
+              tabId,
+              providerId: provider,
+              payload: oauthMessage.credential,
+            }),
+          );
         } else {
           const error =
-            "error" in oauthMessage
-              ? oauthMessage.error
-              : {
-                  message: "Unknown error occurred",
-                };
-          if (oauthMessage.type === "MEMEX_OFFSCREEN_AUTH_ERROR") {
-            error.message = "Invalid response message structure";
+            "error" in oauthMessage ? oauthMessage.error : { message: null };
+          if (tabId != null) {
+            void context
+              .optionsScriptRpcClient({ tabId })
+              .auth.handleOAuthError(provider, error)
+              .catch((cause: unknown) =>
+                logger.error("Failed to send an OAuth error to its tab", {
+                  error: cause,
+                }),
+              );
           }
-          context
-            .optionsScriptRpcClient({
-              tabId,
-            })
-            .auth.handleOAuthError(provider, error);
-          extensionOAuth.reject(new Error(error.message || "OAuth error"));
+          request.reject(
+            new Error(
+              error.message || "The sign-in did not finish. Please try again.",
+            ),
+          );
         }
         return false;
       }
@@ -158,75 +180,117 @@ export function listenForExtensionOAuthResults(
   );
 }
 
-async function loginWithOAuth(
+/**
+ * Signs in with the result of the provider's page and answers the request. A
+ * newer request, another account or a sign-out ends it before the next step.
+ */
+function loginWithOAuth(
   context: OAuthSignInContext,
-  requestingTabId: number,
-  providerId: OAuthProviderId,
-  payload: AuthSessionPayload,
-) {
-  const { auth, userInitialization, userStorage, extensionOAuth } = context;
-  try {
-    const authUser = await auth.loginWithOAuth(providerId, payload);
+  {
+    request,
+    tabId,
+    providerId,
+    payload,
+  }: {
+    request: ExtensionOAuthRequest;
+    /** Null for a page outside a tab, which gets only the answer. */
+    tabId: number | null;
+    providerId: OAuthProviderId;
+    payload: AuthSessionPayload;
+  },
+): Effect.Effect<void> {
+  const { auth, authSession, userInitialization, userStorage } = context;
+  return Effect.gen(function* () {
+    const requireAccountOf = watchSignIn(authSession);
+    const authUser = yield* call(() =>
+      auth.loginWithOAuth(providerId, payload),
+    );
+    const requireSameAccount = requireAccountOf(authUser.uid);
+    const requireCurrent = Effect.suspend(() =>
+      request.isReplaced
+        ? Effect.fail(new Error("OAuth request cancelled"))
+        : requireSameAccount,
+    );
     const isNewUser = isRecentlyCreatedAuthUser(authUser);
-    await userInitialization.initializeOnce({
-      userId: authUser.uid,
-      accessToken: authUser.accessToken ?? undefined,
-      providerId,
-      providerToken: payload.providerToken,
-    });
-    const user = await userStorage.getUser(authUser.uid);
+    yield* call(() =>
+      userInitialization.initializeOnce({
+        userId: authUser.uid,
+        accessToken: authUser.accessToken ?? undefined,
+        providerId,
+        providerToken: payload.providerToken,
+      }),
+    );
+    yield* requireCurrent;
+    const user = yield* call(() => userStorage.getUser(authUser.uid));
+    yield* requireCurrent;
     if (!user) {
-      throw new Error("Failed to get user");
+      return yield* Effect.fail(new Error("Failed to get user"));
     }
-    await redirectNewUser(context, {
-      isNewUser,
-      tabId: requestingTabId,
-      user,
-    });
-    await context
-      .optionsScriptRpcClient({
-        tabId: requestingTabId,
-      })
-      .auth.handleOAuthSuccess({
-        newUserLandingUrl: isNewUser
-          ? getNewUserLandingUrl({
-              onboardingPath: user.onboardingPath,
-            })
-          : null,
-      });
-    extensionOAuth.resolve({
-      isNewUser,
-    });
-  } catch (e) {
-    extensionOAuth.reject(e instanceof Error ? e : new Error(String(e)));
-  }
+    yield* call(() =>
+      redirectNewUser(context, {
+        isNewUser,
+        tabId: tabId ?? undefined,
+        user,
+      }),
+    );
+    yield* requireCurrent;
+    if (tabId != null) {
+      yield* call(() =>
+        context.optionsScriptRpcClient({ tabId }).auth.handleOAuthSuccess({
+          newUserLandingUrl: isNewUser
+            ? getNewUserLandingUrl({ onboardingPath: user.onboardingPath })
+            : null,
+        }),
+      );
+    }
+    request.resolve({ isNewUser });
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        request.reject(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+      ),
+    ),
+  );
 }
 
-async function createOffscreenDocument(
+function createOffscreenDocument(
   {
     extensionBrowser,
     webExtension,
   }: Pick<AuthOperationContext, "extensionBrowser" | "webExtension">,
-  provider: OAuthProviderId,
-  options?: OAuthRequestOptions,
-): Promise<void> {
-  await extensionBrowser.ensureOffscreenRuntime();
-  const response =
-    await webExtension.sendRuntimeMessage<OffscreenAuthStartResponse>({
-      message: {
-        type: MEMEX_OFFSCREEN_AUTH_START,
-        provider,
-        ...(options?.scopes
-          ? {
-              scopes: options.scopes,
-            }
-          : {}),
-      },
-    });
-  if (response?.ok !== true) {
-    throw new Error(
-      response?.error ??
-        "The extension authentication runtime did not respond.",
+  {
+    request,
+    provider,
+    options,
+  }: {
+    request: ExtensionOAuthRequest;
+    provider: OAuthProviderId;
+    options?: OAuthRequestOptions;
+  },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* call(() => extensionBrowser.ensureOffscreenRuntime());
+    // The offscreen document has one page. Do not close that of a newer request.
+    if (request.isReplaced) return;
+    const response = yield* call(() =>
+      webExtension.sendRuntimeMessage<OffscreenAuthStartResponse>({
+        message: {
+          type: MEMEX_OFFSCREEN_AUTH_START,
+          requestId: request.id,
+          provider,
+          ...(options?.scopes ? { scopes: options.scopes } : {}),
+        },
+      }),
     );
-  }
+    if (response?.ok !== true) {
+      return yield* Effect.fail(
+        new Error(
+          response?.error ??
+            "The extension authentication runtime did not respond.",
+        ),
+      );
+    }
+  });
 }

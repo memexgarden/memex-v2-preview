@@ -66,6 +66,17 @@ function getOrientation(
 
 export { isNativeAppShell } from "./host-environment";
 
+/** The Memex app on a phone or tablet, not a browser and not the app on a computer. */
+export function isNativePhoneApp(
+  deviceInfo:
+    Pick<BrowserDeviceInfo, "isMobileAppWebView" | "presentation"> | undefined,
+): boolean {
+  return (
+    deviceInfo?.isMobileAppWebView === true &&
+    deviceInfo.presentation === "touch"
+  );
+}
+
 export function shouldIncludeBottomSystemSafeArea(
   deviceInfo:
     | Pick<BrowserDeviceInfo, "viewportWidth" | "viewportHeight" | "isTablet">

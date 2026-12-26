@@ -131,17 +131,6 @@ export function createInjection(
   const player =
     options.player === undefined ? createVideoPlayer() : options.player;
   const youtubeTranscripts = {
-    fetchTranscript: vi.fn(
-      async (): Promise<{
-        transcript: { text: string; offset: number; duration: number }[];
-      } | null> => ({
-        transcript: [
-          { text: "First words", offset: 0, duration: 20 },
-          { text: "More words", offset: 20, duration: 20 },
-          { text: "Last words", offset: 40, duration: 20 },
-        ],
-      }),
-    ),
     setPagePlaybackRate: vi.fn(async (_rate: number) => undefined),
   };
   const errorEvents = { emitDetached: vi.fn() };

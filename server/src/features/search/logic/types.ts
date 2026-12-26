@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntitySearchEvidence,
   NamedEntityKind,
@@ -138,8 +139,20 @@ export interface JevSearchRerankLogicInterface {
     signal?: AbortSignal;
   }): Promise<{
     rankedIds: string[];
+    /** The candidates that the reranker is confident are the answer. */
+    confidentIds: string[];
     rerankModelSelection: JevSearchRerankModelSelection;
   }>;
+}
+
+export interface JevSearchMatchLogicInterface {
+  /** The IDs of the candidates that are about what the query asks for. */
+  findGoodMatches(params: {
+    query: string;
+    candidates: SearchRerankCandidateSummary[];
+    billingContext: JevBillingContext;
+    signal?: AbortSignal;
+  }): Promise<string[]>;
 }
 
 export type JevSearchRerankModelSelection = {
@@ -151,26 +164,33 @@ export interface QdrantChunkIndexingLogicPluginInterface {
   prepare(params: {
     entityId: string;
     chunks: QdrantChunkInput[];
-  }): Promise<number | null>;
+  }): Effect.Effect<number | null, unknown>;
   syncEntity(params: {
     entityId: string;
     chunks: QdrantChunkInput[];
     deleteStaleWhenEmpty?: boolean;
-  }): Promise<number | null>;
+  }): Effect.Effect<number | null, unknown>;
   /**
    * Writes the content's current library users to its existing Qdrant
    * points. Library writes bump the content's sync revision, so the update
    * is fenced against older point writes the same way indexing is.
    */
-  syncSearchContentUserIds(params: { contentId: string }): Promise<void>;
-  deleteSearchContentPoints(params: { contentId: string }): Promise<void>;
+  syncSearchContentUserIds(params: {
+    contentId: string;
+  }): Effect.Effect<void, unknown>;
+  deleteSearchContentPoints(params: {
+    contentId: string;
+  }): Effect.Effect<void, unknown>;
   collectUserSearchIndexTargets(params: {
     userId: string;
-  }): Promise<{ ownedContentIds: string[]; libraryContentIds: string[] }>;
+  }): Effect.Effect<
+    { ownedContentIds: string[]; libraryContentIds: string[] },
+    unknown
+  >;
   syncDeletedUserSearchIndex(params: {
     ownedContentIds: string[];
     libraryContentIds: string[];
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export type QdrantChunkInput = {
@@ -225,10 +245,6 @@ export type SearchRerankModelSelection =
 export const OPENROUTER_RERANK_MODEL = "qwen/qwen3.7-flash";
 
 export const OPENROUTER_RERANK_FALLBACK_MODEL = "qwen/qwen3.5-flash-02-23";
-
-export interface SearchRetrievalLogicInterface {
-  execute(input: SearchRetrievalInput): Promise<unknown>;
-}
 
 export type SearchRetrievalInput = {
   params: Parameters<SearchRetrievalExecutor>[0];
@@ -346,11 +362,14 @@ export interface ProcessPdfEmbeddingsLogicInterface {
   execute(
     input: ProcessPdfEmbeddingsInput,
     request: PdfEmbeddingRequest,
-  ): Promise<{
-    success: boolean;
-    embeddingUpdated: boolean;
-    message?: string;
-  }>;
+  ): Effect.Effect<
+    {
+      success: boolean;
+      embeddingUpdated: boolean;
+      message?: string;
+    },
+    unknown
+  >;
 }
 
 export type ProcessPdfEmbeddingsInput = {
@@ -363,7 +382,10 @@ export type ProcessPdfEmbeddingsInput = {
 export type PdfEmbeddingRequest = Pick<FunctionHandlerDeps, "userId">;
 
 export interface StreamSearchLogicInterface {
-  execute(input: StreamSearchInput, request: SearchRequest): Promise<Response>;
+  execute(
+    input: StreamSearchInput,
+    request: SearchRequest,
+  ): Effect.Effect<Response, unknown>;
 }
 
 export type StreamSearchInput = SearchFlowInput & {

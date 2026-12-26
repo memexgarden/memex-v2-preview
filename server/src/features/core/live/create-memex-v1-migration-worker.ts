@@ -12,14 +12,15 @@ import {
   parseMemexV1ServiceAccount,
 } from "../../memex-v1-migration/utils/source";
 import { saveContentEntityWithProcessingRequest } from "../../page-interactions/logic/save-content-entity-logic";
-import { resumeContentIndexing } from "../../search/handlers/index-content";
+import { resumeContentIndexing } from "../../search/utils/resume-content-indexing";
 import { createAdminDatabaseClient } from "./admin-database-client";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import type { BackendContext } from "../handlers/wrapper-types";
 import { getEnv } from "../utils/env";
+import { backendLogger } from "./backend-logger";
 import { createBackendServices } from "./backend-services";
 import { createProcessSentryService } from "./create-process-sentry-service";
-import { createObjectStorageService } from "./object-storage";
+import { createObjectStorageAccess } from "./object-storage";
 import { createConfiguredBackendStorage as createBackendStorage } from "./setup-storage";
 import { createBackendWorkflows } from "./workflows";
 
@@ -32,6 +33,7 @@ export function createMemexV1MigrationWorker(options: {
   backendSentry?: BackendSentryServiceInterface;
 }): MemexV1MigrationWorkerService {
   const db = createAdminDatabaseClient({
+    logger: backendLogger,
     fetch: createDatabaseWriteLimitedFetch(),
   });
   const serviceAccount = parseMemexV1ServiceAccount(options.serviceAccountJson);
@@ -55,7 +57,7 @@ export function createMemexV1MigrationWorker(options: {
       );
     },
     db,
-    objectStorage: createObjectStorageService(),
+    ...createObjectStorageAccess({ logger: services.logger }),
     getServerTimestamp,
   });
   const backendContext: BackendContext = {
@@ -82,8 +84,13 @@ export function createMemexV1MigrationWorker(options: {
     progressStorage: new MemexV1MigrationProgressStorage({ db }),
     backendContext,
     backendSentry,
-    createFunctionDeps: (userId) =>
-      createMigrationFunctionDeps({ backendContext, backendSentry, userId }),
+    createFunctionDeps: (userId, onBackgroundTask) =>
+      createMigrationFunctionDeps({
+        backendContext,
+        backendSentry,
+        userId,
+        onBackgroundTask,
+      }),
   });
 }
 
@@ -91,8 +98,9 @@ function createMigrationFunctionDeps(params: {
   backendContext: BackendContext;
   backendSentry: BackendSentryServiceInterface;
   userId: string;
+  onBackgroundTask?: (task: Promise<unknown>) => void;
 }): FunctionHandlerDeps {
-  const { backendContext, backendSentry, userId } = params;
+  const { backendContext, backendSentry, userId, onBackgroundTask } = params;
   const request = new Request(
     "https://migration-worker.internal/save-content-entity",
   );
@@ -105,6 +113,7 @@ function createMigrationFunctionDeps(params: {
       getApiUrl: () => getEnv("MEMEX_API_URL"),
       backgroundTaskTracker: {
         track: ({ functionName, promise, contextLabel, payload }) => {
+          onBackgroundTask?.(promise);
           void promise.catch((error: unknown) => {
             backendContext.services.logger.error(
               "[user-data-migration-worker] background task failed",

@@ -52,6 +52,11 @@ deduplicated lists in `scripts/coss-components.project.json` and
 sync. The template lacks `template-version.json` and omits `.project` from list
 names.
 
+A project leaves out a coss item of the template with `"!<name>"` in
+`scripts/coss-components.project.json`, for example `["!chat"]`. Delete its
+files after a person adds them to `ownPaths`. The checks and installers then
+skip the item and its packages. `ui:add` of the item ends the omission.
+
 `client/components.json` registers coss and audiocn. Never register built-in
 `@shadcn` explicitly. The installer pins Base UI base-mira, keeps generated
 shadcn code, including block pages and data, inside `vendor/shadcn/` and treats
@@ -140,7 +145,8 @@ Keep these directories under `client/src/features/core/ui/`.
 
 - Keep generated `coss/` and MIT license intact. List exact template-generated
   paths under `templateOwned` in `scripts/template-paths.json`. Keep project
-  lists project-owned. Never claim base files through `ownPaths`.
+  lists project-owned. Never claim base files through `ownPaths`, except the
+  deleted files of a [coss item that a project leaves out](#add-a-part).
 - Leave `core/` empty. Sync preserves project `components/`.
 - List shared composites, styled shadcn parts and approved forks in root
   `registry.json` for template `registry/` or `registry.project.json` for
@@ -148,11 +154,18 @@ Keep these directories under `client/src/features/core/ui/`.
   them. Move legacy project entries and source together. The template-owned
   files check flags project entries left in `registry.json`. Keep names unique
   across lists and files within their folders. Show both in the gallery. Run
-  `pnpm run check:registry`.
+  `pnpm run check:registry`. A project leaves out a template item only when
+  `ownPaths` names all its files and none exists. The check prints each omitted
+  item and rejects other missing files.
 - Preserve project-owned `vendor/<registry>/` and its upstream `LICENSE` files.
   Pages import registry wrappers only. Install only audiocn hooks and libraries.
   Discard vendor themes. `pnpm run check:vendor` compares exact upstream files
-  and licenses, rejecting missing, changed or extra files.
+  and licenses, rejecting missing, changed or extra files. It reads the live
+  registry, so an upstream change fails it until `install-vendor.ts` runs. Sync
+  does not refresh these files in a project.
+- A project whose coss parts differ takes over `docs/agents/ui-style-guide.md`
+  through `ownPaths` and runs `pnpm run ui:style-guide` after each change of
+  its parts.
 
 Never edit or format generated source. Formatting skips vendor source. Only
 generated files skip lint and size checks. Typecheck covers them. Only frontend

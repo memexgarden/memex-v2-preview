@@ -3,6 +3,7 @@ import type {
   AssemblyAIServiceInterface,
   CloudFunctionServiceInterface,
   EdgeRuntimeServiceInterface,
+  WorkOwnershipServiceInterface,
   SafeOutboundRequestServiceInterface,
 } from "./services/types";
 import type { XCredentialSetupServiceInterface } from "../twitter/services/types";
@@ -14,7 +15,7 @@ import type {
 import type { TypeSafeServiceInterface } from "../typesafe/services/types";
 import type {
   TwitterServiceInterface,
-  XOwnKeysServiceInterface,
+  XOwnKeysRequests,
 } from "../twitter/types";
 import type { FacebookServiceInterface } from "../facebook/types";
 import type { InstagramServiceInterface } from "../instagram/types";
@@ -29,7 +30,6 @@ import type {
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
 } from "../youtube/types";
-import type { ScraperServiceInterface } from "../scrapers/types";
 import type { AirtableServiceInterface } from "../airtable/types";
 import type { RedditServiceInterface } from "../reddit/types";
 import type {
@@ -53,7 +53,6 @@ import type { BooksServiceInterface } from "../books/types";
 import type { PdfIngestionRunnerServiceInterface } from "../pdf-ingestion/types";
 import type { AutoTaggingBackfillRunnerServiceInterface } from "../auto-tagging/types";
 import type { ProviderRuntimeServiceInterface } from "@app/common/features/ai-runtime/types";
-import type { BlogServiceInterface } from "../blog/types";
 import type { KindleClippingsServiceInterface } from "../kindle-clippings/types";
 import type { LinkedInServiceInterface } from "../linkedIn/types";
 import type { CryptoServiceInterface } from "@app/common/features/core/services/types";
@@ -61,7 +60,6 @@ import type { BackendSentryServiceInterface } from "../error-handling/types";
 import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import type { FaviconStorage as FaviconFetcherStorage } from "@app/common/features/favicons/storage/favicon-storage";
-import type { BlogStorage } from "@app/common/features/blog/storage/blog-storage";
 import type { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage/media-transcription-storage";
 import type { QueryTrackingStorageInterface } from "../query-tracking/storage/types";
 import type { OpenRouterCredentialStore } from "@app/common/features/entitlements/utils/open-router-credentials";
@@ -105,6 +103,7 @@ import type {
   PageInteractionsObjectStorageInterface,
   PageInteractionsStorageInterface,
 } from "../page-interactions/storage/types";
+import type { NamedEntityIndexingRunnerServiceInterface } from "../named-entities/types";
 import type { SharingStorageInterface } from "../sharing/storage/types";
 import type { ElevenLabsCredentialStorageInterface } from "../transcription/storage/types";
 import type { ViewsStorageInterface } from "../views/storage/types";
@@ -137,6 +136,7 @@ export interface BackendServicesModules extends CoreServices {
   runtimeConfig: RuntimeConfig;
   edgeRuntime: EdgeRuntimeServiceInterface;
   contentEmbeddingConcurrency: ContentEmbeddingConcurrency;
+  workOwnership: WorkOwnershipServiceInterface;
   crypto: CryptoServiceInterface;
   backendSentry: BackendSentryServiceInterface;
   xCredentialSetup: XCredentialSetupServiceInterface;
@@ -153,7 +153,6 @@ export interface BackendServicesModules extends CoreServices {
   linkedIn: LinkedInServiceInterface;
   safeOutboundRequests: SafeOutboundRequestServiceInterface;
   remoteImages: RemoteImageServiceInterface;
-  blog: BlogServiceInterface;
   kindleClippings: KindleClippingsServiceInterface;
   emojiData: EmojiDataServiceInterface;
   faviconDiscovery: FaviconDiscoveryServiceInterface;
@@ -165,7 +164,7 @@ export interface BackendServicesModules extends CoreServices {
   youtubeChannels: YoutubeChannelServiceInterface;
   youtube: YoutubeServiceInterface;
   twitter: TwitterServiceInterface;
-  xOwnKeys: XOwnKeysServiceInterface;
+  xOwnKeys: XOwnKeysRequests;
   facebook: FacebookServiceInterface;
   instagram: InstagramServiceInterface;
   tiktok: TiktokServiceInterface;
@@ -173,7 +172,6 @@ export interface BackendServicesModules extends CoreServices {
   reddit: RedditServiceInterface;
   stripe: StripeServiceInterface;
   revenueCat: RevenueCatServiceInterface;
-  scrapers: ScraperServiceInterface;
   airtable: AirtableServiceInterface;
   featurebase: FeaturebaseServiceInterface;
   assemblyAI: AssemblyAIServiceInterface;
@@ -186,6 +184,7 @@ export interface BackendServicesModules extends CoreServices {
   autoTaggingBackfillRunner: AutoTaggingBackfillRunnerServiceInterface;
   saveContentBulkImportRunner: SaveContentBulkImportRunnerServiceInterface;
   mediaTranscriptionRunner: MediaTranscriptionRunnerServiceInterface;
+  namedEntityIndexingRunner: NamedEntityIndexingRunnerServiceInterface;
   providerRuntime?: ProviderRuntimeServiceInterface;
 }
 
@@ -194,7 +193,6 @@ export interface BackendStorageModules {
   queryTracking: QueryTrackingStorageInterface;
   user: UsersStorage;
   faviconFetcher: FaviconFetcherStorage;
-  blog: BlogStorage;
   mediaTranscriptions: MediaTranscriptionStorage;
   pageInteractions: PageInteractionsStorageInterface;
   pageInteractionObjects: PageInteractionsObjectStorageInterface;
@@ -239,6 +237,8 @@ export interface BackendStorageModules {
   tagPicker: TagPickerStorage;
   aiChat: Pick<
     AIChatStorageInterface,
+    | "persistThreadState"
+    | "persistThreadMessages"
     | "getThreads"
     | "mapSearchResultsToThreadHistory"
     | "getReferencingThreadIds"

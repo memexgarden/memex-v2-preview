@@ -6,7 +6,17 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import {
+  assertListeningOnPort,
+  listenHttpServer,
+  parsePort,
+  sendJson,
+} from "./core-http.mjs";
+import { createAcceptedWork, stopParts, waitUntil } from "./core-stop.mjs";
 import { applyBackendNetworkDefaults } from "./network-defaults.mjs";
+import { createServerClose } from "./server-close.mjs";
+import { resolveStopLimitMs } from "./stop-windows.mjs";
+import { createLocalActivityTracker } from "./idle-activity.mjs";
 import {
   startIdleRestartIfEnabled,
   startIdleWakerIfEnabled,
@@ -15,26 +25,6 @@ import {
 function isEnabled(value, defaultValue = true) {
   if (value == null || value === "") return defaultValue;
   return value !== "false" && value !== "0";
-}
-
-function parsePort(value, fallback, label) {
-  const raw = value == null || value === "" ? fallback : Number(value);
-  if (!Number.isInteger(raw) || raw <= 0 || raw > 65535) {
-    throw new Error(`Invalid port for ${label}: ${String(value)}`);
-  }
-  return raw;
-}
-
-function sendJson(res, statusCode, body, extraHeaders = {}) {
-  if (res.headersSent) {
-    res.destroy();
-    return;
-  }
-  res.writeHead(statusCode, {
-    "Content-Type": "application/json; charset=utf-8",
-    ...extraHeaders,
-  });
-  res.end(JSON.stringify(body));
 }
 
 // Listening sockets that core's supervisor (a systemd socket unit, or the
@@ -50,62 +40,6 @@ function resolveCoreListenFds(env) {
   if (count < 1) return null;
   return Array.from({ length: count }, (_, index) => 3 + index);
 }
-
-function assertListeningOnPort(server, { port, label, fd }) {
-  const address = server.address();
-  const actualPort =
-    address && typeof address === "object" ? address.port : null;
-  if (actualPort !== port) {
-    throw new Error(
-      `[core] fd ${fd} for ${label} listens on port ${actualPort ?? "unknown"}, expected ${port}`,
-    );
-  }
-}
-
-const listenHttpServer = Effect.fnUntraced(function* (
-  server,
-  { port, host, label, fd },
-) {
-  if (fd !== undefined) {
-    yield* io(
-      () =>
-        new Promise((resolve, reject) => {
-          server.once("error", reject);
-          server.listen({ fd }, () => {
-            server.off("error", reject);
-            resolve();
-          });
-        }),
-    );
-    assertListeningOnPort(server, { port, label, fd });
-    return;
-  }
-  yield* io(
-    () =>
-      new Promise((resolve, reject) => {
-        const onError = (error) => {
-          server.off("listening", onListening);
-          reject(
-            new Error(
-              `[core] failed to bind ${label} on ${host}:${port}: ${error.message}`,
-              { cause: error },
-            ),
-          );
-        };
-        const onListening = () => {
-          server.off("error", onError);
-          resolve();
-        };
-        server.once("error", onError);
-        server.once("listening", onListening);
-        server.listen({
-          port,
-          host,
-          ...(host === "::" ? { ipv6Only: false } : {}),
-        });
-      }),
-  );
-});
 
 const installProcessErrorHandlers = Effect.fnUntraced(function* (env) {
   const entryPath = env.MEMEX_CORE_ERROR_HANDLER_ENTRY?.trim();
@@ -245,6 +179,7 @@ function createAuthModule({ env, host }) {
   return {
     name: "auth",
     server,
+    close: createServerClose(server),
     listen: (fd) =>
       Effect.runPromise(
         listenHttpServer(server, {
@@ -254,14 +189,10 @@ function createAuthModule({ env, host }) {
           fd,
         }),
       ),
-    close: () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (runtimeInstance) {
-            yield* io(() => runtimeInstance.close().catch(() => {}));
-          }
-        }),
-      ),
+    // close() waits for the requests whose client left.
+    finish: Effect.suspend(() =>
+      runtimeInstance ? io(() => runtimeInstance.close()) : Effect.void,
+    ),
   };
 }
 
@@ -276,13 +207,18 @@ function createStorageModule({ env, host }) {
   const bindHost = env.MEMEX_CORE_STORAGE_HOST?.trim() || host;
 
   let handlerPromise = null;
+  let handlerInstance = null;
+  const accepted = createAcceptedWork();
 
   const loadHandler = Effect.fnUntraced(function* () {
     if (!handlerPromise) {
       handlerPromise = Effect.runPromise(
         Effect.gen(function* () {
           const mod = yield* io(() => import(pathToFileURL(entry).href));
-          return yield* io(() => mod.createStorageGatewayHandler(env));
+          handlerInstance = yield* io(() =>
+            mod.createStorageGatewayHandler(env),
+          );
+          return handlerInstance;
         }),
       ).catch((error) => {
         handlerPromise = null;
@@ -293,25 +229,27 @@ function createStorageModule({ env, host }) {
   });
 
   const server = createServer((req, res) =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        if (req.url === "/healthz" && req.method === "GET") {
-          res.writeHead(200).end("ok");
-          return;
-        }
-        try {
-          const handler = yield* guarded(loadHandler());
-          handler(req, res);
-        } catch (error) {
-          console.error("[core:storage-gateway] load/request failed:", error);
-          sendJson(res, 500, {
-            statusCode: "500",
-            error: "Internal",
-            message: "Internal server error",
-            code: "InternalError",
-          });
-        }
-      }),
+    accepted.track(
+      Effect.runPromise(
+        Effect.gen(function* () {
+          if (req.url === "/healthz" && req.method === "GET") {
+            res.writeHead(200).end("ok");
+            return;
+          }
+          try {
+            const handler = yield* guarded(loadHandler());
+            handler(req, res);
+          } catch (error) {
+            console.error("[core:storage-gateway] load/request failed:", error);
+            sendJson(res, 500, {
+              statusCode: "500",
+              error: "Internal",
+              message: "Internal server error",
+              code: "InternalError",
+            });
+          }
+        }),
+      ),
     ),
   );
   server.keepAliveTimeout = 60_000;
@@ -321,6 +259,7 @@ function createStorageModule({ env, host }) {
   return {
     name: "storage-gateway",
     server,
+    close: createServerClose(server),
     listen: (fd) =>
       Effect.runPromise(
         listenHttpServer(server, {
@@ -330,9 +269,11 @@ function createStorageModule({ env, host }) {
           fd,
         }),
       ),
-    close: () => {
-      return Promise.resolve();
-    },
+    // The handler returns before its write ends.
+    finish: Effect.gen(function* () {
+      yield* accepted.finished;
+      if (handlerInstance) yield* io(() => handlerInstance.drain());
+    }),
   };
 }
 
@@ -397,6 +338,7 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
   let runtimePromise = null;
   let runtimeInstance = null;
   const tierHandlers = new Map();
+  const lifetime = new AbortController();
 
   const loadRuntime = Effect.fnUntraced(function* () {
     if (!runtimePromise) {
@@ -408,6 +350,9 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
             baseUrl: pathToFileURL(entry).href,
           });
           runtimeInstance = runtime;
+          runtime.resumeInterruptedSaves(serverlessManifest, {
+            signal: lifetime.signal,
+          });
           return runtime;
         }),
       ).catch((error) => {
@@ -428,40 +373,43 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
   });
 
   function createTierServerModule(tierName, manifest, port) {
+    const accepted = createAcceptedWork();
     const server = createServer((req, res) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (!req.url?.startsWith("/")) {
-            res.writeHead(400).end();
-            return;
-          }
-          const pathname = req.url.split("?")[0];
-          if (
-            (req.method === "GET" || req.method === "HEAD") &&
-            pathname === "/ping"
-          ) {
-            sendJson(
-              res,
-              200,
-              {
-                tier: manifest.tier,
-                functions: Array.isArray(manifest.functions)
-                  ? manifest.functions.length
-                  : 0,
-                snapshot: manifest.snapshot,
-              },
-              { "Cache-Control": "no-store" },
-            );
-            return;
-          }
-          try {
-            const handler = yield* guarded(getTierHandler(manifest));
-            yield* guarded(io(() => handler(req, res)));
-          } catch (error) {
-            console.error(`[core:${tierName}] load/request failed:`, error);
-            sendJson(res, 500, { error: "Internal server error" });
-          }
-        }),
+      accepted.track(
+        Effect.runPromise(
+          Effect.gen(function* () {
+            if (!req.url?.startsWith("/")) {
+              res.writeHead(400).end();
+              return;
+            }
+            const pathname = req.url.split("?")[0];
+            if (
+              (req.method === "GET" || req.method === "HEAD") &&
+              pathname === "/ping"
+            ) {
+              sendJson(
+                res,
+                200,
+                {
+                  tier: manifest.tier,
+                  functions: Array.isArray(manifest.functions)
+                    ? manifest.functions.length
+                    : 0,
+                  snapshot: manifest.snapshot,
+                },
+                { "Cache-Control": "no-store" },
+              );
+              return;
+            }
+            try {
+              const handler = yield* guarded(getTierHandler(manifest));
+              yield* guarded(io(() => handler(req, res)));
+            } catch (error) {
+              console.error(`[core:${tierName}] load/request failed:`, error);
+              sendJson(res, 500, { error: "Internal server error" });
+            }
+          }),
+        ),
       ),
     );
     if (manifest.tier === "always-on" || manifest.tier === "self-hosted") {
@@ -472,6 +420,7 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
     return {
       name: tierName,
       server,
+      close: createServerClose(server),
       listen: (fd) =>
         Effect.runPromise(
           listenHttpServer(server, {
@@ -481,9 +430,12 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
             fd,
           }),
         ),
-      close: () => {
-        return Promise.resolve();
-      },
+      finish: Effect.gen(function* () {
+        yield* accepted.finished;
+        if (runtimeInstance) {
+          yield* io(() => runtimeInstance.waitForBackgroundTasks());
+        }
+      }),
     };
   }
 
@@ -500,15 +452,11 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
 
   return {
     modules: [alwaysOnModule, serverlessModule],
+    // The first load of the functions continues what a stopped process left.
+    resumeInterruptedSaves: () =>
+      Effect.runPromise(loadRuntime().pipe(Effect.asVoid)),
+    stopResuming: () => lifetime.abort(),
     hasBackgroundTasks: () => (runtimeInstance?.backgroundTasks?.size ?? 0) > 0,
-    waitForBackgroundTasks: () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (runtimeInstance) {
-            yield* io(() => runtimeInstance.waitForBackgroundTasks());
-          }
-        }),
-      ),
   };
 });
 
@@ -541,6 +489,7 @@ const createSelfHostedServerModule = Effect.fnUntraced(function* ({
     serverConfig,
     listenFd === undefined ? {} : { listenFd },
   );
+  const close = createServerClose(server);
   if (!server.listening) {
     yield* io(() => once(server, "listening"));
   }
@@ -550,12 +499,11 @@ const createSelfHostedServerModule = Effect.fnUntraced(function* ({
   return {
     name: "server",
     server,
+    close,
     listen: () => {
       return Promise.resolve();
     },
-    close: () => {
-      return Promise.resolve();
-    },
+    finish: Effect.void,
     hasBackgroundTasks: mod.hasRunningBackup,
   };
 });
@@ -569,10 +517,11 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   const host = env.HOST?.trim() || "::";
   const listenFds = resolveCoreListenFds(env);
   const modules = [];
-  let waitForFunctionTasks = () => {
-    return Promise.resolve();
-  };
+  // The server calls the functions, and both call auth and storage.
+  const stopStages = [];
   let hasFunctionTasks = () => false;
+  let resumeInterruptedSaves = () => Promise.resolve();
+  let stopResuming = () => {};
 
   if (isEnabled(env.MEMEX_CORE_ENABLE_AUTH, true)) {
     modules.push(createAuthModule({ env, host }));
@@ -580,20 +529,23 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   if (isEnabled(env.MEMEX_CORE_ENABLE_STORAGE, true)) {
     modules.push(createStorageModule({ env, host }));
   }
+  stopStages.push([...modules]);
   if (isEnabled(env.MEMEX_CORE_ENABLE_FUNCTIONS, true)) {
     const functionsGroup = yield* createFunctionsModules({ env, host });
     modules.push(...functionsGroup.modules);
-    waitForFunctionTasks = functionsGroup.waitForBackgroundTasks;
+    stopStages.unshift(functionsGroup.modules);
     hasFunctionTasks = functionsGroup.hasBackgroundTasks;
+    resumeInterruptedSaves = functionsGroup.resumeInterruptedSaves;
+    stopResuming = functionsGroup.stopResuming;
   }
   if (isEnabled(env.MEMEX_CORE_ENABLE_SERVER, false)) {
-    modules.push(
-      yield* createSelfHostedServerModule({
-        env,
-        host,
-        listenFd: listenFds?.[modules.length],
-      }),
-    );
+    const serverModule = yield* createSelfHostedServerModule({
+      env,
+      host,
+      listenFd: listenFds?.[modules.length],
+    });
+    modules.push(serverModule);
+    stopStages.unshift([serverModule]);
   }
 
   if (modules.length === 0) {
@@ -610,53 +562,71 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   yield* io(() =>
     Promise.all(modules.map((mod, index) => mod.listen(listenFds?.[index]))),
   );
-  const idleWaker = yield* startIdleWakerIfEnabled(env);
+  const idleWaker = yield* startIdleWakerIfEnabled(env, {
+    resumeInterruptedSaves,
+  });
   process.stdout.write(
     `[core] ready (${modules.map((mod) => mod.name).join(", ")})\n`,
   );
-
-  let stopping = false;
-  function shutdown() {
-    return Effect.runPromise(
-      Effect.gen(function* () {
-        if (stopping) return;
-        stopping = true;
-        if (idleWaker && typeof idleWaker.stop === "function") {
-          yield* io(() => idleWaker.stop().catch(() => {}));
-        }
-        yield* Effect.forEach(
-          modules,
-          (mod) =>
-            Effect.exit(
-              Effect.gen(function* () {
-                if (!mod.server?.listening) return;
-                const closed = once(mod.server, "close");
-                mod.server.close();
-                yield* io(() => closed);
-              }),
-            ),
-          { concurrency: "unbounded", discard: true },
-        );
-        yield* io(() => waitForFunctionTasks());
-        yield* io(() => Promise.allSettled(modules.map((mod) => mod.close())));
-        process.exit(0);
-      }),
+  // With idle sleep on, the waker loads the functions only when needed.
+  if (!idleWaker) {
+    void resumeInterruptedSaves().catch((error) =>
+      console.error("[core] interrupted saves could not resume:", error),
     );
   }
 
-  process.once("SIGTERM", shutdown);
-  process.once("SIGINT", shutdown);
+  const background = [];
+  if (typeof idleWaker?.stop === "function") {
+    background.push({ name: "idle waker", finish: io(() => idleWaker.stop()) });
+  }
+  for (const mod of modules) {
+    if (!mod.hasBackgroundTasks) continue;
+    background.push({
+      name: "backup",
+      finish: waitUntil(() => !mod.hasBackgroundTasks()),
+    });
+  }
+  let localActivityTracker = null;
+  let stopping = false;
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    localActivityTracker?.stop();
+    stopResuming();
+    void Effect.runPromise(
+      stopParts({
+        stages: stopStages,
+        background,
+        limitMs: resolveStopLimitMs(env),
+      }),
+    ).then((exitCode) => process.exit(exitCode));
+  }
+
+  // systemd signals the whole service, and the supervisor then its child.
+  // Without a listener the second signal ends the drain.
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+
+  const coreServers = modules.map((mod) => mod.server);
+  const coreHasBackgroundTasks = () =>
+    hasFunctionTasks() || modules.some((mod) => mod.hasBackgroundTasks?.());
+
+  localActivityTracker = createLocalActivityTracker({
+    run: Effect.runFork,
+    activityFile: env.MEMEX_LOCAL_IDLE_ACTIVITY_FILE,
+    servers: coreServers,
+    hasBackgroundTasks: coreHasBackgroundTasks,
+  });
 
   const idleRestart = yield* startIdleRestartIfEnabled(env, {
     socketActivated: listenFds !== null,
-    servers: modules.map((mod) => mod.server),
-    hasBackgroundTasks: () =>
-      hasFunctionTasks() || modules.some((mod) => mod.hasBackgroundTasks?.()),
+    servers: coreServers,
+    hasBackgroundTasks: coreHasBackgroundTasks,
     onIdle: ({ idleMinutes }) => {
       process.stdout.write(
         `[core] idle for ${idleMinutes} min after use; exiting so the supervisor restarts core with fresh memory\n`,
       );
-      void shutdown();
+      shutdown();
     },
   });
 

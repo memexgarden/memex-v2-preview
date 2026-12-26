@@ -13,27 +13,6 @@ export async function setBadgeText(
   });
 }
 
-export async function getHtmlFromTab(ctx: OperationContext, _tabId?: number) {
-  const tabId = _tabId ?? (await ctx.deps.browser.getActiveTab())?.id;
-  if (!tabId) {
-    throw new Error("Could not determine current active tab ID");
-  }
-  const pageContent =
-    await ctx.deps.services.pageInteractions.extractPageContentFromTabId(tabId);
-  return pageContent.cleanedHtml;
-}
-
-export async function scrollToSelector(
-  ctx: OperationContext,
-  contentId: string,
-  context?: { tabId?: number },
-) {
-  return ctx.deps.services.pageInteractions.scrollToSelector(
-    contentId,
-    context?.tabId,
-  );
-}
-
 export async function openHelpPage(ctx: OperationContext) {
   ctx.deps.browser.openExtensionPage("options.html#help");
 }
@@ -46,7 +25,9 @@ export function openPageWithSidebar(
 }
 
 export function getCurrentWindowTabImportPreview(ctx: OperationContext) {
-  return ctx.deps.services.pageInteractions.getCurrentWindowTabImportPreview(
-    ctx.getCallingTabId(),
+  return Effect.runPromise(
+    ctx.deps.services.pageInteractions.getCurrentWindowTabImportPreview(
+      ctx.getCallingTabId(),
+    ),
   );
 }

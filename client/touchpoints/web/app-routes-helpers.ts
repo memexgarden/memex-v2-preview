@@ -1,5 +1,5 @@
 import { MOBILE_DASHBOARD_VIEWER_QUERY_PARAM } from "@/features/core/utils/open-in-viewer";
-import { getCardPreview } from "./website/features/landing-page/card-preview";
+import { getCardPreview } from "@/features/landing-page/utils/card-preview";
 import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import {
   getBootstrappedDocumentThemeSync,
@@ -13,6 +13,7 @@ import {
   type SharedLinkUrlTarget,
 } from "@app/common/features/core/utils/content/shared-link-url";
 import type { useLocation } from "react-router-dom";
+import { isAuthLikePath } from "./web-app-boot-state";
 
 const DEFAULT_WEBSITE_THEME: UITheme = "dark";
 
@@ -87,6 +88,26 @@ export function getSharedLinkTargetFromLocation(
   return parseSharedLinkUrl(
     `${location.pathname}${location.search}${location.hash}`,
   );
+}
+/** Keeps toasts clear of the controls that a route has at the right edge. */
+export function getRouteToastLayout(location: ReturnType<typeof useLocation>): {
+  desktopPosition: "bottom-left" | "bottom-right";
+} {
+  const target = getSharedLinkTargetFromLocation(location);
+  const query = getDashboardQuery(location.search);
+  const isReader =
+    target?.kind === "content" ||
+    target?.kind === "externalUrl" ||
+    query.shouldShowMobileViewerOverlay ||
+    // A shared page opens in the reader; a shared search has no rail at the left.
+    query.sharedResourceId != null;
+  return {
+    // The reader docks its sidebar there, the sign-in page its theme switch.
+    desktopPosition:
+      isReader || isAuthLikePath(location.pathname.replace(/\/$/, ""))
+        ? "bottom-left"
+        : "bottom-right",
+  };
 }
 export function getParentWindowOrigin(): string {
   if (typeof document === "undefined" || !document.referrer) {

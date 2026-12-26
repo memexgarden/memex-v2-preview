@@ -141,6 +141,7 @@ export function applyReleaseVersions({
   const { year, month, day } = parseUtcDate(date);
   const targetList = parseVersionTargets(targets);
   const nextConfig = structuredClone(config);
+  /** @type {Record<string, string>} */
   const versions = {};
 
   for (const targetId of targetList) {
@@ -284,6 +285,14 @@ export function applyReleaseVersions({
   return { nextConfig, versions };
 }
 
+/**
+ * @param {{
+ *   configPath?: string,
+ *   targets: string | string[],
+ *   runNumber?: string | number,
+ *   date?: Date,
+ * }} options
+ */
 export async function setReleaseVersionsOnDisk({
   configPath = path.join(repoRoot, "config", "release-version.json"),
   targets,

@@ -212,6 +212,7 @@ export type ExtUIEvent =
       message: string;
     }
   | {
+      /** The account left, and its open messages go with it. */
       type: "clearErrors";
     }
   | {
@@ -590,6 +591,10 @@ type HighlightEvent =
       type: "dashboardPdfImportCompleted";
       tempId: string;
       entity: ContentEntity;
+    }
+  | {
+      type: "dashboardPdfImportCancelled";
+      tempId: string;
     }
   | {
       type: "dashboardPdfImportFailed";

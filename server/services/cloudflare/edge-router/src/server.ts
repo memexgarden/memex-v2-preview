@@ -10,12 +10,16 @@ import {
   isPublicGatewayPathAtOrBelow,
   mapPublicGatewayApiPath as mapApiPath,
   mapPublicGatewayMediaPath,
-  resolveParakeetModelArtifactPath,
   resolvePublicGatewayOAuthWellKnownRoute,
   resolvePublicGatewayRoute,
 } from "@app/common/features/core/utils/instance/public-gateway-routes";
 import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/utils/runtime-config";
+import { runScheduled } from "./features/core/handlers/handler-effect";
 import { setClientLocationHeaders } from "./features/edge-router/utils/client-location-headers";
+import {
+  SEARCH_WARM_UP_FUNCTION_PATH,
+  warmUpSearchFunction,
+} from "./features/edge-router/utils/search-warm-up";
 import { withStoredAssetHeaders } from "./features/edge-router/utils/stored-asset-headers";
 import { isUpstreamTimeoutError } from "./features/edge-router/utils/upstream-timeout";
 import { checkCoreServicesHealth } from "./features/edge-router/utils/health-monitor";
@@ -24,10 +28,12 @@ import {
   answerLegacyApiRequest,
   upgradeLegacyApiRequest,
 } from "./features/edge-router/utils/legacy-api";
+import { proxyModelFileRequest } from "./features/edge-router/handlers/model-file-proxy";
 import {
   handleViewerProxyRequest,
   VIEWER_PROXY_PATH,
 } from "./features/edge-router/handlers/viewer-proxy";
+import type { WorkerContext } from "./features/edge-router/types";
 
 export { mapApiPath };
 
@@ -86,8 +92,6 @@ function resolveUpstreamOrigin(env: Env, pathname: string): string {
     ? env.ALWAYS_ON_FUNCTIONS_ORIGIN
     : env.SERVERLESS_FUNCTIONS_ORIGIN;
 }
-
-const SEARCH_WARM_UP_FUNCTION_PATH = "/api/v1/functions/stream-search";
 
 const normalizeOrigin = (origin: string): string => origin.replace(/\/$/, "");
 
@@ -359,77 +363,24 @@ const allowAppOrigin = (
   return allowed;
 };
 
-const proxyParakeetArtifactRequest = async (
-  request: Request,
-  env: Env,
-  apiPath: string,
-): Promise<Response> => {
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "access-control-allow-headers": "*",
-        "access-control-allow-methods": "GET, HEAD, OPTIONS",
-        "access-control-allow-origin": "*",
-        "access-control-max-age": "86400",
-      },
-    });
-  }
-
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return new Response("Method not allowed", {
-      status: 405,
-      headers: { allow: "GET, HEAD, OPTIONS" },
-    });
-  }
-
-  const incomingUrl = new URL(request.url);
-  const artifactPath = resolveParakeetModelArtifactPath(apiPath);
-  if (!artifactPath) {
-    return new Response("Not found", { status: 404 });
-  }
-
-  const upstreamUrl = new URL(
-    `${normalizeOrigin(env.HUGGING_FACE_ORIGIN)}${artifactPath}`,
-  );
-  const headers = new Headers(request.headers);
-  headers.set("host", upstreamUrl.host);
-  headers.set("x-forwarded-host", incomingUrl.host);
-  headers.set("x-forwarded-path", incomingUrl.pathname);
-  headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
-
-  const upstream = await fetch(upstreamUrl, {
-    method: request.method,
-    headers,
-    redirect: "follow",
-  });
-  const responseHeaders = new Headers(upstream.headers);
-  responseHeaders.set("access-control-allow-origin", "*");
-  responseHeaders.set(
-    "access-control-expose-headers",
-    "Accept-Ranges, Content-Length, Content-Range, ETag, Last-Modified",
-  );
-  responseHeaders.set("cache-control", "public, max-age=31536000, immutable");
-
-  return new Response(request.method === "HEAD" ? null : upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: responseHeaders,
-  });
-};
-
 export const fetchPublicGatewayRequest = async (
   incoming: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> =>
   answerLegacyApiRequest(
     incoming,
-    await fetchCurrentApiRequest(upgradeLegacyApiRequest(incoming, env), env),
+    await fetchCurrentApiRequest(
+      upgradeLegacyApiRequest(incoming, env),
+      env,
+      context,
+    ),
   );
 
 const fetchCurrentApiRequest = async (
   request: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> => {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
@@ -467,7 +418,7 @@ const fetchCurrentApiRequest = async (
   }
 
   if (url.pathname === VIEWER_PROXY_PATH) {
-    return handleViewerProxyRequest(request, env);
+    return handleViewerProxyRequest(request, env, context);
   }
 
   const oauthWellKnownRoute = resolvePublicGatewayOAuthWellKnownRoute(
@@ -503,7 +454,7 @@ const fetchCurrentApiRequest = async (
       }
       return proxyRequest(request, env, mapApiPath(route.pathname));
     case "model":
-      return proxyParakeetArtifactRequest(request, env, route.pathname);
+      return proxyModelFileRequest(request, env, route.pathname);
     case "transcriptionRuntime":
       return proxyRequest(
         request,
@@ -567,35 +518,16 @@ const fetchCurrentApiRequest = async (
   }
 };
 
-// Keeps one search function instance and its upstream Qdrant/PostgREST
-// connections warm in the pinned region, so a search after a quiet period
-// does not wait for cold starts or TLS handshakes.
-export const warmUpSearchFunction = async (env: Env): Promise<void> => {
-  const origin = resolveUpstreamOrigin(env, SEARCH_WARM_UP_FUNCTION_PATH);
-
-  const response = await fetch(
-    `${normalizeOrigin(origin)}${SEARCH_WARM_UP_FUNCTION_PATH}`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-memex-key": env.MEMEX_PUBLISHABLE_KEY,
-      },
-      body: JSON.stringify({ warmUp: true, warmConnections: true }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Search function warm-up failed with status ${response.status}`,
-    );
-  }
-};
-
 export default {
   fetch: fetchPublicGatewayRequest,
   scheduled: async (_controller: unknown, env: Env): Promise<void> => {
     const [warmUpResult, healthResult] = await Promise.allSettled([
-      warmUpSearchFunction(env),
+      runScheduled(
+        warmUpSearchFunction({
+          origin: resolveUpstreamOrigin(env, SEARCH_WARM_UP_FUNCTION_PATH),
+          publishableKey: env.MEMEX_PUBLISHABLE_KEY,
+        }),
+      ),
       checkCoreServicesHealth(env, createHealthMonitorHttpService()),
     ]);
 

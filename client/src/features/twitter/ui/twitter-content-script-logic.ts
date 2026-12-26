@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
 import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
@@ -293,34 +294,42 @@ export class TwitterContentScriptLogic extends Logic<
     );
   }
 
-  async waitForTweetMetadata(
+  /** The caller's interruption releases the listener and the timer. */
+  waitForTweetMetadata(
     tweetId: string,
     timeoutMs = 5_000,
-  ): Promise<TwitterPageTweetMetadata | null> {
-    const cachedMetadata = this.getTweetMetadata(tweetId);
-    if (cachedMetadata) {
-      return cachedMetadata;
-    }
+  ): Effect.Effect<TwitterPageTweetMetadata | null, unknown> {
+    return Effect.callback((resume) => {
+      const cachedMetadata = this.getTweetMetadata(tweetId);
+      if (cachedMetadata) {
+        resume(Effect.succeed(cachedMetadata));
+        return;
+      }
 
-    return new Promise((resolve) => {
-      let timeout: ReturnType<typeof setTimeout> | null = null;
       const unsubscribe = this.metadataEvents.listen((metadata) => {
         if (metadata.external_id !== tweetId) {
           return;
         }
-
-        unsubscribe();
-        if (timeout) {
-          clearTimeout(timeout);
-        }
-        resolve(metadata);
+        stop();
+        resume(Effect.succeed(metadata));
       });
-
-      timeout = setTimeout(() => {
-        unsubscribe();
-        resolve(this.getTweetMetadata(tweetId));
+      const timeout = setTimeout(() => {
+        stop();
+        resume(Effect.succeed(this.getTweetMetadata(tweetId)));
       }, timeoutMs);
-      this.requestTweetMetadata(tweetId);
+      const stop = () => {
+        unsubscribe();
+        clearTimeout(timeout);
+      };
+
+      try {
+        this.requestTweetMetadata(tweetId);
+      } catch (error) {
+        stop();
+        resume(Effect.fail(error));
+        return;
+      }
+      return Effect.sync(stop);
     });
   }
 }

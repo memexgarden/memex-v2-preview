@@ -1,45 +1,30 @@
+import { Effect } from "effect";
+import { readEffect } from "../../core/utils/read-effect";
 import type { KindleClippingsServiceInterface } from "../types";
 
-const COVER_REACHABILITY_TIMEOUT_MS = 4000;
+function isImageResponse(response: Response): boolean {
+  return (
+    response.ok &&
+    (response.headers.get("content-type")?.startsWith("image/") ?? false)
+  );
+}
 
 export class KindleClippingsService implements KindleClippingsServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
-  async isReachableImageUrl(url: string): Promise<boolean> {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      COVER_REACHABILITY_TIMEOUT_MS,
-    );
-
-    try {
-      const headResponse = await this.deps.fetch(url, {
-        method: "HEAD",
-        signal: controller.signal,
-      });
-      if (this.isImageResponse(headResponse)) {
-        return true;
-      }
-      if (headResponse.status !== 405) {
-        return false;
-      }
-
-      const getResponse = await this.deps.fetch(url, {
-        headers: { Range: "bytes=0-0" },
-        signal: controller.signal,
-      });
-      return this.isImageResponse(getResponse);
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  private isImageResponse(response: Response): boolean {
-    return (
-      response.ok &&
-      (response.headers.get("content-type")?.startsWith("image/") ?? false)
+  isReachableImageUrl(url: string): Effect.Effect<boolean> {
+    const request = (init: RequestInit) =>
+      readEffect((signal) => this.deps.fetch(url, { ...init, signal }));
+    return Effect.gen(function* () {
+      const head = yield* request({ method: "HEAD" });
+      if (isImageResponse(head)) return true;
+      if (head.status !== 405) return false;
+      return isImageResponse(
+        yield* request({ headers: { Range: "bytes=0-0" } }),
+      );
+    }).pipe(
+      Effect.timeout("4 seconds"),
+      Effect.orElseSucceed(() => false),
     );
   }
 }

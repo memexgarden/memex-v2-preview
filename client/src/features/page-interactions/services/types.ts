@@ -7,6 +7,7 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
+import type { TypedMessageListener } from "@/features/web-extension-api/utils/wake-event";
 import type { PageContent } from "../types";
 
 export interface SupportedCurrentWindowTabImportPreview {
@@ -32,12 +33,13 @@ export interface CurrentWindowTabImportPreview {
 export interface PageInteractionsServiceInterface {
   getPageEntityDataFromTab(
     tabId: number,
-  ): Promise<Partial<PageEntity | SubstackPostEntity>>;
+  ): Effect.Effect<Partial<PageEntity | SubstackPostEntity>, unknown>;
   getCurrentWindowTabImportPreview(
     callingTabId?: number,
-  ): Promise<CurrentWindowTabImportPreview>;
-  extractPageContentFromTabId(tabId: number): Promise<PageContent>;
-  scrollToSelector(selectorId: string, tabId?: number): Promise<void>;
+  ): Effect.Effect<CurrentWindowTabImportPreview, unknown>;
+  extractPageContentFromTabId(
+    tabId: number,
+  ): Effect.Effect<PageContent, unknown>;
 }
 
 export type PageNavigationListener = (details: {
@@ -54,7 +56,12 @@ export type PageRuntimeMessageListener = (event: {
 
 export interface PageInteractionsBrowserServiceInterface {
   getRuntimeId(): string;
-  onRuntimeMessage(listener: PageRuntimeMessageListener): () => void;
+  onRuntimeMessage(
+    listener: TypedMessageListener<
+      MemexExtensionCommand["type"],
+      PageRuntimeMessageListener
+    >,
+  ): () => void;
   onHistoryStateUpdated(listener: PageNavigationListener): () => void;
   onNavigationCommitted(listener: PageNavigationListener): () => void;
   onTabUpdated(
@@ -65,8 +72,11 @@ export interface PageInteractionsBrowserServiceInterface {
     }) => void,
   ): () => void;
   onTabRemoved(listener: (tabId: number) => void): () => void;
+  /** Returns nothing outside the extension, where no alarm ever fires. */
   onRepeatingAlarm(listener: (name: string) => void): (() => void) | undefined;
   createRepeatingAlarm(name: string, periodInMinutes: number): void;
+  /** Runs when a hidden page is shown again, also after the computer wakes. */
+  onPageVisible(listener: () => void): () => void;
   setBadgeText(params: { text: string; tabId?: number }): Promise<void>;
   getTab(tabId: number): Promise<{ url?: string }>;
   getActiveTab(): Promise<{ id?: number; url?: string } | undefined>;
@@ -94,7 +104,7 @@ export interface ContentChangesRealtimeServiceInterface {
   start(params: {
     userId: string;
     onUpdate(update: ContentChangesRealtimeUpdate): void;
-    onJoin(
+    runSubscriptionTask(
       work: Effect.Effect<void, unknown>,
       onFailure: (error: unknown) => void,
     ): () => void;
@@ -156,5 +166,5 @@ export interface RemotePdfSource {
 }
 
 export interface RemoteMediaServiceInterface {
-  fetchPdfSource(sourceUrl: string): Promise<RemotePdfSource>;
+  fetchPdfSource(sourceUrl: string): Effect.Effect<RemotePdfSource, unknown>;
 }

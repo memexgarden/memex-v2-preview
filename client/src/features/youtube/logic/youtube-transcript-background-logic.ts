@@ -1,3 +1,5 @@
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { Effect } from "effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { FetchTranscriptInput } from "@app/common/features/youtube/types";
 import {
@@ -119,68 +121,91 @@ export class YoutubeTranscriptBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  async fetchTranscript(
+  fetchTranscript(
     videoId: string,
     language: string,
   ): Promise<FetchTranscriptResult> {
-    return this.callFetchTranscript({ videoId, language });
-  }
-
-  async generateTranscriptFromAudio(
-    videoId: string,
-    language: string,
-  ): Promise<FetchTranscriptResult> {
-    return this.callFetchTranscript({ videoId, language, source: "audio" });
-  }
-
-  async setPagePlaybackRate(rate: number): Promise<void> {
-    if (!Number.isFinite(rate) || rate <= 0) {
-      return;
-    }
-
-    const tabId = this.rpcContext?.callingTabId;
-    if (tabId == null) {
-      return;
-    }
-
-    const scripting = this.deps.webExtAPIs?.scripting;
-    if (!scripting || typeof scripting.executeScript !== "function") {
-      return;
-    }
-
-    try {
-      await (
-        scripting.executeScript as unknown as ExecutePagePlaybackRateScript
-      )({
-        target: { tabId },
-        world: "MAIN",
-        args: [rate],
-        func: applyYoutubePagePlaybackRate,
-      });
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "youtube:set-page-playback-rate",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
-  }
-
-  private async callFetchTranscript(
-    input: FetchTranscriptInput,
-  ): Promise<FetchTranscriptResult> {
-    const result = await this.deps.services.cloudFunctions.callFunction(
-      "fetch-youtube-transcript",
-      input,
-      { captureError: true },
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.fetchTranscriptEffect({ videoId, language }), signal),
     );
+  }
 
-    return {
-      entityId: result.entityId,
-      entity: result.entity,
-      transcript: result.transcript,
-      transcriptStatus: result.transcriptStatus,
-      transcriptText: youtubeSegmentsToText(result.transcript),
-    };
+  generateTranscriptFromAudio(
+    videoId: string,
+    language: string,
+  ): Promise<FetchTranscriptResult> {
+    // Rule W: paid audio transcription finishes and persists even when the caller closes.
+    return Effect.runPromise(
+      Effect.uninterruptible(
+        this.fetchTranscriptEffect({ videoId, language, source: "audio" }),
+      ),
+    );
+  }
+
+  setPagePlaybackRate(rate: number): Promise<void> {
+    return Effect.runPromise(this.setPagePlaybackRateEffect(rate));
+  }
+
+  private setPagePlaybackRateEffect(
+    rate: number,
+  ): Effect.Effect<void, unknown> {
+    const tabId = this.rpcContext?.callingTabId;
+    return Effect.gen({ self: this }, function* () {
+      if (!Number.isFinite(rate) || rate <= 0 || tabId == null) {
+        return;
+      }
+
+      const scripting = this.deps.webExtAPIs?.scripting;
+      if (!scripting || typeof scripting.executeScript !== "function") {
+        return;
+      }
+
+      yield* Effect.tryPromise({
+        try: () =>
+          (scripting.executeScript as unknown as ExecutePagePlaybackRateScript)(
+            {
+              target: { tabId },
+              world: "MAIN",
+              args: [rate],
+              func: applyYoutubePagePlaybackRate,
+            },
+          ),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          this.deps.services.errorHandling.captureError(error, {
+            context: "youtube:set-page-playback-rate",
+            errorClass: "yellow",
+          });
+        }),
+      ),
+    );
+  }
+
+  private fetchTranscriptEffect(
+    input: FetchTranscriptInput,
+  ): Effect.Effect<FetchTranscriptResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // The endpoint can save or charge. Only the caller's wait is interruptible.
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.services.cloudFunctions.callFunction(
+            "fetch-youtube-transcript",
+            input,
+            { captureError: true },
+          ),
+        catch: (error) => error,
+      });
+
+      return {
+        entityId: result.entityId,
+        entity: result.entity,
+        transcript: result.transcript,
+        transcriptStatus: result.transcriptStatus,
+        transcriptText: youtubeSegmentsToText(result.transcript),
+      };
+    });
   }
 }

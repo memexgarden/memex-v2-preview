@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ViewScopeV1,
   ViewAiFilterDefinition,
@@ -12,7 +13,7 @@ export interface ViewsStorageInterface {
     aiFilterId: string;
     revision: number;
     contentEntityIds: string[];
-  }): Promise<Map<string, ViewRelevanceClassification>>;
+  }): Effect.Effect<Map<string, ViewRelevanceClassification>, unknown>;
   createViewWithAi(params: {
     userId: string;
     title: string;
@@ -20,7 +21,7 @@ export interface ViewsStorageInterface {
     favicon: string;
     editorScope: ViewScopeV1;
     aiFilters: ViewAiFilterDefinition[];
-  }): Promise<ViewRow>;
+  }): Effect.Effect<ViewRow, unknown>;
   updateViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
@@ -30,40 +31,42 @@ export interface ViewsStorageInterface {
     favicon?: string;
     editorScope?: ViewScopeV1;
     aiFilters?: ViewAiFilterDefinition[];
-  }): Promise<ViewRow>;
+  }): Effect.Effect<ViewRow, unknown>;
   deleteViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
     expectedRevision?: number;
-  }): Promise<void>;
-  getViewById(viewId: string): Promise<ViewRow | null>;
-  listOwnedViews(userId: string): Promise<ViewRow[]>;
+  }): Effect.Effect<void, unknown>;
+  getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown>;
+  listAccessibleViewScopes(
+    userId: string,
+  ): Effect.Effect<Pick<ViewRow, "id" | "user_id" | "scope">[], unknown>;
+  listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown>;
   listOwnedAiFilterRuleIds(params: {
     userId: string;
     viewId: string;
   }): Promise<string[]>;
-  listAiFilterRuleIds(userId: string): Promise<Set<string>>;
-  listAiFilterTagIds(userId: string): Promise<Set<string>>;
-  listGrantedViewResources(userId: string): Promise<
+  listAiFilterRuleIds(userId: string): Effect.Effect<Set<string>, unknown>;
+  listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown>;
+  listGrantedViewResources(userId: string): Effect.Effect<
     Array<{
       view: ViewRow;
       sharedResource: SharedResourceRow;
       grant: SharedResourceGrantRow;
-    }>
+    }>,
+    unknown
   >;
-  getSharedResourceForView(params: {
-    viewId: string;
-    userId?: string;
-  }): Promise<SharedResourceRow | null>;
-  listSharedResourcesForViews(viewIds: string[]): Promise<SharedResourceRow[]>;
+  listSharedResourcesForViews(
+    viewIds: string[],
+  ): Effect.Effect<SharedResourceRow[], unknown>;
   getPublicSharedResourceByViewId(
     viewId: string,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getActiveGrantForView(params: {
     viewId: string;
     userId: string;
-  }): Promise<SharedResourceGrantRow | null>;
-  listTagEntities(tagIds: string[]): Promise<TagEntity[]>;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
+  listTagEntities(tagIds: string[]): Effect.Effect<TagEntity[], unknown>;
   addTagRelationships(params: {
     userId: string;
     contentEntityId: string;
@@ -74,17 +77,6 @@ export interface ViewsStorageInterface {
     contentEntityId: string;
     tagIds: string[];
   }): Promise<void>;
-  listUserLibraryContentEntityIds(userId: string): Promise<string[]>;
-  listLibraryContentEntityIdsByUserIds(userIds: string[]): Promise<string[]>;
-  listContentEntityIdsByTag(params: {
-    tagId: string;
-    userIds?: string[];
-  }): Promise<string[]>;
-  listContentEntityIdsByTags(params: {
-    tagIds: string[];
-    userIds?: string[];
-    matchStrategy?: "OR" | "AND";
-  }): Promise<string[]>;
 }
 
 export type ViewRelevanceClassification = {

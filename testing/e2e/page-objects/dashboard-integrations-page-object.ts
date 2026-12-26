@@ -47,7 +47,7 @@ export class DashboardIntegrationsPageObject {
 
   get installKindleImporterDialog(): Locator {
     return this.#screen.getByRole("dialog", {
-      name: "Install Kindle importer",
+      name: "Install the Memex extension",
       exact: true,
     });
   }

@@ -16,6 +16,8 @@ import {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SearchResultEntity } from "../../types";
 import { getSearchResultContentEntityId } from "../../utils/search-result-entities";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Effect } from "effect";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
@@ -47,6 +49,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     return {
       displayContext: ctx.getInputs().displayContext,
       dashboardViewType: ctx.getInputs().dashboardViewType,
+      isSharedPage: ctx.getInputs().sharedSearchScope != null,
       globalLogic: ctx.deps.globalLogic,
       runtimeConfig: ctx.deps.services.runtimeConfig,
     };
@@ -58,7 +61,24 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
   const getResultLinkUrl = (entity: SearchResultEntity): string | null =>
     getSearchResultLinkUrl(entity, getOpenSearchResultContext());
 
-  const handleSelect = (entity: SearchResultEntity) => {
+  const clearSummarySelection = () => {
+    ctx.runtime.summaryRequest.cancel();
+    const state = ctx.getState();
+    if (
+      state.selectSummaryState === "pristine" &&
+      state.selectSummaryError == null &&
+      state.selectSummaryErrorEntityId == null
+    ) {
+      return;
+    }
+    ctx.setState({
+      selectSummaryState: "pristine",
+      selectSummaryError: null,
+      selectSummaryErrorEntityId: null,
+    });
+  };
+
+  const invokeSelect = (entity: SearchResultEntity) => {
     const inputs = ctx.getInputs();
     if (inputs.onSelect) {
       inputs.onSelect(entity);
@@ -68,70 +88,101 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     ctx.mutations().openResult(entity);
   };
 
-  const handleSelectSummary = async (entity: SearchResultEntity) => {
-    const requestSignal = ctx.runtime.summaryRequest.start();
-    if (requestSignal.aborted) {
-      return;
-    }
+  const handleSelect = (entity: SearchResultEntity) => {
+    clearSummarySelection();
+    invokeSelect(entity);
+  };
 
-    const contentEntityId = getSearchResultContentEntityId(entity);
-    ctx.setState({
-      selectSummaryState: "running",
-      selectSummaryError: null,
+  const selectSummaryEffect = (
+    entity: SearchResultEntity,
+    contentEntityId: string,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      ctx.setState({
+        selectSummaryState: "running",
+        selectSummaryError: null,
+        selectSummaryErrorEntityId: null,
+      });
+      if (signal.aborted) return yield* Effect.interrupt;
+
+      const searchChunkContext = yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.pageInteractions.getPreferredSummaryChunkContext(
+            { contentEntityId },
+            { signal },
+          ),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return yield* Effect.interrupt;
+
+      ctx.setState({
+        selectSummaryState: "success",
+        selectSummaryError: null,
+        selectSummaryErrorEntityId: null,
+      });
+      if (signal.aborted) return yield* Effect.interrupt;
+      invokeSelect(
+        searchChunkContext != null ? { ...entity, searchChunkContext } : entity,
+      );
     });
 
-    const outcome = await runTask({
+  const selectSummary = (
+    entity: SearchResultEntity,
+    onFailure: "inline" | "throw",
+  ): Promise<void> => {
+    const signal = ctx.runtime.summaryRequest.start();
+    const contentEntityId = getSearchResultContentEntityId(entity);
+    const reportFailure = (error: unknown) => {
+      if (signal.aborted) return;
+      const message = normalizeErrorMessage(error, "Search failed");
+      ctx.setState({
+        selectSummaryState: "error",
+        selectSummaryError: message,
+        selectSummaryErrorEntityId: contentEntityId,
+        selectSummaryErrorCount: ctx.getState().selectSummaryErrorCount + 1,
+      });
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "search:select-summary",
+          errorClass: "yellow",
+        },
+      });
+    };
+
+    return runTask({
       name: "selectSummary",
-      signal: requestSignal,
+      signal,
       deps: ctx.deps,
       task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const searchChunkContext =
-              await ctx.deps.bgModules.pageInteractions.getPreferredSummaryChunkContext(
-                { contentEntityId },
-                { signal: requestSignal },
-              );
-            if (requestSignal.aborted) {
-              return;
-            }
-            ctx.setState({ selectSummaryState: "success" });
-            if (!requestSignal.aborted) {
-              handleSelect(
-                searchChunkContext != null
-                  ? { ...entity, searchChunkContext }
-                  : entity,
-              );
-            }
-          },
-          catch: (error) => error,
-        }),
+        selectSummaryEffect(entity, contentEntityId, signal).pipe(
+          Effect.tapError((error) => Effect.sync(() => reportFailure(error))),
+        ),
+    }).then((outcome) => {
+      if (
+        signal.aborted ||
+        outcome.kind === "interrupted" ||
+        outcome.kind === "success"
+      ) {
+        return;
+      }
+      const error =
+        outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+      if (outcome.kind === "defect") reportFailure(error);
+      if (onFailure === "throw") throw error;
     });
-
-    if (
-      requestSignal.aborted ||
-      outcome.kind === "interrupted" ||
-      outcome.kind === "success"
-    ) {
-      return;
-    }
-
-    const error =
-      outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    ctx.setState({
-      selectSummaryState: "error",
-      selectSummaryError: normalizeErrorMessage(error, "Search failed"),
-    });
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "search:select-summary",
-        errorClass: "yellow",
-      },
-    });
-    throw error;
   };
+
+  const selectResultEntity = (entity: SearchResultEntity): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() =>
+        ctx.getState().selectedReferenceMode === "summary"
+          ? cacheRead(() => selectSummary(entity, "inline"))
+          : Effect.sync(() => handleSelect(entity)),
+      ),
+    );
 
   const handleYoutubeSegmentSelect = (entityId: string, offset: number) => {
     const url = `https://www.youtube.com/watch?v=${entityId}&t=${Math.floor(
@@ -169,6 +220,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     }
 
     if (key === "Escape") {
+      clearSummarySelection();
       ctx.getInputs().onEscape?.();
       return true;
     }
@@ -196,7 +248,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     if (key === "Enter") {
       const selectedEntity = ctx.nav().getSelectedNavigableResult();
       if (selectedEntity) {
-        handleSelect(selectedEntity);
+        void selectResultEntity(selectedEntity);
         return true;
       }
 
@@ -244,8 +296,11 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     getOpenSearchResultContext,
     getEntityUrl,
     getResultLinkUrl,
+    clearSummarySelection,
     handleSelect,
-    handleSelectSummary,
+    handleSelectSummary: (entity: SearchResultEntity) =>
+      selectSummary(entity, "throw"),
+    selectResultEntity,
     handleYoutubeSegmentSelect,
     handleKeyboardEvent,
     handleComposerInputKeyboardEvent,

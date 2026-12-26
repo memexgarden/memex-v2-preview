@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 
 interface StrictNamedEntityBranchRequirement {
@@ -317,130 +318,131 @@ function chunkArray<T>(items: T[], size: number): T[][] {
  * requirements for SQL composition (`qdrant_hybrid_search_v1_internal` and
  * `qdrant_rerank_candidates_v1_internal`).
  */
-export async function computeStrictNamedEntityChunkRequirements(params: {
-  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch">;
-  queryText: string;
-  matchMode: string;
-  candidateChunkIds: string[];
-  anchorGroups: StrictNamedEntityAnchorGroupInput[];
-  signal?: AbortSignal;
-}): Promise<StrictNamedEntityChunkRequirement[]> {
-  const uniqueChunkIds = [...new Set(params.candidateChunkIds.filter(Boolean))];
-  if (uniqueChunkIds.length === 0) {
-    return [];
-  }
-
-  const branches = parseStrictQueryToDnfBranches(
-    params.queryText,
-    params.matchMode,
-  );
-  if (branches.length === 0) {
-    // Matches PostgreSQL `tsvector @@ ''::tsquery` === false when query has only stopwords.
-    return [];
-  }
-
-  const uniqueTokens = [
-    ...new Set(
-      branches.flatMap((branch) => [
-        ...branch.positiveTokens,
-        ...branch.excludedTokens,
-      ]),
-    ),
-  ];
-
-  const matchedChunksByToken = new Map<string, Set<string>>();
-  for (const token of uniqueTokens) {
-    matchedChunksByToken.set(token, new Set<string>());
-  }
-
-  const chunkBatches = chunkArray(uniqueChunkIds, MAX_CHUNK_IDS_PER_QUERY);
-  const queries: Array<{
-    kind: "lexical";
-    text: string;
-    filter: { must: Array<{ has_id: string[] }> };
-    limit: number;
-  }> = [];
-  const queryTokens: string[] = [];
-
-  for (const token of uniqueTokens) {
-    for (const chunkBatch of chunkBatches) {
-      queries.push({
-        kind: "lexical",
-        text: token,
-        filter: { must: [{ has_id: chunkBatch }] },
-        limit: chunkBatch.length,
-      });
-      queryTokens.push(token);
+export const computeStrictNamedEntityChunkRequirements = Effect.fnUntraced(
+  function* (params: {
+    qdrant: Pick<QdrantSearchStorageInterface, "queryChunkScoresBatch">;
+    queryText: string;
+    matchMode: string;
+    candidateChunkIds: string[];
+    anchorGroups: StrictNamedEntityAnchorGroupInput[];
+  }): Effect.fn.Return<StrictNamedEntityChunkRequirement[], unknown> {
+    const uniqueChunkIds = [
+      ...new Set(params.candidateChunkIds.filter(Boolean)),
+    ];
+    if (uniqueChunkIds.length === 0) {
+      return [];
     }
-  }
 
-  if (queries.length > 0) {
-    const batchResults = await params.qdrant.queryBatch(queries, {
-      signal: params.signal,
-    });
-    for (let i = 0; i < batchResults.length; i += 1) {
-      const token = queryTokens[i]!;
-      const targetSet = matchedChunksByToken.get(token)!;
-      for (const hit of batchResults[i] ?? []) {
-        targetSet.add(hit.id);
+    const branches = parseStrictQueryToDnfBranches(
+      params.queryText,
+      params.matchMode,
+    );
+    if (branches.length === 0) {
+      // Matches PostgreSQL `tsvector @@ ''::tsquery` === false when query has only stopwords.
+      return [];
+    }
+
+    const uniqueTokens = [
+      ...new Set(
+        branches.flatMap((branch) => [
+          ...branch.positiveTokens,
+          ...branch.excludedTokens,
+        ]),
+      ),
+    ];
+
+    const matchedChunksByToken = new Map<string, Set<string>>();
+    for (const token of uniqueTokens) {
+      matchedChunksByToken.set(token, new Set<string>());
+    }
+
+    const chunkBatches = chunkArray(uniqueChunkIds, MAX_CHUNK_IDS_PER_QUERY);
+    const queries: Array<{
+      kind: "lexical";
+      text: string;
+      filter: { must: Array<{ has_id: string[] }> };
+      limit: number;
+    }> = [];
+    const queryTokens: string[] = [];
+
+    for (const token of uniqueTokens) {
+      for (const chunkBatch of chunkBatches) {
+        queries.push({
+          kind: "lexical",
+          text: token,
+          filter: { must: [{ has_id: chunkBatch }] },
+          limit: chunkBatch.length,
+        });
+        queryTokens.push(token);
       }
     }
-  }
 
-  const anchorKeysByToken = buildAnchorKeysByToken(params.anchorGroups);
-  const requirements: StrictNamedEntityChunkRequirement[] = [];
-
-  for (const chunkId of uniqueChunkIds) {
-    const survivingBranches: StrictNamedEntityBranchRequirement[] = [];
-
-    for (const branch of branches) {
-      let disqualified = false;
-      const forbiddenAnchorKeys = new Set<string>();
-      const requiredAnchorKeyGroups: string[][] = [];
-
-      for (const excludedToken of branch.excludedTokens) {
-        if (matchedChunksByToken.get(excludedToken)?.has(chunkId)) {
-          disqualified = true;
-          break;
-        }
-        for (const key of getCoveringAnchorKeys(
-          excludedToken,
-          anchorKeysByToken,
-        )) {
-          forbiddenAnchorKeys.add(key);
+    if (queries.length > 0) {
+      const batchResults = yield* params.qdrant.queryChunkScoresBatch(queries);
+      for (let i = 0; i < batchResults.length; i += 1) {
+        const token = queryTokens[i]!;
+        const targetSet = matchedChunksByToken.get(token)!;
+        for (const hit of batchResults[i] ?? []) {
+          targetSet.add(hit.id);
         }
       }
-      if (disqualified) continue;
+    }
 
-      for (const positiveToken of branch.positiveTokens) {
-        if (matchedChunksByToken.get(positiveToken)?.has(chunkId)) {
-          continue;
+    const anchorKeysByToken = buildAnchorKeysByToken(params.anchorGroups);
+    const requirements: StrictNamedEntityChunkRequirement[] = [];
+
+    for (const chunkId of uniqueChunkIds) {
+      const survivingBranches: StrictNamedEntityBranchRequirement[] = [];
+
+      for (const branch of branches) {
+        let disqualified = false;
+        const forbiddenAnchorKeys = new Set<string>();
+        const requiredAnchorKeyGroups: string[][] = [];
+
+        for (const excludedToken of branch.excludedTokens) {
+          if (matchedChunksByToken.get(excludedToken)?.has(chunkId)) {
+            disqualified = true;
+            break;
+          }
+          for (const key of getCoveringAnchorKeys(
+            excludedToken,
+            anchorKeysByToken,
+          )) {
+            forbiddenAnchorKeys.add(key);
+          }
         }
-        const coveringKeys = getCoveringAnchorKeys(
-          positiveToken,
-          anchorKeysByToken,
-        );
-        if (coveringKeys.length === 0) {
-          disqualified = true;
-          break;
+        if (disqualified) continue;
+
+        for (const positiveToken of branch.positiveTokens) {
+          if (matchedChunksByToken.get(positiveToken)?.has(chunkId)) {
+            continue;
+          }
+          const coveringKeys = getCoveringAnchorKeys(
+            positiveToken,
+            anchorKeysByToken,
+          );
+          if (coveringKeys.length === 0) {
+            disqualified = true;
+            break;
+          }
+          requiredAnchorKeyGroups.push(coveringKeys);
         }
-        requiredAnchorKeyGroups.push(coveringKeys);
+        if (disqualified) continue;
+
+        survivingBranches.push({
+          required_anchor_key_groups: requiredAnchorKeyGroups,
+          forbidden_anchor_keys: [...forbiddenAnchorKeys].sort(),
+        });
       }
-      if (disqualified) continue;
 
-      survivingBranches.push({
-        required_anchor_key_groups: requiredAnchorKeyGroups,
-        forbidden_anchor_keys: [...forbiddenAnchorKeys].sort(),
-      });
+      if (survivingBranches.length > 0) {
+        requirements.push({
+          search_chunk_id: chunkId,
+          branches: survivingBranches,
+        });
+      }
     }
 
-    if (survivingBranches.length > 0) {
-      requirements.push({
-        search_chunk_id: chunkId,
-        branches: survivingBranches,
-      });
-    }
-  }
-
-  return requirements;
-}
+    return requirements;
+  },
+);

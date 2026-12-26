@@ -1,6 +1,6 @@
 # Shared UI component decision matrix
 
-Obey the UI gate in the root `AGENTS.md` before you edit here. Its leaf,
+Obey the gate of the UI guide before you edit here. Its leaf,
 [Developing UI](../../../../../../docs/for-agents-internal/ui-components/AGENTS.md),
 maps each need to a part and to an in-repo usage. This file lists the kept
 Memex composites and the direct replacements for deleted wrappers. Paths below
@@ -12,7 +12,7 @@ not import Base UI or Floating UI directly; engine imports belong in the
 designated shared layer. Shared components accept resolved `data:`/`blob:`
 images, not remote URLs. Extend a suitable API narrowly; keep domain adapters
 and layout-only wrappers local. Use `pnpm run ui:add` for registry
-installation; follow the [approval policy](../../../../../../.agents/core/AGENTS.md#approval-policy) for new dependencies. A template fork needs approval. Logic in these
+installation; follow the [coding standards](../../../../../../.agents/core/development/AGENTS.md#coding-standards) for new dependencies. A template fork needs approval. Logic in these
 components follows the
 [frontend logic rules](../../../../../../docs/for-agents-internal/frontend-logic/AGENTS.md).
 
@@ -26,7 +26,7 @@ components follows the
 | `../project-registry/feature-title`  | `FeatureTitle`: display heading (`h3`, `level` for another) for the pricing cards (`lg`) and the hosting tiles (`default`), larger than `CardTitle`; `lg` keeps the regular weight, `default` is `font-medium`. The capabilities tiles keep their own smaller heading.                                                                                                             |
 | `overlay`                            | Behaviour bindings, portal resolution, registry/stack, focus restore and selection positioning; no visual facade.                                                                                                                                                                                                                                                                  |
 | `overlay-dialog`                     | `OverlayDialog` binds a stock coss `DialogPopup` to a `useOverlay` dialog binding. On injected surfaces, its portal handlers stop press events during bubbling. It stays a centred card on phones, so use `responsive-dialog` for a dialog of the app. Lint restricts raw `DialogPrimitive.Popup` to the files that `.oxlintrc.json` turns `memex-ui/no-raw-dialog-popup` off for. |
-| `confirmation-dialog`                | The only confirmation overlay. `request(description \| { title, description, confirmLabel }): Promise<boolean>`; fresh owner plugin, one mounted dialog; replacement, cancellation, dismissal and unmount resolve false. `ConfirmationDialogView` takes props (`open`, `pending`, `confirmDisabled`, `children`) for owners that keep their own state.                             |
+| `confirmation-dialog`                | The only confirmation overlay. `request(description \| { title, description, confirmLabel }): Promise<boolean>`; fresh owner plugin, one mounted dialog; replacement, cancellation, dismissal and unmount resolve false. `ConfirmationDialogView` takes props (`open`, `pending`, `confirmDisabled`, `children`, `hasField`) for owners that keep their own state.                 |
 | `responsive-dialog`                  | `Dialog` with `useResponsiveDialog`: coss dialog on desktop, `MobileBottomSheetPortal` on phones (no X close button in sheet or content — hide with `!isMobile`; close by swipe/backdrop). Lint blocks raw coss `Dialog`/`Drawer`/`DrawerPopup` (`scripts/checks/raw-dialog-exceptions.json` is person-only).                                                                      |
 | `responsive-menu`                    | Stock coss menu on desktop and a bottom sheet on phones.                                                                                                                                                                                                                                                                                                                           |
 | `responsive-select`                  | Stock coss select on desktop and a bottom sheet of options on phones.                                                                                                                                                                                                                                                                                                              |
@@ -50,8 +50,8 @@ Presentational parts of former features, shared by several features:
 `contextual-actions`, `context-sidebar`, `copy-button`, `date-time-picker`,
 `feature-flag` (`useFeatureFlag`), `full-screen-overlay`, `inline-error-box`,
 `lazy-emoji-picker` (loads `emoji-picker` on first use), `profile-card`,
-`resource-picker`, `search-select-overlay`, `shared-composer`,
-`transcript-display` and `view-options-list`.
+`resource-picker`, `search-select-overlay`, `shared-composer`, `step-layout`
+(the page of one setup step), `transcript-display` and `view-options-list`.
 
 ## Use the coss part directly
 

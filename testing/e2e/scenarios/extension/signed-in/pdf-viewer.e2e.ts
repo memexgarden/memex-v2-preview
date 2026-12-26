@@ -1,7 +1,9 @@
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
+import { ViewerPageObject } from "../../../page-objects/viewer-page-object.ts";
 
 test("a PDF opened through the extension viewer link shows in the Memex reader", async ({
+  app,
   browser,
   screen,
   extension,
@@ -14,8 +16,11 @@ test("a PDF opened through the extension viewer link shows in the Memex reader",
   await browser.waitForURL(
     new RegExp(`^${extension.namespace.serverOrigin}/read/`),
   );
-  // The paper's own title, from the PDF.
-  await expect(
-    screen.getByText("Attention Is All You Need").first(),
-  ).toBeVisible({ timeout: 30_000 });
+  // The reader draws the pages as images, so the paper's own title shows only
+  // as the title of the tab.
+  await expect(browser).toHaveTitle("Attention Is All You Need", {
+    timeout: 30_000,
+  });
+  const viewer = new ViewerPageObject(app, screen, browser);
+  await expect(viewer.zoomControlsButton).toBeVisible();
 });

@@ -1,5 +1,6 @@
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
+import { holdMdnPictures } from "../../../fixtures-routes.ts";
 import { ExtensionHighlightTooltipPageObject } from "../../../page-objects/extension-highlight-tooltip-page-object.ts";
 import { ExtensionHostPageObject } from "../../../page-objects/extension-host-page-object.ts";
 
@@ -145,4 +146,63 @@ test("two passages highlighted right after each other on a new page are both kep
   await expect
     .poll(async () => words((await host.highlights.allTextContents()).join("")))
     .toBe(words(quotes.join("")));
+});
+
+test("a passage selected while a highlight with a picture is saved stays selected", async ({
+  browser,
+  extension,
+  signedInExtension,
+  extensionDb,
+}) => {
+  const pageUrl =
+    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview";
+  await extension.openWebsite(browser, pageUrl);
+  const host = new ExtensionHostPageObject(browser);
+  const tooltip = new ExtensionHighlightTooltipPageObject(
+    extension.inPage(browser),
+  );
+  const params = [signedInExtension.id, pageUrl];
+  expect(await extensionDb.query(PAGE_HIGHLIGHTS_SQL, params)).toHaveLength(0);
+
+  await host.dragSelectAroundFirstPicture();
+  await expect(tooltip.toolbar).toBeVisible();
+  // The article has its picture; from now on only the save asks for it.
+  const pictures = await holdMdnPictures(browser);
+  await tooltip.highlight.tap();
+  await expect.poll(() => pictures.handled()).toBe(1);
+
+  const newer = await host.dragSelectFirstLine(host.paragraph(4), 300);
+  expect(newer.trim().length).toBeGreaterThan(10);
+  await expect(tooltip.toolbar).toBeVisible();
+  pictures.release();
+
+  // The first highlight is stored, and the newer selection is still there.
+  await expect
+    .poll(
+      async () => (await extensionDb.query(PAGE_HIGHLIGHTS_SQL, params)).length,
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  expect(await host.selectedText()).toBe(newer);
+  await expect(tooltip.toolbar).toBeVisible();
+
+  // So the person can highlight it too.
+  await tooltip.highlight.tap();
+  await expect(tooltip.toolbar).toBeHidden();
+  await expect
+    .poll(
+      async () =>
+        (
+          await extensionDb.query<{ quote: string }>(
+            PAGE_HIGHLIGHTS_SQL,
+            params,
+          )
+        ).map((row) => words(row.quote)),
+      { timeout: 15_000 },
+    )
+    .toContain(words(newer));
+  await extension.openWebsite(browser, pageUrl);
+  await expect
+    .poll(async () => words((await host.highlights.allTextContents()).join("")))
+    .toContain(words(newer));
 });

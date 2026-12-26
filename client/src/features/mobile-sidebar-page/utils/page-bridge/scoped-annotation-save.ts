@@ -1,7 +1,13 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
-import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
+import type {
+  SaveContentOutput,
+  SaveContentUnsavedReference,
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -30,6 +36,7 @@ import {
   SELECTOR_NON_METADATA_FIELDS,
   withoutFields,
 } from "./scoped-module-sanitizers";
+import type { PageAccount } from "./scoped-page-write";
 import { ENTITY_ALIAS_FIELDS } from "./state-sync";
 import type {
   ResolvedMobileSidebarPageScope,
@@ -74,46 +81,103 @@ function trackNewSelectors(
   },
   selectors: Array<Record<string, unknown> & { id: string }>,
   targetContentId: string,
-): void {
+): Effect.Effect<void> {
   if (selectors.length === 0) {
-    return;
+    return Effect.void;
   }
-  void deps.onboarding
-    .trackAnnotationSave({
+  return cacheRead(() =>
+    deps.onboarding.trackAnnotationSave({
       newSelectors: selectors.map((selector) => ({
         id: selector.id,
         metadata: withoutFields(selector, SELECTOR_NON_METADATA_FIELDS),
         targetContentId,
       })),
-    })
-    .catch((error: unknown) =>
-      deps.reportError(error, "mobile-sidebar:track-annotation-save"),
-    );
+    }),
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.reportError(error, "mobile-sidebar:track-annotation-save"),
+      ),
+    ),
+    Effect.asVoid,
+  );
 }
+
+type SaveDeps = {
+  globalLogic: Pick<GlobalLogic, "state">;
+  pageInteractions: Pick<
+    BackgroundModuleRemoteInterfaces["pageInteractions"],
+    "getContentProcessingJobStatus" | "saveAnnotationWithRelationships"
+  >;
+  onboarding: OnboardingTracker;
+  scopeAccess: PageHelperScopeAccess;
+  account: PageAccount;
+  requireCredits(): void;
+  answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
+  reportError(error: unknown, context: string): void;
+};
 
 /**
  * Saves a note of the page, new or changed, with its new highlights. The
  * note, its references and its images must belong to the page's scope; the
  * page's own entity gets its URL and external id from here.
  */
-export async function saveScopedAnnotation(
-  deps: {
-    globalLogic: Pick<GlobalLogic, "state">;
-    pageInteractions: Pick<
-      BackgroundModuleRemoteInterfaces["pageInteractions"],
-      "saveAnnotationWithRelationships"
-    >;
-    onboarding: OnboardingTracker;
-    scopeAccess: PageHelperScopeAccess;
-    requireCredits(): void;
-    answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
-    reportError(error: unknown, context: string): void;
-  },
+export function saveScopedAnnotationEffect(deps: SaveDeps, params: unknown) {
+  return Effect.gen(function* () {
+    const scope = yield* cacheRead(() => deps.scopeAccess.requireScope());
+    const note = yield* Effect.try({
+      try: () => readAnnotationSave(deps, scope, params),
+      catch: (error) => error,
+    });
+    // A new highlight's id must be the one this page's external id gives.
+    for (const selector of note.newSelectors) {
+      const isOfPage = yield* isSelectorIdOfPage(selector, note.pageExternalId);
+      yield* Effect.try({
+        try: () => isOfPage || reject("a highlight of another page"),
+        catch: (error) => error,
+      });
+    }
+    const save = yield* Effect.try({
+      try: () => prepareAnnotationSave(deps, scope, note),
+      catch: (error) => error,
+    });
+    const result = yield* save;
+    const isReceipt = !!result && "processingRequestId" in result;
+    if (isReceipt)
+      yield* waitForStoredNote(
+        deps.pageInteractions,
+        result.processingRequestId,
+      );
+    recordStoredAnnotation(scope, note);
+    // The progress is of the account that made the note.
+    if (deps.account.isCurrent()) {
+      yield* Effect.forkDetach(
+        trackNewSelectors(deps, note.newSelectors, scope.pageId),
+        { startImmediately: true },
+      );
+    }
+    return yield* Effect.try({
+      try: () =>
+        finishAnnotationSave(
+          deps,
+          scope,
+          note,
+          // The page cannot read the job, so it gets no receipt.
+          isReceipt ? undefined : result,
+        ),
+      catch: (error) => error,
+    });
+  });
+}
+
+type AnnotationSave = ReturnType<typeof readAnnotationSave>;
+
+/** Reads the request and checks what it says without a wait. */
+function readAnnotationSave(
+  { globalLogic }: SaveDeps,
+  scope: ResolvedMobileSidebarPageScope,
   params: unknown,
 ) {
-  const { globalLogic, pageInteractions, scopeAccess, requireCredits, answer } =
-    deps;
-  const scope = await scopeAccess.requireScope();
   const request = requireObject(params, "params");
   const state = globalLogic.state;
   const pageIds = getPageEntityIds(state, scope);
@@ -238,18 +302,51 @@ export async function saveScopedAnnotation(
   if (unsavedReferences.length > MAX_LIST_LENGTH) {
     reject("too many references");
   }
-  // A new highlight's id must be the one this page's external id gives.
-  for (const selector of newSelectors) {
-    if (!(await isSelectorIdOfPage(selector, pageExternalId))) {
-      reject("a highlight of another page");
-    }
-  }
+  return {
+    annotationId,
+    annotationMetadata,
+    includesPage,
+    isUpdate,
+    newSelectorIds: new Set(newSelectors.map(({ id }) => id)),
+    newSelectors,
+    pageEntity,
+    pageExternalId,
+    pageIds,
+    relatedContentIds: request.relatedContentIds,
+    selectorIds,
+    unsavedReferences,
+  };
+}
 
-  const newSelectorIds = new Set(newSelectors.map(({ id }) => id));
+/** The last checks, directly before the returned Effect sends the save. */
+function prepareAnnotationSave(
+  {
+    account,
+    globalLogic,
+    pageInteractions,
+    requireCredits,
+    scopeAccess,
+  }: SaveDeps,
+  scope: ResolvedMobileSidebarPageScope,
+  {
+    annotationId,
+    annotationMetadata,
+    includesPage,
+    isUpdate,
+    newSelectorIds,
+    pageEntity,
+    pageIds,
+    selectorIds,
+    unsavedReferences,
+    ...note
+  }: AnnotationSave,
+) {
+  account.require();
+  const state = globalLogic.state;
   const isPageItem = (id: string) =>
     pageIds.has(id) || selectorIds.has(id) || newSelectorIds.has(id);
   const relatedContentIds = requireStringList(
-    request.relatedContentIds ?? [],
+    note.relatedContentIds ?? [],
     "relatedContentIds",
   );
   if (!relatedContentIds.every(isPageItem)) {
@@ -280,28 +377,48 @@ export async function saveScopedAnnotation(
   const publicToken = state.publicTokenByContentEntityId[scope.pageId];
   const existingAnnotation = state.contentEntities[annotationId] as
     AnnotationEntity | undefined;
-  const result = await pageInteractions.saveAnnotationWithRelationships({
-    annotationId,
-    annotationMetadata,
-    unsavedReferences,
-    relatedContentIds,
-    // Tags stay as they are: the page cannot set any.
-    tag_ids: isUpdate ? (existingAnnotation?.tag_ids ?? []) : [],
-    isUpdate,
-    ...(publicToken ? { publicToken } : {}),
-  });
-  // Record the note and new highlights as created by the page when
-  // the save call returns, including when it returns a processing receipt.
+  return cacheRead(() =>
+    pageInteractions.saveAnnotationWithRelationships({
+      expectedUserId: account.expectedUserId,
+      annotationId,
+      annotationMetadata,
+      unsavedReferences,
+      relatedContentIds,
+      // Tags stay as they are: the page cannot set any.
+      tag_ids: isUpdate ? (existingAnnotation?.tag_ids ?? []) : [],
+      isUpdate,
+      ...(publicToken ? { publicToken } : {}),
+    }),
+  );
+}
+
+/** The server has stored the note, so it is the page's own from here. */
+function recordStoredAnnotation(
+  scope: ResolvedMobileSidebarPageScope,
+  { annotationId, newSelectorIds }: AnnotationSave,
+): void {
   scope.pendingCreationIds.delete(annotationId);
   scope.createdAnnotationIds.add(annotationId);
   for (const selectorId of newSelectorIds) {
     scope.createdSelectorIds.add(selectorId);
   }
-  trackNewSelectors(deps, newSelectors, scope.pageId);
+}
+
+function finishAnnotationSave(
+  { answer, scopeAccess }: SaveDeps,
+  scope: ResolvedMobileSidebarPageScope,
+  {
+    annotationId,
+    newSelectorIds,
+    pageEntity,
+    pageExternalId,
+    pageIds,
+    selectorIds,
+  }: AnnotationSave,
+  result: SaveContentOutput | void,
+) {
   scopeAccess.onPageSaveSettled(scope);
-  if (!result || "processingRequestId" in result) {
-    return answer(scope, result);
-  }
+  if (!result) return answer(scope, undefined);
   const isOwnItem = (entity: ContentEntity) =>
     entity.id === annotationId ||
     newSelectorIds.has(entity.id) ||

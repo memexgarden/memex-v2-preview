@@ -1,3 +1,6 @@
+import { trackAccount } from "@/features/core/utils/track-account";
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   AnnotationCapability,
   AnnotationEvent,
@@ -36,8 +39,13 @@ import {
   savePdfSelectorReferenceAnnotation,
 } from "./embedpdf-selector-reference";
 import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 
 /** Saves the selector of an annotation that was created or changed in EmbedPDF. */
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
   event: Extract<AnnotationEvent, { type: "create" | "update" }>;
   annotation: AnnotationCapability;
@@ -137,7 +145,8 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
       ? currentAction
       : null;
   const cachedSelection = latestPdfTextSelectionRef.current;
-  const savePromise = (async () => {
+  const isSameAccount = trackAccount(() => context.globalLogic.state);
+  const save = Effect.gen(function* () {
     const shouldCreateOptimisticReferenceAnnotation =
       event.type === "create" &&
       isTextMarkupAnnotation(event.annotation) &&
@@ -150,7 +159,7 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
         documentId: event.documentId,
         cachedSelection,
       }) ||
-      (await getEmbedPdfAnnotationTextFromActiveSelection({
+      (yield* getEmbedPdfAnnotationTextFromActiveSelection({
         annotation: event.annotation,
         documentId: event.documentId,
         selection,
@@ -162,42 +171,50 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
         scroll,
         viewport,
       });
-    const selector = await saveEmbedPdfPaintedAnnotationSelector({
-      annotation: event.annotation,
-      render,
-      documentId: event.documentId,
-      context,
-      resolvedDocument,
-      text: annotationText || undefined,
-      getAppearancePatch: () =>
-        pendingAnnotationAppearancePatchesRef.current.get(saveKey),
-      skipPersistence: shouldCreateOptimisticReferenceAnnotation,
-      onOptimisticSelector: shouldCreateOptimisticReferenceAnnotation
-        ? async ({ selector, imageEntity }) => {
-            didCreateOptimisticReferenceAnnotation = true;
-            cacheEmbedPdfSelectorReference({
-              selector,
-              imageEntity,
-              context,
-            });
-            await savePdfSelectorReferenceAnnotation({
-              selector,
-              context,
-            });
-          }
-        : undefined,
-    });
+    // The save belongs to the account that is signed in when it starts.
+    if (!isSameAccount()) {
+      return { selector: null, didCreateOptimisticReferenceAnnotation };
+    }
+    const selector = yield* attempt(() =>
+      saveEmbedPdfPaintedAnnotationSelector({
+        annotation: event.annotation,
+        render,
+        documentId: event.documentId,
+        context,
+        resolvedDocument,
+        text: annotationText || undefined,
+        getAppearancePatch: () =>
+          pendingAnnotationAppearancePatchesRef.current.get(saveKey),
+        skipPersistence: shouldCreateOptimisticReferenceAnnotation,
+        onOptimisticSelector: shouldCreateOptimisticReferenceAnnotation
+          ? ({ selector, imageEntity }) =>
+              Effect.suspend(() => {
+                didCreateOptimisticReferenceAnnotation = true;
+                cacheEmbedPdfSelectorReference({
+                  selector,
+                  imageEntity,
+                  context,
+                });
+                return savePdfSelectorReferenceAnnotation({
+                  selector,
+                  context,
+                  isSameAccount,
+                });
+              })
+          : undefined,
+      }),
+    );
 
-    return {
-      selector,
-      didCreateOptimisticReferenceAnnotation,
-    };
-  })();
+    return { selector, didCreateOptimisticReferenceAnnotation };
+  });
+  // A color change of the new annotation waits for this Promise.
+  const savePromise = runBoundaryEffect(save);
   const selectorSavePromise = savePromise.then(({ selector }) => selector);
   nativeAnnotationSavePromisesRef.current.set(saveKey, selectorSavePromise);
   void selectorSavePromise.catch(() => undefined);
-  void savePromise
-    .then(async (result) => {
+  void runBoundaryEffect(
+    Effect.gen(function* () {
+      const result = yield* attempt(() => savePromise);
       let action: PendingEmbedPdfNativeTextSelectionAction | null = null;
       if (
         result.selector &&
@@ -207,7 +224,7 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
         finalizedNativeSelectionActions.add(pendingAction);
         action = pendingAction;
       }
-      const followUp = await finalizeSavedEmbedPdfAnnotationSelector({
+      const followUp = yield* finalizeSavedEmbedPdfAnnotationSelector({
         selector: result.selector,
         annotation: event.annotation,
         annotationCapability: annotation,
@@ -218,6 +235,7 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
         nativeEventType: event.type,
         skipReferenceAnnotationSave:
           result.didCreateOptimisticReferenceAnnotation,
+        isSameAccount,
       });
       if (
         followUp.shouldClearPendingAction &&
@@ -225,24 +243,38 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
       ) {
         clearPendingNativePdfTextSelectionAction();
       }
-    })
-    .catch((error) => {
-      if (pendingNativePdfTextSelectionActionRef.current === pendingAction) {
-        clearPendingNativePdfTextSelectionAction();
-      }
-      context.services.logger.error("Failed to save PDF annotation selector", {
-        error,
-      });
-      reportPdfViewerError({
-        context,
-        error,
-        operation: "pdf-viewer:save-annotation-selector",
-        message: "Failed to save PDF annotation",
-      });
-    })
-    .finally(() => {
-      nativeAnnotationSaveIdsRef.current.delete(saveKey);
-      nativeAnnotationSavePromisesRef.current.delete(saveKey);
-      pendingAnnotationAppearancePatchesRef.current.delete(saveKey);
-    });
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          if (
+            pendingNativePdfTextSelectionActionRef.current === pendingAction
+          ) {
+            clearPendingNativePdfTextSelectionAction();
+          }
+          if (!isLoggedDefect(error)) {
+            context.services.logger.error(
+              "Failed to save PDF annotation selector",
+              { error },
+            );
+          }
+          // The next account does not see a failure of the previous one.
+          if (!isSameAccount()) return;
+          reportPdfViewerError({
+            context,
+            error,
+            operation: "pdf-viewer:save-annotation-selector",
+            message: "Failed to save PDF annotation",
+          });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          nativeAnnotationSaveIdsRef.current.delete(saveKey);
+          nativeAnnotationSavePromisesRef.current.delete(saveKey);
+          pendingAnnotationAppearancePatchesRef.current.delete(saveKey);
+        }),
+      ),
+    ),
+  );
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AnnotationEntity,
@@ -305,6 +306,13 @@ describe("the handlers of a rendered highlight", () => {
       expect(failed.outcome).toBe(error);
       expect(failed.updated).toEqual([]);
       expect(failed.logger.entries).toHaveLength(1);
+      expect(failed.reports).toEqual([
+        {
+          type: "captureError",
+          error,
+          options: { context: "annotations:move-drawing", errorClass: "red" },
+        },
+      ]);
       expect(failed.events).toEqual([
         {
           type: "showError",
@@ -459,10 +467,11 @@ describe("a selector on another page", () => {
       overrides: {
         webExtension: {
           isCommandBridgeReady: () => true,
-          sendCommandBridgeMessage: async (command) => {
-            commands.push(command);
-            return { status: "success" } as never;
-          },
+          sendCommandBridgeMessage: (command) =>
+            Effect.sync(() => {
+              commands.push(command);
+              return { status: "success" } as never;
+            }),
         },
       },
     });
@@ -487,8 +496,8 @@ describe("a selector on another page", () => {
       overrides: {
         webExtension: {
           isCommandBridgeReady: () => true,
-          sendCommandBridgeMessage: async () =>
-            ({ status: "error", message: "No tab" }) as never,
+          sendCommandBridgeMessage: () =>
+            Effect.succeed({ status: "error", message: "No tab" } as never),
         },
       },
     });
@@ -509,9 +518,15 @@ describe("a selector on another page", () => {
     await logic.anchorAndScrollToSelector(otherImage.id);
     await vi.waitFor(() =>
       expect(events).toEqual([
-        { type: "showError", errorCategory: "red", message: "No tab" },
+        {
+          type: "showError",
+          errorCategory: "red",
+          message: "Could not open the page of the highlight.",
+        },
       ]),
     );
+    expect(reports).toHaveLength(2);
+    expect(reports[1]).toMatchObject({ error: new Error("No tab") });
     expect(browser.openedUrls).toHaveLength(1);
   });
 
@@ -549,6 +564,7 @@ describe("a selector on another page", () => {
 
   it("does not report or open a tab after the plugin closes", async () => {
     let failRequest: (error: Error) => void = () => undefined;
+    let commandSignal: AbortSignal | undefined;
     const request = () =>
       new Promise<never>((_resolve, reject) => {
         failRequest = reject;
@@ -556,7 +572,14 @@ describe("a selector on another page", () => {
     const overrides: Partial<Dependencies> = {
       webExtension: {
         isCommandBridgeReady: () => true,
-        sendCommandBridgeMessage: request,
+        sendCommandBridgeMessage: () =>
+          Effect.tryPromise({
+            try: (signal) => {
+              commandSignal = signal;
+              return request();
+            },
+            catch: (error) => error as Error,
+          }),
       },
       pageInteractions: {
         updateSelector: async () => undefined as never,
@@ -573,6 +596,7 @@ describe("a selector on another page", () => {
       });
       const opening = logic.anchorAndScrollToSelector(otherText.id);
       await logic.cleanup();
+      if (isWebApp) expect(commandSignal?.aborted).toBe(true);
       failRequest(new Error("The extension stopped"));
       await opening;
       await new Promise((resolve) => setTimeout(resolve, 0));

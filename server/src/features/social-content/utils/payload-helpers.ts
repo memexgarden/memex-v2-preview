@@ -126,22 +126,6 @@ export function youtubeVideoIdFromUrl(
   }
 }
 
-export function nextProviderCursor(payload: unknown): string | undefined {
-  return firstString(payload, [
-    "continuationToken",
-    "continuation_token",
-    "next_cursor",
-    "paging.next_cursor",
-    "paging.next",
-    "paging.token",
-    "youtube.continuation",
-    "pagination.cursor",
-    "paging.cursor",
-    "cursor",
-    "after",
-  ]);
-}
-
 export function getVideoDurationSeconds(
   entry: Record<string, unknown>,
 ): number | undefined {
@@ -204,37 +188,6 @@ function decodeBasicHtmlEntities(value: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
-}
-
-export function normalizeJsonPayload<T>(payload: unknown): T {
-  const direct = firstValue(payload, ["json", "data.json", "content.json"]);
-  if (direct != null && typeof direct !== "string") return direct as T;
-  const source =
-    asString(direct) ??
-    firstString(payload, [
-      "raw",
-      "body",
-      "html",
-      "content.html",
-      "content",
-      "markdown",
-    ]);
-  if (!source) {
-    throw new SocialContentProviderError({
-      code: "invalid_response",
-      message: "Provider response is missing scraped JSON",
-    });
-  }
-  const preformatted = source.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1];
-  try {
-    return JSON.parse(decodeBasicHtmlEntities(preformatted ?? source)) as T;
-  } catch (error) {
-    throw new SocialContentProviderError({
-      code: "invalid_response",
-      message: "Provider response did not contain valid scraped JSON",
-      cause: error,
-    });
-  }
 }
 
 export function youtubeUrl(videoId: string): string {

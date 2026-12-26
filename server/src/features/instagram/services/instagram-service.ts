@@ -1,24 +1,18 @@
-import type { FetchRasterImage } from "../../images/services/types";
-import type { InstagramServiceInterface } from "../types";
+import type { Effect } from "effect";
+import type {
+  FetchRasterImageEffect,
+  ImagesFetchedAsset,
+} from "../../images/services/types";
+import type { DirectInstagramServiceInterface } from "../types";
 
-export class InstagramService implements InstagramServiceInterface {
-  constructor(private readonly deps: { fetchRasterImage: FetchRasterImage }) {}
+export class InstagramService implements DirectInstagramServiceInterface {
+  constructor(
+    private readonly deps: { fetchRasterImage: FetchRasterImageEffect },
+  ) {}
 
-  async fetchContent(_contentUrl: string): Promise<unknown> {
-    throw new Error(
-      "Instagram social acquisition must be supplied by the configured social-provider adapter",
-    );
-  }
-
-  async fetchProfile(_username: string): Promise<unknown> {
-    throw new Error(
-      "Instagram social acquisition must be supplied by the configured social-provider adapter",
-    );
-  }
-
-  async fetchRemoteAsset(
+  fetchRemoteAsset(
     sourceUrl: string,
-  ): Promise<{ bytes: Uint8Array; contentType: string }> {
+  ): Effect.Effect<ImagesFetchedAsset, unknown> {
     return this.deps.fetchRasterImage(sourceUrl, {
       failureMessage: "Failed to fetch Instagram remote asset",
       headers: {

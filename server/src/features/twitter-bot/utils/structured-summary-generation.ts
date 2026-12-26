@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import { backendLogger } from "../../core/live/backend-logger";
-import { mapWithConcurrency } from "./twitter-bot-map-with-concurrency";
+import { mapReadsWithConcurrencyEffect } from "~/features/core/utils/map-with-concurrency";
 import type { StructuredVideoSummary } from "@app/common/features/page-interactions/types";
 import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
@@ -7,6 +8,7 @@ import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
 } from "~/features/open-router/types";
+import { chat } from "./bot-effects";
 import type { LogTiming } from "./twitter-bot-summary-reply-helpers";
 import {
   parseCandidateDocument,
@@ -34,7 +36,7 @@ export const SUMMARY_MODEL = SUMMARY_MODEL_QWEN_3_5_FLASH;
 
 const SUMMARY_EXTRACTION_CONCURRENCY = 30;
 
-async function extractStructuredSummaryCandidates(params: {
+function extractStructuredSummaryCandidates(params: {
   logTiming: LogTiming;
   groups: TwitterVideoTranscriptGroup[];
   openRouter: OpenRouterServiceInterface;
@@ -42,46 +44,50 @@ async function extractStructuredSummaryCandidates(params: {
   sourceTweetContext: string;
   sourceTweetText?: string | null;
   sourceLanguage: string;
-}): Promise<StructuredVideoSummaryCandidate[]> {
-  const chapterGuidedWindows = buildChapterGuidedTranscriptWindows({
-    groups: params.groups,
-    sourceTweetText: params.sourceTweetText,
-  });
-  const windows =
-    chapterGuidedWindows.length > 0
-      ? chapterGuidedWindows
-      : buildTranscriptWindows(params.groups, {
-          minDuration: SUMMARY_EXTRACTION_BLOCK_MIN_DURATION_SECONDS,
-          maxDuration: SUMMARY_EXTRACTION_BLOCK_MAX_DURATION_SECONDS,
-        });
-  if (!windows.length) {
-    return [];
-  }
+}): Effect.Effect<StructuredVideoSummaryCandidate[], unknown> {
+  return Effect.gen(function* () {
+    const chapterGuidedWindows = buildChapterGuidedTranscriptWindows({
+      groups: params.groups,
+      sourceTweetText: params.sourceTweetText,
+    });
+    const windows =
+      chapterGuidedWindows.length > 0
+        ? chapterGuidedWindows
+        : buildTranscriptWindows(params.groups, {
+            minDuration: SUMMARY_EXTRACTION_BLOCK_MIN_DURATION_SECONDS,
+            maxDuration: SUMMARY_EXTRACTION_BLOCK_MAX_DURATION_SECONDS,
+          });
+    if (!windows.length) {
+      return [];
+    }
 
-  params.logTiming("starting structured summary candidate extraction", {
-    windowCount: windows.length,
-    concurrency: SUMMARY_EXTRACTION_CONCURRENCY,
-    sourceLanguage: params.sourceLanguage,
-  });
-  const extractionStartedAt = Date.now();
-  const candidateBatches = await mapWithConcurrency(
-    windows,
-    SUMMARY_EXTRACTION_CONCURRENCY,
-    async (window, windowIndex) => {
-      const windowStartedAt = Date.now();
-      const transcriptWindowPrompt = formatTranscriptWindows([window]);
-      params.logTiming("starting structured summary candidate window", {
-        windowIndex: windowIndex + 1,
-        windowCount: windows.length,
-        promptCharacters: transcriptWindowPrompt.length,
-      });
-      const response = await params.openRouter.chat({
-        model: createOpenRouterChatModelConfig(SUMMARY_MODEL),
-        reasoning: false,
-        messages: [
-          {
-            role: "system",
-            content: `Extract candidate ideas from a tweet video transcript for a high-signal Twitter reply summary.
+    params.logTiming("starting structured summary candidate extraction", {
+      windowCount: windows.length,
+      concurrency: SUMMARY_EXTRACTION_CONCURRENCY,
+      sourceLanguage: params.sourceLanguage,
+    });
+    const extractionStartedAt = Date.now();
+    const candidateBatches = yield* mapReadsWithConcurrencyEffect({
+      items: windows,
+      concurrency: SUMMARY_EXTRACTION_CONCURRENCY,
+      mapper: (window, windowIndex) =>
+        Effect.gen(function* () {
+          const windowStartedAt = Date.now();
+          const transcriptWindowPrompt = formatTranscriptWindows([window]);
+          params.logTiming("starting structured summary candidate window", {
+            windowIndex: windowIndex + 1,
+            windowCount: windows.length,
+            promptCharacters: transcriptWindowPrompt.length,
+          });
+          const candidates = yield* chat(
+            params.openRouter,
+            {
+              model: createOpenRouterChatModelConfig(SUMMARY_MODEL),
+              reasoning: false,
+              messages: [
+                {
+                  role: "system",
+                  content: `Extract candidate ideas from a tweet video transcript for a high-signal Twitter reply summary.
 
 Return ONLY a valid JSON document with exactly this top-level key:
 - "candidates": array
@@ -104,69 +110,80 @@ Rules:
 - Evidence fragments should be short quote snippets, not long transcript copies.
 - Do not invent facts not supported by the transcript.
 - Keep the output in ${params.sourceLanguage}.`,
-          },
-          {
-            role: "user",
-            content: [
-              params.sourceTweetContext,
-              `Transcript window ${windowIndex + 1} of ${windows.length}:`,
-              transcriptWindowPrompt,
-            ].join("\n\n"),
-          },
-        ],
-        billingContext: params.billingContext,
-      });
+                },
+                {
+                  role: "user",
+                  content: [
+                    params.sourceTweetContext,
+                    `Transcript window ${windowIndex + 1} of ${windows.length}:`,
+                    transcriptWindowPrompt,
+                  ].join("\n\n"),
+                },
+              ],
+              billingContext: params.billingContext,
+            },
+            (content) => {
+              const parsed = parseCandidateDocument(content);
+              if (!parsed) {
+                throw new Error(
+                  "Failed to parse structured summary candidates",
+                );
+              }
+              return parsed;
+            },
+          );
+          params.logTiming("completed structured summary candidate window", {
+            windowIndex: windowIndex + 1,
+            windowCount: windows.length,
+            elapsedMs: Date.now() - windowStartedAt,
+            candidateCount: candidates.length,
+          });
+          return candidates;
+        }),
+    });
 
-      const candidates = parseCandidateDocument(response.content.trim());
-      if (!candidates) {
-        throw new Error("Failed to parse structured summary candidates");
-      }
-      params.logTiming("completed structured summary candidate window", {
-        windowIndex: windowIndex + 1,
-        windowCount: windows.length,
-        elapsedMs: Date.now() - windowStartedAt,
-        candidateCount: candidates.length,
-      });
-      return candidates;
-    },
-  );
+    const candidates = candidateBatches.flat();
+    params.logTiming("completed structured summary candidate extraction", {
+      elapsedMs: Date.now() - extractionStartedAt,
+      windowCount: windows.length,
+      candidateCount: candidates.length,
+    });
 
-  const candidates = candidateBatches.flat();
-  params.logTiming("completed structured summary candidate extraction", {
-    elapsedMs: Date.now() - extractionStartedAt,
-    windowCount: windows.length,
-    candidateCount: candidates.length,
+    return candidates;
   });
-
-  return candidates;
 }
 
-async function consolidateStructuredSummary(params: {
+function consolidateStructuredSummary(params: {
   logTiming: LogTiming;
   candidates: StructuredVideoSummaryCandidate[];
   openRouter: OpenRouterServiceInterface;
   billingContext: OpenRouterBillingContext;
   sourceTweetContext: string;
   sourceLanguage: string;
-}): Promise<StructuredVideoSummary> {
-  if (!params.candidates.length) {
-    throw new Error("No structured summary candidates extracted");
-  }
+}): Effect.Effect<StructuredVideoSummary, unknown> {
+  return Effect.gen(function* () {
+    if (!params.candidates.length) {
+      return yield* Effect.fail(
+        new Error("No structured summary candidates extracted"),
+      );
+    }
 
-  const startedAt = Date.now();
-  params.logTiming("starting structured summary consolidation", {
-    candidateCount: params.candidates.length,
-    payloadCharacters: serializeCandidatesForConsolidation(params.candidates)
-      .length,
-    sourceLanguage: params.sourceLanguage,
-  });
-  const response = await params.openRouter.chat({
-    model: createOpenRouterChatModelConfig(SUMMARY_MODEL),
-    reasoning: false,
-    messages: [
+    const startedAt = Date.now();
+    params.logTiming("starting structured summary consolidation", {
+      candidateCount: params.candidates.length,
+      payloadCharacters: serializeCandidatesForConsolidation(params.candidates)
+        .length,
+      sourceLanguage: params.sourceLanguage,
+    });
+    const summary = yield* chat(
+      params.openRouter,
       {
-        role: "system",
-        content: `Consolidate extracted video transcript ideas into persisted structured summary data.
+        model: createOpenRouterChatModelConfig(SUMMARY_MODEL),
+        reasoning: false,
+        messages: [
+          {
+            role: "system",
+            content: `Consolidate extracted video transcript ideas into persisted structured summary data.
 
 Return ONLY a valid JSON document with exactly these keys:
 - "version": 1
@@ -199,33 +216,37 @@ Rules:
 - Every point must include at least one source second and at least one timestamped evidence fragment.
 - Do not render markdown.
 - Keep the output in ${params.sourceLanguage}.`,
+          },
+          {
+            role: "user",
+            content: [
+              params.sourceTweetContext,
+              "Extracted candidates:",
+              serializeCandidatesForConsolidation(params.candidates),
+            ].join("\n\n"),
+          },
+        ],
+        billingContext: params.billingContext,
       },
-      {
-        role: "user",
-        content: [
-          params.sourceTweetContext,
-          "Extracted candidates:",
-          serializeCandidatesForConsolidation(params.candidates),
-        ].join("\n\n"),
+      (content) => {
+        const parsed = parseStructuredSummaryDocument({
+          content,
+          sourceLanguage: params.sourceLanguage,
+        });
+        if (!parsed) {
+          throw new Error("Failed to parse structured video summary");
+        }
+        return parsed;
       },
-    ],
-    billingContext: params.billingContext,
-  });
+    );
 
-  const summary = parseStructuredSummaryDocument({
-    content: response.content.trim(),
-    sourceLanguage: params.sourceLanguage,
-  });
-  if (!summary) {
-    throw new Error("Failed to parse structured video summary");
-  }
+    params.logTiming("completed structured summary consolidation", {
+      elapsedMs: Date.now() - startedAt,
+      candidateCount: params.candidates.length,
+    });
 
-  params.logTiming("completed structured summary consolidation", {
-    elapsedMs: Date.now() - startedAt,
-    candidateCount: params.candidates.length,
+    return summary;
   });
-
-  return summary;
 }
 
 function isTimeoutError(error: unknown): boolean {
@@ -234,7 +255,7 @@ function isTimeoutError(error: unknown): boolean {
   );
 }
 
-export async function generateStructuredVideoSummary(params: {
+export function generateStructuredVideoSummary(params: {
   logTiming: LogTiming;
   groups: TwitterVideoTranscriptGroup[];
   openRouter: OpenRouterServiceInterface;
@@ -242,57 +263,59 @@ export async function generateStructuredVideoSummary(params: {
   sourceTweetContext: string;
   sourceTweetText?: string | null;
   sourceLanguage: string;
-}): Promise<StructuredVideoSummary> {
-  const startedAt = Date.now();
-  params.logTiming("starting structured video summary generation", {
-    groupCount: params.groups.length,
-    segmentCount: params.groups.reduce(
-      (count, group) => count + group.segments.length,
-      0,
-    ),
-    sourceLanguage: params.sourceLanguage,
-  });
-  const candidates = await extractStructuredSummaryCandidates(params);
-  let lastError: unknown;
+}): Effect.Effect<StructuredVideoSummary, unknown> {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    params.logTiming("starting structured video summary generation", {
+      groupCount: params.groups.length,
+      segmentCount: params.groups.reduce(
+        (count, group) => count + group.segments.length,
+        0,
+      ),
+      sourceLanguage: params.sourceLanguage,
+    });
+    const candidates = yield* extractStructuredSummaryCandidates(params);
+    let attempt = 0;
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const summary = await consolidateStructuredSummary({
-        ...params,
-        candidates,
-      });
-      params.logTiming("completed structured video summary generation", {
-        elapsedMs: Date.now() - startedAt,
-        candidateCount: candidates.length,
-      });
-      return summary;
-    } catch (error) {
-      lastError = error;
-      backendLogger.warn("Structured video summary consolidation failed", {
-        attempt: attempt + 1,
-        candidateCount: candidates.length,
-        payloadCharacters:
-          serializeCandidatesForConsolidation(candidates).length,
-        error,
-      });
-
-      if (isTimeoutError(error)) {
-        break;
-      }
-    }
-  }
-
-  backendLogger.warn(
-    "Falling back to deterministic structured video summary after consolidation failures",
-    {
-      candidateCount: candidates.length,
-      payloadCharacters: serializeCandidatesForConsolidation(candidates).length,
-      error: lastError,
-    },
-  );
-
-  return buildDeterministicStructuredSummary({
-    candidates,
-    sourceLanguage: params.sourceLanguage,
+    return yield* consolidateStructuredSummary({ ...params, candidates }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() =>
+          params.logTiming("completed structured video summary generation", {
+            elapsedMs: Date.now() - startedAt,
+            candidateCount: candidates.length,
+          }),
+        ),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          attempt += 1;
+          backendLogger.warn("Structured video summary consolidation failed", {
+            attempt,
+            candidateCount: candidates.length,
+            payloadCharacters:
+              serializeCandidatesForConsolidation(candidates).length,
+            error,
+          });
+        }),
+      ),
+      Effect.retry({ times: 1, while: (error) => !isTimeoutError(error) }),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          backendLogger.warn(
+            "Falling back to deterministic structured video summary after consolidation failures",
+            {
+              candidateCount: candidates.length,
+              payloadCharacters:
+                serializeCandidatesForConsolidation(candidates).length,
+              error,
+            },
+          );
+          return buildDeterministicStructuredSummary({
+            candidates,
+            sourceLanguage: params.sourceLanguage,
+          });
+        }),
+      ),
+    );
   });
 }

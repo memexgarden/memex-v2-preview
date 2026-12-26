@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
@@ -36,6 +37,7 @@ type LinkedInPostTagPickerBridgeLogicDeps = Omit<
 interface LinkedInPostTagPickerBridgeLogicInputs {
   events: EventEmitter<ExtUIEvent>;
   now(): number;
+  getUserId(): string | undefined;
   overlayHost: HTMLElement | null;
 }
 
@@ -136,48 +138,53 @@ export class PostTagPickerBridgeLogic extends LogicWithRPC<
     this.pendingSaves.set(request.targetElement, request);
     this.setState({ savingTagId: tag.id });
     setPillLabel(request.targetElement, "Saving...");
-    const signal = this.signal;
+    await Effect.runPromise(this.saveTagEffect(request, tag));
+  };
+
+  private saveTagEffect(
+    request: LinkedInPostTagPickerRequest,
+    tag: TagEntity,
+  ): Effect.Effect<void, unknown> {
+    const { signal } = this;
+    const { targetElement, postUrl } = request;
+    const expectedUserId = this.currentInputs.getUserId();
     const canUpdatePill = () =>
-      request.targetElement.isConnected &&
-      request.targetElement.dataset.linkedinPostUrl === request.postUrl &&
-      this.pendingSaves.get(request.targetElement) === request;
-    try {
-      await this.deps.api.background.pageInteractions.saveContentEntity({
-        data: { url: request.postUrl },
-        tag_ids: [tag.id],
-        responseMode: "receipt",
-      });
+      targetElement.isConnected &&
+      targetElement.dataset.linkedinPostUrl === postUrl &&
+      this.pendingSaves.get(targetElement) === request;
+    return Effect.gen({ self: this }, function* () {
+      const saved = yield* Effect.result(
+        savePostTagEffect({
+          postUrl,
+          tag,
+          expectedUserId,
+          pageInteractions: this.deps.api.background.pageInteractions,
+          logger: this.deps.services.logger,
+          events: this.currentInputs.events,
+        }),
+      );
+      const isSaved = Result.isSuccess(saved);
       if (canUpdatePill()) {
-        markLinkedInMenuItemAsSaved(request.targetElement, request.postUrl);
-        setPillLabel(request.targetElement, "Tagged");
+        if (isSaved) markLinkedInMenuItemAsSaved(targetElement, postUrl);
+        setPillLabel(targetElement, isSaved ? "Tagged" : "Add tags");
       }
-      if (!signal.aborted && this.state.request === request) {
+      if (signal.aborted || this.state.request !== request) return;
+      if (isSaved) {
         this.close();
-      }
-    } catch (error) {
-      if (canUpdatePill()) {
-        setPillLabel(request.targetElement, "Add tags");
-      }
-      if (!signal.aborted && this.state.request === request) {
+      } else {
         this.saveInFlight = false;
         this.setState({ savingTagId: null });
       }
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          "Error saving LinkedIn post with tag: " + (error as Error).message,
-      });
-      this.deps.services.logger.error(
-        "Memex: Failed to save LinkedIn post with tag",
-        { error },
-      );
-    } finally {
-      if (this.pendingSaves.get(request.targetElement) === request) {
-        this.pendingSaves.delete(request.targetElement);
-      }
-    }
-  };
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.pendingSaves.get(targetElement) === request) {
+            this.pendingSaves.delete(targetElement);
+          }
+        }),
+      ),
+    );
+  }
 
   private setRequest(request: LinkedInPostTagPickerRequest | null): void {
     this.setState({ request });
@@ -206,6 +213,52 @@ export class PostTagPickerBridgeLogic extends LogicWithRPC<
     this.elevatedOverlayHost = null;
     this.previousOverlayHostZIndex = "";
   }
+}
+
+/** The save and the report of its failure finish also after the picker closes. */
+function savePostTagEffect({
+  postUrl,
+  tag,
+  expectedUserId,
+  pageInteractions,
+  logger,
+  events,
+}: {
+  postUrl: string;
+  tag: TagEntity;
+  expectedUserId: string | undefined;
+  pageInteractions: LinkedInPostTagPickerBridgeLogicDeps["api"]["background"]["pageInteractions"];
+  logger: LoggerServiceInterface;
+  events: EventEmitter<ExtUIEvent>;
+}): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: () =>
+        pageInteractions.saveContentEntity({
+          data: { url: postUrl },
+          tag_ids: [tag.id],
+          responseMode: "receipt",
+          expectedUserId,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message:
+              "Error saving LinkedIn post with tag: " +
+              (error as Error).message,
+          });
+          logger.error("Memex: Failed to save LinkedIn post with tag", {
+            error,
+          });
+        }),
+      ),
+    ),
+  );
 }
 
 function setPillLabel(targetElement: HTMLElement, label: string): void {

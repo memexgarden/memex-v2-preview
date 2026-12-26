@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { GetContentEntitiesLogic } from "./get-content-entities-logic";
 
@@ -42,38 +43,44 @@ function setUp(
         }),
       },
       contentBodies: {
-        hydrateManyBodies: async (targets: object[], options: unknown) => {
-          bodies.push(options);
-          return targets;
-        },
+        hydrateManyBodies: (targets: object[], options: unknown) =>
+          Effect.sync(() => {
+            bodies.push(options);
+            return targets;
+          }),
       },
       sharing: {
-        getPublicAnnotationById: async () => world.publicNote ?? null,
-        getSharedResourceById: async () => ({
-          id: "share",
-          resource_type: world.resourceType ?? "library_entry",
-          resource_id: "page",
-          owner_user_id: "owner",
-          access_mode: world.accessMode ?? "private",
-        }),
-        getActiveGrant: async (params: { granteeUserId: string }) =>
-          world.granted && params.granteeUserId === "reader" ? {} : null,
-        getShareableContentEntityById: async () => ({
-          id: "page",
-          content_type: "web",
-        }),
+        getPublicAnnotationById: () => Effect.succeed(world.publicNote ?? null),
+        getSharedResourceById: () =>
+          Effect.succeed({
+            id: "share",
+            resource_type: world.resourceType ?? "library_entry",
+            resource_id: "page",
+            owner_user_id: "owner",
+            access_mode: world.accessMode ?? "private",
+          }),
+        getActiveGrant: (params: { granteeUserId: string }) =>
+          Effect.succeed(
+            world.granted && params.granteeUserId === "reader" ? {} : null,
+          ),
+        getShareableContentEntityById: () =>
+          Effect.succeed({
+            id: "page",
+            content_type: "web",
+          }),
       },
     },
     sharingAccessWorkflow: {
-      isContentIdWithinSharedLibraryEntryReadScope: async () =>
-        world.inScope ?? false,
-      resolvePublicSharedAccessContext: async () => ({
-        resourceType: world.tokenResourceType ?? "library_entry",
-        sharedResourceId: "share",
-        rootContentEntityId: "page",
-        contentType: "web",
-        ownerUserId: "owner",
-      }),
+      isContentIdWithinSharedLibraryEntryReadScope: () =>
+        Effect.succeed(world.inScope ?? false),
+      resolvePublicSharedAccessContextEffect: () =>
+        Effect.succeed({
+          resourceType: world.tokenResourceType ?? "library_entry",
+          sharedResourceId: "share",
+          rootContentEntityId: "page",
+          contentType: "web",
+          ownerUserId: "owner",
+        }),
     },
     services: {},
   } as never);
@@ -81,7 +88,7 @@ function setUp(
     reads,
     bodies,
     get: (input: object, userId: string | null = "reader") =>
-      logic.execute({ input: input as never, userId }),
+      Effect.runPromise(logic.execute({ input: input as never, userId })),
   };
 }
 const ids = (entities: { id: string }[]) => entities.map(({ id }) => id);

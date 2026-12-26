@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import { ActionInputError } from "./action-input-error";
 import type { UserSettings } from "@app/common/features/users/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 
 type SafeSettingsKey =
   | "shortcuts"
@@ -92,17 +94,12 @@ function sanitizeSettingForRead(
   return value;
 }
 
-export async function getSafeSettings(
-  deps: FunctionHandlerDeps,
-  sections?: readonly string[],
-): Promise<Record<string, unknown>> {
-  const settings = await deps.storage.user.getUserSettingsForSettingsRoute(
-    requireUserId(deps),
-  );
-  if (!settings) return {};
-
+function selectSafeSettings(
+  settings: UserSettings,
+  sections: readonly string[] = [],
+): Record<string, unknown> {
   const requestedKeys = new Set<SafeSettingsKey>();
-  for (const section of sections ?? []) {
+  for (const section of sections) {
     if (section === "integrationSaveTypes") {
       requestedKeys.add("xIntegration");
       requestedKeys.add("instagramIntegration");
@@ -118,21 +115,25 @@ export async function getSafeSettings(
   );
 }
 
-export async function updateSafeSettings(
-  input: Record<string, unknown>,
+export function getSafeSettings(
   deps: FunctionHandlerDeps,
-): Promise<Record<string, unknown>> {
-  if (!Array.isArray(input.updates) || input.updates.length === 0) {
-    throw new ActionInputError("updates must be a non-empty path/value array");
-  }
+  sections?: readonly string[],
+): Effect.Effect<Record<string, unknown>, unknown> {
+  return Effect.gen(function* () {
+    const settings = yield* attempt(() =>
+      deps.storage.user.getUserSettingsForSettingsRoute(requireUserId(deps)),
+    );
+    if (!settings) return {};
+    return yield* attemptSync(() => selectSafeSettings(settings, sections));
+  });
+}
 
-  const userId = requireUserId(deps);
-  const current =
-    await deps.storage.user.getUserSettingsForSettingsRoute(userId);
-  if (!current) throw new Error("User settings are unavailable");
-
+function applySettingsUpdates(
+  current: UserSettings,
+  updates: readonly unknown[],
+): UserSettings {
   const next = structuredClone(current);
-  for (const rawUpdate of input.updates) {
+  for (const rawUpdate of updates) {
     const update = asRecord(rawUpdate);
     if (typeof update.path !== "string") {
       throw new ActionInputError("Each settings update requires a path");
@@ -201,19 +202,44 @@ export async function updateSafeSettings(
     }
   }
 
-  await deps.storage.user.setUserSettings(userId, next);
-  return getSafeSettings(deps);
+  return next;
 }
 
-export async function updateSettingsBlocklist(
+export function updateSafeSettings(
   input: Record<string, unknown>,
   deps: FunctionHandlerDeps,
-): Promise<Record<string, unknown>> {
+): Effect.Effect<Record<string, unknown>, unknown> {
+  return Effect.gen(function* () {
+    const { updates } = input;
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return yield* Effect.fail(
+        new ActionInputError("updates must be a non-empty path/value array"),
+      );
+    }
+
+    const userId = yield* attemptSync(() => requireUserId(deps));
+    const isStored = yield* deps.storage.user.updateUserSettings(
+      userId,
+      (current) => applySettingsUpdates(current, updates),
+    );
+    if (!isStored) {
+      return yield* Effect.fail(new Error("User settings are unavailable"));
+    }
+    return yield* getSafeSettings(deps);
+  });
+}
+
+export function updateSettingsBlocklist(
+  input: Record<string, unknown>,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<Record<string, unknown>, unknown> {
   if (
     !Array.isArray(input.patterns) ||
     input.patterns.some((item) => typeof item !== "string")
   ) {
-    throw new ActionInputError("blocklist must be an array of strings");
+    return Effect.fail(
+      new ActionInputError("blocklist must be an array of strings"),
+    );
   }
   return updateSafeSettings(
     { updates: [{ path: "shortcuts.blocklist", value: input.patterns }] },

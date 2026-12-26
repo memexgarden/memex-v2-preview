@@ -86,6 +86,9 @@ describe("the choice of the enricher", () => {
       skipBilling: true,
       takeId: "take",
     });
+    expect(inputs[enricher]![0]!.at(-1)).toEqual({
+      signal: expect.any(AbortSignal),
+    });
   });
 
   test.each([
@@ -152,7 +155,9 @@ describe("the end of an enrichment", () => {
         },
       ],
     ]);
-    expect(inputs["index-content"]).toEqual([[indexPayload("reddit")]]);
+    expect(inputs["index-content"]).toEqual([
+      [{ ...indexPayload("reddit"), summary_in_enrichment: false }],
+    ]);
     expect(result.entity).toMatchObject({ id: "entity", status: "indexed" });
   });
 

@@ -1,7 +1,6 @@
-import type { ZodRawShape } from "zod";
 import { AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION } from "../../../ai-runtime/types";
 import { MEMEX_ACTION_CATALOG } from "./agent-action-catalog";
-import { MEMEX_MCP_GATEWAY_CATALOG } from "./agent-action-mcp-schemas";
+import { buildMemexMcpTools } from "./agent-action-mcp-tools";
 
 export const MEMEX_MCP_SERVER_INSTRUCTIONS = [
   AI_RUNTIME_UNTRUSTED_SOURCE_INSTRUCTION,
@@ -11,41 +10,18 @@ export const MEMEX_MCP_SERVER_INSTRUCTIONS = [
   "On a self-hosted Memex server, create that account on memex.garden and store its API key in the server memex.garden account setting (PUT /api/admin/memex-services/api-key with the server owner session); that account pays for the social content and AI search the server fetches.",
 ].join("\n");
 
-type MemexRuntimeMcpToolDefinition = {
-  name: string;
-  title: string;
-  description: string;
-  annotations: {
-    readOnlyHint: boolean;
-    destructiveHint: boolean;
-  };
-  inputSchema: ZodRawShape;
-  jsonSchema: Record<string, unknown>;
-  order: number;
-};
-
-export function getMemexRuntimeMcpToolDefinitions(params: {
-  grantedScopes?: readonly string[];
-}): readonly MemexRuntimeMcpToolDefinition[] {
-  const { grantedScopes } = params;
-  const actions = MEMEX_ACTION_CATALOG.filter(
-    (action) =>
-      action.bindings.mcp &&
-      (action.targets == null || action.targets.includes("hosted-backend")) &&
-      (grantedScopes == null ||
-        action.requiredScopes.every((scope) => grantedScopes.includes(scope))),
-  );
-  return MEMEX_MCP_GATEWAY_CATALOG.filter(
-    (gateway) =>
-      gateway.id === "discover_actions" ||
-      actions.some((action) => action.api.mcpToolName === gateway.name),
-  ).sort((left, right) => left.order - right.order);
-}
-
 export function listMemexRuntimeMcpTools(params: {
   grantedScopes?: readonly string[];
 }) {
-  return getMemexRuntimeMcpToolDefinitions(params).map((tool) => ({
+  return buildMemexMcpTools({
+    actions: MEMEX_ACTION_CATALOG.filter(
+      (action) =>
+        action.bindings.mcp &&
+        (action.targets == null || action.targets.includes("hosted-backend")),
+    ),
+    grantedScopes: params.grantedScopes,
+    surface: "agent",
+  }).map((tool) => ({
     name: tool.name,
     title: tool.title,
     description: tool.description,

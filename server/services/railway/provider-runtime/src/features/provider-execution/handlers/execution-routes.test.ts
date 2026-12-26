@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { callRoute } from "../../core/utils/request-test-helpers";
 import { handleExecutionRequest } from "./execution-routes";
@@ -7,7 +8,9 @@ type ExecutionDeps = Parameters<typeof handleExecutionRequest>[0];
 type PreferenceDeps = Parameters<typeof handlePreferenceRequest>[0];
 
 it("accepts a new execution and returns it before it ends", async () => {
-  const create = vi.fn(async () => ({ id: "execution-1", status: "queued" }));
+  const create = vi.fn(() =>
+    Effect.succeed({ id: "execution-1", status: "queued" }),
+  );
   const deps = { executionRequests: { create } } as unknown as ExecutionDeps;
   const body = { taskKind: "chat", input: { type: "text", text: "Hi" } };
   const answer = await callRoute(
@@ -28,7 +31,7 @@ it("accepts a new execution and returns it before it ends", async () => {
 });
 
 it("selects the account and the model that the request names", async () => {
-  const resolve = vi.fn(async () => ({ modelId: "codex::gpt" }));
+  const resolve = vi.fn(() => Effect.succeed({ modelId: "codex::gpt" }));
   const deps = { taskSelection: { resolve } } as unknown as PreferenceDeps;
   const select = (query: string) =>
     callRoute(
@@ -42,13 +45,15 @@ it("selects the account and the model that the request names", async () => {
     taskKind: "chat",
     requestedConnectionId: "connection-1",
     requestedModel: "codex::gpt",
+    waitForFirstFill: true,
   });
-  await select("");
+  await select("?waitForFirstFill=false");
   expect(resolve).toHaveBeenLastCalledWith({
     userId: "user-1",
     taskKind: "chat",
     requestedConnectionId: undefined,
     requestedModel: undefined,
+    waitForFirstFill: false,
   });
 });
 

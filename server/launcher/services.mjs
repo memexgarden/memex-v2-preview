@@ -11,11 +11,13 @@ import {
   programBinaryPath,
   resolveProgramEntry,
 } from "./manifest.mjs";
-import {
-  applyPerformanceSettings,
-  resolveIdleSleepMinutes,
-} from "./performance.mjs";
+import { applyPerformanceSettings } from "./performance.mjs";
 import { httpReady } from "./probes.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
+import {
+  resolveIdleSleepMinutes,
+  shouldWatchLocalRuntime,
+} from "./socket-sleep.mjs";
 import { databaseServices } from "./database-services.mjs";
 export {
   LEGACY_MERGED_SERVICES,
@@ -126,8 +128,12 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       : config.env.MEMEX_CORE_ENABLE_SERVER !== "false";
 
   const realtimeTenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
-  const useLocalWatch =
-    config.mode === "local" && resolveIdleSleepMinutes(config) === 0;
+  const useLocalWatch = shouldWatchLocalRuntime(config);
+  // An isolated test backend calls no AI provider: this answers in its place.
+  const providerPreload =
+    config.isolatedEnv && config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD
+      ? ["--import", config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD]
+      : [];
   const services = [
     ...databaseServices({
       config,
@@ -162,6 +168,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       holdListenSockets: resolveIdleSleepMinutes(config) > 0,
       command: config.nodeBin,
       args: [
+        ...providerPreload,
         ...(enableServer && !hasBundledServer ? ["--import", "tsx"] : []),
         path.join(config.repoRoot, "server/launcher/core.mjs"),
       ],
@@ -171,6 +178,12 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
         HOST: config.mode === "railway" ? "::" : "127.0.0.1",
         MEMEX_SELF_HOSTED_RUNTIME: "native",
         MEMEX_RUNTIME_MODE: config.mode,
+        // A supervisor or a watchdog that starts core sets its own window.
+        MEMEX_STOP_WINDOW_MS: String(
+          config.mode === "railway"
+            ? STOP_WINDOW_MS.railway
+            : STOP_WINDOW_MS.systemd,
+        ),
         // Only Core manages the self-hosted installation.
         ...(config.mode === "self-hosted" && config.envFilePath
           ? { MEMEX_ENV_FILE: path.resolve(config.envFilePath) }
@@ -350,7 +363,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       args: existsSync(bundledWorkersEntry)
         ? useLocalWatch
           ? ["--watch", bundledWorkersEntry]
-          : [bundledWorkersEntry]
+          : [...providerPreload, bundledWorkersEntry]
         : [
             "--import",
             "tsx",
@@ -366,7 +379,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
         MEMEX_RUNTIME_MODE: config.mode,
         ENABLED_BACKGROUND_RUNNERS:
           config.env.ENABLED_BACKGROUND_RUNNERS ||
-          "pdf-ingestion,auto-tagging-backfill,named-entity-indexing,save-content-bulk-import,media-transcription,chat-thread-indexing",
+          "pdf-ingestion,auto-tagging-backfill,named-entity-indexing,save-content-bulk-import,media-transcription",
         // The workers load <root>/server/services/local/.env for
         // unset keys; an isolated stack points them at its home,
         // which has no such file.
@@ -382,11 +395,12 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       name: "provider-runtime",
       port: config.ports.providerRuntime,
       dependsOn: ["postgres", "core"],
+      stopWindowMs: STOP_WINDOW_MS.providerRuntime,
       command: config.nodeBin,
       args: existsSync(bundledProviderEntry)
         ? useLocalWatch
           ? ["--watch", bundledProviderEntry]
-          : [bundledProviderEntry]
+          : [...providerPreload, bundledProviderEntry]
         : [
             "--import",
             "tsx",

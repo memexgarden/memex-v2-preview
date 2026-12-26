@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect, type Fiber } from "effect";
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -6,6 +7,7 @@ import {
   type AiRuntimeStorageInterface,
   type SubscriptionCredentialFilesInterface,
   type AiRuntimeConnectionCredential,
+  IncompleteSubscriptionCredentialError,
   InvalidSubscriptionCredentialError,
 } from "../../provider-state/types";
 import {
@@ -14,6 +16,8 @@ import {
   captureMuseCredential,
   restoreNativeHomeBundle,
 } from "../../core/utils/native-home-bundle";
+import { attempt } from "../../core/utils/attempt";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import type {
   RefreshSubscriptionConnectionResult,
@@ -22,16 +26,25 @@ import type {
   SubscriptionTokenRefreshServiceInterface,
 } from "../types";
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
-import { awaitWithSignal } from "../utils/subscription-credential-helpers";
+import { failureCategory } from "../utils/save-refreshed-credential";
+import { removeObsoleteRecoveryFiles } from "../utils/remove-obsolete-recovery-files";
+import { joinWithSignal } from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
+
+type RefreshParams = Parameters<
+  SubscriptionCredentialOwner["refreshIfNeeded"]
+>[0];
+
+type AcquireParams = Parameters<SubscriptionCredentialOwner["acquire"]>[0];
 
 interface SubscriptionCredentialLogicDeps {
   storage: Pick<
     AiRuntimeStorageInterface,
     | "claimSubscriptionRefresh"
     | "getConnectionCredential"
+    | "listConnections"
     | "releaseSubscriptionRefresh"
     | "updateSubscriptionAuthWork"
   >;
@@ -48,7 +61,7 @@ export class SubscriptionCredentialLogic
   private readonly active = new Set<AbortController>();
   private readonly inFlightRefreshes = new Map<
     string,
-    Promise<RefreshSubscriptionConnectionResult>
+    Fiber.Fiber<RefreshSubscriptionConnectionResult, unknown>
   >();
 
   constructor(deps: SubscriptionCredentialLogicDeps) {
@@ -76,337 +89,397 @@ export class SubscriptionCredentialLogic
    * `keepAliveAfterMs` also refreshes a credential last persisted longer ago,
    * and is re-checked after the claim so replicas adopt each other's refresh.
    */
-  async refreshConnectionIfNeeded(params: {
-    userId: string;
-    connectionId: string;
-    connectionCredential?: AiRuntimeConnectionCredential;
-    refreshLeadMs?: number;
-    keepAliveAfterMs?: number;
-    force?: boolean;
-    signal?: AbortSignal;
-  }): Promise<RefreshSubscriptionConnectionResult> {
-    this.shutdownController.signal.throwIfAborted();
-    params.signal?.throwIfAborted();
+  refreshIfNeeded(
+    params: RefreshParams,
+  ): Effect.Effect<RefreshSubscriptionConnectionResult, unknown> {
+    const { userId, connectionId, keepAliveAfterMs } = params;
+    const force = params.force === true;
     const leadMs = params.refreshLeadMs ?? DEFAULT_PRE_CLI_REFRESH_LEAD_MS;
-    const initial =
-      params.connectionCredential ??
-      (await this.deps.storage.getConnectionCredential(
-        params.userId,
-        params.connectionId,
-      ));
-    if (
-      initial.connection.userId !== params.userId ||
-      initial.connection.id !== params.connectionId
-    ) {
-      throw new Error("Subscription credential account mismatch");
-    }
-    if (
-      !needsSubscriptionRefresh(initial, {
-        leadMs,
-        keepAliveAfterMs: params.keepAliveAfterMs,
-        force: params.force === true,
-      })
-    ) {
-      return { credential: initial, refreshed: false };
-    }
-
-    while (true) {
-      this.shutdownController.signal.throwIfAborted();
-      params.signal?.throwIfAborted();
-      const existing = this.inFlightRefreshes.get(params.connectionId);
-      if (existing) {
-        const result = await awaitWithSignal(existing, params.signal);
-        if (
-          !params.force ||
-          result.refreshed ||
-          !needsSubscriptionRefresh(result.credential, {
-            leadMs,
-            keepAliveAfterMs: params.keepAliveAfterMs,
-            force: false,
-          })
-        ) {
-          return result;
-        }
-        continue;
-      }
-      const flight = runLockedSubscriptionRefresh({
-        storage: this.deps.storage,
-        refresher: this.deps.refresher,
-        shutdownSignal: this.shutdownController.signal,
-        userId: params.userId,
-        connectionId: params.connectionId,
-        leadMs,
-        keepAliveAfterMs: params.keepAliveAfterMs,
-        force: params.force === true,
-      }).finally(() => {
-        if (this.inFlightRefreshes.get(params.connectionId) === flight) {
-          this.inFlightRefreshes.delete(params.connectionId);
-        }
-      });
-      // Avoid unhandled rejections if the initiating caller aborts before
-      // the shared single-flight refresh settles.
-      void flight.catch(() => undefined);
-      this.inFlightRefreshes.set(params.connectionId, flight);
-      return awaitWithSignal(flight, params.signal);
-    }
-  }
-
-  async acquire(params: {
-    userId: string;
-    connectionId: string;
-    connectionCredential?: AiRuntimeConnectionCredential;
-    forValidation?: boolean;
-    prepare?: (path: string) => Promise<void>;
-  }): Promise<SubscriptionCredentialLease> {
-    this.shutdownController.signal.throwIfAborted();
-    const leaseToken = randomUUID();
-    const owner = {
-      userId: params.userId,
-      connectionId: params.connectionId,
-      leaseToken,
-    };
-    const controller = new AbortController();
-    this.active.add(controller);
-    let watcher: ReturnType<typeof watch> | undefined;
-    let poll: ReturnType<typeof setInterval> | undefined;
-    let queue = Promise.resolve();
-    let failure: Error | undefined;
-    const fail = (error: unknown) => {
-      if (!failure) {
-        console.warn(
-          "[provider-runtime] subscription_credential_owner_failed",
-          {
-            connectionId: params.connectionId,
-          },
-        );
-      }
-      failure ??= error instanceof Error ? error : new Error(String(error));
-      controller.abort(failure);
-    };
-    try {
-      controller.signal.throwIfAborted();
-      let stored =
+    const checkActive = Effect.try({
+      try: () => {
+        this.shutdownController.signal.throwIfAborted();
+        params.signal?.throwIfAborted();
+      },
+      catch: (error) => error,
+    });
+    return Effect.gen({ self: this }, function* () {
+      yield* checkActive;
+      const initial =
         params.connectionCredential ??
-        (await this.deps.storage.getConnectionCredential(
-          params.userId,
-          params.connectionId,
+        (yield* this.deps.storage.getConnectionCredential(
+          userId,
+          connectionId,
         ));
       if (
-        stored.connection.userId !== params.userId ||
-        stored.connection.id !== params.connectionId
+        initial.connection.userId !== userId ||
+        initial.connection.id !== connectionId
       ) {
-        throw new Error("Subscription credential account mismatch");
+        return yield* Effect.fail(
+          new Error("Subscription credential account mismatch"),
+        );
       }
-      const provider = stored.connection.provider;
       if (
-        stored.connection.authMode !== "subscription" ||
-        (provider !== "codex" && provider !== "claude" && provider !== "muse")
+        !needsSubscriptionRefresh(initial, { leadMs, keepAliveAfterMs, force })
       ) {
-        throw new Error(
-          "Connection does not support managed subscription credentials",
-        );
+        return { credential: initial, refreshed: false };
       }
-      const fileName =
-        provider === "codex"
-          ? "auth.json"
-          : provider === "muse"
-            ? MUSE_AUTH_FILE
-            : ".credentials.json";
-      const capture =
-        provider === "codex"
-          ? captureCodexCredential
-          : provider === "muse"
-            ? captureMuseCredential
-            : captureClaudeCredential;
-      if (stored.credentialWorkId) {
-        // Preserve a rotation left by the old serialized runtime during
-        // cutover. The version check elects a writer without a lease.
-        const previousPath = this.deps.files.directory(
-          params.userId,
-          params.connectionId,
-          stored.credentialWorkId,
+
+      while (true) {
+        yield* checkActive;
+        const existing = this.inFlightRefreshes.get(connectionId);
+        if (existing) {
+          const result = yield* joinWithSignal(existing, params.signal);
+          if (
+            !force ||
+            result.refreshed ||
+            !needsSubscriptionRefresh(result.credential, {
+              leadMs,
+              keepAliveAfterMs,
+              force: false,
+            })
+          ) {
+            return result;
+          }
+          continue;
+        }
+        // Detached, because the first caller can leave before the others.
+        const flight = yield* Effect.forkDetach(
+          runLockedSubscriptionRefresh({
+            storage: this.deps.storage,
+            files: this.deps.files,
+            refresher: this.deps.refresher,
+            shutdownSignal: this.shutdownController.signal,
+            userId,
+            connectionId,
+            leadMs,
+            keepAliveAfterMs,
+            force,
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => this.inFlightRefreshes.delete(connectionId)),
+            ),
+          ),
         );
-        const recovered = await capture(
-          await this.deps.files.read(previousPath),
-          previousPath,
-        );
-        await this.deps.storage.updateSubscriptionAuthWork({
-          ...owner,
-          action: "commit",
-          expectedVersion: stored.credentialVersion,
-          credential: recovered,
-        });
-        stored = await this.deps.storage.getConnectionCredential(
-          params.userId,
-          params.connectionId,
-        );
+        this.inFlightRefreshes.set(connectionId, flight);
+        return yield* joinWithSignal(flight, params.signal);
       }
-      let superseded = false;
-      let rejectedCredential: InvalidSubscriptionCredentialError | undefined;
-      const commit = async (workId: string, path: string) => {
-        if (failure) throw failure;
-        if (superseded) return;
-        let credential: string;
-        try {
-          credential = await capture(stored.credential, path);
-        } catch (error) {
-          if (error instanceof InvalidSubscriptionCredentialError) {
-            if (!rejectedCredential) {
+    });
+  }
+
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Effect.Effect<void> {
+    return removeObsoleteRecoveryFiles({
+      storage: this.deps.storage,
+      files: this.deps.files,
+      isRefreshing: (connectionId) => this.inFlightRefreshes.has(connectionId),
+      signal,
+    });
+  }
+
+  /** Goes on when the caller leaves, so that no open lease can get lost. */
+  acquire(
+    params: AcquireParams,
+  ): Effect.Effect<SubscriptionCredentialLease, unknown> {
+    return Effect.suspend(() => {
+      const leaseToken = randomUUID();
+      const owner = {
+        userId: params.userId,
+        connectionId: params.connectionId,
+        leaseToken,
+      };
+      const controller = new AbortController();
+      this.active.add(controller);
+      let watcher: ReturnType<typeof watch> | undefined;
+      let poll: ReturnType<typeof setInterval> | undefined;
+      let queue = Promise.resolve();
+      let failure: Error | undefined;
+      const fail = (error: unknown) => {
+        if (!failure) {
+          console.warn(
+            "[provider-runtime] subscription_credential_owner_failed",
+            {
+              connectionId: params.connectionId,
+            },
+          );
+        }
+        failure ??= error instanceof Error ? error : new Error(String(error));
+        controller.abort(failure);
+      };
+      let home: string | undefined;
+      const checkActive = Effect.try({
+        try: () => controller.signal.throwIfAborted(),
+        catch: (error) => error,
+      });
+      // No provider process ran yet, so the home holds no renewed credential.
+      const release = Effect.gen({ self: this }, function* () {
+        watcher?.close();
+        if (poll) clearInterval(poll);
+        this.active.delete(controller);
+        const path = home;
+        if (path) yield* attempt(() => this.deps.files.remove(path));
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            console.warn(
+              "[provider-runtime] subscription_credential_home_remove_failed",
+              {
+                connectionId: params.connectionId,
+                reason: failureCategory(error),
+              },
+            ),
+          ),
+        ),
+      );
+      if (this.shutdownController.signal.aborted)
+        controller.abort(this.shutdownController.signal.reason);
+      return Effect.gen({ self: this }, function* () {
+        yield* checkActive;
+        let stored =
+          params.connectionCredential ??
+          (yield* this.deps.storage.getConnectionCredential(
+            params.userId,
+            params.connectionId,
+          ));
+        if (
+          stored.connection.userId !== params.userId ||
+          stored.connection.id !== params.connectionId
+        ) {
+          return yield* Effect.fail(
+            new Error("Subscription credential account mismatch"),
+          );
+        }
+        const provider = stored.connection.provider;
+        if (
+          stored.connection.authMode !== "subscription" ||
+          (provider !== "codex" && provider !== "claude" && provider !== "muse")
+        ) {
+          return yield* Effect.fail(
+            new Error(
+              "Connection does not support managed subscription credentials",
+            ),
+          );
+        }
+        const fileName =
+          provider === "codex"
+            ? "auth.json"
+            : provider === "muse"
+              ? MUSE_AUTH_FILE
+              : ".credentials.json";
+        const capture =
+          provider === "codex"
+            ? captureCodexCredential
+            : provider === "muse"
+              ? captureMuseCredential
+              : captureClaudeCredential;
+        if (stored.credentialWorkId) {
+          // Preserve a rotation left by the old serialized runtime during
+          // cutover. The version check elects a writer without a lease.
+          const previousPath = this.deps.files.directory(
+            params.userId,
+            params.connectionId,
+            stored.credentialWorkId,
+          );
+          const previous = yield* attempt(() =>
+            this.deps.files.read(previousPath),
+          );
+          const recovered = yield* capture(previous, previousPath);
+          const expectedVersion = stored.credentialVersion;
+          yield* this.deps.storage.updateSubscriptionAuthWork({
+            ...owner,
+            action: "commit",
+            expectedVersion,
+            credential: recovered,
+          });
+          stored = yield* this.deps.storage.getConnectionCredential(
+            params.userId,
+            params.connectionId,
+          );
+        }
+        let superseded = false;
+        let rejectedCredential: InvalidSubscriptionCredentialError | undefined;
+        const commit = (workId: string, path: string) =>
+          Effect.gen({ self: this }, function* () {
+            if (failure) return yield* Effect.fail(failure);
+            if (superseded) return;
+            const credential = yield* capture(stored.credential, path).pipe(
+              Effect.catchIf(
+                (error) => error instanceof InvalidSubscriptionCredentialError,
+                (error) =>
+                  Effect.sync(() => {
+                    if (!rejectedCredential) {
+                      console.warn(
+                        "[provider-runtime] subscription_credential_capture_rejected",
+                        {
+                          connectionId: params.connectionId,
+                          workId,
+                          provider,
+                          reason: error.message,
+                        },
+                      );
+                    }
+                    rejectedCredential = error;
+                    return undefined;
+                  }),
+              ),
+            );
+            if (credential === undefined) return;
+            rejectedCredential = undefined;
+            if (credential === stored.credential) return;
+            yield* attempt(() =>
+              this.deps.files.syncNativeCredential(path, fileName),
+            );
+            yield* attempt(() => this.deps.files.persist(path, credential));
+            const version = yield* this.deps.storage.updateSubscriptionAuthWork(
+              {
+                ...owner,
+                action: "commit",
+                workId,
+                expectedVersion: stored.credentialVersion,
+                credential,
+              },
+            );
+            if (version < 0) {
+              // Never rebase an old native home's writes onto another run's
+              // credential version. A retry will load a fresh native home.
+              superseded = true;
               console.warn(
-                "[provider-runtime] subscription_credential_capture_rejected",
+                "[provider-runtime] subscription_credential_superseded",
                 {
                   connectionId: params.connectionId,
                   workId,
-                  provider,
-                  reason: error.message,
                 },
               );
+              return;
             }
-            rejectedCredential ??= error;
-            return;
-          }
-          throw error;
-        }
-        rejectedCredential = undefined;
-        if (credential === stored.credential) return;
-        await this.deps.files.syncNativeCredential(path, fileName);
-        await this.deps.files.persist(path, credential);
-        const version = await this.deps.storage.updateSubscriptionAuthWork({
-          ...owner,
-          action: "commit",
-          workId,
-          expectedVersion: stored.credentialVersion,
-          credential,
-        });
-        if (version < 0) {
-          // Never rebase an old native home's writes onto another run's
-          // credential version. A retry will load a fresh native home.
-          superseded = true;
-          console.warn(
-            "[provider-runtime] subscription_credential_superseded",
-            {
-              connectionId: params.connectionId,
-              workId,
-            },
+            stored = { ...stored, credential, credentialVersion: version };
+            console.warn(
+              "[provider-runtime] subscription_credential_persisted",
+              {
+                connectionId: params.connectionId,
+                workId,
+                version,
+              },
+            );
+          });
+        if (stored.connection.status !== "connected" && !params.forValidation) {
+          return yield* Effect.fail(
+            new Error(`${provider} connection requires authentication`),
           );
-          return;
         }
-        stored = { ...stored, credential, credentialVersion: version };
-        console.warn("[provider-runtime] subscription_credential_persisted", {
-          connectionId: params.connectionId,
+        if (!params.forValidation) {
+          const refreshed = yield* this.refreshIfNeeded({
+            userId: params.userId,
+            connectionId: params.connectionId,
+            connectionCredential: stored,
+            signal: controller.signal,
+          });
+          stored = refreshed.credential;
+        }
+        const workId = randomUUID();
+        const path = this.deps.files.directory(
+          params.userId,
+          params.connectionId,
           workId,
-          version,
+        );
+        const { credential } = stored;
+        home = path;
+        yield* attempt(() => this.deps.files.prepare(path));
+        if (params.prepare) yield* params.prepare(path);
+        yield* attempt(() => restoreNativeHomeBundle(credential, path));
+        yield* attempt(() =>
+          this.deps.files.syncNativeCredential(path, fileName),
+        );
+        yield* attempt(() => this.deps.files.persist(path, credential));
+        yield* checkActive;
+        console.warn(
+          "[provider-runtime] subscription_credential_work_started",
+          {
+            connectionId: params.connectionId,
+            workId,
+            version: stored.credentialVersion,
+          },
+        );
+        let commitQueued = false;
+        const schedule = () => {
+          if (commitQueued) return;
+          commitQueued = true;
+          const next = queue.then(() => {
+            commitQueued = false;
+            return runRuntimeEffect(commit(workId, path));
+          });
+          queue = next.catch(fail);
+        };
+        watcher = watch(dirname(join(path, fileName)), (_event, filename) => {
+          if (filename === null || filename.toString() === basename(fileName))
+            schedule();
         });
-      };
-      if (stored.connection.status !== "connected" && !params.forValidation) {
-        throw new Error(`${provider} connection requires authentication`);
-      }
-      if (!params.forValidation) {
-        const refreshed = await this.refreshConnectionIfNeeded({
-          userId: params.userId,
-          connectionId: params.connectionId,
-          connectionCredential: stored,
-          signal: controller.signal,
-        });
-        stored = refreshed.credential;
-      }
-      const workId = randomUUID();
-      const path = this.deps.files.directory(
-        params.userId,
-        params.connectionId,
-        workId,
-      );
-      await this.deps.files.prepare(path);
-      await params.prepare?.(path);
-      await restoreNativeHomeBundle(stored.credential, path);
-      await this.deps.files.syncNativeCredential(path, fileName);
-      await this.deps.files.persist(path, stored.credential);
-      if (failure) throw failure;
-      controller.signal.throwIfAborted();
-      console.warn("[provider-runtime] subscription_credential_work_started", {
-        connectionId: params.connectionId,
-        workId,
-        version: stored.credentialVersion,
-      });
-      let commitQueued = false;
-      const schedule = () => {
-        if (commitQueued) return;
-        commitQueued = true;
-        const next = queue.then(() => {
-          commitQueued = false;
-          return commit(workId, path);
-        });
-        queue = next.catch(fail);
-      };
-      watcher = watch(dirname(join(path, fileName)), (_event, filename) => {
-        if (filename === null || filename.toString() === basename(fileName))
+        watcher.on("error", fail);
+        poll = setInterval(schedule, 1_000);
+        poll.unref();
+        let closed = false;
+        const flush = Effect.gen(function* () {
           schedule();
-      });
-      watcher.on("error", fail);
-      poll = setInterval(schedule, 1_000);
-      poll.unref();
-      let closed = false;
-      const flush = async () => {
-        schedule();
-        await queue;
-        if (failure) throw failure;
-      };
-      return {
-        path,
-        connection: stored.connection,
-        credential: stored.credential,
-        signal: controller.signal,
-        flush,
-        confirmValidation: async () => {
-          const confirmation = queue.then(async () => {
-            await commit(workId, path);
-            if (rejectedCredential) throw rejectedCredential;
-            controller.signal.throwIfAborted();
-            if (superseded) return;
-            await this.deps.storage.updateSubscriptionAuthWork({
-              ...owner,
-              action: "validate",
-              workId,
-              expectedVersion: stored.credentialVersion,
-            });
-          });
-          queue = confirmation.catch((error) => {
-            if (error instanceof InvalidSubscriptionCredentialError) return;
-            fail(error);
-          });
-          await confirmation;
-        },
-        requireReauthentication: async () => {
-          await flush();
-          if (superseded) return;
-          await this.deps.storage.updateSubscriptionAuthWork({
+          yield* attempt(() => queue);
+          if (failure) return yield* Effect.fail(failure);
+          // No later read is certain here, so a caller must know of the loss.
+          if (
+            rejectedCredential instanceof IncompleteSubscriptionCredentialError
+          )
+            return yield* Effect.fail(rejectedCredential);
+        });
+        const markConnection = (action: "validate" | "invalidate") =>
+          this.deps.storage.updateSubscriptionAuthWork({
             ...owner,
-            action: "invalidate",
+            action,
             workId,
             expectedVersion: stored.credentialVersion,
           });
-        },
-        close: async () => {
+        const confirmCredential = Effect.gen(function* () {
+          yield* commit(workId, path);
+          if (rejectedCredential) return yield* Effect.fail(rejectedCredential);
+          if (controller.signal.aborted)
+            return yield* Effect.fail(controller.signal.reason);
+          if (superseded) return;
+          yield* markConnection("validate");
+        });
+        const requireReauthentication = Effect.gen(function* () {
+          yield* flush;
+          if (superseded) return;
+          yield* markConnection("invalidate");
+        }).pipe(Effect.uninterruptible);
+        const close = Effect.gen({ self: this }, function* () {
           if (closed) return;
           closed = true;
           watcher?.close();
           if (poll) clearInterval(poll);
-          try {
-            try {
-              await flush();
-            } finally {
-              await this.deps.files.remove(path);
-            }
-          } finally {
-            this.active.delete(controller);
-          }
-        },
-      };
-    } catch (error) {
-      watcher?.close();
-      if (poll) clearInterval(poll);
-      this.active.delete(controller);
-      throw error;
-    }
+          const flushed = yield* Effect.exit(flush);
+          yield* attempt(() => this.deps.files.remove(path)).pipe(
+            Effect.ensuring(Effect.sync(() => this.active.delete(controller))),
+          );
+          return yield* flushed;
+        }).pipe(Effect.uninterruptible);
+        return {
+          path,
+          connection: stored.connection,
+          credential: stored.credential,
+          signal: controller.signal,
+          flush,
+          confirmValidation: attempt(() => {
+            const confirmation = queue.then(() =>
+              runRuntimeEffect(confirmCredential),
+            );
+            queue = confirmation.catch((error) => {
+              if (error instanceof InvalidSubscriptionCredentialError) return;
+              fail(error);
+            });
+            return confirmation;
+          }),
+          requireReauthentication,
+          close,
+        };
+      }).pipe(
+        Effect.onError(() => release),
+        Effect.uninterruptible,
+      );
+    });
   }
 }

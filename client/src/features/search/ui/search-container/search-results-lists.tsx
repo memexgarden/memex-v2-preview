@@ -3,6 +3,8 @@ import type { getSearchResultsPaneHoldState } from "./search-results-pane-hold-s
 import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import type { useSearchResultsPaneState } from "./use-search-results-pane-state";
 import type { useSearchResultsPaneVirtualLayout } from "./use-search-results-pane-virtual-layout";
+import { SearchResultsSectionTitle } from "./search-results-section-title";
+import { isSearchResultsSectionTitle } from "./search-results-sections";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -258,7 +260,14 @@ export const SearchResultsVirtualList = ({
           style={itemStyle}
         >
           <div className={cn("w-full", "min-w-0", "*:w-full", undefined)}>
-            {renderResultsListItem(virtualListItem.item, itemKey)}
+            {isSearchResultsSectionTitle(virtualListItem.item)
+              ? virtualItem.lane === 0 && (
+                  <SearchResultsSectionTitle
+                    section={virtualListItem.item.section}
+                    heightPx={virtualItem.size}
+                  />
+                )
+              : renderResultsListItem(virtualListItem.item, itemKey)}
           </div>
         </div>
       );

@@ -1,16 +1,20 @@
+import type { Effect } from "effect";
 import type {
   AgentActionsLogicInterface,
   AgentRuntimeActionsLogicInterface,
+  SavedContentByUrlLogicInterface,
 } from "../../agent-actions/types";
 import type {
   AuthLogicInterface,
   OffscreenOAuthDocumentLogicInterface,
 } from "../../auth/types";
 import type {
+  AutoTaggingBackfillQueueLogicInterface,
   AutoTaggingLogicInterface,
   AutoTaggingRulesLogicInterface,
 } from "../../auto-tagging/types";
 import type { ContentEnrichmentLogicInterface } from "../../content-enrichment/types";
+import type { ContentProcessingRecoveryLogicInterface } from "../../content-processing/types";
 import type { EmojiDataProxyLogicInterface } from "../../emoji-data/types";
 import type { FaviconFetcherLogicInterface } from "../../favicon-fetcher/types";
 import type { PublicImageLogicInterface } from "../../images/types";
@@ -43,8 +47,13 @@ export type RequestLogicWorkflows = {
   agentRuntimeActionsWorkflow: RequestLogicWorkflow<AgentRuntimeActionsLogicInterface>;
   authWorkflow: RequestLogicWorkflow<AuthLogicInterface>;
   autoTaggingRulesWorkflow: RequestLogicWorkflow<AutoTaggingRulesLogicInterface>;
-  autoTaggingWorkflow: RequestLogicWorkflow<AutoTaggingLogicInterface>;
+  autoTaggingWorkflow: RequestLogicWorkflow<AutoTaggingLogicInterface> & {
+    createBackfillQueueLogic: (
+      deps: FunctionHandlerDeps,
+    ) => Effect.Effect<AutoTaggingBackfillQueueLogicInterface, unknown>;
+  };
   contentEnrichmentRequestWorkflow: RequestLogicWorkflow<ContentEnrichmentLogicInterface>;
+  contentProcessingRecoveryWorkflow: RequestLogicWorkflow<ContentProcessingRecoveryLogicInterface>;
   contentNoteWorkflow: RequestLogicWorkflow<PageInteractionsLogicInterface>;
   currentUserSettingsWorkflow: RequestLogicWorkflow<CurrentUserSettingsLogicInterface>;
   emojiDataWorkflow: RequestLogicWorkflow<EmojiDataProxyLogicInterface>;
@@ -53,6 +62,7 @@ export type RequestLogicWorkflows = {
   namedEntityFilterOptionsWorkflow: RequestLogicWorkflow<SearchNamedEntityFilterOptionsLogicInterface>;
   offscreenOAuthWorkflow: RequestLogicWorkflow<OffscreenOAuthDocumentLogicInterface>;
   publicImageWorkflow: RequestLogicWorkflow<PublicImageLogicInterface>;
+  savedContentByUrlWorkflow: RequestLogicWorkflow<SavedContentByUrlLogicInterface>;
   sharedInviteClaimWorkflow: RequestLogicWorkflow<ClaimSharedResourceInviteLogicInterface>;
   sharingWorkflow: RequestLogicWorkflow<SharingLogicInterface>;
 };

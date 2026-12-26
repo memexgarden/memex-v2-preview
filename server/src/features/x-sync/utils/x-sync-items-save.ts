@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { SAVE_INSUFFICIENT_CREDITS_ERROR_CODE } from "@app/common/features/entitlements/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { SaveXSyncBatch, XSyncFeed } from "../types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attemptWrite } from "../../core/utils/attempt";
 import { XSyncInsufficientCreditsError } from "./x-sync-insufficient-credits-error";
 
 export interface SpecialTagDeps {
@@ -18,14 +20,13 @@ export function getSpecialTag(
   deps: SpecialTagDeps,
   userId: string,
   feed: XSyncFeed,
-): Promise<TagEntity> {
-  return deps.storage.pageInteractions.getOrCreateSpecialTagByType(
-    userId,
-    feed,
+): Effect.Effect<TagEntity, unknown> {
+  return attemptWrite(() =>
+    deps.storage.pageInteractions.getOrCreateSpecialTagByType(userId, feed),
   );
 }
 
-export async function saveItems({
+export function saveItems({
   userId,
   items,
   saveBatch,
@@ -33,25 +34,24 @@ export async function saveItems({
   userId: string;
   items: SaveContentItemInput[];
   saveBatch: SaveXSyncBatch;
-}): Promise<number> {
+}): Effect.Effect<number, unknown> {
   if (items.length === 0) {
-    return 0;
+    return Effect.succeed(0);
   }
 
-  const output = await saveBatch({ userId, items });
-  const failed = output.results.filter((result) => !result.ok);
-  if (
-    failed.some(
-      (result) =>
-        !result.ok && result.errorCode === SAVE_INSUFFICIENT_CREDITS_ERROR_CODE,
-    )
-  ) {
-    throw new XSyncInsufficientCreditsError();
-  }
-  const firstFailure = failed[0];
-  if (firstFailure && !firstFailure.ok) {
-    throw new Error(`Failed to save X items: ${firstFailure.error}`);
-  }
-
-  return items.length;
+  return attemptWrite(() => saveBatch({ userId, items })).pipe(
+    Effect.flatMap(({ results }) => {
+      const failed = results.flatMap((result) => (result.ok ? [] : [result]));
+      if (
+        failed.some(
+          ({ errorCode }) => errorCode === SAVE_INSUFFICIENT_CREDITS_ERROR_CODE,
+        )
+      ) {
+        return Effect.fail(new XSyncInsufficientCreditsError());
+      }
+      return failed[0]
+        ? Effect.fail(new Error(`Failed to save X items: ${failed[0].error}`))
+        : Effect.succeed(items.length);
+    }),
+  );
 }

@@ -310,17 +310,18 @@ function reviewVerdict(
     hideSummary(earlierSummary);
   }
 
-  if (blockers === 0) {
-    return true;
-  }
-  if (pull.labels.some((label) => label.name === LABEL)) {
+  if (
+    pull.labels.some((label) => label.name === LABEL) &&
+    (blockers > 0 || event.action === "labeled")
+  ) {
     callApi({
       method: "DELETE",
       route: `repos/${repository}/issues/${pull.number}/labels/${LABEL}`,
     });
-    console.log(
-      `The review has open rule violations, so it removed the ${LABEL} label.`,
-    );
+    console.log(`Removed the ${LABEL} label.`);
+  }
+  if (blockers === 0) {
+    return true;
   }
   console.log(
     `::error title=Agent review::The review has ${blockers} open ${blockers === 1 ? "item" : "items"}. Fix required findings and failed review jobs cannot be accepted.`,

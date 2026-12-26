@@ -2,7 +2,6 @@ import type { PageInteractionsStorage } from "@app/common/features/page-interact
 import type { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import type { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import type { PromptTemplatesStorage } from "@app/common/features/prompt-templates/storage/prompt-templates-storage";
-import type { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage/media-transcription-storage";
 import type { BlogStorage } from "@app/common/features/blog/storage/blog-storage";
 import type { TagPickerStorage } from "@app/common/features/tag-picker/storage/tag-picker-storage";
 import type { ViewsStorage } from "@app/common/features/views/storage/views-storage";
@@ -14,7 +13,6 @@ export interface CommonStorageModules {
   aiChat: AIChatStorage;
   user: UsersStorage;
   promptTemplates: PromptTemplatesStorage;
-  mediaTranscription: MediaTranscriptionStorage;
   blog: BlogStorage;
   tagPicker: TagPickerStorage;
   views: ViewsStorage;

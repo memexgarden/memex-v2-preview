@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import type { SelectionCapability } from "@embedpdf/react-pdf-viewer";
+import { Effect } from "effect";
 import {
-  finalizeEmbedPdfTextSelectionCreation,
   finalizeSavedEmbedPdfAnnotationSelector,
   openPdfImageSelectorReference,
 } from "./embedpdf-selector-reference";
@@ -55,36 +54,28 @@ const routes = [
 
 it.each(routes)("sends a highlight to $name", async ({ event, emitted }) => {
   const opened = createReaderContext();
-  await openPdfImageSelectorReference({
-    selector: textSelector(),
-    event,
-    context: opened.context,
-  });
+  await Effect.runPromise(
+    openPdfImageSelectorReference({
+      selector: textSelector(),
+      event,
+      context: opened.context,
+      isSameAccount: () => true,
+    }),
+  );
   expect(opened.emitted).toEqual([emitted]);
   expect(opened.savedNotes).toEqual([]);
-
-  let cleared = 0;
-  const created = createReaderContext();
-  await finalizeEmbedPdfTextSelectionCreation({
-    selection: {
-      forDocument: () => ({ clear: () => (cleared += 1) }),
-    } as unknown as SelectionCapability,
-    documentId: DOCUMENT_ID,
-    selector: textSelector(),
-    event,
-    context: created.context,
-  });
-  expect(created.emitted).toEqual([emitted]);
-  expect(cleared).toBe(1);
 });
 
 it("saves a note with the highlight when no destination was chosen", async () => {
   const { context, savedNotes, emitted } = createReaderContext();
-  await openPdfImageSelectorReference({
-    selector: textSelector(),
-    event: {},
-    context,
-  });
+  await Effect.runPromise(
+    openPdfImageSelectorReference({
+      selector: textSelector(),
+      event: {},
+      context,
+      isSameAccount: () => true,
+    }),
+  );
   expect(savedNotes).toEqual([
     { content: referenceNote, targetId: PDF_ID, id: "note-new" },
   ]);
@@ -99,16 +90,19 @@ it("saves the note of a new highlight once and links the annotation to its selec
   }) => {
     const document = createAnnotationScope([annotation]);
     const { context, savedNotes } = createReaderContext();
-    await finalizeSavedEmbedPdfAnnotationSelector({
-      selector: textSelector(),
-      annotation,
-      annotationCapability: { forDocument: () => document.scope },
-      documentId: DOCUMENT_ID,
-      pendingAction: null,
-      cachedSelection: null,
-      context,
-      ...params,
-    });
+    await Effect.runPromise(
+      finalizeSavedEmbedPdfAnnotationSelector({
+        selector: textSelector(),
+        annotation,
+        annotationCapability: { forDocument: () => document.scope },
+        documentId: DOCUMENT_ID,
+        pendingAction: null,
+        cachedSelection: null,
+        context,
+        isSameAccount: () => true,
+        ...params,
+      }),
+    );
     expect(document.annotation("native-1").custom).toEqual({
       memexSelectorId: SELECTOR_ID,
     });

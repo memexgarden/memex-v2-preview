@@ -1,8 +1,10 @@
+import type { Effect } from "effect";
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
 } from "@app/common/features/favicons/types";
 
 export interface FaviconFetcherLogicInterface {
-  fetch(params: FetchFaviconInput): Promise<FetchFaviconOutput>;
+  /** A caller that leaves stops the discovery. A started save finishes. */
+  fetch(params: FetchFaviconInput): Effect.Effect<FetchFaviconOutput>;
 }

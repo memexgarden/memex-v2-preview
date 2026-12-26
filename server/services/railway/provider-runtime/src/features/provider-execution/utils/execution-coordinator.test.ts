@@ -1,409 +1,191 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
-import type {
-  AiExecution,
-  AiExecutionEvent,
-  AiExecutionEventPayload,
-  AiExecutionRequest,
-  AiExecutionSessionBinding,
-} from "../../core/types";
-import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
-import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { AiExecutionEvent } from "../../core/types";
 import { ClaudeCodeAdapter } from "../../provider-adapters/adapters/claude-code-adapter";
-import {
-  CodexAppServerAdapter,
-  CodexProtocolSession,
-} from "../../provider-adapters/adapters/codex-app-server-adapter";
-import type { ProviderProcessRunner } from "./provider-process-runner";
-import type { ExecutionWorkspaceManager } from "./workspace-manager";
-import type { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
-import type { SubscriptionCredentialOwner } from "../../subscription-auth/types";
-import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
-import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import { ExecutionCoordinator } from "./execution-coordinator";
-import {
-  answer,
-  completeTurn,
-  directories,
-  FakeCodexProcess,
-  FakeReplayProcess,
-  payloadOf,
-} from "./test-execution-coordinator";
-import type {
-  Frame,
-  LiveEvent,
-  TurnScript,
-} from "./test-execution-coordinator";
-import type { RuntimeProcessHandle } from "../types";
-import type { ProviderProcessAdapter } from "../../provider-adapters/types";
+import { recordedCodexAnswer } from "../../provider-adapters/utils/test-codex-capture";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
+import { CodexProcess, type Frame } from "./test-codex-process";
+import { setupCoordinator } from "./test-execution-coordinator-scenario";
+import { chatCapture } from "./test-stored-execution";
 
-// Captured from local e2e runs: a real request with its seven source packets,
-// the answer the citation validator rejected, and a valid answer to the same
-// question about the same page.
-const capture = JSON.parse(
-  readFileSync(
-    new URL("./__fixtures__/citation-repair-capture.json", import.meta.url),
-    "utf8",
-  ),
-) as {
-  request: AiExecutionRequest;
-  rejectedAnswer: string;
-  validAnswer: string;
-};
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
-/**
- * Real provider stdout recorded on this Mac through Memex's own protocol
- * session. `note` in each file names the CLI version, model and command.
- */
+const { rejectedAnswer, validAnswer } = chatCapture;
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Real output of a provider. `note` in each file names the CLI and its version. */
 function loadProviderCapture(name: string) {
   return JSON.parse(
     readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8"),
   ) as { input: string; frames: Frame[] };
 }
 
-function joinDeltas(events: LiveEvent[]): string {
+function joinDeltas(events: AiExecutionEvent[]): string {
   return events
     .flatMap((event) => (event.type === "message_delta" ? [event.text] : []))
     .join("");
 }
 
-function completedText(events: LiveEvent[]): string | undefined {
-  const completed = events.find((event) => event.type === "message_completed");
-  return completed?.type === "message_completed" ? completed.text : undefined;
-}
-afterEach(async () => {
-  await Promise.all(
-    directories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
-  );
-});
+const completedText = (events: AiExecutionEvent[]) =>
+  events.find((event) => event.type === "message_completed")?.text;
 
-async function runScenario<
-  P extends RuntimeProcessHandle = FakeCodexProcess,
->(params: {
-  turns?: TurnScript[];
-  holdTurnResponse?: boolean;
-  /** A real adapter and a replay of its captured output. */
-  replay?: { adapter: ProviderProcessAdapter; process: P; input: string };
-  whileRunning?: (context: {
-    coordinator: ExecutionCoordinator;
-    process: P;
-    execution: AiExecution;
-    live: LiveEvent[];
-  }) => Promise<void>;
-}) {
-  const directory = await mkdtemp(path.join(tmpdir(), "coordinator-test-"));
-  directories.push(directory);
-  const request: AiExecutionRequest = params.replay
-    ? {
-        ...capture.request,
-        input: { type: "text", text: params.replay.input },
-      }
-    : capture.request;
-  const statuses: { status: string; error?: { code: string } }[] = [];
-  // What the publisher stores, in storage order.
-  const persisted: AiExecutionEventPayload[] = [];
-  const storage = new Proxy(
-    {
-      // The credential comes back from the lease call and is decrypted
-      // in process, so this is the one synchronous storage call.
-      decryptConnectionCredential: () => connectionCredential,
-    },
-    {
-      get: (target, name) =>
-        name === "decryptConnectionCredential"
-          ? target[name]
-          : async (arg: Record<string, unknown>) => {
-              if (name === "updateExecution") {
-                statuses.push({
-                  status: String(arg.status),
-                  error: arg.error as { code: string } | undefined,
-                });
-              }
-              // The connection stays authorized for the whole run.
-              if (name === "getAuthorizedConnectionOwners") {
-                return new Map([[request.connectionId, request.userId]]);
-              }
-              if (name === "issueMcpToken") return "test-token";
-              if (name === "appendEvent") {
-                const payload = arg.payload as AiExecutionEventPayload;
-                const execution = arg.execution as AiExecution;
-                persisted.push(payload);
-                return {
-                  version: 1,
-                  id: `event-${persisted.length}`,
-                  executionId: execution.id,
-                  sequence: persisted.length,
-                  occurredAt: new Date().toISOString(),
-                  provider: execution.provider,
-                  ...payload,
-                } satisfies AiExecutionEvent;
-              }
-              return undefined;
-            },
-    },
-  ) as AiRuntimeStorage;
-  const events = new DurableEventPublisher(storage);
-  // What clients receive live, in delivery order.
-  const live: LiveEvent[] = [];
-  events.subscribe(request.executionId, (event) => live.push(event));
-  const process = (params.replay?.process ??
-    new FakeCodexProcess(params.turns ?? [])) as P;
-  if (process instanceof FakeCodexProcess) {
-    process.holdTurnResponse = params.holdTurnResponse === true;
-  }
-  let started!: () => void;
-  const processStarted = new Promise<void>((resolve) => {
-    started = resolve;
+const countReferences = (text: string) =>
+  text.match(/\{\{ref-\d+\}\}/g)?.length ?? 0;
+
+/** What clients received, without the fields that the publisher adds. */
+const payloads = (events: AiExecutionEvent[]) =>
+  events.map(
+    ({
+      version: _version,
+      id: _id,
+      executionId: _executionId,
+      sequence: _sequence,
+      occurredAt: _occurredAt,
+      provider: _provider,
+      type,
+      ...payload
+    }) => ({ type, payload }),
+  );
+
+function setupClaude(replay: Frame[], input: string) {
+  const adapter = new ClaudeCodeAdapter("claude");
+  return setupCoordinator(database, {
+    adapter,
+    replay,
+    connection: { provider: "claude", capabilities: adapter.capabilities },
+    request: { input: { type: "text", text: input } },
   });
-  const processes = {
-    start: async () => {
-      started();
-      return process;
-    },
-  } as unknown as ProviderProcessRunner;
-  const stateHomes = {
-    acquire: async () => ({
-      path: directory,
-      capture: async (generation: number) => ({
-        objectPath: "checkpoint",
-        checksum: "checksum",
-        generation,
-      }),
-      dispose: async () => undefined,
-    }),
-  } as unknown as NativeStateHomeManager;
-  const workspaces = {
-    acquire: async () => ({
-      path: directory,
-      dispose: async () => undefined,
-    }),
-  } as unknown as ExecutionWorkspaceManager;
-  const capabilities = {
-    supportsSessionResume: false,
-    supportsShell: false,
-    supportsFilesystem: false,
-  } as AiExecution["capabilities"];
-  const adapter: ProviderProcessAdapter = params.replay?.adapter ?? {
-    provider: "codex",
-    capabilities,
-    createSession: (context) => new CodexProtocolSession(context),
-  };
-  const provider = adapter.provider;
-  const coordinator = new ExecutionCoordinator(
-    storage,
-    new ProviderAdapterRegistry([adapter]),
-    processes,
-    stateHomes,
-    workspaces,
-    events,
-    "http://127.0.0.1:9/mcp-server",
-    {} as SubscriptionCredentialOwner,
-  );
-  const now = new Date().toISOString();
-  const execution: AiExecution = {
-    id: request.executionId,
-    userId: request.userId,
-    connectionId: request.connectionId,
-    provider,
-    taskKind: request.taskKind,
-    status: "queued",
-    request,
-    capabilities,
-    lastEventSequence: 0,
-    createdAt: now,
-    updatedAt: now,
-  };
-  const session = {
-    id: "session-1",
-    userId: request.userId,
-    connectionId: request.connectionId,
-    provider,
-    stateMode: "native_home",
-    stateGeneration: 0,
-    workspaceId: "workspace-1",
-    runtimeVersion: "test",
-    adapterVersion: "test",
-    capabilities,
-    createdAt: now,
-    updatedAt: now,
-  } as AiExecutionSessionBinding;
-  const connectionCredential = {
-    connection: {
-      id: request.connectionId,
-      userId: request.userId,
-      provider,
-      authMode: "api_key",
-      status: "connected",
-      capabilities,
-    },
-    credential: "test-key",
-    credentialVersion: 1,
-  } as AiRuntimeConnectionCredential;
-  const running = coordinator["run"](
-    { execution, session, authority: new AbortController() },
-    async () => undefined,
-    () => undefined,
-  );
-  await processStarted;
-  await params.whileRunning?.({ coordinator, process, execution, live });
-  await running;
-  return { statuses, process, live, persisted };
 }
 
 describe("ExecutionCoordinator", () => {
-  it("keeps citations the model put before their sentence punctuation, without a repair turn", async () => {
-    // The captured answer that the old placement rule rejected: its
-    // markers come before the full stop ("…outcome{{ref-6}}.") but each
-    // names a registered source.
-    const { statuses, process, live } = await runScenario({
-      turns: [
-        (turn, turnId) => {
-          answer(turn, capture.rejectedAnswer);
-          completeTurn(turn, turnId);
-        },
-      ],
+  it.each([
+    // The captured answer that an old rule rejected. Its references come before
+    // the full stop ("…outcome{{ref-6}}."), but each names a registered source.
+    ["before their sentence punctuation", rejectedAnswer],
+    ["after their sentence", validAnswer],
+  ])("keeps citations %s, without a repair turn", async (_place, text) => {
+    const scenario = await setupCoordinator(database, {
+      turns: [(process) => process.answer(text)],
     });
-    expect(process.turnStarts()).toHaveLength(1);
-    expect(statuses.at(-1)?.status).toBe("completed");
-    const markerCount =
-      capture.rejectedAnswer.match(/\{\{ref-\d+\}\}/g)?.length ?? 0;
-    expect(markerCount).toBeGreaterThan(0);
-    expect(live.filter((event) => event.type === "citation")).toHaveLength(
-      markerCount,
-    );
-    expect(joinDeltas(live)).not.toContain("{{ref-");
-  });
-
-  it("completes the valid captured answer with every citation kept", async () => {
-    const { statuses, process, live } = await runScenario({
-      turns: [
-        (turn, turnId) => {
-          answer(turn, capture.validAnswer);
-          completeTurn(turn, turnId);
-        },
-      ],
-    });
-    expect(process.turnStarts()).toHaveLength(1);
-    expect(statuses.at(-1)?.status).toBe("completed");
-    expect(live.filter((event) => event.type === "citation")).toHaveLength(
-      capture.validAnswer.match(/\{\{ref-\d+\}\}/g)?.length ?? 0,
-    );
+    await scenario.run();
+    expect(scenario.processes[0].turnInputs).toHaveLength(1);
+    const { status, result } = await scenario.storedExecution();
+    expect(status).toBe("completed");
+    expect(countReferences(text)).toBeGreaterThan(0);
+    expect(
+      scenario.live.filter((event) => event.type === "citation"),
+    ).toHaveLength(countReferences(text));
+    expect(result?.citations.length).toBeGreaterThan(0);
+    expect(joinDeltas(scenario.live)).not.toContain("{{ref-");
   });
 
   it("hands a failed Memex tool result back to the model", async () => {
-    const { statuses } = await runScenario({
+    const call = { id: "tool-1", tool: "read" };
+    const scenario = await setupCoordinator(database, {
       turns: [
-        (turn, turnId) => {
-          const call = {
-            id: "tool-1",
-            type: "mcpToolCall",
-            server: "memex",
-            tool: "read_action",
-          };
-          turn.emit({
-            method: "item/started",
-            params: { item: { ...call, status: "inProgress" } },
-          });
-          turn.emit({
-            method: "item/completed",
-            params: {
-              item: {
-                ...call,
-                status: "failed",
-                error: {
-                  message:
-                    "library.multi_search requires between 2 and 6 queries per iteration",
-                },
-              },
+        (process) => {
+          process.toolCall("started", { ...call, status: "inProgress" });
+          process.toolCall("completed", {
+            ...call,
+            status: "failed",
+            error: {
+              message:
+                "library.multi_search requires between 2 and 6 queries per iteration",
             },
           });
-          answer(turn, capture.validAnswer);
-          completeTurn(turn, turnId);
+          process.answer(validAnswer);
         },
       ],
     });
-    expect(statuses.at(-1)?.status).toBe("completed");
-  });
-
-  it("stores a stopped run as cancelled", async () => {
-    const { statuses } = await runScenario({
-      turns: [() => undefined],
-      whileRunning: async ({ coordinator, process, execution }) => {
-        await expect.poll(() => process.turnStarts().length).toBe(1);
-        await coordinator.cancel(execution.userId, execution.id);
-      },
-    });
-    expect(statuses.at(-1)?.status).toBe("cancelled");
+    await scenario.run();
+    expect((await scenario.storedExecution()).status).toBe("completed");
   });
 
   it("interrupts the turn once it starts when Stop came before its id", async () => {
-    const { statuses, process } = await runScenario({
-      holdTurnResponse: true,
-      turns: [() => undefined],
-      whileRunning: async ({ coordinator, process, execution }) => {
-        await expect.poll(() => process.turnStarts().length).toBe(1);
-        await coordinator.cancel(execution.userId, execution.id);
-        process.releaseTurnResponse();
-      },
-    });
-    expect(
-      process.written.some((frame) => frame.method === "turn/interrupt"),
-    ).toBe(true);
-    expect(statuses.at(-1)?.status).toBe("cancelled");
+    const held = Promise.withResolvers<CodexProcess>();
+    const { frame } = CodexProcess.prototype;
+    const hold = vi
+      .spyOn(CodexProcess.prototype, "frame")
+      .mockImplementation(function (this: CodexProcess, output) {
+        if (output.id === "turn") held.resolve(this);
+        else frame.call(this, output);
+      });
+    const scenario = await setupCoordinator(database);
+    await scenario.create();
+    const process = await held.promise;
+    await scenario.stop();
+    expect(process.stops).toBe(0);
+
+    hold.mockRestore();
+    process.frame(recordedCodexAnswer("turn"));
+    await expect.poll(() => process.stops).toBe(1);
+    process.end(1);
+    await scenario.settle();
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
   });
 
   it("streams a Claude answer before its result frame arrives", async () => {
-    const fixture = loadProviderCapture("claude-plain-answer-capture.json");
-    const resultFrame = fixture.frames.findIndex(
-      (frame) => frame.type === "result",
+    const { frames, input } = loadProviderCapture(
+      "claude-plain-answer-capture.json",
     );
-    const { statuses, live, persisted } = await runScenario({
-      replay: {
-        adapter: new ClaudeCodeAdapter("claude"),
-        process: new FakeReplayProcess(fixture.frames, resultFrame),
-        input: fixture.input,
-      },
-      whileRunning: async ({ process, live }) => {
-        // The result frame is held back until text has streamed.
-        await expect
-          .poll(() => live.some((e) => e.type === "message_delta"))
-          .toBe(true);
-        process.release();
-      },
-    });
-    expect(statuses.at(-1)?.status).toBe("completed");
+    const resultFrame = frames.findIndex((frame) => frame.type === "result");
+    const scenario = await setupClaude(frames.slice(0, resultFrame), input);
+    const process = await scenario.start();
+    await expect
+      .poll(() => scenario.live.some((e) => e.type === "message_delta"))
+      .toBe(true);
+    for (const frame of frames.slice(resultFrame)) process.frame(frame);
+    await scenario.settle();
+
+    const { live } = scenario;
+    expect((await scenario.storedExecution()).status).toBe("completed");
     expect(live.some((event) => event.type === "message_reset")).toBe(false);
     expect(completedText(live)).toBeTruthy();
     expect(joinDeltas(live)).toBe(completedText(live));
-    expect(persisted).toEqual(live.map(payloadOf));
+    const stored = await scenario.storedEvents();
+    expect(stored).toMatchObject(payloads(live));
   });
 
   it("clears Claude text that came before a tool call", async () => {
-    const fixture = loadProviderCapture("claude-tool-call-capture.json");
-    const preToolText = fixture.frames.flatMap((frame) => {
+    const { frames, input } = loadProviderCapture(
+      "claude-tool-call-capture.json",
+    );
+    const [preToolText] = frames.flatMap((frame) => {
       const content = (frame.message as { content?: Frame[] })?.content;
       return frame.type === "assistant" && content?.[0]?.type === "text"
         ? [content[0].text as string]
         : [];
-    })[0];
-    const { statuses, live, persisted } = await runScenario({
-      replay: {
-        adapter: new ClaudeCodeAdapter("claude"),
-        process: new FakeReplayProcess(fixture.frames),
-        input: fixture.input,
-      },
     });
+    const scenario = await setupClaude(frames, input);
+    await scenario.run();
+
+    const { live } = scenario;
     const reset = live.findIndex((event) => event.type === "message_reset");
     const toolStarted = live.findIndex(
       (event) => event.type === "tool_call_started",
     );
-    expect(statuses.at(-1)?.status).toBe("completed");
+    expect((await scenario.storedExecution()).status).toBe("completed");
     expect(reset).toBeGreaterThan(-1);
     expect(reset).toBeLessThan(toolStarted);
     expect(live.filter((event) => event.type === "message_reset")).toHaveLength(
@@ -411,47 +193,42 @@ describe("ExecutionCoordinator", () => {
     );
     expect(joinDeltas(live.slice(0, reset))).toBe(preToolText);
     expect(joinDeltas(live.slice(reset + 1))).toBe(completedText(live));
-    expect(persisted).toEqual(live.map(payloadOf));
+    const stored = await scenario.storedEvents();
+    expect(stored).toMatchObject(payloads(live));
   });
 
   it("streams only the final answer from Codex and never resets it", async () => {
-    const fixture = loadProviderCapture(
+    const { frames, input } = loadProviderCapture(
       "codex-commentary-web-search-capture.json",
     );
-    const agentMessages = fixture.frames.flatMap((frame) => {
-      const item = (frame.params as { item?: Frame } | undefined)?.item;
-      return frame.method === "item/completed" && item?.type === "agentMessage"
-        ? [item as { phase: string; text: string }]
+    const commentary = frames.flatMap((frame) => {
+      const item = frame.params?.item as Frame | undefined;
+      return frame.method === "item/completed" &&
+        item?.type === "agentMessage" &&
+        item.phase === "commentary"
+        ? [item.text as string]
         : [];
+    })[0];
+    const scenario = await setupCoordinator(database, {
+      replay: frames,
+      request: { input: { type: "text", text: input } },
     });
-    const commentary = agentMessages.find(
-      (item) => item.phase === "commentary",
-    )!;
-    const { statuses, live, persisted } = await runScenario({
-      replay: {
-        adapter: new CodexAppServerAdapter(
-          "codex",
-          new CodexSessionStateStorage(),
-        ),
-        process: new FakeReplayProcess(fixture.frames),
-        input: fixture.input,
-      },
-    });
-    expect(statuses.at(-1)?.status).toBe("completed");
+    await scenario.run();
+
+    const { live } = scenario;
+    expect((await scenario.storedExecution()).status).toBe("completed");
     expect(live.some((event) => event.type === "message_reset")).toBe(false);
     expect(live).toContainEqual(
-      expect.objectContaining({
-        type: "activity",
-        detail: commentary.text,
-      }),
+      expect.objectContaining({ type: "activity", detail: commentary }),
     );
-    expect(joinDeltas(live)).not.toContain(commentary.text);
+    expect(joinDeltas(live)).not.toContain(commentary);
     expect(
       live
         .filter((event) => event.type === "message_delta")
         .every((event) => event.phase === "final_answer"),
     ).toBe(true);
     expect(joinDeltas(live)).toBe(completedText(live));
-    expect(persisted).toEqual(live.map(payloadOf));
+    const stored = await scenario.storedEvents();
+    expect(stored).toMatchObject(payloads(live));
   });
 });

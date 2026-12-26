@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
@@ -53,27 +52,17 @@ export function verifyProviderCredentialsEffect({
     return Effect.gen(function* () {
       const credentials = yield* getCredentials();
       if (signal.aborted) return yield* Effect.interrupt;
-      const { id, url } = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          service.startSetupProviderVerification({
-            ...credentials,
-            input,
-            signal: combineSignals(signal, requestSignal),
-          }),
-        catch: (error) => error,
+      const { id, url } = yield* service.startSetupProviderVerification({
+        ...credentials,
+        input,
       });
       if (signal.aborted) return yield* Effect.interrupt;
       popup.location.replace(url);
       const deadline = Date.now() + VERIFICATION_TIMEOUT_MS;
       while (Date.now() < deadline) {
-        const { status } = yield* Effect.tryPromise({
-          try: (requestSignal) =>
-            service.setupProviderVerificationStatus({
-              ...credentials,
-              id,
-              signal: combineSignals(signal, requestSignal),
-            }),
-          catch: (error) => error,
+        const { status } = yield* service.setupProviderVerificationStatus({
+          ...credentials,
+          id,
         });
         if (signal.aborted) return yield* Effect.interrupt;
         if (status === "verified") return;
@@ -104,34 +93,4 @@ export function verifyProviderCredentialsEffect({
       ),
     );
   });
-}
-
-/** Promise facade for callers that have not moved to Effect yet. */
-export function verifyProviderCredentials({
-  service,
-  getCredentials,
-  input,
-  signal,
-}: {
-  service: Pick<
-    AdminUpdateServiceInterface,
-    "startSetupProviderVerification" | "setupProviderVerificationStatus"
-  >;
-  getCredentials: () => Promise<AdminUpdateCredentials>;
-  input: { provider: SignUpProvider; clientId: string; clientSecret: string };
-  signal: AbortSignal;
-}): Promise<void> {
-  return Effect.runPromise(
-    verifyProviderCredentialsEffect({
-      service,
-      getCredentials: () =>
-        Effect.tryPromise({
-          try: () => getCredentials(),
-          catch: (error) => error,
-        }),
-      input,
-      signal,
-    }),
-    { signal },
-  );
 }

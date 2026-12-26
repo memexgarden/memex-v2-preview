@@ -1,65 +1,17 @@
+import { Effect } from "effect";
+import type { Tables } from "@app/common/features/core/database/database.types";
 import {
   mapSearchReferenceRows,
   mapHybridSearchRowsToContentEntities,
 } from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
-import { mapTagRowToEntity } from "@app/common/features/core/utils/content/tag-row-mapping";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
-import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
-import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   isDirectPgSearchAvailable,
   type createDirectSearchQueries,
 } from "../utils/pg-direct";
 import type { BackendDatabaseClient } from "../../core/database/database";
-
-/** The caller's RLS also permits tag definitions shared through a view. */
-export async function getBrowseTags(
-  db: BackendDatabaseClient,
-  visibleTagIds: string[],
-) {
-  return fetchWithInFilter({
-    ids: visibleTagIds,
-    fetchByIds: async (ids) => {
-      const { data, error } = await db
-        .from("user_tags")
-        .select(
-          "id,name,user_id,created_at,updated_at,special_type,tag_type,hidden,external_id,avatar_path",
-        )
-        .in("id", ids);
-      if (error) throw error;
-      return data.map(mapTagRowToEntity);
-    },
-  });
-}
-
-/** Only pass root IDs returned by the authenticated page read. */
-export async function getBrowseReferences(
-  db: BackendDatabaseClient,
-  userId: string,
-  pageIds: string[],
-  includeNotes: SearchIncludeNotesOption | undefined,
-  projection: SearchResultProjection,
-) {
-  const { data, error } = await db.rpc("memex_library_browse_references", {
-    p_user_id: userId,
-    p_page_ids: pageIds,
-    p_include_notes: includeNotes ?? false,
-  });
-  if (error) throw error;
-  const { referencedEntities, referencesByContentEntityId } =
-    mapSearchReferenceRows(
-      data.map((row) => ({ ...row, entity: { id: row.result_id } })),
-      projection,
-    );
-  const roots = new Set(pageIds);
-  return {
-    referencedEntities: referencedEntities.filter(
-      (entity) => !roots.has(entity.id),
-    ),
-    referencesByResultId: referencesByContentEntityId,
-  };
-}
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 
 export async function getSocialBacklinks(
   db: BackendDatabaseClient,
@@ -87,7 +39,7 @@ export async function getSocialBacklinks(
   };
 }
 
-export async function getRankedPageEntities(
+export const getRankedPageEntities = Effect.fnUntraced(function* (
   db: BackendDatabaseClient,
   directQueries: ReturnType<typeof createDirectSearchQueries>,
   userId: string,
@@ -102,7 +54,7 @@ export async function getRankedPageEntities(
     p_content_types: [],
     p_include_selectors: false,
   };
-  const loadRows = async () => {
+  const loadRows = Effect.suspend(() => {
     if (isDirectPgSearchAvailable()) {
       // Backend and Edge storage both receive the service-role client.
       const load = compact
@@ -110,26 +62,32 @@ export async function getRankedPageEntities(
         : directQueries.callGetContentEntitiesDirect;
       return load(args, { role: "service_role" });
     }
-    const { data, error } = await db.rpc(
-      compact
-        ? "get_content_entities_search_hydration"
-        : "get_content_entities",
-      args,
-    );
-    if (error) throw error;
-    return data ?? [];
-  };
-  const [rows, tags] = await Promise.all([
-    loadRows(),
-    db.rpc("get_accessible_content_entity_tags", {
-      p_user_id: userId,
-      p_content_entity_ids: contentIds,
-    }),
-  ]);
-  if (tags.error) throw tags.error;
-  const byContentId = new Map(
-    tags.data?.map((row) => [row.content_entity_id, row]),
+    return readPostgrestEffect((signal) =>
+      db
+        .rpc(
+          compact
+            ? "get_content_entities_search_hydration"
+            : "get_content_entities",
+          args,
+        )
+        .abortSignal(signal),
+    ).pipe(Effect.map((data) => data ?? []));
+  });
+  const [rows, tags] = yield* Effect.all(
+    [
+      loadRows,
+      readPostgrestEffect((signal) =>
+        db
+          .rpc("get_accessible_content_entity_tags", {
+            p_user_id: userId,
+            p_content_entity_ids: contentIds,
+          })
+          .abortSignal(signal),
+      ),
+    ],
+    { concurrency: "unbounded" },
   );
+  const byContentId = new Map(tags?.map((row) => [row.content_entity_id, row]));
   // The shared mapper normalizes web, selector and annotation payloads.
   const { results } = mapHybridSearchRowsToContentEntities(
     rows.map(({ payload }) => ({
@@ -156,4 +114,44 @@ export async function getRankedPageEntities(
     }),
   );
   return ids.flatMap((id) => byId.get(id) ?? []);
+});
+
+export function listLibraryCopies(
+  db: BackendDatabaseClient,
+  {
+    userId,
+    types,
+    externalId,
+  }: {
+    userId: string;
+    types: Tables<"content_entities">["type"][];
+    externalId: string;
+  },
+): Effect.Effect<
+  {
+    id: string;
+    type: Tables<"content_entities">["type"];
+    ownerId: string | null;
+  }[],
+  unknown
+> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("user_content_entities")
+      .select("content_entities!inner(id, type, user_id)")
+      .eq("user_id", userId)
+      .eq("content_entities.external_id", externalId)
+      .in("content_entities.type", types)
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map(({ content_entities: item }) => ({
+        id: item.id,
+        type: item.type,
+        ownerId: item.user_id,
+      })),
+    ),
+  );
 }

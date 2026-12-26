@@ -1,62 +1,75 @@
+import { Effect } from "effect";
 import { MEMEX_MIN_SERVER_VERSION } from "@app/common/features/self-hosting/utils/min-server-version";
 import { compareMemexVersions } from "@app/common/features/self-hosting/utils/version";
 import {
-  MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,
-  type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "./profiles";
+import type { BackendProfilesBackgroundLogic } from "../logic/backend-profiles-background-logic";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
-import {
-  readExtensionStorage,
-  writeExtensionStorage,
-} from "./extension-storage";
-
-export type CompatibilityStore = Record<string, MemexStoredCompatibility>;
+import { loadBackendProfileStore } from "./extension/backend-profile-store";
 
 /** Asks the server of a profile, by default the active one, and keeps its answer. */
-export async function checkProfileCompatibility({
+export function checkProfileCompatibility({
   backendProfileHttp,
-  loadBackendProfileStore,
+  backendProfiles,
   profileId,
 }: {
   backendProfileHttp: Pick<
     BackendProfileHttpServiceInterface,
     "getCompatibility"
   >;
-  loadBackendProfileStore: () => Promise<MemexBackendProfileStore>;
+  backendProfiles: Pick<BackendProfilesBackgroundLogic, "storeCompatibility">;
   profileId?: string;
-}): Promise<MemexStoredCompatibility> {
-  const store = await loadBackendProfileStore();
-  const profile = profileId
-    ? store.profiles.find((entry) => entry.id === profileId)
-    : store.profiles.find((entry) => entry.id === store.activeProfileId);
-  if (!profile) throw new Error("Backend profile does not exist");
-  const extensionVersion = chrome.runtime.getManifest().version;
-  if (profile.kind === "hosted") {
-    return {
-      profileId: profile.id,
-      status: "compatible",
-      blocked: false,
-      componentToUpdate: null,
-      message: "The extension is connected to Memex Cloud.",
-      serverVersion: profile.discovery.serverVersion,
-      extensionVersion,
-      checkedAt: Date.now(),
-    };
-  }
+}): Effect.Effect<MemexStoredCompatibility, unknown> {
+  return Effect.gen(function* () {
+    const store = yield* loadBackendProfileStore();
+    const id = profileId || store.activeProfileId;
+    const profile = store.profiles.find((entry) => entry.id === id);
+    if (!profile) {
+      return yield* Effect.fail(new Error("Backend profile does not exist"));
+    }
+    const extensionVersion = chrome.runtime.getManifest().version;
+    if (profile.kind === "hosted") {
+      return {
+        profileId: profile.id,
+        status: "compatible",
+        blocked: false,
+        componentToUpdate: null,
+        message: "The extension is connected to Memex Cloud.",
+        serverVersion: profile.discovery.serverVersion,
+        extensionVersion,
+        checkedAt: Date.now(),
+      };
+    }
 
-  const parsed = await backendProfileHttp.getCompatibility({
-    publicOrigin: profile.discovery.publicOrigin,
-    extensionVersion,
-    instanceId: profile.discovery.instanceId,
+    const answer = yield* backendProfileHttp.getCompatibility({
+      publicOrigin: profile.discovery.publicOrigin,
+      extensionVersion,
+      instanceId: profile.discovery.instanceId,
+    });
+    const compatibility = yield* Effect.try({
+      try: () => readCompatibility(profile.id, extensionVersion, answer),
+      catch: (error) => error,
+    });
+    yield* backendProfiles.storeCompatibility(compatibility);
+    return compatibility;
   });
+}
+
+function readCompatibility(
+  profileId: string,
+  extensionVersion: string,
+  parsed: Effect.Success<
+    ReturnType<BackendProfileHttpServiceInterface["getCompatibility"]>
+  >,
+): MemexStoredCompatibility {
   // An older server cannot know that this extension needs a newer one.
   const serverTooOld =
     !parsed.blocked &&
     compareMemexVersions(parsed.serverVersion, MEMEX_MIN_SERVER_VERSION) < 0;
-  const compatibility = memexStoredCompatibilitySchema.parse({
-    profileId: profile.id,
+  return memexStoredCompatibilitySchema.parse({
+    profileId,
     status: serverTooOld
       ? "server_update_required"
       : "errorCode" in parsed
@@ -74,13 +87,4 @@ export async function checkProfileCompatibility({
       ? { helpUrl: parsed.helpUrl }
       : {}),
   });
-  const existing =
-    (await readExtensionStorage<CompatibilityStore>(
-      MEMEX_COMPATIBILITY_STORAGE_KEY,
-    )) ?? {};
-  await writeExtensionStorage(MEMEX_COMPATIBILITY_STORAGE_KEY, {
-    ...existing,
-    [profile.id]: compatibility,
-  });
-  return compatibility;
 }

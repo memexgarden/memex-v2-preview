@@ -1,5 +1,10 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type { TagEntity } from "@app/common/features/page-interactions/types";
+import type {
+  ContentEntity,
+  TagEntity,
+} from "@app/common/features/page-interactions/types";
 import type {
   ExtUIEvent,
   FeedSaveNotificationRequest,
@@ -13,12 +18,15 @@ import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
+import { trackAccount } from "@/features/core/utils/track-account";
+import { failOnThrow } from "../utils/fail-on-throw";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUISaveNotificationControllerDeps = Pick<
   GlobalUIPartDeps,
   | "addContentEntitiesToCache"
   | "bgModules"
+  | "closedViewUpdates"
   | "emitSharedEvent"
   | "events"
   | "getSignal"
@@ -36,6 +44,9 @@ type SaveNotificationParams = Exclude<
 >;
 
 interface FeedSaveRequestContext {
+  /** The account that saved the post. Only this account gets its tags. */
+  userId: string | undefined;
+  isSameAccount: () => boolean;
   request: FeedSaveNotificationRequest;
   status: "saving" | "success" | "error";
   confirmedTagIds: Set<string>;
@@ -136,6 +147,8 @@ export class GlobalUISaveNotificationController {
     if (saveRequest && params.type !== "highlightTooltip") {
       if (params.status === "saving") {
         this.feedSaveRequests.set(saveRequest.id, {
+          userId: this.state.user?.id,
+          isSameAccount: trackAccount(() => this.state),
           request: saveRequest,
           status: "saving",
           confirmedTagIds: new Set(),
@@ -147,12 +160,16 @@ export class GlobalUISaveNotificationController {
         if (!context) {
           return;
         }
+        if (!context.isSameAccount()) {
+          this.dropFeedSaveRequest(saveRequest.id);
+          return;
+        }
         context.status = params.status;
         context.request = saveRequest;
         if (params.status === "success" && saveRequest.entity) {
           context.confirmedTagIds = new Set(saveRequest.entity.tag_ids ?? []);
           this.deps.addContentEntitiesToCache([saveRequest.entity]);
-          void this.flushFeedSaveTagSelections(context);
+          void runBoundaryEffect(this.flushFeedSaveTagSelections(context));
         } else if (
           params.status === "success" &&
           saveRequest.processingRequestId
@@ -260,6 +277,22 @@ export class GlobalUISaveNotificationController {
     }
   };
 
+  /** The next account sees neither the post nor the toast of this one. */
+  private dropFeedSaveRequest(requestId: string): void {
+    this.feedSaveRequests.delete(requestId);
+    if (this.state.saveNotificationTagPicker?.requestId === requestId) {
+      this.closeSaveNotificationTagPicker();
+    }
+    const notification = this.state.saveNotification;
+    if (
+      notification &&
+      "saveRequest" in notification &&
+      notification.saveRequest?.id === requestId
+    ) {
+      this.hideSaveNotification();
+    }
+  }
+
   setSaveNotificationInteraction = (
     kind: "hover" | "focus",
     active: boolean,
@@ -361,7 +394,7 @@ export class GlobalUISaveNotificationController {
       selected: !selectedTagIds.has(tag.id),
     });
     this.syncSaveNotificationTagPicker(context);
-    void this.flushFeedSaveTagSelections(context);
+    void runBoundaryEffect(this.flushFeedSaveTagSelections(context));
   };
 
   private getFeedSaveSelectedTagIds(context: FeedSaveRequestContext) {
@@ -402,81 +435,121 @@ export class GlobalUISaveNotificationController {
     }
   }
 
-  private async flushFeedSaveTagSelections(
+  /** Writes the tag choices one after the other until all are confirmed. */
+  private flushFeedSaveTagSelections(
     context: FeedSaveRequestContext,
-  ): Promise<void> {
-    const entity = context.request.entity;
-    if (context.status !== "success" || !entity || context.flushing) {
-      return;
-    }
-    context.flushing = true;
-    try {
-      while (this.feedSaveRequests.get(context.request.id) === context) {
-        const selection = [...context.tagSelections.values()].find(
-          ({ tag, selected }) =>
-            selected !== context.confirmedTagIds.has(tag.id),
-        );
-        if (!selection) {
-          break;
-        }
-        const { tag, selected } = selection;
-        try {
-          if (selected) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user picked this tag for the saved post, so the tag write must finish after cleanup.
-            await this.deps.bgModules.pageInteractions.addTagRelationship({
-              contentEntityId: entity.id,
-              savedId: entity.id,
-              url: context.request.url,
-              externalId: entity.external_id,
-              contentType: entity.type,
-              tagId: tag.id,
-              name: tag.name,
-              startSaveIfMissing: false,
-            });
-          } else {
-            await this.deps.bgModules.pageInteractions.removeTagFromContentEntity(
-              { contentId: entity.id, tagId: tag.id },
-            );
-          }
-          if (this.feedSaveRequests.get(context.request.id) !== context) {
-            return;
-          }
-          if (selected) {
-            context.confirmedTagIds.add(tag.id);
-            this.deps.plugins.tags.applyTagToContentEntityCache({
-              contentId: entity.id,
-              tagId: tag.id,
-              tagEntity: tag,
-            });
-          } else {
-            context.confirmedTagIds.delete(tag.id);
-            this.deps.plugins.tags.removeTagFromContentEntityCache({
-              contentId: entity.id,
-              tagId: tag.id,
-            });
-          }
-        } catch (error) {
-          if (this.feedSaveRequests.get(context.request.id) !== context) {
-            return;
-          }
-          if (context.tagSelections.get(tag.id)?.selected === selected) {
-            context.tagSelections.delete(tag.id);
-          }
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag write runs to the end after cleanup, so its failure is still reported.
-          this.deps.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message:
-              "Error updating tag on saved post: " +
-              (error instanceof Error ? error.message : String(error)),
-          } as ExtUIEvent);
-        }
-        this.syncSaveNotificationTagPicker(context);
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const entity = context.request.entity;
+      if (context.status !== "success" || !entity || context.flushing) {
+        return;
       }
-    } finally {
-      context.flushing = false;
-      this.releaseFeedSaveRequest(context.request.id);
-    }
+      context.flushing = true;
+      const { isSameAccount } = context;
+      const isCurrent = () =>
+        isSameAccount() &&
+        this.feedSaveRequests.get(context.request.id) === context;
+      yield* Effect.gen({ self: this }, function* () {
+        while (isCurrent()) {
+          const selection = [...context.tagSelections.values()].find(
+            ({ tag, selected }) =>
+              selected !== context.confirmedTagIds.has(tag.id),
+          );
+          if (!selection) {
+            break;
+          }
+          const { tag, selected } = selection;
+          yield* failOnThrow(
+            Effect.gen({ self: this }, function* () {
+              yield* this.writeFeedSaveTag({ context, entity, tag, selected });
+              if (!isCurrent()) return;
+              if (selected) {
+                context.confirmedTagIds.add(tag.id);
+              } else {
+                context.confirmedTagIds.delete(tag.id);
+              }
+              this.deps.closedViewUpdates.apply(() => {
+                if (selected) {
+                  this.deps.plugins.tags.applyTagToContentEntityCache({
+                    contentId: entity.id,
+                    tagId: tag.id,
+                    tagEntity: tag,
+                  });
+                } else {
+                  this.deps.plugins.tags.removeTagFromContentEntityCache({
+                    contentId: entity.id,
+                    tagId: tag.id,
+                  });
+                }
+              });
+            }),
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                this.deps.reportContentProcessingError(error, "feed-save-tag");
+                if (context.tagSelections.get(tag.id)?.selected === selected) {
+                  context.tagSelections.delete(tag.id);
+                }
+                if (!isSameAccount()) return;
+                this.deps.events.emitDetached({
+                  type: "showError",
+                  errorCategory: "red",
+                  message:
+                    "Error updating tag on saved post: " +
+                    (error instanceof Error ? error.message : String(error)),
+                } as ExtUIEvent);
+              }),
+            ),
+          );
+          if (isCurrent()) this.syncSaveNotificationTagPicker(context);
+        }
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            context.flushing = false;
+            this.releaseFeedSaveRequest(context.request.id);
+          }),
+        ),
+      );
+    }).pipe(Effect.uninterruptible);
+  }
+
+  private writeFeedSaveTag({
+    context,
+    entity,
+    tag,
+    selected,
+  }: {
+    context: FeedSaveRequestContext;
+    entity: ContentEntity;
+    tag: TagEntity;
+    selected: boolean;
+  }): Effect.Effect<void, unknown> {
+    const { pageInteractions } = this.deps.bgModules;
+    return Effect.tryPromise({
+      try: async () => {
+        if (selected) {
+          await pageInteractions.addTagRelationship({
+            contentEntityId: entity.id,
+            savedId: entity.id,
+            url: context.request.url,
+            externalId: entity.external_id,
+            contentType: entity.type,
+            tagId: tag.id,
+            name: tag.name,
+            startSaveIfMissing: false,
+            expectedUserId: context.userId,
+          });
+        } else {
+          await pageInteractions.removeTagFromContentEntity({
+            contentId: entity.id,
+            tagId: tag.id,
+            expectedUserId: context.userId,
+          });
+        }
+      },
+      catch: (error) => error,
+    });
   }
 
   private releaseFeedSaveRequest(requestId: string): void {

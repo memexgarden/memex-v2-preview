@@ -1,284 +1,301 @@
 name: CI
+run-name: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && 'Ignored label' || (github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'remote-babysit') && 'Draft CI') || format('CI for {0}', github.ref) }}
 
-# Ready pull requests and pushes to develop and main share checks.
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types:
+      [
+        opened,
+        synchronize,
+        reopened,
+        ready_for_review,
+        converted_to_draft,
+        labeled,
+      ]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
 concurrency:
-  # Separate draft and ready groups so a late draft synchronize webhook from
-  # `pr:ship` pushing right before `gh pr ready` never cancels the ready run.
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  # Ignore unrelated labels without cancelling a draft or ready run.
+  # A late unlabelled push must not cancel the run started by the label.
+  group: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && github.run_id || 'ci' }}-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'remote-babysit') && 'draft-ci' || 'draft') || 'ready' }}
   cancel-in-progress: true
 
-# Each job runs on GitHub's runners, or on the runners that the variable
-# CI_RUNNER names. A private memexgarden repository sets it to `railway`, the
-# label of self-hosted runners of memexgarden/ci-runner. A public one uses
-# GitHub's runners. Jobs on the `railway` runners share a disk, so no job of
-# this file may get a secret or token that can write.
-# docs/agents/ci.md (Runners) has the details.
-#
-# Each job does its own setup. `build` makes the backend and web build once for
-# the tests, the browser checks and the live start.
-# A push to `main` has no pull request, so the draft condition is true there.
-# To run every job without caches, re-run all jobs of the run.
+# A private repository can use shared runners. Keep all tokens read-only
+# and secrets out of these jobs. See docs/agents/ci.md for runner selection.
 jobs:
   plan:
     name: Find a passed run of the same files
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
-    # A push to `main` reads the list of caches, and a PR checks recent browser runs.
     permissions:
       contents: read
       actions: read
     outputs:
-      key: ${{ steps.key.outputs.key }}
-      passed: ${{ steps.lookup.outputs.cache-hit == 'true' || steps.lookup-main.outputs.app-found == 'true' }}
-      scripts-key: ${{ steps.key.outputs.scripts-key }}
-      scripts-passed: ${{ steps.lookup-scripts.outputs.cache-hit == 'true' || steps.lookup-main.outputs.scripts-found == 'true' }}
-      browser-key: ${{ steps.key.outputs.browser-key }}
-      browser-passed: ${{ (steps.lookup-browser.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.browser-found == 'true' }}
-      build-key: ${{ steps.build-key.outputs.key }}
-      build-found: ${{ steps.lookup-build.outputs.cache-hit == 'true' }}
-      live-start-key: ${{ steps.key.outputs.live-start-key }}
-      live-start-passed: ${{ (steps.lookup-live-start.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.live-start-found == 'true' }}
+      draft-passed: ${{ steps.draft.outputs.passed }}
+      key: ${{ steps.plan.outputs.key }}
+      passed: ${{ steps.plan.outputs.passed }}
+      scripts-key: ${{ steps.plan.outputs.scripts-key }}
+      scripts-passed: ${{ steps.plan.outputs.scripts-passed }}
+      browser-key: ${{ steps.plan.outputs.browser-key }}
+      browser-passed: ${{ steps.plan.outputs.browser-passed }}
+      build-key: ${{ steps.plan.outputs.build-key }}
+      build-found: ${{ steps.plan.outputs.build-found }}
+      distributions: ${{ steps.plan.outputs.distributions }}
+      distributions-key: ${{ steps.plan.outputs.distributions-key }}
+      distributions-names: ${{ steps.plan.outputs.distributions-names }}
+      programs-found: ${{ steps.plan.outputs.programs-found }}
+      live-start-key: ${{ steps.plan.outputs.live-start-key }}
+      live-start-passed: ${{ steps.plan.outputs.live-start-passed }}
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
-      # `scripts/ci-inputs.ts` uses only Node built-ins, so this job installs
-      # nothing and sets up the pinned Node to run the TypeScript file directly.
-      - name: Set up the pinned Node
+      - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
 
-      # On a pull request, the checkout is the merge with the base branch, so a
-      # change on the base branch also changes any affected key.
-      - name: Make keys from the files
-        id: key
-        run: node scripts/ci-inputs.ts --github-output
-
-      - name: Make the key of the test build
-        id: build-key
-        run: |
-          key=$(node testing/e2e/scripts/backend-namespace.mjs build-key)
-          echo "key=e2e-build-$RUNNER_OS-$RUNNER_ARCH-$key" >> "$GITHUB_OUTPUT"
-
-      - name: Look for the test build
-        id: lookup-build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/e2e/_build
-          key: ${{ steps.build-key.outputs.key }}
-          lookup-only: true
-
-      # A pull request finds the markers of its own earlier runs and of `main`.
-      # A re-run of all jobs has a second attempt, and runs every job.
-      - name: Look for the marker of passed app tests
-        id: lookup
-        if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .ci-passed
-          key: ${{ steps.key.outputs.key }}
-          lookup-only: true
-
-      - name: Look for the marker of passed script tests
-        id: lookup-scripts
-        if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .scripts-passed
-          key: ${{ steps.key.outputs.scripts-key }}
-          lookup-only: true
-
-      - name: Look for the marker of passed browser tests
-        id: lookup-browser
-        if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .browser-passed
-          key: ${{ steps.key.outputs.browser-key }}
-          lookup-only: true
-
-      - name: Look for the marker of passed live start
-        id: lookup-live-start
-        if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .live-start-passed
-          key: ${{ steps.key.outputs.live-start-key }}
-          lookup-only: true
-
-      # A cache marker stays after a later failure on the same head, such as a
-      # failed manual re-run. Block the skip if the newest non-skipped browser
-      # job of this head failed or if the API lookup fails.
-      - name: Check whether this head failed a recent browser run
-        id: latest-browser
-        if: ${{ github.event_name == 'pull_request' && (steps.lookup-browser.outputs.cache-hit == 'true' || steps.lookup-live-start.outputs.cache-hit == 'true') }}
+      - name: Check draft
+        id: draft
+        if: ${{ github.event.action == 'ready_for_review' && github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'remote-babysit') }}
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          JOB: Browser tests and live start (${{ github.event.pull_request.head.sha }})
-        run: bash scripts/ci/browser-skip-blocked.sh
+          PR_NUMBER: ${{ github.event.number }}
+        run: node scripts/ci/passed-draft.ts
 
-      # A run on `main` cannot restore a cache that a pull request saved, but
-      # the API lists the caches of each branch. Every key includes this file,
-      # so only a run of the same workflow can make a marker for these files.
-      - name: Look for markers of a passed pull request
-        id: lookup-main
-        if: ${{ github.event_name == 'push' && github.run_attempt == 1 }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APP_KEY: ${{ steps.key.outputs.key }}
-          SCRIPTS_KEY: ${{ steps.key.outputs.scripts-key }}
-          BROWSER_KEY: ${{ steps.key.outputs.browser-key }}
-          LIVE_START_KEY: ${{ steps.key.outputs.live-start-key }}
-        run: bash scripts/ci/main-markers.sh
+      - name: Compute CI plan
+        id: plan
+        uses: ./.github/actions/ci-plan
 
+  # Runs every fast check except oxlint (parallel `lint` job).
+  # Only this job saves the pnpm store on `push` to `main`.
   checks:
     name: Checks
-    if: ${{ !github.event.pull_request.draft }}
+    needs: plan
+    if: ${{ needs.plan.outputs.draft-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # check:touched-file-size compares with `origin/main`.
           fetch-depth: 0
           persist-credentials: false
 
-      # No `version`: pnpm is the one that package.json pins.
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-cache: "true"
 
-      # No step sets up Node. pnpm downloads the Node version in
-      # `devEngines.runtime` and runs each script on it. pnpm itself runs on the
-      # Node of the runner image.
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run checks
+      - name: Run checks on ${{ github.sha }}
+        env:
+          MEMEX_CHECK_CONCURRENCY: "4"
+          MEMEX_HEAVY_CHECK_CONCURRENCY: "4"
+          MEMEX_SKIP_LINT_IN_FAST_CHECKS: "1"
         run: pnpm run ci:checks:fast
-  scripts:
-    name: Script tests
+
+  lint:
+    name: Lint (${{ matrix.shard }})
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.scripts-passed != 'true' }}
+    if: ${{ needs.plan.outputs.draft-passed != 'true' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ci-client, ci-workspace]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # check:ui compares changed files with `origin/main`.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Run lint on ${{ github.sha }}
+        run: bash scripts/checks/lint.sh ${{ matrix.shard }}
+
+  scripts:
+    name: Script tests ${{ matrix.shard }} of 2
+    needs: plan
+    if: ${{ needs.plan.outputs.scripts-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
 
       - name: Run script tests
-        run: pnpm run test:scripts
+        run: pnpm run test:scripts --shard=${{ matrix.shard }}/2
 
-  # A backend build takes longer than all tests, so it runs once, and not at all
-  # when an earlier run saved a build of the same files.
+  # Builds once per unique backend input key; pushes to `main` warm the cache.
   build:
     name: Build the test backend
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    if: ${{ (github.event_name == 'push' && (needs.plan.outputs.build-found != 'true' || needs.plan.outputs.programs-found != 'true')) || needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Save the backend programs on main
+        if: ${{ github.event_name == 'push' && needs.plan.outputs.programs-found != 'true' }}
+        uses: ./.github/actions/backend-programs
 
       - name: Build and save the test build
+        if: ${{ needs.plan.outputs.build-found != 'true' }}
+        env:
+          MEMEX_HEAVY_CHECK_CONCURRENCY: "4"
         uses: ./.github/actions/test-build
         with:
           key: ${{ needs.plan.outputs.build-key }}
 
-  # Shard 1 has the tests that need no backend. Shard 2 has the backend tests,
-  # which run against a test backend with an empty database.
+  # Non-backend app shards run immediately after `plan`.
   tests:
-    name: Tests ${{ matrix.shard }} of 2
-    needs: [plan, build]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    name: Tests (${{ matrix.shard }})
+    needs: plan
+    if: ${{ needs.plan.outputs.passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
-      # Report the failures of each shard, not only of the first one.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard:
+          [
+            client-1/8,
+            client-2/8,
+            client-3/8,
+            client-4/8,
+            client-5/8,
+            client-6/8,
+            client-7/8,
+            client-8/8,
+            server-unit-1/3,
+            server-unit-2/3,
+            server-unit-3/3,
+            mobile-provider,
+          ]
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Run tests
+        run: pnpm run test:app --shard=${{ matrix.shard }}
+
+  # The backend tests use no web app. Each shard builds the server bundles in a
+  # few seconds, unless the test build exists, and does not wait for `build`.
+  backend-tests:
+    name: Backend tests ${{ matrix.shard }} of 5
+    needs: plan
+    if: ${{ needs.plan.outputs.passed != 'true' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
 
       - name: Get the test build
-        if: ${{ matrix.shard == 2 }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/e2e/_build
           key: ${{ needs.plan.outputs.build-key }}
 
-      # The database and the other programs of the test backend.
-      - name: Keep the downloaded backend programs
-        if: ${{ matrix.shard == 2 }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/native-backend/programs
-          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+      - name: Get the backend programs
+        uses: ./.github/actions/backend-programs
 
       - name: Run tests
-        env:
-          MEMEX_BACKEND_TEST_WORKERS: 2
-        run: pnpm run test:app --shard=${{ matrix.shard }}/2
+        run: pnpm run test:app --shard=backend-${{ matrix.shard }}/5
 
-  browser:
-    name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
-    needs: [plan, build]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+  # Non-web/backend distributions build without secrets.
+  distributions:
+    name: Distribution builds
+    needs: plan
+    if: ${{ needs.plan.outputs.distributions != 'false' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Build the changed distributions
+        env:
+          MEMEX_HEAVY_CHECK_CONCURRENCY: "4"
+        uses: ./.github/actions/distribution-builds
+        with:
+          names: ${{ needs.plan.outputs.distributions-names }}
+          key: ${{ needs.plan.outputs.distributions-key }}
+
+  # Browser shards and live-start run in parallel; `browser` below gates both
+  # under the exact job name expected by scripts/pr-ready-evidence.ts and
+  # scripts/ci/browser-skip-blocked.sh.
+  browser-tests:
+    name: Browser tests ${{ matrix.shard }} of 3
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.browser-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
 
       - name: Get the test build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -286,69 +303,101 @@ jobs:
           path: .cache/e2e/_build
           key: ${{ needs.plan.outputs.build-key }}
 
-      # The database and the other programs of the test backend.
-      - name: Keep the downloaded backend programs
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/native-backend/programs
-          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+      - name: Get backend programs
+        uses: ./.github/actions/backend-programs
 
-      # This command has no `--with-deps`. GitHub's runner image and the image
-      # of memexgarden/ci-runner have each system library that the browser
-      # needs. On GitHub's image, the flag adds only fonts and takes 20
-      # seconds. If a new image cannot start the browser, add the flag.
-      - name: Install the browser for the browser tests
-        if: ${{ needs.plan.outputs.browser-passed != 'true' }}
+      - name: Restore Playwright cache
+        id: playwright-cache
+        uses: ./.github/actions/playwright-cache
+        with:
+          save-cache: ${{ github.event_name == 'push' && matrix.shard == 1 }}
+
+      - name: Install browser
+        if: ${{ steps.playwright-cache.outputs.cache-hit != 'true' }}
         run: pnpm run test:browser:install
 
       - name: Run browser tests
-        if: ${{ needs.plan.outputs.browser-passed != 'true' }}
-        run: pnpm run test:browser --forbid-only
+        env:
+          E2E_WORKERS: "2"
+        run: pnpm run test:browser --forbid-only --shard=${{ matrix.shard }}/3
 
-      - name: Start the live server
-        if: ${{ needs.plan.outputs.live-start-passed != 'true' }}
+  live-start:
+    name: Live start
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.live-start-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Get the test build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/e2e/_build
+          key: ${{ needs.plan.outputs.build-key }}
+
+      - name: Get backend programs
+        uses: ./.github/actions/backend-programs
+
+      - name: Start live server
         run: pnpm run test:live-start
 
-      # Save PR markers as soon as each step passes so a failure in another job
-      # does not force a repeat of browser or live-start checks on the next push.
-      - name: Make the marker of passed browser tests
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.browser-passed != 'true' }}
-        run: mkdir -p .browser-passed && touch .browser-passed/marker
+  browser:
+    name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
+    needs: [plan, build, browser-tests, live-start]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Verify browser shards and live start
+        if: >-
+          ${{
+            needs.browser-tests.result == 'failure' ||
+            needs.browser-tests.result == 'cancelled' ||
+            needs.live-start.result == 'failure' ||
+            needs.live-start.result == 'cancelled' ||
+            !(needs.browser-tests.result == 'success' || (needs.browser-tests.result == 'skipped' && needs.plan.outputs.browser-passed == 'true')) ||
+            !(needs.live-start.result == 'success' || (needs.live-start.result == 'skipped' && needs.plan.outputs.live-start-passed == 'true'))
+          }}
+        run: |
+          echo 'Browser tests or live start failed.'
+          exit 1
 
-      - name: Save the marker of passed browser tests
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.browser-passed != 'true' }}
+      - name: Create markers
+        if: ${{ github.event_name != 'push' }}
+        run: mkdir -p .browser-passed .live-start-passed && touch .browser-passed/marker .live-start-passed/marker
+
+      - name: Save browser marker
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.browser-passed != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .browser-passed
           key: ${{ needs.plan.outputs.browser-key }}
 
-      - name: Make the marker of passed live start
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.live-start-passed != 'true' }}
-        run: mkdir -p .live-start-passed && touch .live-start-passed/marker
-
-      - name: Save the marker of passed live start
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.live-start-passed != 'true' }}
+      - name: Save live-start marker
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.live-start-passed != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .live-start-passed
           key: ${{ needs.plan.outputs.live-start-key }}
 
-  # The dashboard rendering benchmark of testing/performance.project.mjs, when
-  # a rendering input changed. `pr:check` uses the same selection. An invalid
-  # run, a layout error or an incompatible baseline fails the job. REVIEW flags
-  # are notes: on Linux, unchanged inputs give other counts than the Apple
-  # Silicon baseline. docs/agents/testing.md (Rendering benchmark) has the rest.
-  # Ubuntu 24.04 on a GitHub runner, because the Playwright of the benchmark
-  # cannot install its Chromium on newer images.
+  # The benchmark's Playwright version needs Ubuntu 24.04 for Chromium.
   performance:
     name: Rendering benchmark
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    needs: plan
+    if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.draft-passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Check out repository
+      - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -357,15 +406,26 @@ jobs:
       - name: Run the benchmark
         uses: ./.github/actions/rendering-benchmark
 
-  # GitHub counts a skipped job as passed for a required check, and blocks
-  # merging draft pull requests natively. On ready pull requests and pushes to
-  # `main`, this job aggregates readiness and verifies every skip had a passed
-  # input-hash marker from `plan`. The benchmark has no marker and skips only
-  # on `main`.
+  # A skipped job can satisfy a required check. Give unrelated label
+  # events a different name so they cannot replace the real result.
   passed:
-    name: CI passed
-    needs: [plan, checks, scripts, build, tests, browser, performance]
-    if: ${{ always() && !github.event.pull_request.draft }}
+    name: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && 'Ignored label' || 'CI passed' }}
+    needs:
+      [
+        plan,
+        checks,
+        lint,
+        scripts,
+        build,
+        tests,
+        backend-tests,
+        distributions,
+        browser-tests,
+        live-start,
+        browser,
+        performance,
+      ]
+    if: ${{ always() && (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -375,23 +435,29 @@ jobs:
             contains(needs.*.result, 'failure') ||
             contains(needs.*.result, 'cancelled') ||
             needs.plan.result != 'success' ||
-            needs.checks.result != 'success' ||
+            !(needs.checks.result == 'success' || (needs.checks.result == 'skipped' && needs.plan.outputs.draft-passed == 'true')) ||
+            !(needs.lint.result == 'success' || (needs.lint.result == 'skipped' && needs.plan.outputs.draft-passed == 'true')) ||
             !(needs.scripts.result == 'success' || (needs.scripts.result == 'skipped' && needs.plan.outputs.scripts-passed == 'true')) ||
             !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
+            !(needs.backend-tests.result == 'success' || (needs.backend-tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
+            !(needs.distributions.result == 'success' || (needs.distributions.result == 'skipped' && needs.plan.outputs.distributions == 'false')) ||
+            !(needs.browser-tests.result == 'success' || (needs.browser-tests.result == 'skipped' && needs.plan.outputs.browser-passed == 'true')) ||
+            !(needs.live-start.result == 'success' || (needs.live-start.result == 'skipped' && needs.plan.outputs.live-start-passed == 'true')) ||
             !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true')) ||
-            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && github.event_name == 'push'))
+            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && (github.event_name != 'pull_request' || needs.plan.outputs.draft-passed == 'true')))
           }}
         run: |
           echo 'CI is blocked until all required jobs pass.'
           exit 1
 
-      # Save markers on `push` to `main` also after a skip, because a pull
-      # request finds only its own markers and those of `main`.
-      - name: Make the marker of passed app tests
-        if: ${{ needs.plan.outputs.passed != 'true' || github.event_name == 'push' }}
-        run: mkdir -p .ci-passed && touch .ci-passed/marker
+      # Save markers inline (`passed` has no checkout); push saves even after skips.
+      - name: Create pass markers
+        if: ${{ needs.plan.outputs.passed != 'true' || needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
+        run: |
+          mkdir -p .ci-passed .scripts-passed .browser-passed .live-start-passed
+          touch .ci-passed/marker .scripts-passed/marker .browser-passed/marker .live-start-passed/marker
 
-      - name: Save the app tests marker
+      - name: Save app marker
         if: ${{ needs.plan.outputs.passed != 'true' || github.event_name == 'push' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -399,11 +465,7 @@ jobs:
           path: .ci-passed
           key: ${{ needs.plan.outputs.key }}
 
-      - name: Make the marker of passed script tests
-        if: ${{ needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
-        run: mkdir -p .scripts-passed && touch .scripts-passed/marker
-
-      - name: Save the script tests marker
+      - name: Save scripts marker
         if: ${{ needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -411,11 +473,7 @@ jobs:
           path: .scripts-passed
           key: ${{ needs.plan.outputs.scripts-key }}
 
-      - name: Make the marker of passed browser tests on main
-        if: ${{ github.event_name == 'push' }}
-        run: mkdir -p .browser-passed && touch .browser-passed/marker
-
-      - name: Save the browser tests marker on main
+      - name: Save browser marker on main
         if: ${{ github.event_name == 'push' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -423,11 +481,7 @@ jobs:
           path: .browser-passed
           key: ${{ needs.plan.outputs.browser-key }}
 
-      - name: Make the marker of passed live start on main
-        if: ${{ github.event_name == 'push' }}
-        run: mkdir -p .live-start-passed && touch .live-start-passed/marker
-
-      - name: Save the live start marker on main
+      - name: Save live-start marker on main
         if: ${{ github.event_name == 'push' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

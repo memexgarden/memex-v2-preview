@@ -30,7 +30,7 @@ export function normalizeLanguage(language: string): string {
   return normalized.length > 0 ? normalized : "en";
 }
 
-export function normalizeNumericValue(value: unknown): number {
+function normalizeNumericValue(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
   }
@@ -130,21 +130,6 @@ export function withYoutubeTranscript(
     type: "video",
     ...currentVideo,
     transcript,
-  }));
-}
-
-export function withYoutubeSummary(
-  entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
-  summary: Record<string, string> | undefined,
-): YoutubeVideoLikeContentEntity["media"] | undefined {
-  if (!summary || Object.keys(summary).length === 0) {
-    return entity?.media;
-  }
-
-  return updatePrimaryYoutubeVideoEntry(entity, (currentVideo) => ({
-    type: "video",
-    ...currentVideo,
-    summary,
   }));
 }
 
@@ -339,36 +324,6 @@ export function toStoredTranscriptSegments(
     .filter((segment) => segment.text.trim().length > 0);
 }
 
-export function normalizeStoredYoutubeEntity(
-  entity: YoutubeContentEntity,
-  language: string,
-): YoutubeContentEntity {
-  const transcript = getYoutubePrimaryTranscriptMap(entity);
-  const summary = getYoutubePrimarySummaryMap(entity);
-
-  return {
-    ...entity,
-    media: updatePrimaryYoutubeVideoEntry(entity, (currentVideo) => ({
-      type: "video",
-      ...currentVideo,
-      ...(transcript
-        ? {
-            transcript: normalizeLocalizedTranscriptMap(transcript, {
-              defaultLanguage: language,
-            }),
-          }
-        : {}),
-      ...(summary
-        ? {
-            summary: normalizeLocalizedSummaryMap(summary, {
-              defaultLanguage: language,
-            }),
-          }
-        : {}),
-    })),
-  };
-}
-
 export function hasYoutubeTranscriptKey(
   entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined,
 ): boolean {
@@ -446,16 +401,5 @@ export function getYoutubeAudioTranscriptionBilling(params: {
         action: "youtube_audio_transcription",
         details: { youtubeId: params.youtubeId },
       }
-    : null;
-}
-
-export function getYoutubeVideoDurationMs(
-  video: Pick<VideoMediaEntry, "duration" | "duration_ms">,
-): number | null {
-  if (typeof video.duration_ms === "number" && video.duration_ms > 0) {
-    return video.duration_ms;
-  }
-  return typeof video.duration === "number" && video.duration > 0
-    ? video.duration * 1000
     : null;
 }

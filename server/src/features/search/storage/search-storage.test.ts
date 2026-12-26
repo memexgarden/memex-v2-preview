@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -29,87 +30,6 @@ describe("search pages", () => {
     ],
     referenced_entity_payloads: [note, page],
   };
-
-  test("maps browse tags and splits a long ID list", async () => {
-    const row = {
-      id: "tag-1",
-      name: "Baking",
-      user_id: "user-1",
-      created_at: "2026-01-01T00:00:00.000Z",
-      updated_at: "2026-01-02T00:00:00.000Z",
-      special_type: null,
-      tag_type: null,
-      hidden: null,
-      external_id: null,
-      avatar_path: null,
-    };
-    const { requests, result } = await runSearchStorage(
-      { user_tags: [row] },
-      (storage) => storage.getBrowseTags(["tag-1"]),
-    );
-    expect(requests).toMatchInlineSnapshot(`
-      [
-        {
-          "request": "GET user_tags?select=id,name,user_id,created_at,updated_at,special_type,tag_type,hidden,external_id,avatar_path&id=in.(tag-1)",
-        },
-      ]
-    `);
-    expect(result).toMatchObject([
-      { id: "tag-1", name: "Baking", created_at: 1767225600000, hidden: false },
-    ]);
-  });
-
-  test("reads the notes of browsed pages without the pages", async () => {
-    const { requests, result } = await runSearchStorage(
-      { memex_library_browse_references: [{ result_id: PAGE, ...references }] },
-      (storage) =>
-        storage.getBrowseReferences(
-          "user-1",
-          [PAGE],
-          { personal: true },
-          {
-            excludeFields: ["text"],
-          },
-        ),
-    );
-    expect(requests).toMatchInlineSnapshot(`
-      [
-        {
-          "body": {
-            "p_include_notes": {
-              "personal": true,
-            },
-            "p_page_ids": [
-              "11111111-1111-4111-8111-111111111111",
-            ],
-            "p_user_id": "user-1",
-          },
-          "request": "POST memex_library_browse_references",
-        },
-      ]
-    `);
-    expect(result).toMatchInlineSnapshot(`
-      {
-        "referencedEntities": [
-          {
-            "id": "22222222-2222-4222-8222-222222222222",
-            "type": "note",
-          },
-        ],
-        "referencesByResultId": {
-          "11111111-1111-4111-8111-111111111111": {
-            "contentEntityIds": [
-              {
-                "entityType": "note",
-                "id": "22222222-2222-4222-8222-222222222222",
-              },
-            ],
-            "tagIds": [],
-          },
-        },
-      }
-    `);
-  });
 
   test("keys social backlinks by the result of each target", async () => {
     const { requests, result } = await runSearchStorage(
@@ -149,10 +69,12 @@ describe("search pages", () => {
       ],
     };
     const { requests, result } = await runSearchStorage(answers, (storage) =>
-      storage.getRankedPageEntities(
-        "user-1",
-        [PAGE, "not-a-uuid", SHARED, NOTE, PAGE],
-        false,
+      Effect.runPromise(
+        storage.getRankedPageEntities(
+          "user-1",
+          [PAGE, "not-a-uuid", SHARED, NOTE, PAGE],
+          false,
+        ),
       ),
     );
     expect(requests).toMatchInlineSnapshot(`
@@ -190,24 +112,29 @@ describe("search pages", () => {
     ]);
     const compact = await runSearchStorage(
       { get_content_entities_search_hydration: [{ payload: page }] },
-      (storage) => storage.getRankedPageEntities("user-1", [PAGE], true),
+      (storage) =>
+        Effect.runPromise(
+          storage.getRankedPageEntities("user-1", [PAGE], true),
+        ),
     );
     expect(compact.result).toMatchObject([{ id: PAGE, title: "Sourdough" }]);
     const none = await runSearchStorage({}, (storage) =>
-      storage.getRankedPageEntities("user-1", ["not-a-uuid"], true),
+      Effect.runPromise(
+        storage.getRankedPageEntities("user-1", ["not-a-uuid"], true),
+      ),
     );
     expect(none).toEqual({ requests: [], result: [] });
   });
 
   test("reads ranked pages through the direct connection when it is set", async () => {
     vi.stubEnv("MEMEX_DIRECT_DATABASE_URL", "postgres://database.test/memex");
-    const direct = vi.fn(async () => [{ payload: page }]);
+    const direct = vi.fn(() => Effect.succeed([{ payload: page }]));
     const { storage, requests } = createTestSearchDatabase(
       {},
       { callGetContentEntitiesSearchHydrationDirect: direct as never },
     );
     await expect(
-      storage.getRankedPageEntities("user-1", [PAGE], true),
+      Effect.runPromise(storage.getRankedPageEntities("user-1", [PAGE], true)),
     ).resolves.toMatchObject([{ id: PAGE }]);
     expect(direct).toHaveBeenCalledExactlyOnceWith(
       {

@@ -289,6 +289,7 @@ export const AgentChatView: FC<
           {shouldShowProviderConnectionGate ? (
             <ProviderConnectionGate
               bgModules={context.bgModules}
+              globalLogic={context.globalLogic}
               services={context.services}
               isDashboard={props.displayContext === "dashboard"}
               onConnected={
@@ -404,6 +405,7 @@ export const AgentChatView: FC<
           <ProviderConnectionOverlay
             onClose={() => logic.modelSelection.setModelAccessSetupOpen(false)}
             bgModules={context.bgModules}
+            globalLogic={context.globalLogic}
             services={context.services}
             isDashboard={props.displayContext === "dashboard"}
             title={"Access premium models"}

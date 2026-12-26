@@ -1,32 +1,30 @@
+import { Effect } from "effect";
+
 const AUTH_OPERATION_TIMEOUT_MS = 10_000;
-class AuthOperationTimeoutError extends Error {
+
+export class AuthOperationTimeoutError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AuthOperationTimeoutError";
   }
 }
-export async function withAuthTimeout<T>(
-  operation: Promise<T>,
+
+// The limit interrupts the operation. A request that takes the Effect's signal is
+// cancelled then. One that takes no signal keeps running, and only the wait ends.
+export function withAuthTimeoutEffect<T, E = unknown>(
+  operation: Effect.Effect<T, E>,
   description: string,
   timeoutMs: number = AUTH_OPERATION_TIMEOUT_MS,
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<T>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          reject(
-            new AuthOperationTimeoutError(
-              `${description} timed out after ${timeoutMs}ms`,
-            ),
-          );
-        }, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timeoutId != null) {
-      clearTimeout(timeoutId);
-    }
-  }
+): Effect.Effect<T, E | AuthOperationTimeoutError> {
+  return operation.pipe(
+    Effect.timeoutOrElse({
+      duration: timeoutMs,
+      orElse: () =>
+        Effect.fail(
+          new AuthOperationTimeoutError(
+            `${description} timed out after ${timeoutMs}ms`,
+          ),
+        ),
+    }),
+  );
 }

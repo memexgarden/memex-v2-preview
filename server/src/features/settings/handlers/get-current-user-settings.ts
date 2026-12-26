@@ -2,6 +2,7 @@ import type {
   GetCurrentUserSettingsInput,
   GetCurrentUserSettingsOutput,
 } from "@app/common/features/users/handlers/types";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -22,6 +23,9 @@ export async function getCurrentUserSettings(
 
   const currentSettings =
     await deps.currentUserSettingsWorkflow.createLogic(deps);
-  const settings = await currentSettings.execute(deps.userId);
+  const settings = await runHandlerEffect(
+    currentSettings.execute(deps.userId),
+    deps.request,
+  );
   return { settings };
 }

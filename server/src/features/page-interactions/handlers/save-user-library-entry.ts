@@ -1,47 +1,61 @@
+import { Cause, Effect } from "effect";
+import { isOpenThroughShare } from "../utils/save-target-access";
+import type { LibraryEntrySaveInput } from "../logic/types";
+import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
-import type {
-  SaveUserLibraryEntryInput,
-  SaveUserLibraryEntryOutput,
-} from "@app/common/features/page-interactions/handlers/types";
+import type { SaveUserLibraryEntryOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
-export async function saveUserLibraryEntry(
-  input: SaveUserLibraryEntryInput,
+export function saveUserLibraryEntry(
+  input: LibraryEntrySaveInput,
   deps: FunctionHandlerDeps,
 ): Promise<SaveUserLibraryEntryOutput> {
-  try {
-    return await deps.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
-      input,
-      userId: deps.userId,
-      syncSocialTargets: (postId, libraryId, tweet) =>
-        deps.socialSaveWorkflow.syncSavedSocialPostTargets({
-          deps,
-          postId,
-          libraryId,
-          tweet,
+  return runBoundaryEffect(
+    deps.pageInteractionsRuntimeWorkflow
+      .saveUserLibraryEntry({
+        input,
+        userId: deps.userId,
+        isOpenThroughShare: (userId, contentId) =>
+          isOpenThroughShare({ deps, userId }, contentId),
+        syncSocialTargets: (postId, libraryId, tweet) =>
+          deps.socialSaveWorkflow.syncSavedSocialPostTargets({
+            deps,
+            postId,
+            libraryId,
+            tweet,
+          }),
+        syncSearchContentUserIds: (contentId) =>
+          deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+            deps,
+            contentId,
+          }),
+      })
+      .pipe(
+        Effect.tapCause((cause) => {
+          const error = Cause.squash(cause);
+          if (
+            error instanceof SaveInsufficientCreditsError ||
+            error instanceof ContentEntityNotSavableError
+          ) {
+            return Effect.void;
+          }
+          return Effect.promise(() =>
+            captureBackendSentryException(error, {
+              context: "page-interactions:save-user-library-entry",
+              extras: {
+                contentEntityId: input?.contentEntityId,
+                userId: deps.userId ?? undefined,
+              },
+            }),
+          );
         }),
-      syncSearchContentUserIds: (contentId) =>
-        deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-          deps,
-          contentId,
-        }),
-    });
-  } catch (error: unknown) {
-    if (!(error instanceof SaveInsufficientCreditsError)) {
-      await captureBackendSentryException(error, {
-        context: "page-interactions:save-user-library-entry",
-        extras: {
-          contentEntityId: input?.contentEntityId,
-          userId: deps.userId ?? undefined,
-        },
-      });
-    }
-    throw error;
-  }
+      ),
+  );
 }
 
 export const saveUserLibraryEntryOptions: FunctionHandlerOptions = {

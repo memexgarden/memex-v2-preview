@@ -335,11 +335,17 @@ class MuseProtocolSession implements ProviderProtocolSession {
     if (method === "turn/completed") {
       if (params.terminal === "failed") {
         const error = getRecord(params.error);
-        return this.error(
-          error.kind === "authRequired"
-            ? "Muse connection requires authentication"
-            : (getString(error, "message") ?? "Muse turn failed"),
-        );
+        const message = getString(error, "message") ?? "Muse turn failed";
+        return error.kind === "authRequired"
+          ? this.error("Muse connection requires authentication")
+          : this.error(
+              message,
+              // A server that does not start has the same kind as any other
+              // wrong configuration. Only the text names it.
+              error.kind === "configError" && /mcp server/i.test(message)
+                ? "mcp_failed"
+                : "internal_error",
+            );
       }
       if (params.terminal !== "completed" && params.terminal !== "cancelled")
         return this.error("Muse returned an unsupported turn outcome");
@@ -434,13 +440,16 @@ class MuseProtocolSession implements ProviderProtocolSession {
     });
   }
 
-  private error(message: string): ProviderFrameResult {
+  private error(
+    message: string,
+    code: "internal_error" | "mcp_failed" = "internal_error",
+  ): ProviderFrameResult {
     return {
       events: [
         {
           type: "error",
           error: {
-            code: "internal_error",
+            code,
             message,
             retryable: false,
           },

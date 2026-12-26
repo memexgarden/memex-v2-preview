@@ -7,6 +7,7 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import Icon from "@/features/core/ui/components/icon";
 import { Button } from "@/features/core/ui/coss/button";
+import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 import { AuthPanel } from "./auth-panel";
@@ -60,6 +61,7 @@ export function AuthPage(props: AuthPageProps) {
   const isRecoveryMode = state.mode === "recovery";
   const isCreateAdminMode = state.mode === "create-admin";
   const isSignupOnlyMode = state.isConvertingAnonymousUser;
+  const isGuestSignup = isSignupOnlyMode && !state.isLeavingGuest;
   const hasCustomTitle = Boolean(props.title?.trim());
   const visibleOAuthProviders = [
     ...oauthProviders.filter(
@@ -205,12 +207,12 @@ export function AuthPage(props: AuthPageProps) {
                 : state.success
                   ? isRecoveryMode
                     ? "Password updated"
-                    : isSignupOnlyMode
+                    : isGuestSignup
                       ? "Sign up successful"
                       : "Login successful"
                   : isCreateAdminMode
                     ? "Create your admin account"
-                    : isSignupOnlyMode
+                    : isGuestSignup
                       ? "Sign up to keep your notes"
                       : isRecoveryMode
                         ? "Update password"
@@ -238,6 +240,7 @@ export function AuthPage(props: AuthPageProps) {
                       : "Signup or Login"
         }
         footer={!hasPairing && !state.success && props.instanceSelection}
+        isHeaderOnly={!hasPairing && state.success && !state.error}
       >
         {state.error && (
           <div className="">
@@ -249,11 +252,7 @@ export function AuthPage(props: AuthPageProps) {
 
         {hasPairing ? (
           <PairingPanel logic={logic} />
-        ) : state.success ? (
-          <div className="">
-            <span></span>
-          </div>
-        ) : state.passwordResetSent ? (
+        ) : state.success ? null : state.passwordResetSent ? (
           <>
             <div className="">
               <Alert role="status" aria-live="polite" variant="warning">
@@ -343,6 +342,9 @@ export function AuthPage(props: AuthPageProps) {
           </>
         )}
       </AuthPanel>
+      {isSignupOnlyMode && (
+        <ConfirmationDialog logic={logic.plugins.confirmation} />
+      )}
       {!props.embedded &&
         !props.framed &&
         (props.onHelpClick || props.themePreferenceControl) && (

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   createServer,
   ServerResponse,
@@ -6,6 +7,7 @@ import {
 } from "node:http";
 import { PassThrough, Readable } from "node:stream";
 import type { AuthenticatedRequest } from "./authenticated-request";
+import { runRuntimeEffect } from "./runtime-scope";
 
 /**
  * Gives a request of a signed-in user to the server's request listener without
@@ -56,19 +58,22 @@ export function sendRequest(
 
 /** Gives a request of user-1 to one route handler, and returns its answer. */
 export async function callRoute(
-  handle: (request: AuthenticatedRequest) => Promise<boolean>,
+  handle: (
+    request: AuthenticatedRequest,
+  ) => Promise<boolean> | Effect.Effect<boolean, unknown>,
   ...args: Parameters<typeof sendRequest> extends [Server, ...infer Rest]
     ? Rest
     : never
 ) {
   let handled = Promise.resolve(false);
   const server = createServer((request, response) => {
-    handled = handle({
+    const outcome = handle({
       request,
       response,
       url: new URL(request.url!, "http://runtime.test"),
       auth: { userId: "user-1", isServiceAuthenticated: false },
     });
+    handled = Effect.isEffect(outcome) ? runRuntimeEffect(outcome) : outcome;
   });
   const { response, chunks } = sendRequest(server, ...args);
   if (!(await handled)) return undefined;

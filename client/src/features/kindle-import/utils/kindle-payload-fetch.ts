@@ -1,10 +1,14 @@
+import { Effect, Result } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   KindleImportAnnotation,
   KindleImportBook,
 } from "@app/common/features/books/types";
 import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
-import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "./messages";
+import {
+  KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE,
+  type KindleImportNotebookDomResponse,
+} from "./messages";
 import type {
   KindleImportBrowserServiceInterface,
   KindleImportHttpServiceInterface,
@@ -36,74 +40,114 @@ type KindlePayloadFetchDeps = {
 const CONTENT_SCRIPT_READY_TIMEOUT_MS = 15000;
 const CONTENT_SCRIPT_READY_RETRY_MS = 250;
 
-async function fetchKindleLibraryBooks(
-  httpService: KindleImportHttpServiceInterface,
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const parse = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
+function parseLibraryPage(
+  body: string,
   marketplaceDomain: string,
-): Promise<KindleImportBook[]> {
-  const books: KindleImportBook[] = [];
-  let paginationToken: string | undefined;
-
-  for (let page = 0; page < 20; page += 1) {
-    const body = await httpService.fetchLibrarySearchPage({
-      marketplaceDomain,
-      paginationToken,
-    });
-    const parsed = JSON.parse(body) as {
-      itemsList?: unknown[];
-      paginationToken?: string;
-    };
-    const pageBooks = (parsed.itemsList ?? []).flatMap((item) => {
-      if (!isRecord(item)) {
-        return [];
-      }
-      const title = pickString(item, ["title", "bookTitle"]);
-      const asin = pickString(item, ["asin"]);
-      if (!title || !asin) {
-        return [];
-      }
-      const originType = pickString(item, ["originType"]);
-      const mediaType = classifyKindleLibraryItem(item);
-      if (!mediaType) {
-        return [];
-      }
-      return [
-        {
-          title,
-          asin,
-          marketplaceDomain,
-          authors: pickStringArray(item, ["authors"]),
-          narrators: pickStringArray(item, ["narrators"]),
-          coverUrl: normalizeKindleCoverUrl(
-            pickString(item, [
-              "coverUrl",
-              "cover_url",
-              "imageUrl",
-              "thumbnailUrl",
-              "productUrl",
-            ]),
-          ),
-          readerUrl: pickString(item, ["webReaderUrl"]),
-          readingProgress: pickString(item, ["percentageRead"]),
-          mediaType,
-          sourceLabels: [
-            originType === "PURCHASE" ? "purchase_history" : "library",
-            "direct",
-          ],
-        } satisfies KindleImportBook,
-      ];
-    });
-    books.push(...pageBooks);
-
-    if (!parsed.paginationToken || parsed.paginationToken === paginationToken) {
-      break;
+): { books: KindleImportBook[]; paginationToken?: string } {
+  const parsed = JSON.parse(body) as {
+    itemsList?: unknown[];
+    paginationToken?: string;
+  };
+  const books = (parsed.itemsList ?? []).flatMap((item) => {
+    if (!isRecord(item)) {
+      return [];
     }
-    paginationToken = parsed.paginationToken;
-  }
-
-  return mergeBooks(books);
+    const title = pickString(item, ["title", "bookTitle"]);
+    const asin = pickString(item, ["asin"]);
+    if (!title || !asin) {
+      return [];
+    }
+    const originType = pickString(item, ["originType"]);
+    const mediaType = classifyKindleLibraryItem(item);
+    if (!mediaType) {
+      return [];
+    }
+    return [
+      {
+        title,
+        asin,
+        marketplaceDomain,
+        authors: pickStringArray(item, ["authors"]),
+        narrators: pickStringArray(item, ["narrators"]),
+        coverUrl: normalizeKindleCoverUrl(
+          pickString(item, [
+            "coverUrl",
+            "cover_url",
+            "imageUrl",
+            "thumbnailUrl",
+            "productUrl",
+          ]),
+        ),
+        readerUrl: pickString(item, ["webReaderUrl"]),
+        readingProgress: pickString(item, ["percentageRead"]),
+        mediaType,
+        sourceLabels: [
+          originType === "PURCHASE" ? "purchase_history" : "library",
+          "direct",
+        ],
+      } satisfies KindleImportBook,
+    ];
+  });
+  return { books, paginationToken: parsed.paginationToken };
 }
 
-async function requestNotebookDomPayload(
+function fetchKindleLibraryBooks(
+  httpService: KindleImportHttpServiceInterface,
+  marketplaceDomain: string,
+): Effect.Effect<KindleImportBook[], unknown> {
+  return Effect.gen(function* () {
+    const books: KindleImportBook[] = [];
+    let paginationToken: string | undefined;
+
+    for (let page = 0; page < 20; page += 1) {
+      const body = yield* httpService.fetchLibrarySearchPage({
+        marketplaceDomain,
+        paginationToken,
+      });
+      const parsed = yield* parse(() =>
+        parseLibraryPage(body, marketplaceDomain),
+      );
+      books.push(...parsed.books);
+
+      if (
+        !parsed.paginationToken ||
+        parsed.paginationToken === paginationToken
+      ) {
+        break;
+      }
+      paginationToken = parsed.paginationToken;
+    }
+
+    return yield* parse(() => mergeBooks(books));
+  });
+}
+
+function readNotebookDomResponse(
+  response: KindleImportNotebookDomResponse,
+): ExtractedKindlePayload {
+  if (response.type !== KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE) {
+    throw new Error("Unexpected Kindle Notebook content response");
+  }
+  if (response.status === "error") {
+    throw new Error(
+      response.message ?? "Kindle Notebook DOM could not be extracted",
+    );
+  }
+  return {
+    books: (response.payload?.books ?? []) as KindleImportBook[],
+    annotations: (response.payload?.annotations ??
+      []) as KindleImportAnnotation[],
+    loggedOut: response.payload?.loggedOut,
+    diagnostics: response.payload?.diagnostics,
+  };
+}
+
+function requestNotebookDomPayload(
   browserService: Pick<
     KindleImportBrowserServiceInterface,
     "sendNotebookDomRequest"
@@ -113,125 +157,156 @@ async function requestNotebookDomPayload(
     marketplaceDomain: string;
     since?: string | null;
   },
-): Promise<ExtractedKindlePayload> {
-  const startedAt = Date.now();
-  let lastError: unknown = null;
-  while (Date.now() - startedAt < CONTENT_SCRIPT_READY_TIMEOUT_MS) {
-    try {
-      const response = await browserService.sendNotebookDomRequest(params);
-      if (response.type !== KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE) {
-        throw new Error("Unexpected Kindle Notebook content response");
-      }
-      if (response.status === "error") {
-        throw new Error(
-          response.message ?? "Kindle Notebook DOM could not be extracted",
-        );
-      }
-      return {
-        books: (response.payload?.books ?? []) as KindleImportBook[],
-        annotations: (response.payload?.annotations ??
-          []) as KindleImportAnnotation[],
-        loggedOut: response.payload?.loggedOut,
-        diagnostics: response.payload?.diagnostics,
-      };
-    } catch (error) {
-      lastError = error;
-      await new Promise((resolve) =>
-        setTimeout(resolve, CONTENT_SCRIPT_READY_RETRY_MS),
+): Effect.Effect<ExtractedKindlePayload, unknown> {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    let lastError: unknown = null;
+    while (Date.now() - startedAt < CONTENT_SCRIPT_READY_TIMEOUT_MS) {
+      const payload = yield* Effect.result(
+        request(() => browserService.sendNotebookDomRequest(params)).pipe(
+          Effect.flatMap((response) =>
+            parse(() => readNotebookDomResponse(response)),
+          ),
+        ),
       );
+      if (Result.isSuccess(payload)) {
+        return payload.success;
+      }
+      lastError = payload.failure;
+      yield* Effect.sleep(CONTENT_SCRIPT_READY_RETRY_MS);
     }
-  }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("Kindle Notebook content script was not ready");
+    return yield* Effect.fail(
+      lastError instanceof Error
+        ? lastError
+        : new Error("Kindle Notebook content script was not ready"),
+    );
+  });
 }
 
-export async function fetchLegacyDirectPayload(
+function fetchDigitalLibraryBooks(
   deps: Pick<KindlePayloadFetchDeps, "httpService" | "logger">,
   marketplaceDomain: string,
-): Promise<ExtractedKindlePayload> {
-  const books: KindleImportBook[] = [];
-  const annotations: KindleImportAnnotation[] = [];
-  books.push(
-    ...(await fetchKindleLibraryBooks(deps.httpService, marketplaceDomain)),
-  );
-
-  const notebookHtml =
-    await deps.httpService.fetchNotebookPage(marketplaceDomain);
-  if (looksLoggedOut(notebookHtml)) {
-    return { books: [], annotations: [], loggedOut: true };
-  }
-  books.push(
-    ...extractBooksFromHtml(notebookHtml, marketplaceDomain, "notebook"),
-  );
-
-  for (const url of deps.httpService.getDigitalLibraryUrls(marketplaceDomain)) {
-    try {
-      const body = await deps.httpService.fetchDigitalLibraryPage(url);
-      if (looksLoggedOut(body)) {
+): Effect.Effect<KindleImportBook[]> {
+  return Effect.gen(function* () {
+    const books: KindleImportBook[] = [];
+    for (const url of deps.httpService.getDigitalLibraryUrls(
+      marketplaceDomain,
+    )) {
+      const page = yield* Effect.result(
+        deps.httpService
+          .fetchDigitalLibraryPage(url)
+          .pipe(
+            Effect.flatMap((body) =>
+              parse(() =>
+                looksLoggedOut(body)
+                  ? []
+                  : extractBooksFromHtml(
+                      body,
+                      marketplaceDomain,
+                      url.includes("contentlist")
+                        ? "library"
+                        : "purchase_history",
+                    ),
+              ),
+            ),
+          ),
+      );
+      if (Result.isFailure(page)) {
+        deps.logger.warn("Kindle import direct request failed", {
+          url,
+          error: page.failure,
+        });
         continue;
       }
-      const sourceLabel = url.includes("contentlist")
-        ? "library"
-        : "purchase_history";
-      books.push(...extractBooksFromHtml(body, marketplaceDomain, sourceLabel));
-    } catch (error) {
-      deps.logger.warn("Kindle import direct request failed", {
-        url,
-        error,
-      });
+      books.push(...page.success);
     }
-  }
-
-  return { books: mergeBooks(books), annotations };
+    return books;
+  });
 }
 
-async function fetchPopupRenderedPayload(
+export function fetchLegacyDirectPayload(
+  deps: Pick<KindlePayloadFetchDeps, "httpService" | "logger">,
+  marketplaceDomain: string,
+): Effect.Effect<ExtractedKindlePayload, unknown> {
+  return Effect.gen(function* () {
+    const books = yield* fetchKindleLibraryBooks(
+      deps.httpService,
+      marketplaceDomain,
+    );
+
+    const notebookHtml =
+      yield* deps.httpService.fetchNotebookPage(marketplaceDomain);
+    if (looksLoggedOut(notebookHtml)) {
+      return { books: [], annotations: [], loggedOut: true };
+    }
+    books.push(
+      ...(yield* parse(() =>
+        extractBooksFromHtml(notebookHtml, marketplaceDomain, "notebook"),
+      )),
+      ...(yield* fetchDigitalLibraryBooks(deps, marketplaceDomain)),
+    );
+
+    return { books: yield* parse(() => mergeBooks(books)), annotations: [] };
+  });
+}
+
+function fetchPopupRenderedPayload(
   deps: KindlePayloadFetchDeps,
   marketplaceDomain: string,
   since?: string | null,
-): Promise<ExtractedKindlePayload> {
-  const books: KindleImportBook[] = [];
-  const annotations: KindleImportAnnotation[] = [];
-  let diagnostics: unknown;
-  const popup = await deps.browserService.createSyncPopup(
-    deps.httpService.getKindleLibraryUrl(marketplaceDomain),
+): Effect.Effect<ExtractedKindlePayload, unknown> {
+  return Effect.acquireUseRelease(
+    request(() =>
+      deps.browserService.createSyncPopup(
+        deps.httpService.getKindleLibraryUrl(marketplaceDomain),
+      ),
+    ),
+    ({ tabId }) => readPopupPayload(deps, { tabId, marketplaceDomain, since }),
+    ({ windowId }) =>
+      Effect.promise(() => deps.browserService.closeSyncPopup(windowId)),
   );
-  try {
-    try {
-      await deps.browserService.waitForTabComplete(popup.tabId);
-      books.push(
-        ...(await fetchKindleLibraryBooks(deps.httpService, marketplaceDomain)),
-      );
-    } catch (error) {
-      try {
-        await deps.browserService.navigateSyncPopupTab({
-          tabId: popup.tabId,
-          url: deps.httpService.getNotebookUrl(marketplaceDomain),
-        });
-      } catch (navigationError) {
+}
+
+function readPopupPayload(
+  deps: KindlePayloadFetchDeps,
+  params: { tabId: number; marketplaceDomain: string; since?: string | null },
+): Effect.Effect<ExtractedKindlePayload, unknown> {
+  const { tabId, marketplaceDomain } = params;
+  const openNotebook = Effect.suspend(() =>
+    deps.browserService.navigateSyncPopupTab({
+      tabId,
+      url: deps.httpService.getNotebookUrl(marketplaceDomain),
+    }),
+  );
+  return Effect.gen(function* () {
+    const books: KindleImportBook[] = [];
+    const library = yield* Effect.result(
+      deps.browserService
+        .waitForTabComplete(tabId)
+        .pipe(
+          Effect.andThen(
+            fetchKindleLibraryBooks(deps.httpService, marketplaceDomain),
+          ),
+        ),
+    );
+    if (Result.isFailure(library)) {
+      const navigation = yield* Effect.result(openNotebook);
+      if (Result.isFailure(navigation)) {
         deps.logger.warn(
           "Kindle sync popup could not navigate to Notebook after library fetch failed",
-          { error: navigationError },
+          { error: navigation.failure },
         );
       }
-      throw error;
+      return yield* Effect.fail(library.failure);
     }
+    books.push(...library.success);
 
-    await deps.browserService.navigateSyncPopupTab({
-      tabId: popup.tabId,
-      url: deps.httpService.getNotebookUrl(marketplaceDomain),
-    });
-    const notebookPayload = await requestNotebookDomPayload(
+    yield* openNotebook;
+    const notebookPayload = yield* requestNotebookDomPayload(
       deps.browserService,
-      {
-        tabId: popup.tabId,
-        marketplaceDomain,
-        since,
-      },
+      params,
     );
-    diagnostics = notebookPayload.diagnostics;
     if (notebookPayload.loggedOut) {
       return { books: [], annotations: [], loggedOut: true };
     }
@@ -245,68 +320,45 @@ async function fetchPopupRenderedPayload(
       annotationCount: notebookPayload.annotations.length,
     });
     books.push(
-      ...mergeFetchedBooksWithNotebookDomBooks({
-        fetchedBooks: [],
-        notebookBooks: notebookPayload.books,
-      }),
+      ...(yield* parse(() =>
+        mergeFetchedBooksWithNotebookDomBooks({
+          fetchedBooks: [],
+          notebookBooks: notebookPayload.books,
+        }),
+      )),
     );
-    annotations.push(...notebookPayload.annotations);
 
-    for (const url of deps.httpService.getDigitalLibraryUrls(
-      marketplaceDomain,
-    )) {
-      try {
-        const body = await deps.httpService.fetchDigitalLibraryPage(url);
-        if (looksLoggedOut(body)) {
-          continue;
-        }
-        const sourceLabel = url.includes("contentlist")
-          ? "library"
-          : "purchase_history";
-        books.push(
-          ...extractBooksFromHtml(body, marketplaceDomain, sourceLabel),
-        );
-      } catch (error) {
-        deps.logger.warn("Kindle import direct request failed", {
-          url,
-          error,
-        });
-      }
-    }
+    books.push(...(yield* fetchDigitalLibraryBooks(deps, marketplaceDomain)));
 
-    return { books: mergeBooks(books), annotations, diagnostics };
-  } finally {
-    await deps.browserService.closeSyncPopup(popup.windowId);
-  }
+    return {
+      books: yield* parse(() => mergeBooks(books)),
+      annotations: notebookPayload.annotations,
+      diagnostics: notebookPayload.diagnostics,
+    };
+  });
 }
 
-async function fetchDirectPayload(
+export function fetchKindlePayload(
   deps: KindlePayloadFetchDeps,
-  marketplaceDomain: string,
-  since?: string | null,
-): Promise<ExtractedKindlePayload> {
-  if (deps.browserService.canUsePopupDomSync()) {
-    return fetchPopupRenderedPayload(deps, marketplaceDomain, since);
-  }
-  return fetchLegacyDirectPayload(deps, marketplaceDomain);
-}
-
-export async function fetchKindlePayload(
-  deps: KindlePayloadFetchDeps,
-  params: {
+  {
+    marketplaceDomain,
+    since,
+  }: {
     marketplaceDomain: string;
     since?: string | null;
   },
-): Promise<ExtractedKindlePayload> {
-  const payload = await fetchDirectPayload(
-    deps,
-    params.marketplaceDomain,
-    params.since,
-  );
+): Effect.Effect<ExtractedKindlePayload, unknown> {
+  return Effect.gen(function* () {
+    const payload = yield* deps.browserService.canUsePopupDomSync()
+      ? fetchPopupRenderedPayload(deps, marketplaceDomain, since)
+      : fetchLegacyDirectPayload(deps, marketplaceDomain);
 
-  if (payload.loggedOut) {
-    throw new Error("Kindle session needs reauthentication");
-  }
+    if (payload.loggedOut) {
+      return yield* Effect.fail(
+        new Error("Kindle session needs reauthentication"),
+      );
+    }
 
-  return payload;
+    return payload;
+  });
 }

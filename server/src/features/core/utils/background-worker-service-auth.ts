@@ -15,7 +15,8 @@ export const backgroundWorkerServiceAuth = {
 
 /**
  * In-process calls to these functions set `isServiceRequest` on the nested
- * handler dependencies and reuse the original request.
+ * handler dependencies and clone the request URL, method, and headers without
+ * the caller's disconnect signal.
  */
 export const backgroundWorkerFunctionNames: ReadonlySet<string> = new Set([
   "auto-tag-content",
@@ -25,8 +26,7 @@ export const backgroundWorkerFunctionNames: ReadonlySet<string> = new Set([
   "index-content",
   "process-pdf-embeddings",
   "process-twitter-mention",
-  "sweep-auto-tagging-backfill",
-  "sweep-pdf-embedding-jobs",
+  "resume-content-processing",
   "tiktok-enrich-content",
   "youtube-enrich-content",
 ]);

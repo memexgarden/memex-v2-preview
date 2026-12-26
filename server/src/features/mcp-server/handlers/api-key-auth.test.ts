@@ -109,6 +109,13 @@ describe("API-key auth", () => {
     );
     expect(craftedQuery.status).toBe(401);
 
+    const tooLong = await tagNamesWith(
+      backend,
+      {},
+      { apiKey: "k".repeat(6_000) },
+    );
+    expect(tooLong.status).toBe(401);
+
     const viaQuery = await tagNamesWith(backend, {}, { apiKey: aliceKey });
     expect(viaQuery.status).toBe(200);
     expect(viaQuery.body.tagNames).toContain(aliceTag);

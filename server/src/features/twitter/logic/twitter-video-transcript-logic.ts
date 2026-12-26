@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
@@ -11,6 +12,7 @@ import type {
   SharingRuntimeWorkflow,
 } from "../../core/handlers/types";
 import type { BackendStorageModules } from "../../core/types";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import type { TwitterContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import {
   mapTranscriptSegments,
@@ -21,7 +23,6 @@ import {
   normalizeTranscriptionErrorMessage,
   hasTranscript,
   resolveStoredAudioUrl,
-  getTwitterTranscriptSourceUrl,
   getTwitterTranscriptSourceCandidates,
   type EnrichedTwitterVideoEntry,
   type TwitterSpeakerContext,
@@ -52,6 +53,7 @@ interface TwitterVideoTranscriptCollaborators {
       TranscriptionParams,
       "deps" | "mapResult" | "transcriptionWorkflow"
     > & {
+      signal: AbortSignal;
       mapResult: typeof mapTranscriptSegments;
     },
   ): Promise<TranscriptCandidateResult>;
@@ -72,7 +74,7 @@ type TwitterVideoTranscriptLogicProps = BackendLogicProps<
   "twitter",
   "backendSentry" | "logger"
 > & {
-  hydrateBodies: BackendStorageModules["contentBodies"]["hydrateBodies"];
+  hydrateBodies: BackendStorageModules["contentBodies"]["hydrateBodiesEffect"];
 };
 
 export type TwitterVideoTranscriptInput = {
@@ -81,13 +83,25 @@ export type TwitterVideoTranscriptInput = {
   transcriptSourceUrlsByVideoKey?: Record<string, string>;
   failOnVideoTranscriptError?: boolean;
   failOnYoutubeReferenceError?: boolean;
-  speakerContext?: TwitterSpeakerContext | Promise<TwitterSpeakerContext>;
+  speakerContext?: Effect.Effect<TwitterSpeakerContext>;
   billing?: {
     userId: string;
     action: string;
     details?: Record<string, unknown>;
   };
   processingRequestId?: string;
+};
+
+type TwitterVideoTranscriptRun = TwitterVideoTranscriptInput & {
+  userId: string | null;
+  collaborators: TwitterVideoTranscriptCollaborators;
+};
+
+export type TwitterVideoTranscriptResult = {
+  updated: boolean;
+  videos: EnrichedTwitterVideoEntry[];
+  /** The video that ended the run. The results before it are paid. */
+  failure?: { error: unknown };
 };
 
 export class TwitterVideoTranscriptLogic extends Logic<
@@ -98,188 +112,101 @@ export class TwitterVideoTranscriptLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async enrich(
-    params: TwitterVideoTranscriptInput & {
-      userId: string | null;
-      collaborators: TwitterVideoTranscriptCollaborators;
-    },
-  ): Promise<{
-    updated: boolean;
-    videos: EnrichedTwitterVideoEntry[];
-  }> {
-    let updated = false;
-    const enrichedVideos: EnrichedTwitterVideoEntry[] = [];
-    // Progress media keys follow the order of video entries in stored `media`.
-    let videoMediaIndex = 0;
+  enrich(
+    params: TwitterVideoTranscriptRun,
+  ): Effect.Effect<TwitterVideoTranscriptResult> {
+    return Effect.gen({ self: this }, function* () {
+      const videos: EnrichedTwitterVideoEntry[] = [...params.videos];
+      let updated = false;
+      // Progress media keys follow the order of video entries in stored `media`.
+      let videoMediaIndex = 0;
 
-    for (const video of params.videos) {
-      if (video.type === "youtube") {
-        const youtubeUrl = video.original_url?.trim();
-        if (!youtubeUrl || video.asset_id?.trim()) {
-          enrichedVideos.push(video);
-          continue;
+      for (const [index, video] of params.videos.entries()) {
+        const step: Effect.Effect<EnrichedTwitterVideoEntry | null, unknown> =
+          video.type === "youtube"
+            ? this.enrichYoutubeReference(params, video)
+            : this.enrichVideo(params, video, String(videoMediaIndex++));
+        const result = yield* Effect.result(step);
+        if (Result.isFailure(result)) {
+          return { updated, videos, failure: { error: result.failure } };
         }
-
-        const youtubeVideoId = extractYoutubeIdFromUrl(youtubeUrl);
-        if (!youtubeVideoId) {
-          enrichedVideos.push(video);
-          continue;
-        }
-
-        try {
-          const youtubeReference = await this.createYoutubeReferenceViaSaveFlow(
-            {
-              saveContent: params.collaborators.saveContent,
-              videoId: youtubeVideoId,
-            },
-          );
-
-          if (youtubeReference) {
-            updated = true;
-            enrichedVideos.push({
-              ...video,
-              ...youtubeReference,
-            });
-            continue;
-          }
-        } catch (error) {
-          this.deps.services.logger.error(
-            "Failed to fetch transcript for tweet-linked YouTube media via save-content-entity flow",
-            { error },
-          );
-          params.collaborators.reportAsyncEnrichmentIssue({
-            backendSentry: this.deps.services.backendSentry,
-            error,
-            contentType: "twitter",
-            stage: "save-youtube-reference",
-            userId: params.billing?.userId ?? params.userId,
-            extras: {
-              videoId: youtubeVideoId,
-              sourceUrl: youtubeUrl,
-            },
-          });
-          if (params.failOnYoutubeReferenceError) {
-            throw error;
-          }
-        }
-
-        enrichedVideos.push(video);
-        continue;
-      }
-
-      const mediaKey = String(videoMediaIndex);
-      videoMediaIndex += 1;
-      const transcriptSourceUrl = getTwitterTranscriptSourceUrl(
-        video,
-        params.transcriptSourceUrlsByVideoKey,
-      );
-      const transcriptSourceCandidates = getTwitterTranscriptSourceCandidates(
-        video,
-        params.transcriptSourceUrlsByVideoKey,
-      );
-
-      if (hasTranscript(video)) {
-        const storedTranscript =
-          await this.loadStoredTwitterVideoTranscript(video);
-        const transcriptWithSpeakerIds =
-          await this.identifyMissingTwitterTranscriptSpeakerIds({
-            identifySpeakerIds: params.collaborators.identifySpeakerIds,
-            transcript: storedTranscript,
-            speakerContext: params.speakerContext,
-          });
-        if (transcriptWithSpeakerIds) {
+        if (result.success) {
+          videos[index] = result.success;
           updated = true;
-          enrichedVideos.push({
-            ...video,
-            transcript: transcriptWithSpeakerIds,
-          });
-          continue;
-        }
-
-        if (
-          transcriptHasSegmentSpeakerIds(storedTranscript) ||
-          !transcriptSourceUrl
-        ) {
-          enrichedVideos.push(video);
-          continue;
         }
       }
 
-      let transcript: VideoMediaEntry["transcript"];
-      let transcriptStatus: VideoMediaEntry["transcript_status"] | undefined;
-      let transcriptError: string | undefined;
-      let transcriptionResult: TranscriptCandidateResult = null;
+      return { updated, videos };
+    });
+  }
 
-      if (transcriptSourceUrl) {
-        try {
-          const useSpeakerId = await this.isRecentTwitterMentionSourceTweet({
-            userId: params.userId,
-            reportAsyncEnrichmentIssue:
-              params.collaborators.reportAsyncEnrichmentIssue,
-            tweetId: params.tweetId,
-            billingUserId: params.billing?.userId,
-          });
-          transcriptionResult =
-            await params.collaborators.transcribeMediaUrlCandidates({
-              urls: transcriptSourceCandidates,
-              ...(useSpeakerId ? { speakerId: true } : {}),
-              mediaDurationMs:
-                typeof video.duration === "number"
-                  ? video.duration * 1000
-                  : undefined,
-              billing: params.billing
-                ? {
-                    userId: params.billing.userId,
-                    action: params.billing.action,
-                    details: {
-                      ...params.billing.details,
-                      videoUrl: video.original_url,
-                      videoThumbnailUrl: video.thumbnail?.original_url,
-                    },
-                  }
-                : undefined,
-              ...(params.processingRequestId
-                ? {
-                    transcriptionProgress: {
-                      processingRequestId: params.processingRequestId,
-                      mediaKey,
-                    },
-                  }
-                : {}),
-              mapResult: mapTranscriptSegments,
-            });
-          if (transcriptionResult?.status === "success") {
-            transcript = transcriptionResult.mappedResult;
-            if (transcript) {
-              transcript =
-                (await this.identifyMissingTwitterTranscriptSpeakerIds({
-                  identifySpeakerIds: params.collaborators.identifySpeakerIds,
-                  transcript,
-                  speakerContext: params.speakerContext,
-                })) ?? transcript;
-            }
-          } else {
-            const emptyTranscription = transcriptionResult?.transcription;
-            if (
-              emptyTranscription &&
-              isMissingAudioProviderError(emptyTranscription)
-            ) {
-              transcript = mapEmptyTranscriptSegments(emptyTranscription);
-              transcriptStatus = "unavailable";
-            } else if (emptyTranscription) {
-              transcript = mapEmptyTranscriptSegments(emptyTranscription);
-              transcriptStatus = "empty";
-              this.deps.services.logger.warn(
-                "Tweet video transcription returned no usable transcript content",
-                {
-                  videoUrl: transcriptionResult?.usedUrl ?? transcriptSourceUrl,
-                  hasText: Boolean(emptyTranscription?.text?.trim()),
-                  segmentCount: emptyTranscription?.segments?.length ?? 0,
-                },
-              );
-            }
-          }
-        } catch (error) {
+  /** Gives null for a reference that stays as it is. */
+  private enrichYoutubeReference(
+    params: TwitterVideoTranscriptRun,
+    video: TweetYoutubeMediaEntry,
+  ): Effect.Effect<TweetYoutubeMediaEntry | null, unknown> {
+    const youtubeUrl = video.original_url?.trim();
+    const videoId = youtubeUrl ? extractYoutubeIdFromUrl(youtubeUrl) : null;
+    if (!videoId || video.asset_id?.trim()) return Effect.succeed(null);
+
+    return this.createYoutubeReferenceViaSaveFlow({
+      saveContent: params.collaborators.saveContent,
+      videoId,
+    }).pipe(
+      Effect.map((reference) => ({ ...video, ...reference })),
+      Effect.catch((error) => {
+        this.deps.services.logger.error(
+          "Failed to fetch transcript for tweet-linked YouTube media via save-content-entity flow",
+          { error },
+        );
+        params.collaborators.reportAsyncEnrichmentIssue({
+          backendSentry: this.deps.services.backendSentry,
+          error,
+          contentType: "twitter",
+          stage: "save-youtube-reference",
+          userId: params.billing?.userId ?? params.userId,
+          extras: { videoId, sourceUrl: youtubeUrl },
+        });
+        return params.failOnYoutubeReferenceError
+          ? Effect.fail(error)
+          : Effect.succeed(null);
+      }),
+    );
+  }
+
+  /** Gives null for a video that stays as it is. */
+  private enrichVideo(
+    params: TwitterVideoTranscriptRun,
+    video: VideoMediaEntry,
+    mediaKey: string,
+  ): Effect.Effect<VideoMediaEntry | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const urls = getTwitterTranscriptSourceCandidates(
+        video,
+        params.transcriptSourceUrlsByVideoKey,
+      );
+      const isTranscribed = hasTranscript(video);
+      if (isTranscribed) {
+        const stored = yield* this.loadStoredTranscript(video);
+        const named = yield* this.nameSpeakers(params, stored);
+        if (named) return { ...video, transcript: named };
+        if (transcriptHasSegmentSpeakerIds(stored)) return null;
+      }
+      const sourceUrl = urls[0];
+      if (!sourceUrl) return null;
+
+      const speakerId = yield* this.isRecentMentionSourceTweet(params);
+      // A second payment is only worth a transcript that separates speakers.
+      if (isTranscribed && !speakerId) return null;
+
+      return yield* this.transcribe({
+        run: params,
+        video,
+        urls,
+        mediaKey,
+        speakerId,
+      }).pipe(
+        Effect.catch((error) => {
           this.deps.services.logger.error(
             "Failed to transcribe tweet video variant",
             { error },
@@ -290,178 +217,224 @@ export class TwitterVideoTranscriptLogic extends Logic<
             contentType: "twitter",
             stage: "transcribe-video",
             userId: params.billing?.userId ?? params.userId,
-            extras: {
-              videoUrl: transcriptSourceUrl,
-            },
+            extras: { videoUrl: sourceUrl },
           });
-          transcriptStatus = "failed";
-          transcriptError = normalizeTranscriptionErrorMessage(error);
-          if (params.failOnVideoTranscriptError) {
-            throw error;
-          }
-        }
-      }
+          return params.failOnVideoTranscriptError
+            ? Effect.fail(error)
+            : Effect.succeed({
+                ...video,
+                transcript_status: "failed" as const,
+                transcript_error: normalizeTranscriptionErrorMessage(error),
+              });
+        }),
+      );
+    });
+  }
 
-      if (transcript) {
-        const usedTranscriptUrl =
-          transcriptionResult?.status === "success"
-            ? transcriptionResult.usedUrl
-            : transcriptSourceUrl;
+  private transcribe({
+    run,
+    video,
+    urls,
+    mediaKey,
+    speakerId,
+  }: {
+    run: TwitterVideoTranscriptRun;
+    video: VideoMediaEntry;
+    urls: string[];
+    mediaKey: string;
+    speakerId: boolean;
+  }): Effect.Effect<VideoMediaEntry | null, unknown> {
+    const { billing, processingRequestId } = run;
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* attempt((signal) =>
+        run.collaborators.transcribeMediaUrlCandidates({
+          signal,
+          urls,
+          ...(speakerId ? { speakerId } : {}),
+          mediaDurationMs:
+            typeof video.duration === "number"
+              ? video.duration * 1000
+              : undefined,
+          billing: billing
+            ? {
+                userId: billing.userId,
+                action: billing.action,
+                details: {
+                  ...billing.details,
+                  videoUrl: video.original_url,
+                  videoThumbnailUrl: video.thumbnail?.original_url,
+                },
+              }
+            : undefined,
+          ...(processingRequestId
+            ? { transcriptionProgress: { processingRequestId, mediaKey } }
+            : {}),
+          mapResult: mapTranscriptSegments,
+        }),
+      );
+      const store = (
+        transcript: VideoMediaEntry["transcript"],
+        usedTranscriptUrl: string | undefined,
+        status?: VideoMediaEntry["transcript_status"],
+      ): VideoMediaEntry => {
         const storedAudioUrl = resolveStoredAudioUrl({
           existingAudioUrl: video.audio_url,
           usedTranscriptUrl,
         });
-        updated = true;
-        enrichedVideos.push({
+        return {
           ...video,
           ...(storedAudioUrl ? { audio_url: storedAudioUrl } : {}),
           transcript,
-          ...(transcriptStatus ? { transcript_status: transcriptStatus } : {}),
-          ...(transcriptError ? { transcript_error: transcriptError } : {}),
-        });
-        continue;
+          ...(status ? { transcript_status: status } : {}),
+        };
+      };
+
+      if (result?.status === "success") {
+        const transcript = result.mappedResult;
+        const named = yield* this.nameSpeakers(run, transcript);
+        return transcript ? store(named ?? transcript, result.usedUrl) : null;
       }
+      const transcription = result?.transcription;
+      if (!transcription) return null;
 
-      if (transcriptStatus) {
-        updated = true;
-        enrichedVideos.push({
-          ...video,
-          transcript_status: transcriptStatus,
-          ...(transcriptError ? { transcript_error: transcriptError } : {}),
-        });
-        continue;
+      const transcript = mapEmptyTranscriptSegments(transcription);
+      if (isMissingAudioProviderError(transcription)) {
+        return store(transcript, urls[0], "unavailable");
       }
-
-      enrichedVideos.push(video);
-    }
-
-    return { updated, videos: enrichedVideos };
-  }
-
-  private async identifyMissingTwitterTranscriptSpeakerIds(params: {
-    identifySpeakerIds: TwitterVideoTranscriptCollaborators["identifySpeakerIds"];
-    transcript: VideoMediaEntry["transcript"];
-    speakerContext?: TwitterSpeakerContext | Promise<TwitterSpeakerContext>;
-  }): Promise<VideoMediaEntry["transcript"] | null> {
-    if (
-      !params.transcript ||
-      transcriptHasSpeakerIds(params.transcript) ||
-      !transcriptHasSegmentSpeakerIds(params.transcript)
-    ) {
-      return null;
-    }
-
-    const speakerContext = await Promise.resolve(params.speakerContext);
-    const speakerIds = await params.identifySpeakerIds({
-      context: {
-        contentType: "twitter",
-        title: speakerContext?.title,
-        text: speakerContext?.text,
-        authorName: speakerContext?.authorName,
-        authorHandle: speakerContext?.authorHandle,
-        mentionedProfiles: speakerContext?.mentionedProfiles,
-      },
-      transcript: params.transcript,
-    });
-
-    return speakerIds
-      ? ({
-          ...params.transcript,
-          speakerIds,
-        } as VideoMediaEntry["transcript"])
-      : null;
-  }
-
-  private async isRecentTwitterMentionSourceTweet(params: {
-    userId: string | null;
-    reportAsyncEnrichmentIssue: TwitterVideoTranscriptCollaborators["reportAsyncEnrichmentIssue"];
-    tweetId?: string | null;
-    billingUserId?: string | null;
-  }): Promise<boolean> {
-    const tweetId = params.tweetId?.trim();
-    if (!tweetId) {
-      return false;
-    }
-
-    try {
-      const recentReplyTweetIds =
-        await this.deps.storage.twitter.getRecentTwitterMentionReplyTweetIds(
-          RECENT_TWITTER_MENTION_SOURCE_LIMIT,
-        );
-
-      return recentReplyTweetIds.some(
-        (inReplyToTweetId) => inReplyToTweetId?.trim() === tweetId,
-      );
-    } catch (error) {
-      params.reportAsyncEnrichmentIssue({
-        backendSentry: this.deps.services.backendSentry,
-        error,
-        contentType: "twitter",
-        stage: "resolve-twitter-mention-source",
-        userId: params.billingUserId ?? params.userId,
-        extras: {
-          tweetId,
+      this.deps.services.logger.warn(
+        "Tweet video transcription returned no usable transcript content",
+        {
+          videoUrl: result.usedUrl,
+          hasText: Boolean(transcription.text?.trim()),
+          segmentCount: transcription.segments?.length ?? 0,
         },
-      });
-      return false;
-    }
+      );
+      return store(transcript, urls[0], "empty");
+    });
   }
 
-  private async loadStoredTwitterVideoTranscript(
-    video: VideoMediaEntry,
-  ): Promise<VideoMediaEntry["transcript"]> {
-    if (hasResolvedTwitterVideoTranscript(video)) {
-      return video.transcript;
+  /** Gives null when no speaker got a name. */
+  private nameSpeakers(
+    { collaborators, speakerContext }: TwitterVideoTranscriptRun,
+    transcript: VideoMediaEntry["transcript"],
+  ): Effect.Effect<VideoMediaEntry["transcript"] | null> {
+    if (
+      !transcript ||
+      transcriptHasSpeakerIds(transcript) ||
+      !transcriptHasSegmentSpeakerIds(transcript)
+    ) {
+      return Effect.succeed(null);
     }
-    const { media } = await this.deps.hydrateBodies(
-      { media: [video] },
-      { transcripts: true },
+
+    return Effect.gen(function* () {
+      const context = speakerContext ? yield* speakerContext : undefined;
+      const speakerIds = yield* attempt(
+        (signal) =>
+          collaborators.identifySpeakerIds({
+            signal,
+            context: {
+              contentType: "twitter",
+              title: context?.title,
+              text: context?.text,
+              authorName: context?.authorName,
+              authorHandle: context?.authorHandle,
+              mentionedProfiles: context?.mentionedProfiles,
+            },
+            transcript,
+          }),
+        // This step reports its own failure. The paid transcript stays.
+      ).pipe(Effect.orElseSucceed(() => null));
+      return speakerIds
+        ? ({ ...transcript, speakerIds } as VideoMediaEntry["transcript"])
+        : null;
+    });
+  }
+
+  private isRecentMentionSourceTweet({
+    billing,
+    collaborators,
+    userId,
+    ...params
+  }: TwitterVideoTranscriptRun): Effect.Effect<boolean> {
+    const tweetId = params.tweetId?.trim();
+    if (!tweetId) return Effect.succeed(false);
+
+    return attempt(async () =>
+      this.deps.storage.twitter.getRecentTwitterMentionReplyTweetIds(
+        RECENT_TWITTER_MENTION_SOURCE_LIMIT,
+      ),
+    ).pipe(
+      Effect.map((sourceIds) => sourceIds.some((id) => id?.trim() === tweetId)),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          collaborators.reportAsyncEnrichmentIssue({
+            backendSentry: this.deps.services.backendSentry,
+            error,
+            contentType: "twitter",
+            stage: "resolve-twitter-mention-source",
+            userId: billing?.userId ?? userId,
+            extras: { tweetId },
+          });
+          return false;
+        }),
+      ),
     );
-    return media[0].transcript;
   }
 
-  private async createYoutubeReferenceViaSaveFlow(params: {
+  private loadStoredTranscript(
+    video: VideoMediaEntry,
+  ): Effect.Effect<VideoMediaEntry["transcript"], unknown> {
+    if (hasResolvedTwitterVideoTranscript(video)) {
+      return Effect.succeed(video.transcript);
+    }
+    return this.deps
+      .hydrateBodies({ media: [video] }, { transcripts: true })
+      .pipe(Effect.map(({ media }) => media[0].transcript));
+  }
+
+  private createYoutubeReferenceViaSaveFlow({
+    saveContent,
+    videoId,
+  }: {
     saveContent: TwitterVideoTranscriptCollaborators["saveContent"];
     videoId: string;
-  }): Promise<TweetYoutubeMediaEntry | null> {
-    const now = Date.now();
-    const deterministicYoutubeId = await mapSharedContentIdDeterministic({
-      type: "youtube",
-      externalId: params.videoId,
-    });
-
-    const saveResult = await params.saveContent({
-      data: {
-        id: deterministicYoutubeId,
-        type: "youtube",
-        external_id: params.videoId,
-        created_at: now,
-        updated_at: now,
-      },
-      skipUserLibrary: true,
-      skipBilling: true,
-      waitForEnrichment: true,
-    });
-
-    const returnedContentEntityId =
-      typeof (saveResult.entity as { contentEntityId?: unknown })
-        .contentEntityId === "string"
-        ? ((saveResult.entity as { contentEntityId?: string })
-            .contentEntityId ?? null)
-        : null;
-    const savedContentEntityId = returnedContentEntityId?.trim().length
-      ? returnedContentEntityId
-      : null;
-    if (!savedContentEntityId) {
-      throw new Error(
-        `save-content-entity returned no contentEntityId for youtube video ${params.videoId}`,
+  }): Effect.Effect<TweetYoutubeMediaEntry, unknown> {
+    return Effect.gen(function* () {
+      const now = Date.now();
+      const id = yield* attempt(() =>
+        mapSharedContentIdDeterministic({
+          type: "youtube",
+          externalId: videoId,
+        }),
       );
-    }
+      const { entity } = yield* attemptWrite(async () =>
+        saveContent({
+          data: {
+            id,
+            type: "youtube",
+            external_id: videoId,
+            created_at: now,
+            updated_at: now,
+          },
+          skipUserLibrary: true,
+          skipBilling: true,
+          waitForEnrichment: true,
+        }),
+      );
+      const { contentEntityId } = entity as { contentEntityId?: unknown };
+      if (typeof contentEntityId !== "string" || !contentEntityId.trim()) {
+        return yield* Effect.fail(
+          new Error(
+            `save-content-entity returned no contentEntityId for youtube video ${videoId}`,
+          ),
+        );
+      }
 
-    return {
-      type: "youtube",
-      asset_id: savedContentEntityId,
-      original_url: `https://www.youtube.com/watch?v=${params.videoId}`,
-    };
+      return {
+        type: "youtube",
+        asset_id: contentEntityId,
+        original_url: `https://www.youtube.com/watch?v=${videoId}`,
+      };
+    });
   }
 }

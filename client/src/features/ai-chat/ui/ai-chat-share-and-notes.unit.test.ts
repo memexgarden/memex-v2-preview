@@ -138,7 +138,7 @@ describe("AIChatLogic share link", () => {
   });
 
   it("shows a failed link creation and a failed link list", async () => {
-    const { logic } = await setup({
+    const { capturedErrors, logic } = await setup({
       sharedLinks: {
         list: async () => {
           throw new Error("Links are offline");
@@ -158,6 +158,11 @@ describe("AIChatLogic share link", () => {
     await vi.waitFor(() =>
       expect(logic.state.shareCreationState).toBe("error"),
     );
+    expect(
+      capturedErrors.map((event) =>
+        event.type === "captureError" ? event.options?.context : event.type,
+      ),
+    ).toEqual(["agent-chat-load-shared-thread-links"]);
 
     expect(shareState(logic.state)).toMatchInlineSnapshot(`
       {

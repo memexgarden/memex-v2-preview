@@ -6,7 +6,7 @@ name: Staging Artifacts
 # isolated from staging and production credentials.
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
@@ -36,9 +36,6 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
       - name: Compute component input hashes
         id: hashes
         run: |
@@ -56,27 +53,47 @@ jobs:
           "
 
       - name: Restore cached web component
+        id: web-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/staging-ci/web-${{ steps.hashes.outputs.web }}
           key: staging-part-v1-${{ runner.os }}-${{ runner.arch }}-web-${{ steps.hashes.outputs.web }}
 
       - name: Restore cached runtime component
+        id: runtime-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/staging-ci/runtime-${{ steps.hashes.outputs.runtime }}
           key: staging-part-v1-${{ runner.os }}-${{ runner.arch }}-runtime-${{ steps.hashes.outputs.runtime }}
 
       - name: Restore cached functions component
+        id: functions-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/staging-ci/functions-${{ steps.hashes.outputs.functions }}
           key: staging-part-v1-${{ runner.os }}-${{ runner.arch }}-functions-${{ steps.hashes.outputs.functions }}
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up pnpm and install dependencies
+        if: ${{ steps.web-cache.outputs.cache-hit != 'true' || steps.runtime-cache.outputs.cache-hit != 'true' || steps.functions-cache.outputs.cache-hit != 'true' }}
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "true"
+          save-cache: "false"
+
+      # Reuse main's React Compiler Babel cache so a web rebuild skips
+      # recompiling unchanged modules.
+      - name: Restore the React Compiler results of main
+        if: ${{ steps.web-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/react-compiler-babel
+          key: react-compiler-${{ runner.os }}-${{ runner.arch }}-${{ steps.hashes.outputs.web }}
+          restore-keys: |
+            react-compiler-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build and package changed staging components
+        env:
+          MEMEX_HEAVY_CHECK_CONCURRENCY: "4"
         run: node scripts/deploy/build-staging-artifacts.mjs --package --out .cache/staging-artifact --cache-dir .cache/staging-ci
 
       - name: Upload staging component artifact

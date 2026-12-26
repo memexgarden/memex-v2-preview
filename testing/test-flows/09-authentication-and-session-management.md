@@ -106,4 +106,4 @@ Use protocol-faithful native-service and bridge fakes for deterministic tests. M
 - native OAuth and WebView bridge fakes plus a separately gated iOS/Android simulator/device smoke matrix
 - reusable assertions for signed-out cleanup, identity isolation, callback validation, session propagation, and absence of stale-token requests
 
-Current implementation anchors include `client/src/features/auth/`, `client/src/services/auth-boundaries.ts`, `client/touchpoints/web/auth/`, `client/touchpoints/web/app/auth-sync-config.test.ts`, `client/touchpoints/web/website/features/auth/`, and `client/touchpoints/mobile/src/features/welcome/`. Keep flow IDs stable if ownership moves.
+Current implementation anchors include `client/src/features/auth/`, `client/src/services/auth-boundaries.ts`, `client/touchpoints/web/auth-page-wrapper.tsx`, `client/touchpoints/web/app/auth-sync-config.test.ts`, `client/touchpoints/web/website/features/auth/`, and `client/touchpoints/mobile/src/features/welcome/`. Keep flow IDs stable if ownership moves.

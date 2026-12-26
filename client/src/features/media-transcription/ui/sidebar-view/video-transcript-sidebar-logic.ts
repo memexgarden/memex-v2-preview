@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -8,6 +8,18 @@ import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import type { CSContextType } from "@/features/core/live/content-script/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
+
+interface TranscriptRequest {
+  videoElement: HTMLVideoElement;
+  videoMetadata: VideoMetadata;
+  videoIdentifiers: string[];
+  signal: AbortSignal;
+}
+
+interface TranscriptionSource {
+  audioBase64: string | null;
+  audioUrl: string | null;
+}
 
 function areStringArraysEqual(
   left: string[] | undefined,
@@ -193,6 +205,14 @@ export class VideoTranscriptSidebarLogic extends Logic<
 
     const error =
       outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+    this.setState({
+      loadState: "error",
+      loadError:
+        error instanceof Error ? error.message : "Failed to load transcript",
+    });
+  };
+
+  private reportLoadFailure(error: unknown): void {
     this.deps.services.logger.error("Failed to load video transcript", {
       error,
     });
@@ -204,12 +224,7 @@ export class VideoTranscriptSidebarLogic extends Logic<
         errorClass: "red",
       },
     });
-    this.setState({
-      loadState: "error",
-      loadError:
-        error instanceof Error ? error.message : "Failed to load transcript",
-    });
-  };
+  }
 
   handleSegmentClick = (segment: TranscriptSegment) => {
     const { videoElement } = this.currentInputs;
@@ -245,37 +260,37 @@ export class VideoTranscriptSidebarLogic extends Logic<
     }
   }
 
-  private readTranscript({
+  private readTranscript(
+    request: TranscriptRequest,
+  ): Effect.Effect<TranscriptSegment[], unknown> {
+    const { signal, videoIdentifiers, videoMetadata } = request;
+    return Effect.gen({ self: this }, function* () {
+      const prepared = yield* this.prepareTranscript(request).pipe(
+        Effect.tapCause((cause) =>
+          Effect.sync(() => {
+            if (!signal.aborted) this.reportLoadFailure(Cause.squash(cause));
+          }),
+        ),
+      );
+      return yield* this.submitTranscription({
+        ...prepared,
+        videoIdentifiers,
+        videoMetadata,
+      });
+    });
+  }
+
+  private prepareTranscript({
     videoElement,
     videoMetadata,
-    videoIdentifiers,
     signal,
-  }: {
-    videoElement: HTMLVideoElement;
-    videoMetadata: VideoMetadata;
-    videoIdentifiers: string[];
-    signal: AbortSignal;
-  }): Effect.Effect<TranscriptSegment[], unknown> {
+  }: TranscriptRequest): Effect.Effect<TranscriptionSource, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { mediaTranscription } = this.deps.bgModules;
       const { audioExtraction, browserFile } = this.deps.services;
-      const existing = yield* Effect.tryPromise({
-        try: () =>
-          mediaTranscription.findExistingTranscription(videoIdentifiers, {
-            signal,
-          }),
-        catch: (error) => error,
-      });
-      if (existing) return existing.transcript;
-
-      const audioUrl = yield* Effect.tryPromise({
-        try: () =>
-          audioExtraction.getServerTranscriptionUrl(
-            videoElement,
-            videoMetadata,
-          ),
-        catch: (error) => error,
-      });
+      const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
+        videoElement,
+        videoMetadata,
+      );
       let audioBase64: string | null = null;
       if (audioUrl == null) {
         const { audioBlob } = yield* audioExtraction.extractAudioFromVideo(
@@ -289,8 +304,27 @@ export class VideoTranscriptSidebarLogic extends Logic<
         });
       }
 
-      // Once submitted, transcription belongs to the background worker.
-      const result = yield* Effect.tryPromise({
+      return { audioBase64, audioUrl };
+    });
+  }
+
+  /**
+   * Rule W: once submitted, the transcription belongs to the background worker.
+   * Its failure is reported also after the view closes.
+   */
+  private submitTranscription({
+    audioBase64,
+    audioUrl,
+    videoIdentifiers,
+    videoMetadata,
+  }: TranscriptionSource &
+    Pick<
+      TranscriptRequest,
+      "videoIdentifiers" | "videoMetadata"
+    >): Effect.Effect<TranscriptSegment[], unknown> {
+    const { mediaTranscription } = this.deps.bgModules;
+    return Effect.uninterruptible(
+      Effect.tryPromise({
         try: () =>
           mediaTranscription.transcribeMedia(
             audioBase64,
@@ -299,9 +333,13 @@ export class VideoTranscriptSidebarLogic extends Logic<
             audioUrl ?? undefined,
           ),
         catch: (error) => error,
-      });
-      return result.transcript;
-    });
+      }).pipe(
+        Effect.map((result) => result.transcript),
+        Effect.tapCause((cause) =>
+          Effect.sync(() => this.reportLoadFailure(Cause.squash(cause))),
+        ),
+      ),
+    );
   }
 
   private bindVideo(): void {

@@ -3,7 +3,7 @@ import type {
   FunctionRequestContext,
 } from "../handlers/types";
 
-/** Splits the request fields off. `appDeps` keeps them at run time, because a rest binding makes the function bundler select every workflow. */
+/** Only the type of `appDeps` leaves the request fields out. The object still has them. */
 export function splitFunctionDeps(deps: FunctionHandlerDeps): {
   appDeps: Omit<FunctionHandlerDeps, keyof FunctionRequestContext>;
   requestContext: FunctionRequestContext;

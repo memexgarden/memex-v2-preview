@@ -8,15 +8,20 @@ import {
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { TagFilterListPageObject } from "../../page-objects/tag-filter-list-page-object.ts";
 import { TagPickerPageObject } from "../../page-objects/tag-picker-page-object.ts";
+import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 // Real public pages; their titles are the ones Wikipedia serves.
 const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
 const PAGE_TITLE = "Sourdough - Wikipedia";
 const SECOND_URL = "https://en.wikipedia.org/wiki/Kefir";
+const TAG_ROWS = "**/user_tags?*";
+const TAG_LIBRARY = "**/list_library_resources*";
+const FAILED_DELETE = "Could not delete the tag. Connection failed. Try again.";
 
 interface TagRow {
   id: string;
@@ -189,6 +194,99 @@ describe("delete a tag", () => {
     await expect(library.card(PAGE_TITLE)).toBeVisible();
     await expect(library.cardTag(PAGE_TITLE, "Baking")).toBeHidden();
     await expect(library.cardTag(second.title!, "Fermentation")).toBeVisible();
+  });
+
+  test("shows a message when the delete fails after the picker closed", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    backend,
+    evidence,
+  }) => {
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
+    const tag = await tagContent(account, "Baking", [page.id]);
+    await signIn(app, browser, account);
+    const library = new LibraryPageObject(app, screen);
+    const picker = new TagPickerPageObject(screen);
+    const tags = new TagFilterListPageObject(screen);
+    const viewer = new ViewerPageObject(app, screen);
+    // The reader's Back button opens the library without a page load, so the
+    // browser's Back closes the library and its picker the same way.
+    await viewer.open(page.id);
+    await viewer.backButton.click();
+    await expect(library.card(page.title)).toBeVisible();
+    let failDelete = () => {};
+    const pickerClosed = new Promise<void>((resolve) => {
+      failDelete = resolve;
+    });
+    let deletes = 0;
+    await browser.route(TAG_ROWS, async (route) => {
+      if (route.request.method !== "DELETE") return route.continue();
+      deletes++;
+      await pickerClosed;
+      await route.abort();
+    });
+    await library.chooseCardAction(page.title, "Tag");
+    await picker.search("Baking");
+    await picker.tagRow("Baking").hover();
+    await picker.tagActionsButton("Baking").click();
+    await picker.rowMenuItem("Delete").click();
+    await tags.confirmDelete();
+    await expect.poll(() => deletes).toBe(1);
+
+    await browser.back();
+    await expect(tags.deleteConfirmation).toBeHidden();
+    await expect(viewer.backButton).toBeVisible();
+    failDelete();
+
+    const message = library.notification(FAILED_DELETE);
+    await expect(message).toBeVisible();
+    await evidence.capture("failed-tag-delete", message, { layout: true });
+    expect(await tagRows(backend, account, tag.id)).toEqual([
+      { id: tag.id, name: "Baking" },
+    ]);
+  });
+
+  test("shows the tag again when the delete and the next load fail", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    backend,
+    evidence,
+  }) => {
+    const account = await accounts.create();
+    const page = await savePage(account, PAGE_URL);
+    const tag = await tagContent(account, "Baking", [page.id]);
+    await signIn(app, browser, account);
+    const library = new LibraryPageObject(app, screen);
+    const tags = new TagFilterListPageObject(screen);
+    await library.goto();
+    await tags.chooseAction("Baking", "Delete");
+    let failedLoads = 0;
+    await browser.route(TAG_ROWS, (route) =>
+      route.request.method === "DELETE" ? route.abort() : route.continue(),
+    );
+    await browser.route(TAG_LIBRARY, (route) => {
+      failedLoads++;
+      return route.abort();
+    });
+
+    await tags.confirmDelete();
+
+    await expect(tags.deleteConfirmation).toContainText(FAILED_DELETE);
+    await expect.poll(() => failedLoads).toBeGreaterThan(0);
+    await evidence.capture("failed-tag-delete-dialog", tags.deleteConfirmation);
+    await tags.cancelDelete();
+    await expect(tags.row("Baking")).toBeVisible();
+    await evidence.capture("tag-after-failed-delete", tags.row("Baking"), {
+      layout: true,
+    });
+    expect(await tagRows(backend, account, tag.id)).toEqual([
+      { id: tag.id, name: "Baking" },
+    ]);
   });
 
   test("keeps the tag when the delete is cancelled", async ({

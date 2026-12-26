@@ -1,3 +1,5 @@
+import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import { DeletedContent } from "../utils/deleted-content";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
@@ -17,6 +19,7 @@ import { GlobalUINoteReferencesController } from "./global-ui-note-references-co
 import { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
+import { GlobalUIUnsavedNotesController } from "./global-ui-unsaved-notes-controller";
 import { GlobalUINoteActionsController } from "./global-ui-note-actions-controller";
 import { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 import { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
@@ -49,6 +52,7 @@ export type GlobalUIParts = {
   optimisticNotes: GlobalUIOptimisticNotesController;
   noteSaveRequest: GlobalUINoteSaveRequestController;
   annotationSaveQueue: GlobalUIAnnotationSaveQueueController;
+  unsavedNotes: GlobalUIUnsavedNotesController;
   noteActions: GlobalUINoteActionsController;
   backgroundListeners: GlobalUIBackgroundListenersController;
   urlImports: GlobalUIUrlImportsController;
@@ -85,7 +89,6 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     applySavedUnsavedReferenceEntities: (...args) =>
       parts.noteReferences.applySavedUnsavedReferenceEntities(...args),
-    beginTabBlocking: (...args) => parts.tabGuards.beginTabBlocking(...args),
     bootstrapCurrentUserState: (...args) =>
       parts.boot.bootstrapCurrentUserState(...args),
     buildOptimisticNoteEntity: (...args) =>
@@ -98,8 +101,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.publicProfiles.cachePublicUserProfiles(...args),
     checkExtensionValidity: (...args) =>
       parts.tabGuards.checkExtensionValidity(...args),
-    clearAnnotationsConfirmedByOwnReferences: (...args) =>
-      parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
+    confirmReadAnnotations: (...args) =>
+      parts.contentCache.confirmReadAnnotations(...args),
     collectReferencedSelectorsFromReferenceIds: (...args) =>
       parts.noteReferences.collectReferencedSelectorsFromReferenceIds(...args),
     confirmAnnotationRead: (...args) =>
@@ -110,7 +113,6 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.createSaveContentBulkImportJobId(...args),
     decrementInFlightSourceContentSave: (...args) =>
       parts.noteReferences.decrementInFlightSourceContentSave(...args),
-    endTabBlocking: (...args) => parts.tabGuards.endTabBlocking(...args),
     ensureCreditsOrPromptUpgrade: (...args) =>
       parts.entitlements.ensureCreditsOrPromptUpgrade(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
@@ -136,10 +138,19 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
     getSavedEntityForUnsavedReference: (...args) =>
       parts.noteReferences.getSavedEntityForUnsavedReference(...args),
+    getUnsavedAnnotationSaveEntries: (...args) =>
+      parts.unsavedNotes.getUnsavedAnnotationSaveEntries(...args),
+    hasUnsavedAnnotationSaveEntry: (...args) =>
+      parts.unsavedNotes.hasUnsavedAnnotationSaveEntry(...args),
+    keepDraftOfSlowSave: (...args) =>
+      parts.unsavedNotes.keepDraftOfSlowSave(...args),
+    holdTab: () => parts.tabGuards.holdTab(),
     hasInFlightSourceContentSave: (...args) =>
       parts.noteReferences.hasInFlightSourceContentSave(...args),
     hideFullScreenOverlay: (...args) =>
       parts.overlays.hideFullScreenOverlay(...args),
+    hideUpgradeStatusOverlay: (...args) =>
+      parts.overlays.hideUpgradeStatusOverlay(...args),
     hideSaveNotification: (...args) =>
       parts.saveNotification.hideSaveNotification(...args),
     incrementInFlightSourceContentSave: (...args) =>
@@ -156,6 +167,10 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.boot.loadLibraryResourcesIntoGlobalCache(...args),
     loadNotesForContentId: (...args) =>
       parts.notesLoad.loadNotesForContentId(...args),
+    loadUnsavedAnnotationSavesFromLocalStorage: (...args) =>
+      parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage(
+        ...args,
+      ),
     loadPersistedUIState: (...args) =>
       parts.preferences.loadPersistedUIState(...args),
     markDeferredLibraryResourcesPending: (...args) =>
@@ -177,7 +192,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     remindWhenCreditsRunLow: (...args) =>
       parts.saveNotification.remindWhenCreditsRunLow(...args),
     removeUnsavedAnnotationSaveEntries: (...args) =>
-      parts.annotationSaveQueue.removeUnsavedAnnotationSaveEntries(...args),
+      parts.unsavedNotes.removeUnsavedAnnotationSaveEntries(...args),
     replaceLibraryResourceLoadState: (...args) =>
       parts.boot.replaceLibraryResourceLoadState(...args),
     reportContentChangesError: (...args) =>
@@ -248,10 +263,20 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     trackSavedContentProcessing: (...args) =>
       parts.contentProcessing.trackSavedContentProcessing(...args),
     upsertUnsavedAnnotationSaveEntry: (...args) =>
-      parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
-    withTabBlocking: (...args) => parts.tabGuards.withTabBlocking(...args),
+      parts.unsavedNotes.upsertUnsavedAnnotationSaveEntry(...args),
+    withReleasableTab: (...args) => parts.tabGuards.withReleasableTab(...args),
+    withTabBlockingEffect: (...args) =>
+      parts.tabGuards.withTabBlockingEffect(...args),
   };
-  const deps = { ...host, ...links };
+  const deps = {
+    ...host,
+    ...links,
+    closedViewUpdates: new ClosedViewUpdates({
+      isClosed: () => host.getSignal().aborted,
+      getUserId: () => host.getState().user?.id,
+    }),
+    deletedContent: new DeletedContent(),
+  };
   const parts: GlobalUIParts = {
     overlays: new GlobalUIOverlayController(deps),
     saveNotification: new GlobalUISaveNotificationController(deps),
@@ -271,6 +296,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
     optimisticNotes: new GlobalUIOptimisticNotesController(deps),
     noteSaveRequest: new GlobalUINoteSaveRequestController(deps),
     annotationSaveQueue: new GlobalUIAnnotationSaveQueueController(deps),
+    unsavedNotes: new GlobalUIUnsavedNotesController(deps),
     noteActions: new GlobalUINoteActionsController(deps),
     backgroundListeners: new GlobalUIBackgroundListenersController(deps),
     urlImports: new GlobalUIUrlImportsController(deps),

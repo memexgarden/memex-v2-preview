@@ -1,26 +1,22 @@
-const USER_HYDRATION_TIMEOUT_MS = 15000;
+import { Effect } from "effect";
 
-export async function withUserHydrationTimeout<T>(
-  operation: Promise<T>,
+const USER_HYDRATION_TIMEOUT_MS = 15_000;
+
+// Separate from auth operation timeouts; timing out or interrupting this wait
+// leaves a shared hydration producer running for other waiters.
+export function withUserHydrationTimeoutEffect<T, E = unknown>(
+  operation: Effect.Effect<T, E>,
   description: string,
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<T>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          reject(
-            new Error(
-              `${description} timed out after ${USER_HYDRATION_TIMEOUT_MS}ms`,
-            ),
-          );
-        }, USER_HYDRATION_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    if (timeoutId != null) {
-      clearTimeout(timeoutId);
-    }
-  }
+): Effect.Effect<T, E | Error> {
+  return operation.pipe(
+    Effect.timeoutOrElse({
+      duration: USER_HYDRATION_TIMEOUT_MS,
+      orElse: () =>
+        Effect.fail(
+          new Error(
+            `${description} timed out after ${USER_HYDRATION_TIMEOUT_MS}ms`,
+          ),
+        ),
+    }),
+  );
 }

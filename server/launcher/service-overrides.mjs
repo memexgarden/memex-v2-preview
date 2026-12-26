@@ -10,7 +10,11 @@ import {
   preparePostgresBackupArgs,
   runPgBackRestBackupLoop,
 } from "./backup.mjs";
-import { applySelfHostedGatewayProxy } from "./caddy.mjs";
+import {
+  applyLocalGatewayIdleTagging,
+  applySelfHostedGatewayProxy,
+} from "./caddy.mjs";
+import { resolveLocalIdleShutdownMs } from "./idle-activity.mjs";
 import { applyPerformanceSettings } from "./performance.mjs";
 import { resolveInstalledBinariesEffect } from "./services.mjs";
 import { isPortListeningOnLoopback } from "./supervisor.mjs";
@@ -374,6 +378,12 @@ export const applyRuntimeModeOverrides = Effect.fnUntraced(
     }
 
     if (config.mode === "local") {
+      if (resolveLocalIdleShutdownMs(config) > 0) {
+        const gateway = registry.get("gateway");
+        if (gateway) {
+          applyLocalGatewayIdleTagging(gateway, config);
+        }
+      }
       return registry;
     }
 

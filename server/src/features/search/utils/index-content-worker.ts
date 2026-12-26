@@ -1,5 +1,5 @@
-import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { Effect, Result } from "effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type {
   IndexContentPayload,
   IndexContentResult,
@@ -17,6 +17,9 @@ import {
   areContentEmbeddingsDisabled,
   logContentEmbeddingsDisabledOnce,
 } from "../indexing/shared/embeddings";
+
+/** The search passages of these types never contain the summary. */
+const PAGE_TYPES = new Set(["web", "substack", "chatgpt", "claude"]);
 
 async function loadHandler(type: string): Promise<IndexingHandler | null> {
   switch (type) {
@@ -104,10 +107,73 @@ export type {
   IndexContentResult,
 } from "../indexing/shared/types";
 
+/** A request that was sent finishes, because it is billed. */
+function refuseEmbeddingsAfterStop(
+  deps: FunctionHandlerDeps,
+  signal: AbortSignal,
+): FunctionHandlerDeps {
+  const { openRouter } = deps.services;
+  const generateImageEmbedding =
+    openRouter.generateImageEmbedding?.bind(openRouter);
+  const stoppableOpenRouter: typeof openRouter = Object.assign(
+    Object.create(openRouter),
+    {
+      generateEmbedding: async (
+        ...args: Parameters<typeof openRouter.generateEmbedding>
+      ) => {
+        signal.throwIfAborted();
+        return openRouter.generateEmbedding(...args);
+      },
+      ...(generateImageEmbedding && {
+        generateImageEmbedding: async (
+          ...args: Parameters<typeof generateImageEmbedding>
+        ) => {
+          signal.throwIfAborted();
+          return generateImageEmbedding(...args);
+        },
+      }),
+    },
+  );
+  // Inherit the other services. A copy would run the getter of a service that
+  // needs its own configuration.
+  const services: typeof deps.services = Object.assign(
+    Object.create(deps.services),
+    { openRouter: stoppableOpenRouter },
+  );
+  return { ...deps, services };
+}
+
+/**
+ * The passages do not wait for the summary. The run does, because the tagging
+ * after a resumed run reads it. A failure of one does not stop the other.
+ */
+function runBesideSummary<A>(
+  work: Effect.Effect<A, unknown>,
+  storeSummary: Effect.Effect<unknown, unknown>,
+): Effect.Effect<A, unknown> {
+  return Effect.gen(function* () {
+    const [result, summary] = yield* Effect.all(
+      [Effect.result(work), Effect.result(storeSummary)],
+      { concurrency: "unbounded" },
+    );
+    if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
+    if (Result.isFailure(summary)) return yield* Effect.fail(summary.failure);
+    return result.success;
+  });
+}
+
+/**
+ * An interruption ends the work after the running write or embedding batch.
+ * The signal does not interrupt. It refuses new embeddings, so that the run
+ * still records a final state.
+ */
 export function indexContentEffect(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Effect.Effect<IndexContentResult, unknown> {
+  const signal = options?.signal;
+  const failWhenStopped = attemptSync(() => signal?.throwIfAborted());
   return Effect.gen(function* () {
     const normalizedRequest = normalizeIndexContentPayload(payload);
     const entityId = normalizedRequest.entityId;
@@ -118,48 +184,37 @@ export function indexContentEffect(
       };
     }
 
-    const fetchedRow = yield* Effect.tryPromise({
-      try: () => fetchIndexingRow(deps, entityId),
-      catch: (error) => error,
-    });
+    const fetchedRow = yield* fetchIndexingRow(deps, entityId);
     if (!fetchedRow) {
       return { success: true, message: "Content not found" };
     }
     let row = fetchedRow;
 
     const effectiveType = normalizedRequest.type || row.type;
-    const handler = yield* Effect.tryPromise({
-      try: () => loadHandler(effectiveType),
-      catch: (error) => error,
-    });
+    const handler = yield* attempt(() => loadHandler(effectiveType));
     if (!handler) {
       return { success: true, message: `Unknown type: ${effectiveType}` };
     }
 
     // Extractors and the summary fallback read the stored page HTML, legacy
     // full text and media transcripts; they are loaded once per entity.
-    const hydratedMetadata = yield* Effect.tryPromise({
-      try: () =>
-        deps.storage.contentBodies.hydrateBodies(
-          (row.metadata ?? {}) as Record<string, unknown>,
-          { html: true, transcripts: true },
-        ),
-      catch: (error) => error,
-    });
+    const hydratedMetadata =
+      yield* deps.storage.contentBodies.hydrateBodiesEffect(
+        (row.metadata ?? {}) as Record<string, unknown>,
+        { html: true, transcripts: true },
+      );
     row = {
       ...row,
       metadata: hydratedMetadata,
     };
 
-    const effectiveUserId = yield* Effect.tryPromise({
-      try: () =>
-        resolveEffectiveUserId({
-          deps,
-          row,
-          payloadUserId: normalizedRequest.payloadUserId,
-        }),
-      catch: (error) => error,
-    });
+    const effectiveUserId = yield* attempt(() =>
+      resolveEffectiveUserId({
+        deps,
+        row,
+        payloadUserId: normalizedRequest.payloadUserId,
+      }),
+    );
     const processingUserId =
       row.user_id == null
         ? effectiveUserId
@@ -168,21 +223,16 @@ export function indexContentEffect(
     const supportsEmbeddings = yield* deps.services.openRouter
       .supportsEmbeddingsEffect
       ? deps.services.openRouter.supportsEmbeddingsEffect()
-      : Effect.tryPromise({
-          try: () => deps.services.openRouter.supportsEmbeddings(),
-          catch: (error) => error,
-        });
+      : attempt(() => deps.services.openRouter.supportsEmbeddings());
     const skipEmbedding =
       supportsEmbeddings &&
-      (yield* Effect.tryPromise({
-        try: () =>
-          shouldDebounceEmbeddings({
-            deps,
-            entityId: row.id,
-            force: normalizedRequest.force,
-          }),
-        catch: (error) => error,
-      }));
+      (yield* attempt(() =>
+        shouldDebounceEmbeddings({
+          deps,
+          entityId: row.id,
+          force: normalizedRequest.force,
+        }),
+      ));
     const contentEmbeddingsDisabled = areContentEmbeddingsDisabled();
     if (contentEmbeddingsDisabled) {
       logContentEmbeddingsDisabledOnce({
@@ -193,15 +243,21 @@ export function indexContentEffect(
     const skipEmbeddingsRequested =
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
-    const defaultSummary = yield* Effect.tryPromise({
-      try: () =>
-        deps.contentSummaryWorkflow.enrichDefaultContentSummary({
-          row,
-          userId: processingUserId,
-          processingRequestId: normalizedRequest.processingRequestId,
-        }),
-      catch: (error) => error,
-    });
+    yield* failWhenStopped;
+    const storeSummary = attempt((stop) =>
+      deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+        signal: stop,
+        row,
+        userId: processingUserId,
+        processingRequestId: normalizedRequest.processingRequestId,
+      }),
+    );
+    const isPage = PAGE_TYPES.has(effectiveType);
+    // The import indexes a PDF without a user, and a summary needs one.
+    const defaultSummary =
+      isPage || (effectiveType === "pdf" && !processingUserId)
+        ? undefined
+        : yield* storeSummary;
     if (defaultSummary) {
       row = {
         ...row,
@@ -218,25 +274,28 @@ export function indexContentEffect(
       ...((row.metadata ?? {}) as Record<string, unknown>),
     };
 
-    const handlerResult = yield* Effect.tryPromise({
-      try: () =>
-        handler({
-          deps,
-          row,
-          contentRow,
-          effectiveType,
-          effectiveUserId,
-          processingUserId,
-          force: normalizedRequest.force,
-          processingRequestId: normalizedRequest.processingRequestId,
-          preserveStaleSelectorRowsRequested:
-            normalizedRequest.preserveStaleSelectorRowsRequested,
-          skipEmbedding,
-          skipEmbeddingsRequested,
-          supportsEmbeddings,
-        }),
-      catch: (error) => error,
-    });
+    yield* failWhenStopped;
+    const runHandler = attemptSync(() =>
+      handler({
+        deps: signal ? refuseEmbeddingsAfterStop(deps, signal) : deps,
+        row,
+        contentRow,
+        effectiveType,
+        effectiveUserId,
+        processingUserId,
+        force: normalizedRequest.force,
+        processingRequestId: normalizedRequest.processingRequestId,
+        preserveStaleSelectorRowsRequested:
+          normalizedRequest.preserveStaleSelectorRowsRequested,
+        skipEmbedding,
+        skipEmbeddingsRequested,
+        supportsEmbeddings,
+      }),
+    ).pipe(Effect.flatten);
+    const handlerResult = yield* isPage &&
+    !normalizedRequest.hasSummaryInEnrichment
+      ? runBesideSummary(runHandler, storeSummary)
+      : runHandler;
 
     return buildIndexContentResult({
       ftsUpdated: handlerResult.ftsUpdated,
@@ -247,11 +306,4 @@ export function indexContentEffect(
       embeddingIssue: handlerResult.embeddingIssue,
     });
   });
-}
-
-export function indexContent(
-  payload: IndexContentPayload,
-  deps: FunctionHandlerDeps,
-): Promise<IndexContentResult> {
-  return runBoundaryEffect(indexContentEffect(payload, deps));
 }

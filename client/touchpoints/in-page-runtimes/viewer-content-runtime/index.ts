@@ -1,5 +1,8 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
+import {
+  createMount,
+  type PageMount,
+} from "@/features/in-page-ui/ui/shadow-dom-mount";
 import { mountPageHelperTools } from "../page-helper/mount-page-tools";
 import {
   createViewerContentFrameBridgeTransport,
@@ -177,6 +180,7 @@ async function mountViewerContentRuntime(params: {
       }),
   });
   cleanups.push(() => pageHelperHost.cleanup());
+  let pageMount: PageMount | undefined;
   await mountPageHelperTools({
     transport,
     errorHandling,
@@ -189,14 +193,16 @@ async function mountViewerContentRuntime(params: {
     unmountContentScript: () => {
       void global.memexViewerContentRuntimeCleanup?.();
     },
-    createMount: () =>
-      createMount({
+    createMount: () => {
+      pageMount = createMount({
         hostElementId: "memex-in-page-ui-host",
         containerElementId: "memex-in-page-ui-container",
         hostElementCss: VIEWER_FRAME_MOUNT_CSS,
         containerElementCss: VIEWER_FRAME_MOUNT_CSS,
-      }),
-    removeMount: (mount) => mount.host.remove(),
+      });
+      return pageMount;
+    },
+    removeMount: () => pageMount?.remove(),
     onMount: (tools) => {
       cleanups.push(tools.cleanup);
     },

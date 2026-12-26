@@ -5,68 +5,11 @@ import { SearchResultEntity } from "../search-container/logic";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
+import {
+  ResultCardCollapseControl,
+  ResultCardExpandedFooter,
+} from "./result-card-expanded-footer";
 import { ResultCardShellLogic } from "./result-card-shell-logic";
-
-export const ResultCardExpandedCollapseFooter = ({
-  shouldRenderExpandedMetadataFooter,
-  logic,
-  expandedMetadataFooter,
-  viewMode,
-}: {
-  shouldRenderExpandedMetadataFooter: boolean;
-  logic: ResultCardShellLogic;
-  expandedMetadataFooter: ReactNode | null;
-  viewMode: ResultCardViewMode | undefined;
-}) =>
-  shouldRenderExpandedMetadataFooter ? (
-    <Button
-      variant="ghost"
-      render={<div />}
-      data-testid="expanded-collapse-footer"
-      data-result-card-interactive="true"
-      role="button"
-      tabIndex={0}
-      aria-label="Collapse result card"
-      aria-expanded={true}
-      onClick={(event) => logic.handleCollapseControlClick(event)}
-      onKeyDown={(event) => logic.handleCollapseControlKeyDown(event)}
-      className="f3-ShrunkFooter relative bottom-auto left-auto right-auto flex items-end w-full overflow-hidden isolate z-8 cursor-pointer before:absolute before:inset-0 before:pointer-events-none before:z-0"
-    >
-      {
-        <div className="flex flex-wrap gap-1 w-full justify-start pointer-events-auto relative z-1">
-          {expandedMetadataFooter}
-        </div>
-      }
-    </Button>
-  ) : (
-    <Button
-      variant={viewMode === "list" ? "link" : "ghost"}
-      render={<div />}
-      data-testid="expanded-collapse-footer"
-      data-result-card-interactive="true"
-      role="button"
-      tabIndex={0}
-      aria-label="Collapse result card"
-      aria-expanded={true}
-      onClick={(event) => logic.handleCollapseControlClick(event)}
-      onKeyDown={(event) => logic.handleCollapseControlKeyDown(event)}
-      className="f3-ShrunkFooter relative bottom-auto left-auto right-auto flex items-end w-full overflow-hidden isolate z-8 cursor-pointer before:absolute before:inset-0 before:pointer-events-none before:z-0"
-    >
-      {
-        <div className="flex flex-wrap gap-1 w-full justify-center pointer-events-auto relative z-1">
-          {
-            <div
-              data-testid="shrinkable-footer-caret"
-              aria-hidden="true"
-              className={cn(
-                "flex items-center justify-center size-7.5 flex-none pointer-events-none z-7 [.f3-ShrunkFooter[data-result-card-interactive='true']_&]:pointer-events-auto before:size-3.5",
-              )}
-            />
-          }
-        </div>
-      }
-    </Button>
-  );
 
 export const buildResultCardCollapseFooters = ({
   hasMetadataFooterContent,
@@ -91,6 +34,7 @@ export const buildResultCardCollapseFooters = ({
   shouldRenderDatePillInMetadataFooterForList,
   hasMedia,
   tagsElement,
+  hasCollapseButton,
   logic,
 }: {
   hasMetadataFooterContent: boolean;
@@ -115,9 +59,16 @@ export const buildResultCardCollapseFooters = ({
   shouldRenderDatePillInMetadataFooterForList: boolean;
   hasMedia: boolean;
   tagsElement: ReactNode | null;
+  hasCollapseButton: boolean;
   logic: ResultCardShellLogic;
 }) => {
-  const renderMetadataFooter = (centerControl?: ReactNode) =>
+  const renderMetadataFooter = ({
+    centerControl,
+    controlBeforeTags,
+  }: {
+    centerControl?: ReactNode;
+    controlBeforeTags?: ReactNode;
+  } = {}) =>
     hasMetadataFooterContent ? (
       <div className={cn("flex flex-col items-stretch gap-1 w-full min-w-0")}>
         {footerOverride ?? (
@@ -131,6 +82,7 @@ export const buildResultCardCollapseFooters = ({
                 )}
               >
                 {leadingMetadataFooterContent}
+                {controlBeforeTags}
                 {afterTags}
                 {centerControl != null &&
                 leadingMetadataFooterContent == null &&
@@ -149,7 +101,9 @@ export const buildResultCardCollapseFooters = ({
               <div
                 className={cn(
                   "flex items-center gap-1 justify-end",
-                  centerControl != null ? "flex-1 min-w-0" : "shrink-0",
+                  centerControl != null && afterTags == null
+                    ? "flex-1 min-w-0"
+                    : "shrink-0",
                 )}
               >
                 {footerActions}
@@ -169,8 +123,8 @@ export const buildResultCardCollapseFooters = ({
       (isCompact || shouldUsePendingPdfCollapsedLayout));
   const shouldOverlayMetadataFooter =
     shouldOverlayTagsOnMedia || shouldOverlayTagsOnCollapsedText;
-  const collapsedMetadataFooter = renderMetadataFooter(
-    isExpansionInteractive ? (
+  const collapsedMetadataFooter = renderMetadataFooter({
+    centerControl: isExpansionInteractive ? (
       <div
         data-testid="shrinkable-footer-caret"
         aria-hidden="true"
@@ -179,19 +133,23 @@ export const buildResultCardCollapseFooters = ({
         )}
       />
     ) : undefined,
-  );
+  });
   const shouldRenderCollapsedMetadataFooter =
     (shouldOverlayMetadataFooter || isCompact) &&
     viewMode !== "list" &&
     collapsedMetadataFooter != null;
+  const collapseControl = (
+    <ResultCardCollapseControl
+      hasCollapseButton={hasCollapseButton}
+      logic={logic}
+    />
+  );
+  // The reference select leaves no room in the middle: the button would end up
+  // below the actions that show on hover.
   const expandedMetadataFooter = renderMetadataFooter(
-    <div
-      data-testid="shrinkable-footer-caret"
-      aria-hidden="true"
-      className={cn(
-        "flex items-center justify-center size-7.5 flex-none pointer-events-none z-7 [.f3-ShrunkFooter[data-result-card-interactive='true']_&]:pointer-events-auto before:size-3.5",
-      )}
-    />,
+    hasCollapseButton && afterTags != null
+      ? { controlBeforeTags: collapseControl }
+      : { centerControl: collapseControl },
   );
   const shouldRenderExpandedMetadataFooter =
     !disableExpandControls &&
@@ -200,8 +158,9 @@ export const buildResultCardCollapseFooters = ({
     isShrinkable &&
     viewMode !== "list" &&
     expandedMetadataFooter != null;
-  const shouldOverlayExpandedMetadataFooter =
-    useOverlayCollapseControl && shouldRenderExpandedMetadataFooter;
+  // The visible button would cover the last lines of a post or of its quote.
+  const overlaysExpandedFooter =
+    useOverlayCollapseControl && !hasCollapseButton;
   const shouldRenderInlineMetadataFooter =
     viewMode === "list"
       ? shouldRenderDatePillInMetadataFooterForList
@@ -309,60 +268,21 @@ export const buildResultCardCollapseFooters = ({
       ? (shrunkFooter ?? collapsedExpandFooter)
       : undefined;
   const expandedCollapseFooter =
-    useOverlayCollapseControl &&
+    overlaysExpandedFooter &&
     !disableExpandControls &&
     !forceExpanded &&
     state.isCardExpanded &&
     isShrinkable ? (
-      shouldOverlayExpandedMetadataFooter ? (
-        <Button
-          variant="ghost"
-          render={<div />}
-          data-testid="expanded-collapse-footer"
-          data-result-card-interactive="true"
-          role="button"
-          tabIndex={0}
-          aria-label="Collapse result card"
-          aria-expanded={true}
-          onClick={(event) => logic.handleCollapseControlClick(event)}
-          onKeyDown={(event) => logic.handleCollapseControlKeyDown(event)}
-          className="f3-ShrunkFooter absolute bottom-0 left-0 right-0 flex items-end w-auto overflow-hidden isolate z-8 cursor-pointer before:absolute before:inset-0 before:pointer-events-none before:z-0"
-        >
-          {
-            <div className="flex flex-wrap gap-1 w-full justify-start pointer-events-auto relative z-1">
-              {expandedMetadataFooter}
-            </div>
-          }
-        </Button>
-      ) : (
-        <Button
-          variant={viewMode === "list" ? "link" : "ghost"}
-          render={<div />}
-          data-testid="expanded-collapse-footer"
-          data-result-card-interactive="true"
-          role="button"
-          tabIndex={0}
-          aria-label="Collapse result card"
-          aria-expanded={true}
-          onClick={(event) => logic.handleCollapseControlClick(event)}
-          onKeyDown={(event) => logic.handleCollapseControlKeyDown(event)}
-          className="f3-ShrunkFooter absolute bottom-0 left-0 right-0 flex items-end w-auto overflow-hidden isolate z-8 cursor-pointer before:absolute before:inset-0 before:pointer-events-none before:z-0"
-        >
-          {
-            <div className="flex flex-wrap gap-1 w-full justify-center pointer-events-auto relative z-1">
-              {
-                <div
-                  data-testid="shrinkable-footer-caret"
-                  aria-hidden="true"
-                  className={cn(
-                    "flex items-center justify-center size-7.5 flex-none pointer-events-none z-7 [.f3-ShrunkFooter[data-result-card-interactive='true']_&]:pointer-events-auto before:size-3.5",
-                  )}
-                />
-              }
-            </div>
-          }
-        </Button>
-      )
+      <ResultCardExpandedFooter
+        hasMedia={hasMedia}
+        isOverlay
+        hasCollapseButton={hasCollapseButton}
+        logic={logic}
+        metadataFooter={
+          shouldRenderExpandedMetadataFooter ? expandedMetadataFooter : null
+        }
+        viewMode={viewMode}
+      />
     ) : null;
   return {
     metadataFooter,

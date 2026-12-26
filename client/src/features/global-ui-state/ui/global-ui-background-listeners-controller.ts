@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { trackAccount } from "@/features/core/utils/track-account";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
 import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime/services/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
@@ -76,41 +80,19 @@ export class GlobalUIBackgroundListenersController {
       this.deps.bgModules;
 
     const unsubAuth = auth.events.listen(
-      async (e: AuthBackgroundEvent | RpcEvent) => {
+      (e: AuthBackgroundEvent | RpcEvent) => {
         const event = (
           e.type === "RPC_EVENT" ? e.args[0] : e
         ) as AuthBackgroundEvent;
-        if (event.type === "authStateChanged") {
-          const didAuthSessionChange =
-            this.state.hasAuthSession !== event.hasAuthSession;
-          const didUserIdentityChange =
-            (this.state.user?.id ?? null) !== (event.user?.id ?? null);
-          const didUserDocChange =
-            JSON.stringify(this.state.user ?? null) !==
-            JSON.stringify(event.user ?? null);
-
-          if (!didAuthSessionChange && !didUserDocChange) {
-            return;
-          }
-
-          const previousEntitlements = this.deps.getCurrentEntitlements();
-          const isLoadAlreadyRunning = this.state.loadState === "running";
-          this.deps.setUserState(event.user, event.hasAuthSession);
-          if (didAuthSessionChange || didUserIdentityChange) {
-            if (!isLoadAlreadyRunning) {
-              await this.deps.refreshGlobalState({ force: true });
-            } else {
-              void this.deps.plugins.onboarding.refreshForCurrentPage();
-            }
-          } else {
-            this.deps.remindWhenCreditsRunLow(
-              previousEntitlements,
-              this.deps.getCurrentEntitlements(),
-            );
-            await this.deps.plugins.settings.syncFromUserProfile(event.user);
-            void this.deps.plugins.onboarding.refreshForCurrentPage();
-          }
-        }
+        if (event.type !== "authStateChanged") return;
+        const signal = this.signal;
+        return runBoundaryEffect(this.applyAuthState(event)).catch((error) => {
+          if (signal.aborted) return;
+          this.deps.reportContentProcessingError(
+            error,
+            "global-ui-state:auth-change",
+          );
+        });
       },
     );
 
@@ -222,9 +204,9 @@ export class GlobalUIBackgroundListenersController {
       }
 
       const signal = this.signal;
-      void this.refreshAgentRunStateChanges(
-        executionEvent.id,
-        stateChanges,
+      void runCacheRead(
+        this.refreshAgentRunStateChanges(executionEvent.id, stateChanges),
+        signal,
       ).catch((error) => {
         if (signal.aborted) return;
         this.deps.bgModules.errorHandling.events.emitDetached({
@@ -331,47 +313,104 @@ export class GlobalUIBackgroundListenersController {
     };
   }
 
-  private async refreshAgentRunStateChanges(
+  private applyAuthState(
+    event: Extract<AuthBackgroundEvent, { type: "authStateChanged" }>,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const didAuthSessionChange =
+        this.state.hasAuthSession !== event.hasAuthSession;
+      const didUserIdentityChange =
+        (this.state.user?.id ?? null) !== (event.user?.id ?? null);
+      const didUserDocChange =
+        JSON.stringify(this.state.user ?? null) !==
+        JSON.stringify(event.user ?? null);
+
+      if (!didAuthSessionChange && !didUserDocChange) {
+        return;
+      }
+
+      const previousEntitlements = this.deps.getCurrentEntitlements();
+      const isLoadAlreadyRunning = this.state.loadState === "running";
+      this.deps.setUserState(event.user, event.hasAuthSession);
+      if (didAuthSessionChange || didUserIdentityChange) {
+        if (!isLoadAlreadyRunning) {
+          yield* cacheRead(() => this.deps.refreshGlobalState({ force: true }));
+        } else {
+          void this.deps.plugins.onboarding.refreshForCurrentPage();
+        }
+      } else {
+        this.deps.remindWhenCreditsRunLow(
+          previousEntitlements,
+          this.deps.getCurrentEntitlements(),
+        );
+        yield* cacheRead(() =>
+          this.deps.plugins.settings.syncFromUserProfile(event.user),
+        );
+        void this.deps.plugins.onboarding.refreshForCurrentPage();
+      }
+    });
+  }
+
+  private refreshAgentRunStateChanges(
     eventId: string,
     changes: AiExecutionStateChanges,
-  ): Promise<void> {
-    const stateChanges = normalizeAgentRunStateChanges(changes);
-    if (!stateChanges || this.processedAgentStateChangeEventIds.has(eventId)) {
-      return;
-    }
-
-    if (this.processedAgentStateChangeEventIds.size >= 500) {
-      const oldestEventId = this.processedAgentStateChangeEventIds
-        .values()
-        .next().value;
-      if (oldestEventId) {
-        this.processedAgentStateChangeEventIds.delete(oldestEventId);
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const stateChanges = normalizeAgentRunStateChanges(changes);
+      if (
+        !stateChanges ||
+        this.processedAgentStateChangeEventIds.has(eventId)
+      ) {
+        return;
       }
-    }
-    this.processedAgentStateChangeEventIds.add(eventId);
-    try {
-      const [contentEntities, tagEntities] = await Promise.all([
-        stateChanges.contentEntityIds?.length
-          ? this.deps.bgModules.pageInteractions.getContentEntities({
-              contentIds: stateChanges.contentEntityIds,
-            })
-          : Promise.resolve([]),
-        stateChanges.tagEntityIds?.length
-          ? this.deps.bgModules.pageInteractions.getTagEntities({
-              tag_ids: stateChanges.tagEntityIds,
-            })
-          : Promise.resolve([]),
-      ]);
 
-      this.deps.addContentEntitiesToCache(contentEntities);
-      this.deps.plugins.tags.cacheTagEntities(tagEntities);
-      for (const entity of contentEntities) {
-        this.deps.emitSharedEvent({ type: "entityUpdated", entity });
+      if (this.processedAgentStateChangeEventIds.size >= 500) {
+        const oldestEventId = this.processedAgentStateChangeEventIds
+          .values()
+          .next().value;
+        if (oldestEventId) {
+          this.processedAgentStateChangeEventIds.delete(oldestEventId);
+        }
       }
-    } catch (error) {
-      this.processedAgentStateChangeEventIds.delete(eventId);
-      throw error;
-    }
+      this.processedAgentStateChangeEventIds.add(eventId);
+      const isSameAccount = trackAccount(() => this.state);
+      const { contentEntityIds, tagEntityIds } = stateChanges;
+      const { pageInteractions } = this.deps.bgModules;
+      yield* Effect.all(
+        [
+          contentEntityIds?.length
+            ? cacheRead(() =>
+                pageInteractions.getContentEntities({
+                  contentIds: contentEntityIds,
+                }),
+              )
+            : Effect.succeed([]),
+          tagEntityIds?.length
+            ? cacheRead(() =>
+                pageInteractions.getTagEntities({ tag_ids: tagEntityIds }),
+              )
+            : Effect.succeed([]),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.tap(([contentEntities, tagEntities]) =>
+          Effect.sync(() => {
+            if (!isSameAccount()) return;
+            this.deps.addContentEntitiesToCache(contentEntities);
+            this.deps.plugins.tags.cacheTagEntities(tagEntities);
+            for (const entity of contentEntities) {
+              this.deps.emitSharedEvent({ type: "entityUpdated", entity });
+            }
+          }),
+        ),
+        // Also after an interruption, so that the event can run again.
+        Effect.onError(() =>
+          Effect.sync(() => {
+            this.processedAgentStateChangeEventIds.delete(eventId);
+          }),
+        ),
+      );
+    });
   }
 
   private accountSettingsRevalidationPending = false;

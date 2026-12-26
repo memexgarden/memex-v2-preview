@@ -19,11 +19,39 @@ export class ViewerPageObject {
     await this.#app.open(`/read/${encodeURIComponent(contentId)}`);
   }
 
+  /**
+   * Whether the browser leaves the page without a question. The reader shows a
+   * save at once, but asks before it leaves until the server has answered.
+   */
+  async canLeave(): Promise<boolean> {
+    if (!this.#browser) {
+      throw new Error("ViewerPageObject needs the browser to leave the page.");
+    }
+    return this.#browser.evaluate(() =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  }
+
+  /**
+   * Opens a link that can be new to the library, at the address of the phone
+   * dashboard's reader. The reader saves a link that the library does not have.
+   */
+  async openLink(
+    url: string,
+    options: { contentId?: string } = {},
+  ): Promise<void> {
+    const search = new URLSearchParams({ mobileViewer: "1", url, ...options });
+    await this.#app.open(`/dashboard?${search}`);
+  }
+
   get backButton(): Locator {
     return this.#screen.getByRole("button", { name: "Back", exact: true });
   }
 
-  /** The reader's header title. */
+  /**
+   * The title under a video in the phone reader. The desktop reader shows the
+   * title only in the browser tab: check that with `toHaveTitle`.
+   */
   title(title: string): Locator {
     return this.#screen.getByText(title, { exact: true }).first();
   }
@@ -60,6 +88,21 @@ export class ViewerPageObject {
     );
   }
 
+  /** The page before the reader knows what a link opens. */
+  get loadingPage(): Locator {
+    return this.#screen.getByRole("status", { name: "Loading", exact: true });
+  }
+
+  /** Shown when a read of the link failed. Its other button is `backButton`. */
+  get linkFailure(): Locator {
+    return this.#screen.getByText("Could not open this link", { exact: true });
+  }
+
+  /** Its name is "Try again Loading" while the retry runs. */
+  get tryAgainButton(): Locator {
+    return this.#screen.getByRole("button", { name: /^Try again\b/ });
+  }
+
   get noteEditor(): Locator {
     return this.#screen.getByRole("textbox", {
       name: "Note editor",
@@ -69,6 +112,19 @@ export class ViewerPageObject {
 
   get noNotesYet(): Locator {
     return this.#screen.getByText("No notes yet", { exact: true });
+  }
+
+  /** Shown while the open document is not in the library. */
+  get savePageButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Save page",
+      exact: true,
+    });
+  }
+
+  /** Takes the place of "Save page" when the library has the document. */
+  get savedButton(): Locator {
+    return this.#screen.getByRole("button", { name: "Saved", exact: true });
   }
 
   // PDF reader
@@ -95,6 +151,31 @@ export class ViewerPageObject {
   get previousPageButton(): Locator {
     return this.#screen.getByRole("button", {
       name: "Previous Page",
+      exact: true,
+    });
+  }
+
+  /**
+   * Drags over the PDF page in view, from a point near its left edge to one
+   * near its right edge. `height` is the part of the document above the line.
+   */
+  async dragOverPdfText(height: number): Promise<void> {
+    if (!this.#browser) throw new Error("Missing reader browser");
+    const box = await this.documentRegion.boundingBox();
+    if (!box) throw new Error("The PDF is not on the screen.");
+    const y = box.y + box.height * height;
+    const { mouse } = this.#browser;
+    await mouse.move(box.x + box.width * 0.35, y);
+    await mouse.down();
+    await mouse.move(box.x + box.width * 0.5, y + 2);
+    await mouse.move(box.x + box.width * 0.65, y + 2);
+    await mouse.up();
+  }
+
+  /** The action of the menu beside selected PDF text. */
+  get highlightAction(): Locator {
+    return this.documentRegion.getByRole("button", {
+      name: "Highlight",
       exact: true,
     });
   }

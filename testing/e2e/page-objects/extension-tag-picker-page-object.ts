@@ -57,6 +57,19 @@ export class ExtensionTagPickerPageObject {
     await this.tag(name).tap();
   }
 
+  async chooseAction(tagName: string, action: string): Promise<void> {
+    await this.tag(tagName).hover();
+    await this.inPage
+      .getByRole("button", {
+        name: `Tag actions for "${tagName}"`,
+        exact: true,
+      })
+      .click();
+    await this.inPage
+      .getByRole("menuitem", { name: action, exact: true })
+      .click();
+  }
+
   async close(): Promise<void> {
     await this.searchField.press("Escape");
   }

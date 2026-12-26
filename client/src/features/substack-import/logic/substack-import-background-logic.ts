@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
@@ -35,6 +37,17 @@ function initialCounts(): SubstackImportBackgroundState["counts"] {
   };
 }
 
+function initialProgress(): SubstackImportBackgroundState {
+  return {
+    status: "pristine",
+    counts: initialCounts(),
+    lastError: null,
+    currentUrl: null,
+    currentTitle: null,
+    lastSuccessfulSyncAt: null,
+  };
+}
+
 function parsePublishedAt(value?: string): number | undefined {
   if (!value) return undefined;
   const parsed = Date.parse(value);
@@ -50,39 +63,67 @@ function extensionOriginPattern(url: string): string {
   return `${parsed.origin}/*`;
 }
 
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const parse = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
 export class SubstackImportBackgroundLogic extends LogicWithRPC<
   SubstackImportBackgroundDeps,
   SubstackImportBackgroundState,
   SubstackImportBackgroundEvent,
   SubstackImportBackgroundRemoteInterface
 > {
-  remoteInterface: SubstackImportBackgroundRemoteInterface = {
-    events: this.events,
-    getStatus: () => this.getStatus(),
-    importFromUrl: (input) => this.importFromUrl(input),
-  };
+  remoteInterface: SubstackImportBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      events: this.events,
+      getStatus: this.getStatus,
+      importFromUrl: this.importFromUrl,
+    });
 
   constructor(deps: SubstackImportBackgroundDeps) {
     super({
       deps,
-      initialState: {
-        status: "pristine",
-        counts: initialCounts(),
-        lastError: null,
-        currentUrl: null,
-        currentTitle: null,
-        lastSuccessfulSyncAt: null,
-      },
+      initialState: initialProgress(),
     });
   }
 
-  async getStatus(): Promise<SubstackImportBackgroundState> {
-    return this.state;
+  private owner?: string;
+  private progress = initialProgress();
+
+  private currentOwner() {
+    return Effect.tryPromise({
+      try: () => this.deps.services.auth.getCurrentUser(),
+      catch: (error) => error,
+    }).pipe(Effect.map((user) => user?.uid));
+  }
+
+  getStatus(): Promise<SubstackImportBackgroundState> {
+    return this.withRpcReadSignal((signal) =>
+      Effect.runPromise(
+        this.currentOwner().pipe(
+          Effect.map((userId) =>
+            userId && userId === this.owner ? this.progress : initialProgress(),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              this.deps.services.errorHandling.captureError(error, {
+                context: "substack-import:read-status",
+                errorClass: "yellow",
+              }),
+            ),
+          ),
+        ),
+        { signal },
+      ),
+    );
   }
 
   private setupRuntimeMessageListeners(): void {
+    const signal = this.signal;
     const unsubscribe = this.deps.browserService.listenForStartImport(
       (message, sendResponse) => {
+        if (signal.aborted) return false;
         void this.importFromUrl({
           url: String(message.url ?? ""),
           mode: message.mode,
@@ -110,28 +151,30 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
   private setImportState(
     updates: Partial<SubstackImportBackgroundState>,
   ): void {
-    this.setState({
-      ...this.state,
-      ...updates,
-      counts: updates.counts ?? this.state.counts,
-    });
+    this.progress = { ...this.progress, ...updates };
+    if (this.signal.aborted) return;
+    this.setState(this.progress);
     this.events.emitDetached({
       type: "statusChanged",
-      state: this.state,
+      state: this.progress,
     });
   }
 
-  private async ensureHostPermission(url: string): Promise<void> {
-    const origin = extensionOriginPattern(url);
-    const hasPermission =
-      await this.deps.browserService.hasHostPermission(origin);
-    if (hasPermission) return;
-
-    const granted =
-      await this.deps.browserService.requestHostPermission(origin);
-    if (!granted) {
-      throw new Error(`Substack import requires access to ${origin}`);
-    }
+  private ensureHostPermission(url: string): Effect.Effect<void, unknown> {
+    const { browserService } = this.deps;
+    return Effect.gen(function* () {
+      const origin = yield* parse(() => extensionOriginPattern(url));
+      if (yield* request(() => browserService.hasHostPermission(origin))) {
+        return;
+      }
+      if (
+        !(yield* request(() => browserService.requestHostPermission(origin)))
+      ) {
+        yield* Effect.fail(
+          new Error(`Substack import requires access to ${origin}`),
+        );
+      }
+    });
   }
 
   // The parsers (cheerio, fast-xml-parser, marked, turndown) load on the
@@ -168,58 +211,92 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
     return response.entity;
   }
 
-  async importFromUrl(
+  importFromUrl(
     input: SubstackImportInput,
   ): Promise<SubstackImportBackgroundState> {
-    if (this.state.status === "running") {
-      throw new Error("A Substack import is already running");
-    }
-    const url = input.url.trim();
-    if (!url) {
-      throw new Error("Substack URL is required");
-    }
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const userId = yield* this.currentOwner();
+        if (!userId) return yield* Effect.fail(new AccountChangedError());
+        if (this.progress.status === "running") {
+          return yield* Effect.fail(
+            new Error("A Substack import is already running"),
+          );
+        }
+        if (!input.url.trim())
+          return yield* Effect.fail(new Error("Substack URL is required"));
+        if (this.owner !== userId) this.progress = initialProgress();
+        this.owner = userId;
+        return yield* this.runImport(input);
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.deps.services.errorHandling.captureError(error, {
+              context: "substack-import:start",
+              errorClass: "yellow",
+            }),
+          ),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
+  }
 
-    this.setImportState({
-      status: "running",
-      counts: initialCounts(),
-      lastError: null,
-      currentUrl: url,
-      currentTitle: null,
-    });
-
-    try {
-      const substack2markdown = await this.loadSubstack2Markdown();
-      const publicationUrl = substack2markdown.getPublicationUrl(url);
-      await this.ensureHostPermission(publicationUrl);
-      const verification = await substack2markdown.verifySubstackPublication({
-        url: publicationUrl,
-        fetchImpl: (fetchUrl, init) =>
-          this.deps.httpService.fetchWithCredentials(fetchUrl, init),
-        credentials: "include",
+  private runImport(
+    input: SubstackImportInput,
+  ): Effect.Effect<SubstackImportBackgroundState, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const url = input.url.trim();
+      this.setImportState({
+        status: "running",
+        counts: initialCounts(),
+        lastError: null,
+        currentUrl: url,
+        currentTitle: null,
       });
+
+      const substack2markdown = yield* request(() =>
+        this.loadSubstack2Markdown(),
+      );
+      const publicationUrl = yield* parse(() =>
+        substack2markdown.getPublicationUrl(url),
+      );
+      yield* this.ensureHostPermission(publicationUrl);
+      const verification = yield* request(() =>
+        substack2markdown.verifySubstackPublication({
+          url: publicationUrl,
+          fetchImpl: (fetchUrl, init) =>
+            this.deps.httpService.fetchWithCredentials(fetchUrl, init),
+          credentials: "include",
+        }),
+      );
       if (!verification.ok) {
-        throw new Error(
-          verification.reason ||
-            "This URL does not look like a Substack publication.",
+        return yield* Effect.fail(
+          new Error(
+            verification.reason ||
+              "This URL does not look like a Substack publication.",
+          ),
         );
       }
 
       const mode =
         input.mode ??
-        (substack2markdown.isPostUrl(url)
+        ((yield* parse(() => substack2markdown.isPostUrl(url)))
           ? "single-post"
           : input.since
             ? "delta"
             : "backfill");
-      const result = await substack2markdown.scrapeSubstackArtifacts({
-        url,
-        mode,
-        since: input.since ?? null,
-        limit: input.limit,
-        fetchImpl: (fetchUrl, init) =>
-          this.deps.httpService.fetchWithCredentials(fetchUrl, init),
-        credentials: "include",
-      });
+      const result = yield* request(() =>
+        substack2markdown.scrapeSubstackArtifacts({
+          url,
+          mode,
+          since: input.since ?? null,
+          limit: input.limit,
+          fetchImpl: (fetchUrl, init) =>
+            this.deps.httpService.fetchWithCredentials(fetchUrl, init),
+          credentials: "include",
+        }),
+      );
 
       let lastSaveError: string | null = null;
       let counts: SubstackImportBackgroundState["counts"] = {
@@ -236,13 +313,18 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
           currentTitle: artifact.title,
           counts,
         });
-        try {
-          await this.saveArtifact(artifact);
+        if ((yield* this.currentOwner()) !== this.owner)
+          return yield* Effect.fail(new AccountChangedError());
+        const save = yield* Effect.result(
+          request(() => this.saveArtifact(artifact)),
+        );
+        if (Result.isSuccess(save)) {
           counts = {
             ...counts,
             imported: counts.imported + 1,
           };
-        } catch (error) {
+        } else {
+          const error = save.failure;
           this.deps.services.errorHandling.captureError(error, {
             context: "substack-import:save-artifact",
             errorClass: "yellow",
@@ -258,24 +340,36 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
       for (const skipped of result.skipped.filter(
         (item) => item.reason === "premium_or_inaccessible",
       )) {
-        const html = await this.deps.browserService
-          .extractHtmlFromPopup(skipped.url)
-          .catch(() => null);
+        const popup = yield* Effect.result(
+          this.deps.browserService.extractHtmlFromPopup(skipped.url),
+        );
+        if (Result.isFailure(popup)) {
+          this.deps.services.errorHandling.captureError(popup.failure, {
+            context: "substack-import:open-post",
+            errorClass: "yellow",
+          });
+          continue;
+        }
+        const html = popup.success;
         const artifact = html
-          ? substack2markdown.artifactFromHtml({
-              html,
-              url: skipped.url,
-            })
+          ? yield* parse(() =>
+              substack2markdown.artifactFromHtml({ html, url: skipped.url }),
+            )
           : null;
         if (!artifact) continue;
-        try {
-          await this.saveArtifact(artifact);
+        if ((yield* this.currentOwner()) !== this.owner)
+          return yield* Effect.fail(new AccountChangedError());
+        const save = yield* Effect.result(
+          request(() => this.saveArtifact(artifact)),
+        );
+        if (Result.isSuccess(save)) {
           counts = {
             ...counts,
             imported: counts.imported + 1,
             skipped: Math.max(0, counts.skipped - 1),
           };
-        } catch (error) {
+        } else {
+          const error = save.failure;
           this.deps.services.errorHandling.captureError(error, {
             context: "substack-import:save-artifact",
             errorClass: "yellow",
@@ -296,7 +390,7 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
           currentUrl: null,
           currentTitle: null,
         });
-        return this.state;
+        return this.progress;
       }
 
       const lastSuccessfulSyncAt = new Date().toISOString();
@@ -307,16 +401,24 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
         currentTitle: null,
         lastSuccessfulSyncAt,
       });
-      return this.state;
-    } catch (error) {
-      this.setImportState({
-        status: "error",
-        lastError: normalizeErrorMessage(error),
-        currentUrl: null,
-        currentTitle: null,
-      });
-      return this.state;
-    }
+      return this.progress;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.services.errorHandling.captureError(error, {
+            context: "substack-import:run",
+            errorClass: "yellow",
+          });
+          this.setImportState({
+            status: "error",
+            lastError: normalizeErrorMessage(error),
+            currentUrl: null,
+            currentTitle: null,
+          });
+          return this.progress;
+        }),
+      ),
+    );
   }
 
   protected async onInitialize(): Promise<void> {

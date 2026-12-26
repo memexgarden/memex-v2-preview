@@ -1,3 +1,4 @@
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 import type { PdfRendererContext } from "./pdf-renderer-types";
 
 export function reportPdfViewerError(params: {
@@ -5,12 +6,17 @@ export function reportPdfViewerError(params: {
   error: unknown;
   operation: string;
   message: string;
+  /** The next account does not see a failure of the previous one. */
+  isSameAccount?: () => boolean;
 }): void {
-  params.context.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error: params.error,
-    options: { context: params.operation, errorClass: "red" },
-  });
+  if (!isLoggedDefect(params.error)) {
+    params.context.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: params.error,
+      options: { context: params.operation, errorClass: "red" },
+    });
+  }
+  if (params.isSameAccount?.() === false) return;
   params.context.events.emitDetached({
     type: "showError",
     errorCategory: "red",

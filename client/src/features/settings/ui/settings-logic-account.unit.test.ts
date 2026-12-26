@@ -30,6 +30,7 @@ describe("SettingsLogic keys and credentials", () => {
     await logic.setAIChatOpenRouterApiKey(" sk-new ");
     expect(bgModules.settings.saveOpenRouterApiKey).toHaveBeenCalledWith(
       "sk-new",
+      expect.anything(),
     );
     expect(logic.state.settingsForSettingsRoute).toBe(saved);
     await logic.setAIChatOpenRouterApiKey("  ");
@@ -42,7 +43,7 @@ describe("SettingsLogic keys and credentials", () => {
     );
     expect(logic.state.openRouterKeyError).toBe("invalid key");
     expect(logic.state.updateOpenRouterKeyState).toBe("error");
-    await logic.removeAIChatOpenRouterApiKey();
+    await logic.removeAIChatOpenRouterApiKey("openrouter");
     expect(bgModules.settings.removeOpenRouterApiKey).toHaveBeenCalledTimes(2);
     expect(logic.state.openRouterKeyError).toBeNull();
   });
@@ -59,6 +60,7 @@ describe("SettingsLogic keys and credentials", () => {
     await logic.saveXDeveloperCredentials(credentials);
     expect(bgModules.settings.saveXDeveloperCredentials).toHaveBeenCalledWith(
       credentials,
+      expect.anything(),
     );
     expect(logic.state.xDeveloperCredentialStatus).toEqual({
       configured: true,
@@ -108,11 +110,17 @@ describe("SettingsLogic X sync", () => {
       estimate: { posts: 3 },
     } as never);
     await logic.initialize();
-    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith({
-      action: "connect",
-      providerToken: "x-token",
-      providerRefreshToken: "x-refresh",
-    });
+    expect(
+      bgModules.auth.consumeXSyncConnectProviderToken,
+    ).toHaveBeenCalledWith({ userId: "user-1" });
+    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
+      {
+        action: "connect",
+        providerToken: "x-token",
+        providerRefreshToken: "x-refresh",
+      },
+      expect.anything(),
+    );
     expect(logic.state.xSyncStatus).toEqual({ connected: true });
     expect(logic.state.xSyncEstimate).toEqual({ posts: 3 });
 
@@ -145,16 +153,20 @@ describe("SettingsLogic X sync", () => {
     const errors: (string | null)[] = [];
     logic.subscribe(() => errors.push(logic.state.xSyncError));
     await logic.initialize();
-    // Pre-existing: the status task that runs next resets xSyncError, so the
-    // message about the missing refresh token shows only until that task starts.
+    // The task clears the message before it reads the sync status, so the
+    // message about the missing refresh token shows only until that read starts.
     expect(errors).toContain(
       "X did not return a refresh token, so sync could not be connected.",
     );
     expect(logic.state.xSyncError).toBeNull();
-    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith({
-      action: "status",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
+      { action: "status" },
+      expect.anything(),
+    );
     await logic.connectXSync();
+    expect(bgModules.auth.startXSyncConnect).toHaveBeenCalledWith({
+      userId: "user-1",
+    });
     const [provider, options] = bgModules.auth.linkOAuthIdentity.mock
       .calls[0] as unknown as [string, { scopes: string; redirectTo: string }];
     expect(provider).toBe("twitter");
@@ -260,6 +272,15 @@ describe("SettingsLogic account actions", () => {
         bridgeService: services.kindleImportBridge,
       }),
     );
+    uiCapabilities.kindleImport.forceSync.mockResolvedValueOnce(
+      "1 Kindle highlight has no matching book",
+    );
+    await logic.manualSyncKindleImport();
+    expect(logic.state.kindleManualSyncNotice).toBe(
+      "1 Kindle highlight has no matching book",
+    );
+    await logic.manualSyncKindleImport();
+    expect(logic.state.kindleManualSyncNotice).toBeNull();
     logic.syncOrSetUpKindleImport(false);
     await vi.waitFor(() =>
       expect(uiCapabilities.kindleImport.startLoginFlow).toHaveBeenCalledWith({

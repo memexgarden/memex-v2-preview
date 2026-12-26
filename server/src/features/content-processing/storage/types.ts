@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   CommonDatabase,
   CommonJson,
@@ -22,6 +23,23 @@ export interface ContentProcessingStorageInterface {
     requestId: string,
     patch: ContentProcessingRequestUpdate,
   ): Promise<void>;
+  /** Open save requests changed since then, oldest first. */
+  listInterruptedRequests(params: {
+    updatedSince: string;
+    excludedSources: string[];
+  }): Effect.Effect<InterruptedContentProcessingRequestRow[], unknown>;
+  /** Open save requests that did not change since then, oldest first. */
+  listOldRequests(params: {
+    updatedBefore: string;
+    excludedSources: string[];
+    limit: number;
+  }): Effect.Effect<string[], unknown>;
+  /** Whether the user saved the item of the request again, without a failure. */
+  hasNewerSave(params: {
+    request: ContentProcessingRequestRow;
+    identity: ContentProcessingPayloadIdentity | null;
+    excludedSources: string[];
+  }): Effect.Effect<boolean, unknown>;
   updateRequestIfUnchanged(params: {
     requestId: string;
     updatedAt: string;
@@ -37,28 +55,22 @@ export interface ContentProcessingStorageInterface {
     runId: string;
     destinationUserId: string;
   }): Promise<string | null>;
-  findActiveRequest(params: {
-    source: string;
-    contentEntityId?: string | null;
-    userId?: string | null;
-    parentRequestId?: string | null;
-  }): Promise<ContentProcessingRequestRow | null>;
-  listChildren(params: {
-    parentRequestId: string;
-    source?: string;
-  }): Promise<ContentProcessingRequestRow[]>;
-  updateRequestAndReturn(
-    requestId: string,
-    patch: ContentProcessingRequestUpdate,
-  ): Promise<ContentProcessingRequestRow>;
   findActiveRequestForContentEntity(params: {
     contentEntityId: string;
     excludeRequestId?: string;
   }): Promise<ActiveContentProcessingRequestForEntityRow | null>;
+  /** Null when the request does not exist. */
   loadStageAttempts(
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
-  ): Promise<number>;
+  ): Effect.Effect<number | null, unknown>;
+  /** False when the count is no longer the one that the caller read. */
+  updateRequestIfAttemptsUnchanged(params: {
+    requestId: string;
+    column: ContentProcessingStageAttemptsColumn;
+    attempts: number;
+    patch: ContentProcessingRequestUpdate;
+  }): Effect.Effect<boolean, unknown>;
   loadWaitStatus(
     requestId: string,
   ): Promise<ContentProcessingWaitStatusRow | null>;
@@ -96,6 +108,11 @@ export type ContentProcessingRetryCandidateRow = Pick<
 
 export type ContentProcessingRequestRow =
   CommonDatabase["public"]["Tables"]["content_processing_requests"]["Row"];
+
+export type InterruptedContentProcessingRequestRow = Pick<
+  ContentProcessingRequestRow,
+  "id" | "updated_at"
+>;
 
 export type ActiveContentProcessingRequestForEntityRow = Pick<
   ContentProcessingRequestRow,

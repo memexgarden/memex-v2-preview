@@ -38,7 +38,10 @@ describe("layout and sort of results", () => {
     // The sort is not part of the restored dashboard state (open question
     // for Oliver), so no reload check here.
 
-    await library.sortBy("Newest");
+    await library.sortButton.click();
+    await expect(library.sortChoice("Oldest")).toBeChecked();
+    await expect(library.sortChoice("Newest")).not.toBeChecked();
+    await library.sortChoice("Newest").click();
 
     await expect(library.sortButton).toHaveAccessibleName("Sort by Newest");
     await expect(library.cards).toHaveText(inOrder(newestFirst));

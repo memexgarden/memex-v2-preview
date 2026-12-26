@@ -49,18 +49,23 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
   resolveTaskSelection(
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
+    rpcOptions?: RpcCallOptions,
   ): Promise<AiRuntimeTaskSelection>;
-  listConnections(): Promise<AiRuntimeConnection[]>;
+  listConnections(rpcOptions?: RpcCallOptions): Promise<AiRuntimeConnection[]>;
   listConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
   /** Rediscovers the connection's models from its provider. */
   refreshConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
+    options?: { expectedUserId?: string },
   ): Promise<AiRuntimeConnection>;
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,
   ): Promise<AiRuntimeSubscriptionCeremony>;
-  getSubscription(ceremonyId: string): Promise<AiRuntimeSubscriptionCeremony>;
+  getSubscription(
+    ceremonyId: string,
+    rpcOptions?: RpcCallOptions,
+  ): Promise<AiRuntimeSubscriptionCeremony>;
   streamSubscription(
     ceremonyId: string,
     rpcOptions?: RpcCallOptions,
@@ -77,7 +82,10 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
     input: UpdateAiRuntimeTaskPreferenceInput,
   ): Promise<AiRuntimeTaskPreference>;
   startExecution(request: AiExecutionStartRequest): Promise<AiExecution>;
-  getExecution(executionId: string): Promise<AiExecution>;
+  getExecution(
+    executionId: string,
+    rpcOptions?: RpcCallOptions,
+  ): Promise<AiExecution>;
   streamExecution(
     executionId: string,
     options?: { after?: number },

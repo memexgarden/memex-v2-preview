@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   GetUserProfilesByIdsInput,
   GetUserProfilesByIdsOutput,
@@ -12,9 +13,9 @@ export const getUserProfilesByIdsOptions: FunctionHandlerOptions = {
   requiresAuth: false,
 };
 
-export async function getUserProfilesByIds(
+export function getUserProfilesByIds(
   input: GetUserProfilesByIdsInput,
   deps: FunctionHandlerDeps,
-): Promise<GetUserProfilesByIdsOutput> {
+): Effect.Effect<GetUserProfilesByIdsOutput, unknown> {
   return deps.usersWorkflow.getUserProfilesByIds.execute(input);
 }

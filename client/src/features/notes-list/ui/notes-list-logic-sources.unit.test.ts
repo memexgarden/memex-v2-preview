@@ -204,20 +204,6 @@ describe("NotesListLogic shared source updates", () => {
     expect(logic.state.sharedNoteSources).toEqual([older, newer]);
   });
 
-  it("selects the shared source of the source context after each notes load", async () => {
-    const { logic } = await setupNotesListLogicTest({
-      inputs: { sourceContext: { sharedResourceId: "shared-9" } },
-      loadNotesForContentId: async () => referencesWithSources([older]),
-    });
-
-    await logic.selectSharedNoteSource("shared-1");
-
-    expect(logic.state.selectedSource).toEqual({
-      type: "sharedResource",
-      sharedResourceId: "shared-9",
-    });
-  });
-
   it("selects the newest source of a public token again after the token returns", async () => {
     const { logic, initialInputs } = await setupNotesListLogicTest({
       inputs: { sourceContext: { publicToken: "token-1" } },

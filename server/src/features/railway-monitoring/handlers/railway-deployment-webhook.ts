@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -90,7 +91,9 @@ export async function railwayDeploymentWebhook(
     return new Response("Invalid Railway deployment event", { status: 400 });
   }
 
-  const result = await deps.railwayDeploymentWebhookWorkflow.handle(event);
+  const result = await runHandlerEffect(
+    deps.railwayDeploymentWebhookWorkflow.handle(event),
+  );
 
   return Response.json({ received: true, ...result });
 }

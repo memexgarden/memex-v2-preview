@@ -1,5 +1,5 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { LANDING_DEMO_DEFAULT_SLUG } from "@app/common/features/demo-mode/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { detectViewerContentType } from "./content-type";
@@ -8,6 +8,7 @@ import { pdfViewerBackend } from "./pdf-backend";
 import type { PdfViewerServices } from "./pdf-resolve";
 import { unsupportedViewerBackend } from "../ui/unsupported-renderer";
 import { youtubeViewerBackend } from "./youtube-backend";
+import { needsStoredHtml } from "./stored-html";
 import { webViewerBackend } from "./web-backend";
 
 type GenericViewerBackend = ViewerBackend<
@@ -42,14 +43,13 @@ export type ViewerBackendResolution = {
   detectedContentType: string | null;
 };
 
-async function selectViewerBackend(
+function selectViewerBackend(
   context: ViewerBackendSelectionContext,
-): Promise<GenericViewerBackend> {
+): GenericViewerBackend {
   let fallbackBackend: GenericViewerBackend | null = null;
 
   for (const backend of viewerBackends) {
-    const matches = await backend.matches(context);
-    if (!matches) {
+    if (!backend.matches(context)) {
       continue;
     }
 
@@ -67,13 +67,14 @@ async function selectViewerBackend(
   throw new Error("No viewer backend matched the current document");
 }
 
-export async function resolveViewerBackend(params: {
+export function resolveViewerBackend(params: {
   contentId?: string | null;
   demoId?: string | null;
   url?: string | null;
   publicNoteId?: string;
   publicToken?: string;
   sharedResourceId?: string;
+  openedEntity?: ContentEntity | null;
   runtimeConfig: ImageUrlRuntimeConfig;
   bgModules: {
     pageInteractions: Pick<
@@ -81,46 +82,54 @@ export async function resolveViewerBackend(params: {
       "getContentEntities"
     >;
   };
-}): Promise<ViewerBackendResolution> {
-  const contentId = params.contentId?.trim() || null;
-  const url = params.url?.trim() || null;
+}): Effect.Effect<ViewerBackendResolution, unknown> {
+  return Effect.gen(function* () {
+    const contentId = params.contentId?.trim() || null;
+    const url = params.url?.trim() || null;
 
-  let contentEntity: ContentEntity | null = null;
-  if (contentId) {
-    const [nextContentEntity] =
-      await params.bgModules.pageInteractions.getContentEntities({
-        contentIds: [contentId],
-        includeHtml: params.demoId !== LANDING_DEMO_DEFAULT_SLUG,
-        publicNoteId: params.publicNoteId,
-        publicToken: params.publicToken,
-        sharedResourceId: params.sharedResourceId,
+    let contentEntity = params.openedEntity ?? null;
+    if (contentId && !contentEntity) {
+      const [nextContentEntity] = yield* Effect.tryPromise({
+        try: (signal) =>
+          params.bgModules.pageInteractions.getContentEntities(
+            {
+              contentIds: [contentId],
+              includeHtml: needsStoredHtml(params.demoId),
+              publicNoteId: params.publicNoteId,
+              publicToken: params.publicToken,
+              sharedResourceId: params.sharedResourceId,
+            },
+            { signal },
+          ),
+        catch: (error) => error,
       });
-    contentEntity = nextContentEntity ?? null;
-  }
+      contentEntity = nextContentEntity ?? null;
+    }
 
-  const detectedContentType = url ? detectViewerContentType(url) : null;
-  if (contentId && !contentEntity && !detectedContentType) {
-    throw new Error(
-      "Viewer content was not found or is not accessible for the current user",
-    );
-  }
+    return yield* Effect.try({
+      try: () => {
+        const detectedContentType = url ? detectViewerContentType(url) : null;
+        if (contentId && !contentEntity && !detectedContentType) {
+          throw new Error(
+            "Viewer content was not found or is not accessible for the current user",
+          );
+        }
 
-  const contentType = contentEntity?.type ?? detectedContentType ?? null;
-  const backend = await selectViewerBackend({
-    contentId,
-    demoId: params.demoId,
-    url,
-    contentType,
-    detectedContentType,
-    contentEntity,
-    runtimeConfig: params.runtimeConfig,
-    bgModules: params.bgModules,
+        const contentType = contentEntity?.type ?? detectedContentType ?? null;
+        const backend = selectViewerBackend({
+          contentId,
+          demoId: params.demoId,
+          url,
+          contentType,
+          detectedContentType,
+          contentEntity,
+          runtimeConfig: params.runtimeConfig,
+          bgModules: params.bgModules,
+        });
+
+        return { backend, contentEntity, contentType, detectedContentType };
+      },
+      catch: (error) => error,
+    });
   });
-
-  return {
-    backend,
-    contentEntity,
-    contentType,
-    detectedContentType,
-  };
 }

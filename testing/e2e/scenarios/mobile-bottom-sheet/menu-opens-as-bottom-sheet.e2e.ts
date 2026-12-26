@@ -1,9 +1,13 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { signIn, test } from "../../fixtures.ts";
+import { signIn, tagContent, test } from "../../fixtures.ts";
 import { BottomSheetPageObject } from "../../page-objects/bottom-sheet-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
-import { PhoneDashboardPageObject } from "../../page-objects/phone-dashboard-page-object.ts";
+import {
+  PHONE_VIEWPORT,
+  PhoneDashboardPageObject,
+} from "../../page-objects/phone-dashboard-page-object.ts";
+import { TagPickerPageObject } from "../../page-objects/tag-picker-page-object.ts";
 
 // Real public pages; titles and URLs come from the live save.
 const ARTICLE = "https://en.wikipedia.org/wiki/Tardigrade";
@@ -120,6 +124,43 @@ describe("menus on a phone", () => {
     await expect(dashboard.card(tardigrade!.title!)).toBeHidden();
   });
 
+  test("Tag opens the picker as a sheet with its tags, and a chosen tag stays on the item", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const {
+      account,
+      pages: [page],
+    } = await accounts.copy("library", { urls: [ARTICLE] });
+    await tagContent(account, "Baking", []);
+    await signIn(app, browser, account);
+    const dashboard = new PhoneDashboardPageObject(app, browser, screen);
+    const sheets = new BottomSheetPageObject(screen);
+    const picker = new TagPickerPageObject(screen);
+    await dashboard.goto();
+
+    await dashboard.tapCard(page!.title!);
+    await sheets.chooseCardAction("Tag");
+
+    await expect(sheets.sheet(page!.title!)).toBeVisible();
+    await picker.search("Baking");
+    await expect(picker.tagRow("Baking")).toBeVisible();
+    await expect
+      .poll(() => sheets.settledEdge(page!.title!, PHONE_VIEWPORT.height))
+      .toBe("bottom");
+    await evidence.capture("tag-picker-sheet", undefined, { layout: true });
+    await picker.toggleTag("Baking");
+    await sheets.dismissWithEscape(page!.title!);
+
+    await expect(sheets.sheet(page!.title!)).toBeHidden();
+    await expect(dashboard.cardTag(page!.title!, "Baking")).toBeVisible();
+    await browser.reload();
+    await expect(dashboard.cardTag(page!.title!, "Baking")).toBeVisible();
+  });
+
   test("the sort menu opens as a sheet, and choosing an order closes it", async ({
     app,
     browser,
@@ -137,7 +178,7 @@ describe("menus on a phone", () => {
 
     await expect(sheets.sheet("Sort results")).toBeVisible();
 
-    await sheets.menuItem("Sort results", "Newest").click();
+    await sheets.menuChoice("Sort results", "Newest").click();
 
     await expect(dashboard.sortButton).toHaveAccessibleName("Sort by Newest");
     await expect(sheets.sheet("Sort results")).toBeHidden();

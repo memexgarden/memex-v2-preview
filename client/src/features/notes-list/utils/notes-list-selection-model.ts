@@ -87,15 +87,21 @@ export function getNotesListSelectionModel(params: {
     contentEntities,
     referencesByContentEntityId,
   });
-  const selectedSourceReferences = getReferencesForSelectedNotesSource({
-    rootReferences: selectedContentReferences?.contentEntityIds,
-    selectedSharedResourceId: isAnnotationRepliesMode
-      ? undefined
-      : selectedSharedResourceId,
-    selectedSharedSource,
-    isAnnotationRepliesMode,
-    contentEntities,
-  });
+  const scopedReferences =
+    selectedSharedResourceId && !isAnnotationRepliesMode
+      ? referencesByContentEntityId[selectedNotesLoadStateKey]?.contentEntityIds
+      : undefined;
+  const selectedSourceReferences =
+    scopedReferences ??
+    getReferencesForSelectedNotesSource({
+      rootReferences: selectedContentReferences?.contentEntityIds,
+      selectedSharedResourceId: isAnnotationRepliesMode
+        ? undefined
+        : selectedSharedResourceId,
+      selectedSharedSource,
+      isAnnotationRepliesMode,
+      contentEntities,
+    });
   const hasSelectedNotesReferenceCache =
     (referencesByContentEntityId[selectedNotesLoadStateKey]?.contentEntityIds
       .length ?? 0) > 0;
@@ -136,12 +142,8 @@ export function getNotesListSelectionModel(params: {
     (notesLoadState === "success" ||
       notesLoadState === "error" ||
       displayedNoteReferences.length > 0);
-  const noteReferencesForDisplay =
-    notesLoadState === "success" || notesLoadState === "error"
-      ? selectedDisplayedNoteReferences
-      : displayedNoteReferences;
   const displayedNoteEntities = shouldResolveNoteEntities
-    ? (getContentEntityReferenceIds(noteReferencesForDisplay)
+    ? (getContentEntityReferenceIds(selectedDisplayedNoteReferences)
         .map((id) => resolveContentEntityByAnyId({ contentEntities }, id))
         .filter(
           (entity): entity is AnnotationEntity => entity?.type === "annotation",

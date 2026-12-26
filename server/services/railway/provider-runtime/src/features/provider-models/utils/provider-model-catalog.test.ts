@@ -1,7 +1,10 @@
+import { Effect } from "effect";
+import { getEventListeners } from "node:events";
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { ProviderModelCatalog } from "./provider-model-catalog";
 import {
   ScriptedProcessExecutor,
@@ -33,7 +36,10 @@ function connection(
 
 function createCatalog(script: ProcessScript = {}) {
   const processes = new ScriptedProcessExecutor(script);
-  return { catalog: new ProviderModelCatalog(processes, COMMANDS), processes };
+  const catalog = new ProviderModelCatalog(processes, COMMANDS);
+  const list = (params: Parameters<typeof catalog.list>[0]) =>
+    runRuntimeEffect(catalog.list(params));
+  return { catalog: { list }, processes };
 }
 
 function stubFetch(response: { status?: number; body?: unknown }) {
@@ -183,9 +189,9 @@ describe("Codex models", () => {
         first: { data: [{ model: "model-a" }, { model: "model-b" }] },
       }),
     });
-    const onNativeHomeUpdated = vi.fn(async (home: string) => {
-      expect(existsSync(home)).toBe(true);
-    });
+    const onNativeHomeUpdated = vi.fn((home: string) =>
+      Effect.sync(() => expect(existsSync(home)).toBe(true)),
+    );
 
     const models = await catalog.list({
       connection: connection("codex", "api_key"),
@@ -433,7 +439,7 @@ describe("Kimi, Qwen, Grok and Muse models", () => {
   });
 
   it("reads the Kimi subscription models from a new session", async () => {
-    const onNativeHomeUpdated = vi.fn(async () => undefined);
+    const onNativeHomeUpdated = vi.fn(() => Effect.void);
     const { catalog, processes } = createCatalog({
       answer: (message) =>
         message.method === "initialize"
@@ -592,5 +598,57 @@ describe("Kimi, Qwen, Grok and Muse models", () => {
       secretEnv: { META_API_KEY: "meta-key" },
     });
     expect(processes.running).toBe(0);
+  });
+});
+
+describe("discovery deadlines", () => {
+  it("releases a silent command on caller cancellation", async () => {
+    vi.useFakeTimers();
+    const { catalog, processes } = createCatalog();
+    const controller = new AbortController();
+    const result = catalog.list({
+      connection: connection("codex", "subscription"),
+      credential: "",
+      nativeHome: NATIVE_HOME,
+      signal: controller.signal,
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(processes.running).toBe(1);
+    controller.abort();
+    await expect(result).rejects.toBe(controller.signal.reason);
+    expect(processes.running).toBe(0);
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("aborts a slow catalog and ignores a late API response", async () => {
+    vi.useFakeTimers();
+    const { catalog, processes } = createCatalog();
+    const pending = Promise.withResolvers<Response>();
+    const request = vi.fn(
+      (_url: string, _init: RequestInit) => pending.promise,
+    );
+    vi.stubGlobal("fetch", request);
+    const result = catalog.list({
+      connection: connection("codex", "api_key"),
+      credential: "",
+      nativeHome: NATIVE_HOME,
+    });
+    const failure = expect(result).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
+    await vi.advanceTimersByTimeAsync(19_999);
+    const signal = request.mock.calls[0][1].signal;
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failure;
+    expect(signal?.aborted).toBe(true);
+    const late = new Response();
+    const read = vi.spyOn(late, "json");
+    pending.resolve(late);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(read).not.toHaveBeenCalled();
+    expect(processes.launches).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -160,8 +160,10 @@ fi
 
 # Schema bootstrap is installer-only. Reseed with the restricted database
 # login so persisted tenant connection settings never retain an old password.
+# The seed also starts a web server. Port 0 gives it a free port, so that a
+# readiness probe on the real port never reaches it.
 if [ -n "$REALTIME_PREPARE_BIN" ]; then
-    PORT="$REALTIME_INTERNAL_PORT" "$REALTIME_BIN" eval 'Realtime.Release.seeds(Realtime.Repo)'
+    PORT=0 "$REALTIME_BIN" eval 'Realtime.Release.seeds(Realtime.Repo)'
 fi
 
 # When fronted by the shared API gateway (local and self-hosted native launcher),
