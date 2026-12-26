@@ -42,45 +42,56 @@ const record = {
   target: "web",
   status: "startup-failure",
 };
-await withDevSlot(
-  "bench",
-  async () => {
-    try {
-      if (!webApp.command) {
-        await verifyDeployedRevision!(record.builtRevision);
-      }
-      for (const command of buildCommands) {
-        const code = await execute({
-          executable: command.executable,
-          args: [...(command.args ?? [])],
-          cwd: path.resolve(appRoot, command.cwd ?? "."),
-          env: { ...process.env, ...command.env },
-          signal: controller.signal,
-        });
-        if (code !== 0) {
-          throw new Error(`E2E app build exited ${code}`);
+try {
+  await withDevSlot(
+    "bench",
+    async () => {
+      try {
+        if (!webApp.command) {
+          await verifyDeployedRevision!(record.builtRevision);
         }
+        for (const command of buildCommands) {
+          const code = await execute({
+            executable: command.executable,
+            args: [...(command.args ?? [])],
+            cwd: path.resolve(appRoot, command.cwd ?? "."),
+            env: { ...process.env, ...command.env },
+            signal: controller.signal,
+          });
+          if (code !== 0) {
+            throw new Error(`E2E app build exited ${code}`);
+          }
+        }
+        process.env.E2E_TELEMETRY_DISABLED = "1";
+        const result = await run({
+          cwd: root,
+          config: "e2e.config.ts",
+          files: record.selection,
+          interruptSignal: controller.signal,
+        });
+        record.status = classifyReport(result.report.run);
+        console.log(`E2E ${record.status}. Evidence: ${output}`);
+        process.exitCode =
+          record.status === "passed" && result.exitCode === 0 ? 0 : 1;
+      } catch (error) {
+        console.error(error);
+        process.exitCode = 1;
+      } finally {
+        await writeFile(
+          path.join(output, "execution.json"),
+          `${JSON.stringify(record, null, 2)}\n`,
+        );
       }
-      process.env.E2E_TELEMETRY_DISABLED = "1";
-      const result = await run({
-        cwd: root,
-        config: "e2e.config.ts",
-        files: record.selection,
-        interruptSignal: controller.signal,
-      });
-      record.status = classifyReport(result.report.run);
-      console.log(`E2E ${record.status}. Evidence: ${output}`);
-      process.exitCode =
-        record.status === "passed" && result.exitCode === 0 ? 0 : 1;
-    } catch (error) {
-      console.error(error);
-      process.exitCode = 1;
-    } finally {
-      await writeFile(
-        path.join(output, "execution.json"),
-        `${JSON.stringify(record, null, 2)}\n`,
-      );
-    }
-  },
-  { command: `e2e-run ${record.selection.join(" ")}`, cwd: root },
-);
+    },
+    {
+      command: `e2e-run ${record.selection.join(" ")}`,
+      cwd: root,
+      signal: controller.signal,
+    },
+  );
+} catch (error) {
+  if (!controller.signal.aborted) {
+    console.error(error);
+  }
+  process.exitCode = 1;
+}

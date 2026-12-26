@@ -11,7 +11,7 @@
 //   node scripts/dev-slot.ts bench [--limit N] [--nice N] [--] <command> [...args]
 //   node scripts/dev-slot.ts status
 import { spawn } from "node:child_process";
-import { existsSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import {
   mkdir,
   readdir,
@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 const GIB = 1024 ** 3;
 const POLL_MS = 250;
 const STALE_NO_OWNER_MS = 30_000;
+const STALE_RECLAIM_MS = 10_000;
 const DEFAULT_NICE = 10;
 
 interface SlotOwner {
@@ -179,25 +180,50 @@ async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
   await rename(tempPath, filePath);
 }
 
-async function removeStaleLock(lockDir: string): Promise<boolean> {
+async function isLockStale(lockDir: string): Promise<boolean> {
   const owner = await readOwner(path.join(lockDir, "owner.json")).catch(
     () => null,
   );
   if (owner && Number.isInteger(owner.pid)) {
-    if (isAlive(owner.pid)) {
-      return false;
-    }
-    await rm(lockDir, { recursive: true, force: true });
-    return true;
+    return !isAlive(owner.pid);
   }
   const age = await stat(lockDir)
     .then((details) => Date.now() - details.mtimeMs)
     .catch(() => 0);
-  if (age > STALE_NO_OWNER_MS) {
+  return age > STALE_NO_OWNER_MS;
+}
+
+// Synchronize stale-lock removal with a per-slot reclaim directory so two
+// waiters that read the same dead owner cannot delete a replacement live lock.
+async function removeStaleLock(lockDir: string): Promise<boolean> {
+  if (!(await isLockStale(lockDir))) {
+    return false;
+  }
+  const reclaimDir = `${lockDir}.reclaim`;
+  try {
+    await mkdir(reclaimDir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      throw error;
+    }
+    const reclaimAge = await stat(reclaimDir)
+      .then((details) => Date.now() - details.mtimeMs)
+      .catch(() => 0);
+    if (reclaimAge > STALE_RECLAIM_MS) {
+      await rm(reclaimDir, { recursive: true, force: true });
+    }
+    return false;
+  }
+  try {
+    // Re-verify staleness after acquiring the reclaim lock.
+    if (!(await isLockStale(lockDir))) {
+      return false;
+    }
     await rm(lockDir, { recursive: true, force: true });
     return true;
+  } finally {
+    await rm(reclaimDir, { recursive: true, force: true });
   }
-  return false;
 }
 
 async function tryLock(lockDir: string, owner: SlotOwner): Promise<boolean> {
@@ -245,17 +271,21 @@ async function acquirePool({
   pool,
   limit,
   owner,
+  signal,
 }: {
   slotRoot: string;
   pool: string;
   limit: number;
   owner: Omit<SlotOwner, "pool">;
+  signal?: AbortSignal;
 }): Promise<AcquiredSlot> {
+  signal?.throwIfAborted();
   const poolDir = path.join(slotRoot, pool);
   await mkdir(poolDir, { recursive: true });
   const startedAt = Date.now();
   let notified = false;
   while (true) {
+    signal?.throwIfAborted();
     for (let index = 0; index < limit; index++) {
       const slotDir = path.join(poolDir, String(index));
       if (await tryLock(slotDir, { ...owner, pool })) {
@@ -270,7 +300,7 @@ async function acquirePool({
       );
       notified = true;
     }
-    await delay(POLL_MS);
+    await delay(POLL_MS, undefined, signal ? { signal } : undefined);
   }
 }
 
@@ -322,8 +352,10 @@ export async function withDevSlot<T>(
     command?: string;
     cwd?: string;
     env?: NodeJS.ProcessEnv;
+    signal?: AbortSignal;
   } = {},
 ): Promise<T> {
+  options.signal?.throwIfAborted();
   const env = options.env ?? process.env;
   if (isSlotBypassed(env)) {
     return await fn();
@@ -353,6 +385,15 @@ export async function withDevSlot<T>(
         continue;
       }
       try {
+        const ownerPath = path.join(slot.slotDir, "owner.json");
+        if (existsSync(ownerPath)) {
+          const current = JSON.parse(
+            readFileSync(ownerPath, "utf8"),
+          ) as Partial<SlotOwner>;
+          if (current.pid !== undefined && current.pid !== process.pid) {
+            continue;
+          }
+        }
         rmSync(slot.slotDir, { recursive: true, force: true });
       } catch {
         // Best-effort cleanup on exit.
@@ -380,6 +421,7 @@ export async function withDevSlot<T>(
           pool: request.pool,
           limit: request.limit,
           owner,
+          ...(options.signal ? { signal: options.signal } : {}),
         }),
       );
     }
@@ -498,7 +540,7 @@ async function showStatus(env: NodeJS.ProcessEnv = process.env): Promise<void> {
     );
     const active: string[] = [];
     for (const slot of slots) {
-      if (!slot.isDirectory()) {
+      if (!slot.isDirectory() || slot.name.endsWith(".reclaim")) {
         continue;
       }
       const slotDir = path.join(poolDir, slot.name);

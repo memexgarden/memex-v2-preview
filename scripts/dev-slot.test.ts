@@ -169,3 +169,104 @@ test("CLI serializes bench and heavy runs across processes and reports status", 
     `Expected heavy run to wait for bench slot (>=450ms), got ${elapsedMs}ms`,
   );
 });
+
+test("withDevSlot aborts cleanly while waiting and releases partial bench locks", async (t) => {
+  const slotRoot = mkdtempSync(path.join(os.tmpdir(), "dev-slot-abort-"));
+  t.after(() => rmSync(slotRoot, { recursive: true, force: true }));
+
+  // Pre-hold heavy/0 with current live PID so bench acquisition acquires
+  // bench/0 and then blocks on heavy/0.
+  mkdirSync(path.join(slotRoot, "heavy", "0"), { recursive: true });
+  writeFileSync(
+    path.join(slotRoot, "heavy", "0", "owner.json"),
+    JSON.stringify({
+      pid: process.pid,
+      pool: "heavy",
+      cwd: slotRoot,
+      command: "holder",
+      acquiredAt: Date.now(),
+    }),
+  );
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error("SIGTERM")), 80);
+  t.after(() => clearTimeout(timer));
+
+  const env: NodeJS.ProcessEnv = {
+    DEV_SLOT_ROOT: slotRoot,
+    DEV_SLOT_HEAVY_LIMIT: "1",
+    DEV_SLOT_BENCH_LIMIT: "1",
+  };
+  await assert.rejects(
+    withDevSlot("bench", () => "should-not-run", {
+      env,
+      signal: controller.signal,
+    }),
+    /SIGTERM|AbortError/,
+  );
+
+  // Partial bench/0 lock must have been released on abort.
+  const benchSlotDir = path.join(slotRoot, "bench", "0");
+  assert.equal(
+    await withDevSlot("bench", () => true, {
+      env: { ...env, DEV_SLOT_BENCH_HOLDS_HEAVY: "0" },
+    }),
+    true,
+    `Expected ${benchSlotDir} to be released after abort`,
+  );
+});
+
+test("concurrent contenders reclaiming one stale dead-PID lock stay mutually exclusive", async (t) => {
+  const slotRoot = mkdtempSync(path.join(os.tmpdir(), "dev-slot-reclaim-"));
+  t.after(() => rmSync(slotRoot, { recursive: true, force: true }));
+
+  mkdirSync(path.join(slotRoot, "heavy", "0"), { recursive: true });
+  writeFileSync(
+    path.join(slotRoot, "heavy", "0", "owner.json"),
+    JSON.stringify({
+      pid: 999_999,
+      pool: "heavy",
+      cwd: slotRoot,
+      command: "dead-holder",
+      acquiredAt: 0,
+    }),
+  );
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    CI: "",
+    DEV_SLOT_BYPASS: "",
+    DEV_SLOT_HELD_POOLS: "",
+    DEV_SLOT_ROOT: slotRoot,
+    DEV_SLOT_HEAVY_LIMIT: "1",
+  };
+  const activeMarker = path.join(slotRoot, "active");
+  const script = `
+    const fs = require("node:fs");
+    fs.mkdirSync(${JSON.stringify(activeMarker)});
+    setTimeout(() => { fs.rmdirSync(${JSON.stringify(activeMarker)}); }, 220);
+  `;
+  const runOne = () =>
+    new Promise<number>((resolve) => {
+      const child = spawn(
+        process.execPath,
+        [
+          devSlotScript,
+          "heavy",
+          "--nice",
+          "0",
+          "--",
+          process.execPath,
+          "-e",
+          script,
+        ],
+        { env, stdio: "inherit" },
+      );
+      child.once("close", (code) => resolve(code ?? 1));
+    });
+
+  // Both children race on the same dead-PID lock; mkdirSync(activeMarker)
+  // fails with EEXIST if both ever enter concurrently.
+  const codes = await Promise.all([runOne(), runOne()]);
+  assert.deepEqual(codes, [0, 0]);
+});
