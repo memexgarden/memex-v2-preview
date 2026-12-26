@@ -140,3 +140,67 @@ it("cancels the previous processing request and keeps a concurrent tag read", as
   await logic.cleanup();
   expect(messages).toHaveLength(4);
 });
+
+it("releases the read listener on reply before a later abort", async () => {
+  const { bridge, messages, reply, requestAt } = setup();
+  const controller = new AbortController();
+  const remove = vi.spyOn(controller.signal, "removeEventListener");
+  const read = bridge.loadSavedPageTags(controller.signal);
+  const tags: unknown[] = [];
+  reply(requestAt(0).id, tags);
+  controller.abort();
+  await expect(read).resolves.toBe(tags);
+  expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  expect(messages).toHaveLength(1);
+});
+
+it("preserves the abort reason and skips requests already cancelled", async () => {
+  const { bridge, messages, reply, requestAt } = setup();
+  const controller = new AbortController();
+  const read = bridge.loadSavedPageTags(controller.signal);
+  const { id } = requestAt(0);
+  controller.abort();
+  reply(id, []);
+  await expect(read).rejects.toBe(controller.signal.reason);
+  await expect(bridge.loadSavedPageTags(controller.signal)).rejects.toBe(
+    controller.signal.reason,
+  );
+  expect(messages.slice(1)).toEqual([
+    { type: MOBILE_SAVED_PAGE_RPC_CANCEL_MESSAGE_TYPE, id },
+  ]);
+});
+
+it("releases the read listener when posting fails", async () => {
+  const { bridge, target, messages } = setup();
+  const controller = new AbortController();
+  const remove = vi.spyOn(controller.signal, "removeEventListener");
+  const error = new Error("WebView closed");
+  vi.spyOn(target.ReactNativeWebView, "postMessage").mockImplementationOnce(
+    () => {
+      throw error;
+    },
+  );
+  await expect(bridge.loadSavedPageTags(controller.signal)).rejects.toBe(error);
+  expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  controller.abort();
+  expect(messages).toHaveLength(0);
+});
+
+it("rejects a native error and ignores a later reply for the same read", async () => {
+  const { bridge, messages, reply, requestAt, target } = setup();
+  const controller = new AbortController();
+  const read = bridge.loadSavedPageTags(controller.signal);
+  const { id } = requestAt(0);
+  target.dispatchEvent(
+    new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
+      detail: {
+        type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
+        response: { type: "RPC_RESPONSE", id, error: "Tag read failed" },
+      },
+    }),
+  );
+  reply(id, []);
+  controller.abort();
+  await expect(read).rejects.toThrow("Tag read failed");
+  expect(messages).toHaveLength(1);
+});
