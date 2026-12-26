@@ -130,22 +130,55 @@ it("says that a server is no longer in the list", async () => {
   expect(runtime.captureError).toHaveBeenCalledTimes(3);
 });
 
+it("reports a change that breaks the background one time", async () => {
+  await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+  const error = new Error("The extension context is gone");
+  vi.stubGlobal("setTimeout", () => {
+    throw error;
+  });
+
+  const answered = await runtime.command({
+    action: "remove",
+    profileId: TEAM_ID,
+  });
+
+  expect(answered).toEqual({ ok: false, error: error.message });
+  expect(runtime.captureError).toHaveBeenCalledExactlyOnceWith(error, {
+    context: "self-hosting:change-servers",
+    errorClass: "yellow",
+  });
+});
+
 it("does not report a failed check as a failed change", async () => {
   await runtime.command({ action: "check-compatibility", profileId: LAB_ID });
   expect(runtime.captureError).not.toHaveBeenCalled();
 });
 
-it("stops the request to a server when the check is cancelled", async () => {
-  const requested = Promise.withResolvers<AbortSignal>();
-  vi.stubGlobal("fetch", (_url: string, init: { signal: AbortSignal }) => {
-    requested.resolve(init.signal);
-    return new Promise<Response>(() => {});
-  });
+it.each([
+  { moment: "before the answer", hasHeaders: false },
+  { moment: "while the answer loads", hasHeaders: true },
+])("stops the request to a server $moment", async ({ hasHeaders }) => {
+  const reached = Promise.withResolvers<AbortSignal>();
+  vi.stubGlobal(
+    "fetch",
+    async (_url: string, { signal }: { signal: AbortSignal }) => {
+      if (hasHeaders) {
+        // The body starts to load and never ends.
+        return new Response(
+          new ReadableStream({ pull: () => reached.resolve(signal) }),
+        );
+      }
+      reached.resolve(signal);
+      return new Promise<Response>(() => {});
+    },
+  );
   const stop = new AbortController();
   const check = runBoundaryEffect(discoverServer(TEAM_ORIGIN), {
     signal: stop.signal,
   });
-  const request = await requested.promise;
+  const request = await reached.promise;
+  // The body read begins after the signal of the first attempt would end.
+  await new Promise((resolve) => setImmediate(resolve));
   expect(request.aborted).toBe(false);
 
   stop.abort();

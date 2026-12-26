@@ -55,8 +55,10 @@ function resolveDiscoveryUrl(publicOrigin: string) {
 function readDiscovery(url: URL): Effect.Effect<unknown, unknown> {
   const explain = (error: unknown) => explainRequestFailure(url.host, error);
   return Effect.gen(function* () {
+    // The own signal of an attempt ends with the headers, before the body.
+    const signal = yield* Effect.abortSignal;
     const response = yield* Effect.tryPromise({
-      try: (signal) =>
+      try: () =>
         fetch(url.href, {
           headers: { Accept: "application/json" },
           cache: "no-store",
@@ -74,7 +76,7 @@ function readDiscovery(url: URL): Effect.Effect<unknown, unknown> {
       try: (): Promise<unknown> => response.json(),
       catch: explain,
     });
-  });
+  }).pipe(Effect.scoped);
 }
 
 function explainRequestFailure(host: string, error: unknown): unknown {
