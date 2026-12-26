@@ -61,7 +61,23 @@ begin
         if exists (
             select 1
             from jsonb_path_query(new.condition_expression, '$.**.tagId') as ref(value)
-            where not public.memex_user_can_read_tag(new.user_id, (ref.value #>> '{}')::uuid)
+            where case
+                when jsonb_typeof(ref.value) <> 'string'
+                  or not pg_input_is_valid(ref.value #>> '{}', 'uuid') then true
+                when public.memex_user_can_read_tag(new.user_id, (ref.value #>> '{}')::uuid) then false
+                -- A deleted tag can survive in a condition. Never carry an
+                -- existing private tag across a revocation or owner change.
+                else not (
+                    tg_op = 'UPDATE' and old.user_id = new.user_id
+                    and not exists (
+                        select 1 from public.user_tags where id = (ref.value #>> '{}')::uuid
+                    )
+                    and exists (
+                        select 1 from jsonb_path_query(old.condition_expression, '$.**.tagId') prior(value)
+                        where prior.value = ref.value
+                    )
+                )
+            end
         ) then
             raise exception 'Tag is not accessible' using errcode = '42501';
         end if;

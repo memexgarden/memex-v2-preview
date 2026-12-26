@@ -268,3 +268,50 @@ it("accepts the hidden tag and rule created together for a view filter", async (
     add_tag_ids: [rows[0].id],
   });
 });
+
+it("lets an edit retain a deleted condition tag but refuses a new or restored reference", async () => {
+  const { owner, foreign, id, createRule, rule } = await setup();
+  const deleted = await createTestTag(owner, "Yeast");
+  expect(
+    (await createRule({ condition_expression: condition(deleted) })).status,
+  ).toBe(200);
+  expect(
+    (await owner.client.from("user_tags").delete().eq("id", deleted)).error,
+  ).toBeNull();
+  const update = (tagId: string) =>
+    owner.client
+      .from("user_auto_tagging_rules")
+      .update({ condition_expression: { type: "tag", tagId } })
+      .eq("id", id);
+  expect((await update(deleted)).error).toBeNull();
+  const retained = await rule();
+  expect(retained).toMatchObject([
+    { condition_expression: { type: "tag", tagId: deleted } },
+  ]);
+  expect((await update(foreign)).error?.code).toBe("42501");
+  expect(await rule()).toEqual(retained);
+  expect(
+    (
+      await owner.client
+        .from("user_auto_tagging_rules")
+        .update({ condition_expression: null })
+        .eq("id", id)
+    ).error,
+  ).toBeNull();
+  expect((await update(deleted)).error?.code).toBe("42501");
+  expect(await rule()).toMatchObject([{ condition_expression: null }]);
+});
+
+it("refuses malformed tag references without a database cast error", async () => {
+  const { owner, id, createRule, rule } = await setup();
+  expect((await createRule({})).status).toBe(200);
+  const before = await rule();
+  const result = await owner.client
+    .from("user_auto_tagging_rules")
+    .update({
+      condition_expression: condition(owner.email),
+    })
+    .eq("id", id);
+  expect(result.error?.code).toBe("42501");
+  expect(await rule()).toEqual(before);
+});
