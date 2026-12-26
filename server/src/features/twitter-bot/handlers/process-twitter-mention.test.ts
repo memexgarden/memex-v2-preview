@@ -234,7 +234,6 @@ it("writes the row of a first mention again when it is gone after the reply", as
   expect(mention.reply_thread_tweet_ids).toHaveLength(posts.length);
 });
 
-/** X accepts two posts of a longer thread and refuses the next one. */
 const processRefusedThread = () =>
   processFirstMention({
     videoCount: 12,
