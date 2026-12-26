@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import xPostFixture from "@/features/testing/fixtures/content-types/x-post-image.json";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
@@ -232,7 +233,7 @@ describe("share of a card", () => {
     inputs: Parameters<typeof mountResultCard>[0] = {},
   ) => {
     const card = await mountResultCard(inputs);
-    const requestShareFlow = vi.fn(async () => result);
+    const requestShareFlow = vi.fn(() => Effect.succeed(result));
     card.modules.shareFlow.mockResolvedValue({ requestShareFlow } as never);
     const emitDetached = vi.fn();
     vi.spyOn(console, "error").mockReturnValue(undefined);
