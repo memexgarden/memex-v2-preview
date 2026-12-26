@@ -1,35 +1,85 @@
-import { expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { expect, it, onTestFinished } from "vitest";
 import type {
   ManageXSyncInput,
-  XSyncStatus,
+  XSyncImportState,
 } from "@app/common/features/x-sync/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
-  holdCloudCalls,
+  answerOutside,
+  runOnTestServer,
+  takenTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { CloudFunctionsService } from "@/features/cloud-functions/services/cloud-functions-service";
+import { testPublishableKey } from "../../../../../testing/e2e/pglite/project";
 import { SettingsLogic } from "./logic";
 
-const CONNECTED_STATUS: XSyncStatus = {
-  connected: true,
-  enabled: true,
-  authMode: "memex",
-  xUsername: "NASA",
-  status: "connected",
-  pausedAt: null,
-  lastSuccessAt: "2026-04-10T10:00:00.000Z",
-  lastErrorMessage: null,
-  importState: {
-    bookmark: { status: "running", processedCount: 12 },
-  },
-  canImport: true,
-};
+runOnTestServer();
+
+const capturedXUserBody: string = JSON.parse(
+  (
+    await readFile(
+      new URL(
+        "../../../../../server/src/features/twitter/testing/captures/x-api-user-NASA.json",
+        import.meta.url,
+      ),
+    )
+  ).toString(),
+).outcome.body;
+const capturedXUser: { id: string; username: string } =
+  JSON.parse(capturedXUserBody).data;
+const xPostListQuery = new URLSearchParams({
+  "tweet.fields":
+    "author_id,created_at,entities,attachments,referenced_tweets,note_tweet,article",
+  expansions:
+    "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id",
+  "user.fields": "name,username,profile_image_url,verified,verified_type",
+  "media.fields":
+    "type,url,preview_image_url,variants,duration_ms,width,height,alt_text",
+  max_results: "5",
+}).toString();
+
+async function answerExternalXApi() {
+  const json = "application/json; charset=utf-8";
+  await answerOutside({
+    address: "https://api.x.com/2/users/me?user.fields=public_metrics",
+    body: capturedXUserBody,
+    contentType: json,
+  });
+  await answerOutside({
+    address: `https://api.x.com/2/users/${capturedXUser.id}/bookmarks?${xPostListQuery}`,
+    body: JSON.stringify({ data: [] }),
+    contentType: json,
+  });
+  await answerOutside({
+    address: `https://api.x.com/2/users/${capturedXUser.id}/liked_tweets?${xPostListQuery}`,
+    body: JSON.stringify({ data: [] }),
+    contentType: json,
+  });
+  await answerOutside({
+    address: "https://api.x.com/2/oauth2/token",
+    body: JSON.stringify({
+      access_token: ["x", "access", "renewed"].join("-"),
+      refresh_token: ["x", "refresh", "renewed"].join("-"),
+    }),
+    contentType: json,
+  });
+  await answerOutside({
+    address: "https://api.x.com/2/activity/subscriptions",
+    body: JSON.stringify({
+      data: { subscription: { subscription_id: "sub-1" } },
+    }),
+    contentType: json,
+  });
+}
 
 async function returnFromX(
   { bgModules }: Awaited<ReturnType<typeof setupSharedReadApp>>,
   userId: string,
 ) {
+  await answerExternalXApi();
   const connectId = await bgModules.auth.startXSyncConnect({ userId });
   const providerToken = ["x", "tok"].join("-");
   const providerRefreshToken = ["x", "ref"].join("-");
@@ -41,7 +91,28 @@ async function returnFromX(
 
 async function createSettingsPage(options?: { returnedFromX?: boolean }) {
   const app = await setupSharedReadApp();
+  app.answerOnServer("manage-x-sync");
   const { bgModules, globalLogic } = app;
+  const stored = async (userId = app.first.user.id) => {
+    const { rows } = await app.sql.query<{
+      x_user_id: string;
+      x_username: string;
+      auth_mode: string;
+      enabled: boolean;
+      status: string;
+      import_state: XSyncImportState;
+    }>(
+      "select x_user_id, x_username, auth_mode, enabled, status, import_state from public.x_sync_connections where user_id = $1",
+      [userId],
+    );
+    return rows[0] ?? null;
+  };
+  onTestFinished(async () => {
+    await app.sql.query(
+      "delete from public.x_sync_connections where user_id = any($1::uuid[])",
+      [[app.first.user.id, app.second.user.id]],
+    );
+  });
   const failures: unknown[] = [];
   bgModules.errorHandling.events.listen((event) => {
     if (event.type === "captureError") failures.push(event.options?.context);
@@ -62,7 +133,7 @@ async function createSettingsPage(options?: { returnedFromX?: boolean }) {
         },
       },
     });
-  return { app, createInstance, failures };
+  return { app: { ...app, stored }, createInstance, failures };
 }
 
 async function openSettings() {
@@ -72,171 +143,219 @@ async function openSettings() {
   return { ...app, logic, failures };
 }
 
-async function openPendingSettings(options?: { returnedFromX?: boolean }) {
-  const { app, createInstance, failures } = await createSettingsPage(options);
-  const calls = holdCloudCalls<ManageXSyncInput>(app.cloud, "manage-x-sync");
-  const logic = createInstance();
-  const initialized = logic.initialize().catch(() => undefined);
-  return { ...app, logic, initialized, calls, failures };
+// Delay one HTTP exchange without replacing the function or its response.
+function holdXRequest(app: Awaited<ReturnType<typeof setupSharedReadApp>>) {
+  const { origin } = takenTestServer();
+  const reached = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<void>();
+  const requests: ManageXSyncInput[] = [];
+  const intercept: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const body: ManageXSyncInput = await request.clone().json();
+    requests.push(body);
+    if (requests.length === 1) {
+      const response =
+        body.action === "status" ? await fetch(request) : undefined;
+      reached.resolve(request.signal);
+      await release.promise;
+      if (response) return response;
+    }
+    return fetch(request);
+  };
+  const server = new CloudFunctionsService({
+    db: app.db,
+    getServices: () => app.services,
+    getApiUrl: () => origin,
+    getFunctionsUrl: () => origin,
+    getPublishableKey: () => testPublishableKey,
+    getAuthClient: () => {
+      throw new Error("X sync must send the account access token");
+    },
+    // A request header selects direct HTTP so the transport can hold the response.
+    getFunctionRequestHeaders: () => ({ Accept: "application/json" }),
+    fetch: intercept,
+  });
+  const writeSignals: (AbortSignal | undefined)[] = [];
+  app.cloud.setMockResponse(
+    "manage-x-sync",
+    (
+      input: ManageXSyncInput,
+      options: { accessToken?: string; signal?: AbortSignal },
+    ) => {
+      if (input.action === "status")
+        return server.callFunction("manage-x-sync", input, options);
+      writeSignals.push(options.signal);
+      return server.callFunction("manage-x-sync", input, {
+        accessToken: options.accessToken,
+      });
+    },
+  );
+  onTestFinished(() => release.resolve());
+  return {
+    requests,
+    writeSignals,
+    reached: reached.promise,
+    release: release.resolve,
+  };
 }
 
-it("applies the X sync status reply while Settings stays open", async () => {
+const connected = {
+  x_user_id: capturedXUser.id,
+  x_username: capturedXUser.username,
+  auth_mode: "memex",
+  enabled: true,
+  status: "connected",
+};
+
+async function seedImportAccount(
+  page: Awaited<ReturnType<typeof openSettings>>,
+) {
+  await page.sql.query(
+    "insert into public.x_sync_connections(user_id, x_user_id, x_username, auth_mode) values ($1, $2, $3, 'own_keys')",
+    [page.first.user.id, capturedXUser.id, capturedXUser.username],
+  );
+}
+
+it("applies the stored X sync status while Settings stays open", async () => {
   const page = await openSettings();
-  const calls = holdCloudCalls<ManageXSyncInput>(page.cloud, "manage-x-sync");
+  await seedImportAccount(page);
+  const hold = holdXRequest(page);
   const refresh = page.logic.refreshXSync();
-  const call = await calls.next();
-
-  expect(call.input).toEqual({ action: "status" });
-  expect(call.signal?.aborted).toBe(false);
-
-  call.reply.resolve({ status: CONNECTED_STATUS });
+  expect((await hold.reached).aborted).toBe(false);
+  hold.release();
   await refresh;
-
-  expect(page.logic.state.xSyncStatus).toEqual(CONNECTED_STATUS);
+  expect(hold.requests).toEqual([{ action: "status" }]);
+  expect(page.logic.state.xSyncStatus).toEqual({
+    connected: true,
+    enabled: true,
+    status: "connected",
+    pausedAt: null,
+    lastSuccessAt: null,
+    lastErrorMessage: null,
+    importState: {},
+    xUsername: capturedXUser.username,
+    authMode: "own_keys",
+    canImport: true,
+  });
   expect(page.logic.state.xSyncState).toBe("success");
   expect(page.logic.state.xSyncError).toBeNull();
   expect(page.failures).toEqual([]);
 }, 30000);
 
-it("cancels an in-flight pure X status read on close, ignores a stale reply, and issues no disconnect", async () => {
-  const page = await openPendingSettings();
-  const call = await page.calls.next();
-
-  expect(call.input).toEqual({ action: "status" });
-  expect(call.signal).toBeDefined();
-  expect(call.signal?.aborted).toBe(false);
-  expect(page.logic.state.xSyncStatus).toBeNull();
-
-  const closed = page.logic.cleanup();
-  await Promise.all([page.initialized, closed]);
-
-  expect(call.signal?.aborted).toBe(true);
-
-  call.reply.resolve({ status: CONNECTED_STATUS });
+it("cancels an in-flight status read on close and ignores the late reply", async () => {
+  const { app, createInstance, failures } = await createSettingsPage();
+  const hold = holdXRequest(app);
+  const logic = createInstance();
+  const initialized = logic.initialize().catch(() => undefined);
+  const signal = await hold.reached;
+  expect(signal.aborted).toBe(false);
+  expect(logic.state.xSyncStatus).toBeNull();
+  await Promise.all([logic.cleanup(), initialized]);
+  expect(signal.aborted).toBe(true);
+  hold.release();
   await new Promise((resolve) => setTimeout(resolve, 0));
-
-  expect(page.logic.state.xSyncStatus).toBeNull();
-  expect(page.calls.calls.map(({ input }) => input)).toEqual([
-    { action: "status" },
-  ]);
-  expect(page.failures).toEqual([]);
+  expect(logic.state.xSyncStatus).toBeNull();
+  expect(hold.requests).toEqual([{ action: "status" }]);
+  expect(await app.stored()).toBeNull();
+  expect(failures).toEqual([]);
 }, 30000);
 
-it("does not cancel an accepted X import worker when Settings closes", async () => {
-  const page = await openSettings();
-  const calls = holdCloudCalls<ManageXSyncInput>(page.cloud, "manage-x-sync");
-  const started = page.logic.startXSyncImport(["bookmark"]);
-  const call = await calls.next();
+it.each([false, true])(
+  "submits the import after close with a pending status read: %s",
+  async (queued) => {
+    const page = await openSettings();
+    await seedImportAccount(page);
+    const hold = holdXRequest(page);
+    const refresh = queued ? page.logic.refreshXSync() : undefined;
+    if (queued) await hold.reached;
+    const started = page.logic.startXSyncImport(["bookmark"]);
+    const signal = await hold.reached;
+    await page.logic.cleanup();
+    expect(signal.aborted).toBe(queued);
+    hold.release();
+    await Promise.all([refresh, started]);
+    expect(hold.writeSignals).toEqual([undefined]);
+    expect(hold.requests).toEqual([
+      ...(queued ? [{ action: "status" }] : []),
+      { action: "start-import", feeds: ["bookmark"] },
+    ]);
+    // The browser test server has no worker. The handler records the failed dispatch.
+    expect((await page.stored())?.import_state).toMatchObject({
+      bookmark: {
+        status: "failed",
+        processedCount: 0,
+        errorMessage: expect.stringContaining("The import could not start"),
+      },
+    });
+    expect(page.failures).toEqual(["settings-x-sync"]);
+  },
+  30000,
+);
 
-  expect(call.input).toEqual({ action: "start-import", feeds: ["bookmark"] });
-  expect(call.signal).toBeUndefined();
-
-  const closed = page.logic.cleanup();
-  call.reply.resolve({ status: CONNECTED_STATUS });
-  await Promise.all([started, closed]);
-
-  expect(calls.calls.map(({ input }) => input)).toEqual([
-    { action: "start-import", feeds: ["bookmark"] },
-  ]);
-  expect(page.failures).toEqual([]);
-}, 30000);
-
-it("cancels a pure X status read on close while still running a queued accepted worker", async () => {
-  const page = await openSettings();
-  const calls = holdCloudCalls<ManageXSyncInput>(page.cloud, "manage-x-sync");
-  const refresh = page.logic.refreshXSync();
-  const statusCall = await calls.next(0);
-  const started = page.logic.startXSyncImport(["bookmark"]);
-
-  const closed = page.logic.cleanup();
-  const importCall = await calls.next(1);
-
-  expect(statusCall.input).toEqual({ action: "status" });
-  expect(statusCall.signal?.aborted).toBe(true);
-  expect(importCall.input).toEqual({
-    action: "start-import",
-    feeds: ["bookmark"],
-  });
-  expect(importCall.signal).toBeUndefined();
-
-  statusCall.reply.resolve({ status: CONNECTED_STATUS });
-  importCall.reply.resolve({ status: CONNECTED_STATUS });
-  await Promise.all([refresh, started, closed]);
-
-  expect(calls.calls.map(({ input }) => input)).toEqual([
-    { action: "status" },
-    { action: "start-import", feeds: ["bookmark"] },
-  ]);
-  expect(page.failures).toEqual([]);
-}, 30000);
-
-it("does not cancel a returning X connect write when Settings closes", async () => {
-  const page = await openPendingSettings({
+it("persists a returning X connect write after Settings closes", async () => {
+  const { app, createInstance, failures } = await createSettingsPage({
     returnedFromX: true,
   });
-  const call = await page.calls.next();
-
-  expect(call.input).toMatchObject({ action: "connect" });
-  expect(call.signal).toBeUndefined();
-
-  const closed = page.logic.cleanup();
-  call.reply.resolve({ status: CONNECTED_STATUS });
-  await Promise.all([page.initialized, closed]);
-
-  expect(page.calls.calls.map(({ input }) => input.action)).toEqual([
-    "connect",
-  ]);
-  expect(page.failures).toEqual([]);
+  const hold = holdXRequest(app);
+  const logic = createInstance();
+  const initialized = logic.initialize().catch(() => undefined);
+  const signal = await hold.reached;
+  expect(await app.stored()).toBeNull();
+  const closed = logic.cleanup();
+  expect(signal.aborted).toBe(false);
+  hold.release();
+  await Promise.all([initialized, closed]);
+  expect(hold.writeSignals).toEqual([undefined]);
+  expect(hold.requests.map((input) => input.action)).toEqual(["connect"]);
+  expect(await app.stored()).toMatchObject(connected);
+  expect(failures).toEqual([]);
 }, 30000);
 
-async function queueRefreshBehindImport() {
+async function queueBehindDisconnect() {
   const page = await openSettings();
-  const calls = holdCloudCalls<ManageXSyncInput>(page.cloud, "manage-x-sync");
-  const started = page.logic.startXSyncImport(["bookmark"]);
-  const pending = await calls.next();
-  expect(pending.input.action).toBe("start-import");
-  const actions: ManageXSyncInput["action"][] = [];
-  page.cloud.setMockResponse(
-    "manage-x-sync",
-    async (input: ManageXSyncInput) => {
-      actions.push(input.action);
-      return { status: CONNECTED_STATUS };
-    },
-  );
+  await seedImportAccount(page);
+  const hold = holdXRequest(page);
+  const started = page.logic.disconnectXSync();
+  await hold.reached;
+  expect(hold.requests).toEqual([{ action: "disconnect" }]);
   return {
     ...page,
-    actions,
+    get actions() {
+      return hold.requests.slice(1).map((input) => input.action);
+    },
     release() {
-      pending.reply.resolve({ status: CONNECTED_STATUS });
+      hold.release();
       return started;
     },
   };
 }
 
 it("finishes a queued X return exactly once after close", async () => {
-  const page = await queueRefreshBehindImport();
+  const page = await queueBehindDisconnect();
   await returnFromX(page, page.first.user.id);
   const refresh = page.logic.refreshXSync();
   await page.logic.cleanup();
   await Promise.all([page.release(), refresh]);
   expect(page.actions).toEqual(["connect"]);
+  expect(await page.stored()).toMatchObject(connected);
   await page.logic.initialize();
   expect(page.actions).toEqual(["connect", "status"]);
   expect(page.failures).toEqual([]);
 }, 30000);
 
 it("only reads status for the restarted page when the old refresh was queued", async () => {
-  const page = await queueRefreshBehindImport();
+  const page = await queueBehindDisconnect();
   const refresh = page.logic.refreshXSync();
   await page.logic.cleanup();
   const restarted = page.logic.initialize();
   await Promise.all([page.release(), refresh, restarted]);
+  expect(await page.stored()).toBeNull();
   expect(page.actions).toEqual(["status"]);
   expect(page.failures).toEqual([]);
 }, 30000);
 
 it("leaves the next account's X return for its own refresh after restart", async () => {
-  const page = await queueRefreshBehindImport();
+  const page = await queueBehindDisconnect();
   const refresh = page.logic.refreshXSync();
   await page.logic.cleanup();
   await page.switchTo(page.second);
@@ -245,5 +364,7 @@ it("leaves the next account's X return for its own refresh after restart", async
   const restarted = page.logic.initialize();
   await Promise.all([page.release(), refresh, restarted]);
   expect(page.actions).toEqual(["connect"]);
+  expect(await page.stored()).toBeNull();
+  expect(await page.stored(page.second.user.id)).toMatchObject(connected);
   expect(page.failures).toEqual(["settings-earlier-account-failed"]);
 }, 30000);
