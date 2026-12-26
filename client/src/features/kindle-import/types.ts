@@ -18,7 +18,7 @@ export type KindleDashboardImportModule = {
   prepareDashboardImport: (
     params: Pick<
       Parameters<typeof prepareKindleDashboardImport>[0],
-      "state" | "contentLookup"
+      "state" | "contentLookup" | "userId"
     >,
   ) => Promise<PreparedKindleDashboardImport>;
   formatSkippedBooksMessage: typeof formatSkippedKindleImportBooksMessage;

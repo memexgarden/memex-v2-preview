@@ -9,6 +9,7 @@ import {
   FOCUSING_ILLUSION,
   LIBRARY_SEARCH_API_PREFIX,
   ORPHAN,
+  REPETITION,
   createKindleImportBackgroundLogic,
   notebookDomResponse,
   userSettingsWithKindle,
@@ -74,6 +75,7 @@ async function setup(lastSyncAt: string | null = LAST_SYNC) {
     return rows.map(({ content }) => content);
   };
   return {
+    app,
     highlight,
     orphan,
     readNotes,
@@ -229,3 +231,44 @@ it("stores every highlight again when the user asks for a full sync", async () =
     expect.stringContaining("Focusing illusion"),
   ]);
 }, 60_000);
+
+it("stores independent Notebook highlights for two accounts", async () => {
+  const { app, highlight, sync, useAnotherBrowser } = await setup();
+  await sync([highlight]);
+  // Start with the shared book in both libraries so the test reaches the highlight save.
+  await app.sql.query(
+    `insert into public.user_content_entities(user_id, content_id)
+     select $2, c.id from public.user_content_entities u
+     join public.content_entities c on c.id = u.content_id
+     where u.user_id = $1 and c.type = 'book'`,
+    [app.first.user.id, app.second.user.id],
+  );
+  await app.switchTo(app.second);
+  await Effect.runPromise(
+    app.storage.user.setUserSettings(
+      app.second.user.id,
+      userSettingsWithKindle({ enabled: true }),
+    ),
+  );
+  await useAnotherBrowser();
+  await sync([highlight]);
+  await sync([highlight], { isFull: true });
+  const { rows } = await app.sql.query<{ id: string }>(
+    `select c.id from public.user_content_entities u
+       join public.content_entities c on c.id = u.content_id
+       where u.user_id in ($1, $2)
+         and (c.type = 'annotation' or c.external_id like 'kindle-selector:%')`,
+    [app.first.user.id, app.second.user.id],
+  );
+  expect(rows).toHaveLength(4);
+  expect(new Set(rows.map(({ id }) => id)).size).toBe(4);
+}, 30_000);
+
+it("keeps two Notebook quotes at the same location without Amazon highlight IDs", async () => {
+  const { highlight, sync, readNotes } = await setup();
+  const first = { ...highlight, highlightId: undefined };
+  const second = { ...first, text: REPETITION.text };
+  await sync([first, second]);
+  await sync([second, first], { isFull: true });
+  expect(await readNotes()).toHaveLength(2);
+}, 30_000);
