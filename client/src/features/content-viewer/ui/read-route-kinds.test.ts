@@ -199,26 +199,31 @@ it("shows the own notes after a public note led to a saved page", async () => {
 
 it("records one visit of a shared link that the person has saved", async () => {
   const app = await setupReader();
+  await app.sql.query(
+    "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
+    [app.secondUser.id, app.page],
+  );
+  const sharedResourceId = await app.shareItem(app.page);
   const { logic, change, whenResolved } = await openRoute(app, {
     targetContentId: app.page,
-    targetSharedResourceId: "shared-1",
+    targetSharedResourceId: sharedResourceId,
   });
   (await app.shared.next()).reply.resolve({
     resourceType: "library_entry",
     contentType: "web",
     libraryEntryId: "shared-entry",
     contentId: app.page,
-    sharedResourceId: "shared-1",
+    sharedResourceId,
   });
   await whenResolved();
   const { resolution } = logic.state;
   await expect
     .poll(() => app.opened)
-    .toEqual([`/read/${app.entryId}?sharedResourceId=shared-1`]);
+    .toEqual([`/read/${app.entryId}?sharedResourceId=${sharedResourceId}`]);
   change({
     targetContentId: app.entryId,
-    targetSharedResourceId: "shared-1",
-    locationSearch: "?sharedResourceId=shared-1",
+    targetSharedResourceId: sharedResourceId,
+    locationSearch: `?sharedResourceId=${sharedResourceId}`,
   });
   await settle();
   expect(logic.state.resolution).toBe(resolution);

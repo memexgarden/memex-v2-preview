@@ -327,8 +327,7 @@ export interface AIChatStorageInterface {
   getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: { signal?: AbortSignal },
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   getThreadEntityForUser(
     userId: string,
     threadId: string,

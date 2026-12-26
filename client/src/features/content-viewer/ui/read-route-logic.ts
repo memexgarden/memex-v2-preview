@@ -54,7 +54,12 @@ interface ReadRouteDeps {
  */
 export class ReadRouteLogic extends Logic<
   ReadRouteDeps,
-  { resolution: ReadRouteResolution | null },
+  {
+    resolution: ReadRouteResolution | null;
+    hasFailed: boolean;
+    /** The failure stays on the page while the retry runs. */
+    isRetrying: boolean;
+  },
   never,
   { imports: KeyedSavesPlugin }
 > {
@@ -64,9 +69,7 @@ export class ReadRouteLogic extends Logic<
   private hadAccount = this.currentInputs.currentUserId !== undefined;
   /** Open while the route shows the target that it last resolved. */
   private targetSignal: AbortSignal | undefined;
-  /** The item that resolving the route read, until the viewer takes it. */
   private openedEntity: ContentEntity | undefined;
-  /** The user's library entry of the shown content, once it is known. */
   private ownEntryId: string | undefined;
 
   constructor(deps: ReadRouteDeps) {
@@ -75,6 +78,8 @@ export class ReadRouteLogic extends Logic<
       deps,
       plugins: { imports: () => new KeyedSavesPlugin() },
       initialState: {
+        hasFailed: false,
+        isRetrying: false,
         resolution:
           inputs.targetKind === "externalUrl"
             ? {
@@ -133,10 +138,7 @@ export class ReadRouteLogic extends Logic<
     }
   }
 
-  /**
-   * The item that resolving the route read, so the viewer does not read it
-   * again. Only the first load gets it: a later load needs the current item.
-   */
+  /** Only the first load gets the item: a later load needs the current one. */
   takeOpenedEntity = (contentId: string): ContentEntity | null => {
     const entity = this.openedEntity;
     this.openedEntity = undefined;
@@ -157,9 +159,8 @@ export class ReadRouteLogic extends Logic<
   };
 
   /**
-   * Whether the route only changed to the user's library entry of the content
-   * that it shows, which needs no new resolution. A public note stays apart:
-   * the entry shows the user's own notes instead of the public one.
+   * The user's entry of the shown content needs no new resolution. After a
+   * public note it does, because the entry shows the user's own notes.
    */
   private isOwnEntryRoute(previous: ReadRouteLogicInputs): boolean {
     const inputs = this.currentInputs;
@@ -178,7 +179,12 @@ export class ReadRouteLogic extends Logic<
     );
   }
 
-  private resolveTarget(): void {
+  retry = (): void => {
+    if (this.state.isRetrying) return;
+    this.resolveTarget({ isRetry: true });
+  };
+
+  private resolveTarget({ isRetry = false } = {}): void {
     const signal = this.targetRequest.start();
     this.targetSignal = signal;
     const inputs = this.currentInputs;
@@ -201,7 +207,11 @@ export class ReadRouteLogic extends Logic<
       inviteToken: inputs.targetInviteToken,
       sharedResourceId: inputs.targetSharedResourceId,
     };
-    this.applyOpening({ resolution: null });
+    if (isRetry) {
+      this.setState({ isRetrying: true });
+    } else {
+      this.applyOpening({ resolution: null });
+    }
     void runTask({
       name: "resolveTarget",
       deps: this.deps,
@@ -214,6 +224,8 @@ export class ReadRouteLogic extends Logic<
             new URLSearchParams(inputs.locationSearch).get("demo")?.trim(),
           ),
           target,
+          reportFailure: (error) =>
+            this.captureFailure(error, "Resolve reader link"),
         }).pipe(
           Effect.map((opening) => {
             if (signal.aborted) return;
@@ -222,17 +234,8 @@ export class ReadRouteLogic extends Logic<
           Effect.tapCause((cause) =>
             Effect.sync(() => {
               if (signal.aborted) return;
+              this.setState({ hasFailed: true, isRetrying: false });
               this.captureFailure(Cause.squash(cause), "Resolve reader link");
-              // The reader loads the content itself and shows why it cannot open it.
-              this.applyOpening({
-                resolution: {
-                  kind: "reader",
-                  contentId: target.contentId,
-                  mode: target.mode,
-                  inviteToken: target.inviteToken,
-                  sharedResourceId: target.sharedResourceId,
-                },
-              });
             }),
           ),
         ),
@@ -248,7 +251,7 @@ export class ReadRouteLogic extends Logic<
     | { resolution: null; contentEntity?: never; ownEntryId?: never }): void {
     this.openedEntity = contentEntity;
     this.ownEntryId = ownEntryId;
-    this.setState({ resolution });
+    this.setState({ resolution, hasFailed: false, isRetrying: false });
     this.lookUpLibraryEntry();
   }
 

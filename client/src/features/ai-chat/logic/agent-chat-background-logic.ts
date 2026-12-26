@@ -271,13 +271,10 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     return Effect.gen({ self: this }, function* () {
       const userId = yield* this.currentUserId();
       const contentEntityIds = referenceContentEntityId
-        ? yield* Effect.tryPromise({
-            try: (signal) =>
-              aiChat.getReferencingThreadIds(userId, referenceContentEntityId, {
-                signal,
-              }),
-            catch: (error) => error,
-          })
+        ? yield* aiChat.getReferencingThreadIds(
+            userId,
+            referenceContentEntityId,
+          )
         : undefined;
       if (contentEntityIds?.length === 0) return [];
 

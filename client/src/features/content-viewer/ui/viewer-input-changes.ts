@@ -1,6 +1,5 @@
 import type { ContentViewerPageInputs } from "./page-model";
 
-/** Which parts of the viewer new inputs change. */
 export function compareViewerInputs({
   previous,
   next,

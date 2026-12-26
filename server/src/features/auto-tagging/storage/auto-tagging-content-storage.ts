@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import {
   toRecord,
@@ -398,47 +399,33 @@ export function listSelectorIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
 ): Effect.Effect<string[], unknown> {
-  return Effect.gen(function* () {
-    const ids = normalizeStringIds(contentEntityIds);
-    if (ids.length === 0) {
-      return [];
-    }
-    const data = yield* readPostgrestEffect((signal) =>
+  return readByIdsEffect(
+    normalizeStringIds(contentEntityIds),
+    (batch, signal) =>
       db
         .from("content_entities")
         .select("id")
         .eq("type", "selector")
-        .in("id", ids)
+        .in("id", batch)
         .abortSignal(signal),
-    );
-    return (data ?? [])
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string");
-  });
+  ).pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
 export function listRelationshipTargetIds(
   db: BackendDatabaseClient,
   sourceIds: string[],
 ): Effect.Effect<string[], unknown> {
-  return Effect.gen(function* () {
-    const ids = normalizeStringIds(sourceIds);
-    if (ids.length === 0) {
-      return [];
-    }
-    const data = yield* readPostgrestEffect((signal) =>
-      db
-        .from("content_entities_relationships")
-        .select("target_id")
-        .in("source_id", ids)
-        .abortSignal(signal),
-    );
-    return normalizeStringIds(
-      (data ?? [])
-        .map((row) => row.target_id)
-        .filter((id): id is string => typeof id === "string"),
-    );
-  });
+  return readByIdsEffect(normalizeStringIds(sourceIds), (batch, signal) =>
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .in("source_id", batch)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      normalizeStringIds(rows.flatMap((row) => row.target_id ?? [])),
+    ),
+  );
 }
 
 export function listPdfPageTexts(

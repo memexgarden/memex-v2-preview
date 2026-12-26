@@ -57,6 +57,16 @@ export async function setUpOldRequests(backend: TestBackend) {
     getApiUrl: () => backend.stack.apiUrl,
   };
 
+  const adopt = (id: string) => {
+    ids.add(id);
+    onTestFinished(async () => {
+      await backend.db.query(
+        "delete from public.content_processing_requests where id = $1",
+        [id],
+      );
+    });
+  };
+
   return {
     user,
     deps,
@@ -64,6 +74,8 @@ export async function setUpOldRequests(backend: TestBackend) {
     otherProcess: createOwnership(),
     own: <T>(rows: T[], idOf: (row: T) => string) =>
       rows.filter((row) => ids.has(idOf(row))),
+    /** Counts a request that the code under test made as one of this test. */
+    adopt,
     /** Runs before each request of the recovery to the database. */
     onRequest(action: (request: string) => Promise<void>) {
       beforeRequest = action;
@@ -89,13 +101,7 @@ export async function setUpOldRequests(backend: TestBackend) {
          values (${columns.map((_, index) => `$${index + 1}`).join(",")})`,
         columns.map((column) => row[column]),
       );
-      ids.add(id);
-      onTestFinished(async () => {
-        await backend.db.query(
-          "delete from public.content_processing_requests where id = $1",
-          [id],
-        );
-      });
+      adopt(id);
       return id;
     },
     async read(id: string) {

@@ -27,6 +27,8 @@ export async function setupReaderRoute(
   waitForImporter: () => Promise<void> = async () => undefined,
 ) {
   const app = await setupSharedReadApp();
+  app.answerOnServer("get-content-entities");
+  app.answerOnServer("get-referenced-content-for-content-id");
   const { page, note } = await seedOwnNote(app);
   const findEntry = async (userId: string, contentId = page) => {
     const { rows } = await app.sql.query<{ id: string }>(
@@ -39,25 +41,33 @@ export async function setupReaderRoute(
   const shared = holdCloudCalls(app.cloud, "get-shared-resource");
   const itemReads: { contentIds: string[]; signal?: AbortSignal }[] = [];
   const heldItemReads: PromiseWithResolvers<void>[] = [];
+  let itemReadsFail = false;
   const opened: string[] = [];
-  const saves = watchCloudCalls(app).holdEach("save-content-entity");
+  const watch = watchCloudCalls(app);
+  const saves = watch.holdEach("save-content-entity");
   const watched = app.cloud.callFunction as CloudCall;
   app.cloud.callFunction = (async (name, input, options) => {
     if (name !== "get-content-entities") return watched(name, input, options);
     itemReads.push({ ...(input as { contentIds: string[] }), ...options });
+    if (itemReadsFail) throw new TypeError("Failed to fetch");
     await heldItemReads.shift()?.promise;
     return watched(name, input, options);
   }) as CloudCall as never;
   const finishSave = async (index: number) =>
     (await saves.next(index)).release();
-  /** Holds the next read of an item with its HTML. */
+  /** Each read of an item fails until the returned function runs. */
+  const failItemReads = () => {
+    itemReadsFail = true;
+    return () => {
+      itemReadsFail = false;
+    };
+  };
   const holdItemRead = () => {
     const held = Promise.withResolvers<void>();
     heldItemReads.push(held);
     onTestFinished(() => held.resolve());
     return { release: held.resolve, fail: held.reject };
   };
-  /** Adds an item to the library of an account, by default the first one. */
   const addItem = async ({
     type,
     metadata = {},
@@ -121,7 +131,6 @@ export async function setupReaderRoute(
     });
     return { targetKind: "externalUrl" as const, targetUrl };
   };
-  /** The library entry that the account has for an address. */
   const findSavedEntry = async (userId: string, url: string) => {
     const { rows } = await app.sql.query<{ id: string }>(
       "select u.id from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 and c.metadata->>'url' = $2",
@@ -172,10 +181,12 @@ export async function setupReaderRoute(
     shareItem,
     itemReads,
     holdItemRead,
+    failItemReads,
     findSavedEntry,
     publishPage,
     shared,
     opened,
+    watch,
     saves,
     finishSave,
     open,

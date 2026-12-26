@@ -125,6 +125,7 @@ export function subscribePreflightAuthState({
   isRecoveryMode,
   signal,
   initialRead,
+  hasSucceeded,
   reportError,
   getInputs,
   setState,
@@ -133,6 +134,7 @@ export function subscribePreflightAuthState({
   isRecoveryMode: boolean;
   signal: AbortSignal;
   initialRead: AbortController;
+  hasSucceeded: () => boolean;
   reportError: (error: unknown) => void;
   getInputs: () => Pick<AuthPageLogicDependencies, "authService" | "preflight">;
   setState: (updates: Partial<AuthPageLogicState>) => void;
@@ -146,7 +148,16 @@ export function subscribePreflightAuthState({
       }
       initialRead.abort();
       sessionReads.cancel();
-      if (!hasAuthSession || isRecoveryMode) {
+      if (isRecoveryMode) return;
+      if (!hasAuthSession) {
+        if (!hasSucceeded()) return;
+        setState({
+          success: false,
+          password: "",
+          passwordConfirm: "",
+          isConvertingAnonymousUser: false,
+          isLeavingGuest: false,
+        });
         return;
       }
 

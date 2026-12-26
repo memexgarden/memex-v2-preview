@@ -10,6 +10,7 @@ import {
   markContentProcessingStageFailedAndContinue,
 } from "~/features/content-processing/utils/processing-requests";
 import { saveContentEntityWithProcessingRequest } from "~/features/page-interactions/logic/save-content-entity-logic";
+import { isStoredContentEntityIndexingDone } from "~/features/page-interactions/utils/is-stored-content-entity-indexing-done";
 import {
   recordSaveFailure,
   resumeSaveAutoTagging,
@@ -153,6 +154,20 @@ export function createContentProcessingRecoveryLogic(
             contentEntityId,
           )
         : Effect.succeed(false),
+    isSavedWithoutTags: (request) => {
+      const isSaved = [
+        request.fetch_status,
+        request.enrichment_status,
+        request.indexing_status,
+      ].every((status) => ["completed", "skipped"].includes(status));
+      const contentEntityId = request.content_entity_id;
+      // The save of a PDF skips the stages that its own jobs do.
+      return isSaved && contentEntityId && request.content_type === "pdf"
+        ? attempt(() =>
+            isStoredContentEntityIndexingDone({ deps, contentEntityId }),
+          )
+        : Effect.succeed(isSaved);
+    },
     isReplaced: (request) => {
       const identity = getContentProcessingPayloadIdentity(
         request.original_payload,

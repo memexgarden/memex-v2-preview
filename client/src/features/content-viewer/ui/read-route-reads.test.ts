@@ -144,19 +144,40 @@ describe("the reads of one opening", () => {
     expect(app.opened).toEqual([]);
   }, 30_000);
 
-  it("lets the viewer read the item when the connection drops", async () => {
+  it("gives the viewer the item of a retry after the connection dropped", async () => {
     const app = await setupReader();
-    const reconnect = app.failRequests(OWN_ENTRY);
-    app.holdItemRead().fail(new TypeError("Failed to fetch"));
+    const reconnectEntries = app.failRequests(OWN_ENTRY);
+    const reconnectItems = app.failItemReads();
     const reader = await app.open({ targetContentId: app.page });
-    await whenResolved(reader);
-    reconnect();
-
-    expect(reader.logic.state.resolution).toMatchObject({
-      kind: "reader",
-      contentId: app.page,
-    });
+    await expect
+      .poll(() => reader.logic.state.hasFailed, { timeout: 10_000 })
+      .toBe(true);
     expect(reader.logic.takeOpenedEntity(app.page)).toBeNull();
+
+    reconnectEntries();
+    reconnectItems();
+    const before = app.itemReads.length;
+    reader.logic.retry();
+    await whenResolved(reader);
+    await whenOpened(app);
+    followNavigation(app, reader);
+    await settle();
+    expect(app.itemReads.slice(before)).toHaveLength(1);
+    expect(reader.logic.takeOpenedEntity(app.page)).toMatchObject({
+      id: app.page,
+    });
+  }, 30_000);
+
+  it("reports why a read failed when the other one finds nothing", async () => {
+    const app = await setupReader();
+    app.failItemReads();
+    const reader = await app.open({ targetContentId: app.page });
+    await expect
+      .poll(() => reader.logic.state.hasFailed, { timeout: 10_000 })
+      .toBe(true);
+    expect(app.capturedErrors).toMatchObject([
+      { error: { message: "Failed to fetch" } },
+    ]);
   }, 30_000);
 
   it("stops the read when the reader closes", async () => {

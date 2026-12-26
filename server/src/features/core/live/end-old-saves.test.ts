@@ -1,9 +1,13 @@
 /** Saves that are older than the recovery window, on the real database. */
+import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import { ContentProcessingStorage } from "../../content-processing/storage/content-processing-storage";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
+import { saveContentEntity } from "../../page-interactions/logic/save-content-entity-logic";
 import { createTestBackend } from "../tests/api";
+import { createStopPoint } from "../tests/stop-point";
 import { hoursAgo, setUpOldRequests } from "../tests/test-old-requests";
 import { createContentProcessingRecoveryLogic } from "./create-content-processing-recovery";
 
@@ -129,6 +133,154 @@ test("an old save that stopped after its fetch fails its open stage", async () =
   expect(await listFailureNotes()).toEqual([{ failure_message: message }]);
 });
 
+/**
+ * Saves a post that is indexed already, in a process that ends at its first
+ * request with the text. A day later the recovery finds what it left.
+ */
+async function cutOffSave(
+  { adopt, backend, deps, onRequest, user }: Awaited<ReturnType<typeof setUp>>,
+  stopText: string,
+) {
+  const externalId = randomUUID();
+  const contentId = mapSharedContentIdDeterministicSync({
+    type: "instagram",
+    externalId,
+  });
+  const data = {
+    type: "instagram",
+    external_id: externalId,
+    url: `https://www.instagram.com/p/${externalId}/`,
+  } as const;
+  await backend.db.query(
+    `insert into public.content_entities
+       (id, type, external_id, metadata, lifecycle_status)
+     values ($1, 'instagram', $2, $3, 'indexing-done')`,
+    [contentId, externalId, data],
+  );
+  onTestFinished(async () => {
+    await backend.db.query(
+      "delete from public.content_entities where id = $1",
+      [contentId],
+    );
+  });
+  const stopPoint = createStopPoint();
+  onRequest(stopPoint.reach);
+  await stopPoint.runUntil(
+    Effect.promise(() =>
+      saveContentEntity(
+        { data, skipFetchHydration: true, skipBilling: true } as never,
+        { ...deps, userId: user.id } as never,
+      ),
+    ),
+    (request) => request.includes(stopText),
+  );
+  const { rows } = await backend.db.query<{ id: string }>(
+    "select id from public.content_processing_requests where user_id = $1",
+    [user.id],
+  );
+  expect(rows).toHaveLength(1);
+  adopt(rows[0]!.id);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 25 * 3_600_000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  return rows[0]!.id;
+}
+
+test("an old save that only misses its tags ends as completed", async () => {
+  const setup = await setUp();
+  const id = await cutOffSave(setup, "auto_tagging_rules");
+  expect(await setup.read(id)).toMatchObject({
+    overall_status: "running",
+    fetch_status: "completed",
+    enrichment_status: "skipped",
+    indexing_status: "skipped",
+    auto_tagging_status: "pending",
+  });
+
+  expect(await setup.recover()).toMatchObject({ endedRequestCount: 1 });
+
+  expect(await setup.read(id)).toMatchObject({
+    overall_status: "completed",
+    current_stage: "completed",
+    auto_tagging_status: "skipped",
+    last_error_message: null,
+  });
+  expect(await setup.listFailureNotes()).toEqual([]);
+});
+
+test("an old save that stopped before its search update still fails", async () => {
+  const setup = await setUp();
+  const id = await cutOffSave(setup, '"indexing_status"');
+  expect(await setup.read(id)).toMatchObject({
+    overall_status: "running",
+    indexing_status: "pending",
+    auto_tagging_status: "pending",
+  });
+
+  await setup.recover();
+
+  expect(await setup.read(id)).toMatchObject({
+    overall_status: "failed",
+    indexing_status: "failed",
+    auto_tagging_status: "pending",
+  });
+  expect(await setup.listFailureNotes()).toEqual([
+    { failure_message: message },
+  ]);
+});
+
+/** What earlier versions left: they did not close the tagging of these. */
+async function addUntagged(
+  { addEntity, addRequest }: Awaited<ReturnType<typeof setUp>>,
+  type: string,
+) {
+  const content_entity_id = await addEntity(type);
+  const id = await addRequest({
+    updated_at: hoursAgo(25),
+    original_payload: page(type),
+    content_entity_id,
+    content_type: type,
+    current_stage: "auto_tagging",
+    fetch_status: "completed",
+    enrichment_status: "completed",
+    indexing_status: "completed",
+  });
+  return { id, content_entity_id };
+}
+
+test("an old highlight that waits for tags ends as completed", async () => {
+  const setup = await setUp();
+  const { id } = await addUntagged(setup, "selector");
+
+  await setup.recover();
+
+  expect(await setup.read(id)).toMatchObject({
+    overall_status: "completed",
+    auto_tagging_status: "skipped",
+  });
+  expect(await setup.listFailureNotes()).toEqual([]);
+});
+
+test("an old PDF that waits for tags is only completed when it was read", async () => {
+  const setup = await setUp();
+  const unread = await addUntagged(setup, "pdf");
+  const read = await addUntagged(setup, "pdf");
+  await setup.backend.db.query(
+    "update public.content_entities set lifecycle_status = 'indexing-done' where id = $1",
+    [read.content_entity_id],
+  );
+
+  await setup.recover();
+
+  expect(await setup.read(unread.id)).toMatchObject({
+    overall_status: "failed",
+  });
+  expect(await setup.read(read.id)).toMatchObject({
+    overall_status: "completed",
+  });
+});
+
 const page = (type: string) => ({
   data: {
     type,
@@ -194,8 +346,8 @@ test("a newer save of the same stored content also counts", async () => {
   const old = await addRequest({
     ...oldPage,
     ...stored,
-    current_stage: "auto_tagging",
-    auto_tagging_status: "running",
+    current_stage: "indexing",
+    indexing_status: "running",
   });
   const newer = await addRequest({ ...stored, overall_status: "completed" });
   const before = await read(newer);
@@ -204,7 +356,7 @@ test("a newer save of the same stored content also counts", async () => {
 
   expect(await read(old)).toMatchObject({
     overall_status: "failed",
-    auto_tagging_status: "skipped",
+    indexing_status: "skipped",
   });
   expect(await read(newer)).toEqual(before);
   expect(await listFailureNotes()).toEqual([]);
@@ -261,6 +413,29 @@ test("a save that changes while the recovery reads it stays as it is", async () 
     fetch_status: "running",
     fetch_attempts: 2,
   });
+});
+
+test("a save that gets its tags at the same time keeps them", async () => {
+  const setup = await setUp();
+  const { id } = await addUntagged(setup, "web");
+  let isWritten = false;
+  setup.onRequest(async (request) => {
+    if (!request.startsWith("PATCH") || !request.includes(id)) return;
+    isWritten = true;
+    await setup.backend.db.query(
+      "update public.content_processing_requests set auto_tagging_status = 'completed', overall_status = 'completed' where id = $1",
+      [id],
+    );
+  });
+
+  expect(await setup.recover()).toMatchObject({ endedRequestCount: 0 });
+
+  expect(isWritten).toBe(true);
+  expect(await setup.read(id)).toMatchObject({
+    overall_status: "completed",
+    auto_tagging_status: "completed",
+  });
+  expect(await setup.listFailureNotes()).toEqual([]);
 });
 
 test("work that another recovery owns stays as it is", async () => {

@@ -74,7 +74,6 @@ export function resolveViewerBackend(params: {
   publicNoteId?: string;
   publicToken?: string;
   sharedResourceId?: string;
-  /** The item of `contentId`, when it was read for this opening already. */
   openedEntity?: ContentEntity | null;
   runtimeConfig: ImageUrlRuntimeConfig;
   bgModules: {

@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  runOnTestServer,
+  seedOwnNote,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { OWN_ENTRY, settle, setupReaderRoute } from "./test-read-route";
 
 runOnTestServer();
@@ -68,6 +71,162 @@ it("finishes a started shared read, because it records a visit, and starts no la
     "content-1",
   );
   expect(logic.state.resolution).toMatchObject({ contentId: page });
+}, 30_000);
+
+it.each([
+  { link: "chat", mode: "ask" },
+  { link: "note", mode: "notes" },
+])(
+  "reports a failed read of a $link link and opens its page after a retry",
+  async ({ link, mode }) => {
+    const app = await setupReader();
+    const { page, open, failRequests, capturedErrors } = app;
+    const item =
+      link === "chat"
+        ? await app.addItem({ type: "chatThread", references: [page] })
+        : app.note;
+    const targetContentId = await app.findEntry(app.firstUser.id, item);
+    const reconnect =
+      link === "chat"
+        ? app.failItemReads()
+        : failRequests("content_entities_relationships");
+    const { logic } = await open({ targetContentId });
+    await expect.poll(() => capturedErrors).toHaveLength(1);
+    await settle();
+    expect(capturedErrors).toHaveLength(1);
+    expect(logic.state).toEqual({
+      resolution: null,
+      hasFailed: true,
+      isRetrying: false,
+    });
+
+    reconnect();
+    logic.retry();
+    await expect.poll(() => logic.state.resolution).not.toBeNull();
+    expect(logic.state).toMatchObject({
+      hasFailed: false,
+      resolution: { kind: "reader", contentId: page, mode },
+    });
+    expect(capturedErrors).toHaveLength(1);
+  },
+  30_000,
+);
+
+it.each(["library entry", "item"])(
+  "opens a page after one short failure of the read of its %s",
+  async (failing) => {
+    const { page, open, holdNext, holdItemRead, itemReads, capturedErrors } =
+      await setupReader();
+    if (failing === "item") {
+      holdItemRead().fail(new Error("offline"));
+    }
+    const entry = holdNext(OWN_ENTRY);
+    const { logic } = await open(
+      failing === "item" ? { targetContentId: page } : {},
+    );
+    await entry.reached;
+    if (failing === "item") {
+      await expect.poll(() => itemReads).toHaveLength(2);
+    } else {
+      entry.fail(new Error("offline"));
+    }
+    await expect.poll(() => logic.state.resolution).not.toBeNull();
+    expect(logic.state).toMatchObject({
+      hasFailed: false,
+      resolution: { kind: "reader", contentId: page },
+    });
+    expect(capturedErrors).toEqual([]);
+  },
+  30_000,
+);
+
+it("keeps the failure on the page while a retry runs and after it fails", async () => {
+  const app = await setupReader();
+  const { page, open, holdNext, failRequests, itemReads, capturedErrors } = app;
+  const reconnect = failRequests(OWN_ENTRY);
+  const { logic } = await open();
+  await expect.poll(() => logic.state.hasFailed).toBe(true);
+
+  reconnect();
+  const second = holdNext(OWN_ENTRY);
+  logic.retry();
+  await second.reached;
+  expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: true });
+  const started = itemReads.length;
+  logic.retry();
+  await settle();
+  expect(itemReads).toHaveLength(started);
+  const reconnectAgain = failRequests(OWN_ENTRY);
+  second.fail(new Error("offline"));
+  await expect.poll(() => capturedErrors).toHaveLength(2);
+  expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: false });
+
+  reconnectAgain();
+  logic.retry();
+  await expect.poll(() => logic.state.resolution).not.toBeNull();
+  expect(logic.state).toMatchObject({
+    hasFailed: false,
+    isRetrying: false,
+    resolution: { contentId: page },
+  });
+}, 30_000);
+
+/**
+ * Opens a saved public note of another account whose library entry goes away
+ * during the first read. The reader then asks the server for the public note.
+ */
+async function openPublicNote(app: Awaited<ReturnType<typeof setupReader>>) {
+  const { note } = await seedOwnNote({
+    sql: app.sql,
+    firstUser: app.secondUser,
+  });
+  const { rows } = await app.sql.query<{ id: string }>(
+    "insert into public.user_content_entities(user_id,content_id) values ($1,$2) returning id",
+    [app.firstUser.id, note],
+  );
+  const entry = app.holdNext(OWN_ENTRY);
+  const { logic } = await app.open({ targetContentId: rows[0].id });
+  await entry.reached;
+  await app.sql.query(
+    "delete from public.user_content_entities where id = $1",
+    [rows[0].id],
+  );
+  entry.release();
+  return { logic, note };
+}
+
+it("reports a failed read of a public note", async () => {
+  const app = await setupReader();
+  const contents = app.watch.holdEach("get-content-entities");
+  const { logic, note } = await openPublicNote(app);
+  // The read of the route id stopped, and the account's own read finds nothing.
+  (await contents.next(1)).release();
+  const publicNote = await contents.next(2);
+  expect(publicNote.input).toMatchObject({ publicNoteId: note });
+  publicNote.fail(new Error("offline"));
+  await expect.poll(() => app.capturedErrors).toHaveLength(1);
+  expect(app.capturedErrors[0]).toMatchObject({
+    error: { message: "offline" },
+  });
+  expect(logic.state).toEqual({
+    resolution: null,
+    hasFailed: true,
+    isRetrying: false,
+  });
+}, 30_000);
+
+it("stops the read of the content behind a note when the route closes", async () => {
+  const app = await setupReader();
+  const references = app.watch.holdEach(
+    "get-referenced-content-for-content-id",
+  );
+  const { logic } = await openPublicNote(app);
+  const read = await references.next();
+  expect(read.signal?.aborted).toBe(false);
+  await logic.cleanup();
+  await expect.poll(() => read.signal?.aborted).toBe(true);
+  await settle();
+  expect(app.capturedErrors).toEqual([]);
 }, 30_000);
 
 it("does not show the page of one account to the next account", async () => {
