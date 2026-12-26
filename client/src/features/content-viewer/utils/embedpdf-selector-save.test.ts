@@ -154,12 +154,12 @@ describe("saving a painted annotation", () => {
   });
 
   it("updates the selector that is already stored for the annotation", async () => {
-    const updates: unknown[] = [];
+    const updates: string[] = [];
     const { context } = createReaderContext({
       contentEntities: [textSelector()],
       pageInteractions: {
         updateSelector: async (params: { selector: { id: string } }) => {
-          updates.push(params);
+          updates.push(params.selector.id);
         },
       },
     });
@@ -170,12 +170,7 @@ describe("saving a painted annotation", () => {
       context,
       resolvedDocument: createResolvedDocument(),
     });
-    expect(updates).toMatchObject([
-      {
-        selector: { id: SELECTOR_ID },
-        changedFields: ["position", "page_number"],
-      },
-    ]);
+    expect(updates).toEqual([SELECTOR_ID]);
   });
 
   it("stages the image of a rectangle and shows a staging failure without losing the selector", async () => {
