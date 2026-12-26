@@ -42,8 +42,6 @@ const defaultResponses: Record<string, Responder> = {
   "storage.pageInteractions.assignContentOwnerIfUnownedOrMatching": async () =>
     true,
   "storage.pageInteractions.contentEntityExists": async () => true,
-  "storage.pageInteractions.findContentInUserLibraryByExternalId": async () =>
-    undefined,
   "storage.pageInteractions.findUserLibraryEntry": async () => null,
   "storage.pageInteractions.getContentEntitiesByIds": async () => [],
   "storage.pageInteractions.getContentEntityByExternalId": async () => null,
@@ -94,7 +92,6 @@ const defaultResponses: Record<string, Responder> = {
     async () => ({ requestIds: [], createdRequestIds: [] }),
   "workflow.normalizePdfViewerSelectorExternalIdForSave": async (entity) =>
     entity,
-  "workflow.pageRetrieval.needsDownload": () => true,
   "workflow.preparation.applyPublicWebDetectionForTypedSave": async (entity) =>
     entity,
   "workflow.preparation.applyRequestedSaveTagsToContentEntity": async () => [],
