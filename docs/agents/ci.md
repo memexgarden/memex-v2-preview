@@ -121,7 +121,7 @@ extension locations.
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
   the scenarios and why each runs without a provider key.
 - **Rendering benchmark** checks the project settings on pull requests.
-  During the Effect migration, it skips dependency and browser installation
+  With hosted measurements off, it skips dependency and browser installation
   and does not measure the dashboard. The job still reports its result for
   draft reuse. See [manual checks and settings](testing.md#rendering-benchmark).
 - **CI passed** fails unless each job passed, or was skipped for files that

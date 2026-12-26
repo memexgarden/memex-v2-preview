@@ -246,11 +246,9 @@ width (1280 and 390 px) runs five times. The template section
 [Rendering benchmark](https://github.com/memexgarden/vibecoding-boilerplate/blob/main/docs/agents/testing.md#rendering-benchmark)
 describes the fields and the runner.
 
-- During the Effect migration, `automatic.local` and `automatic.hosted` are
-  both `false` in `testing/performance.project.mjs`. Local checks and pull
-  requests skip the measurement. Run `pnpm run benchmark` to check the
-  dashboard manually. When the migration ends, run that check against the
-  existing baseline and restore both settings to `true`.
+- `automatic.local` and `automatic.hosted` are both `false` in
+  `testing/performance.project.mjs`. Local checks and pull requests skip
+  measurement. Run `pnpm run benchmark` to check the dashboard manually.
 - A phase ends when the page has settled: no open request, no render work of
   React, and no commit or row measurement for 250 ms. The scroll phase settles
   after each of its 15 steps. The journey also delivers the load events of

@@ -78,7 +78,7 @@ It runs each check that applies to the files of your branch: the fast checks
 Gitleaks, the app tests, the browser tests, the live start,
 and the builds of the extension, mobile JavaScript,
 Obsidian plugin, provider runtime, SDK and agent plugins. It stops at the first
-failure. During the Effect migration, run `pnpm run benchmark` separately
+failure. Run `pnpm run benchmark` separately
 if you want to measure dashboard rendering.
 
 You need macOS or Linux on arm64 or x64, with Node.js 24, `pnpm` 12.29.0,
