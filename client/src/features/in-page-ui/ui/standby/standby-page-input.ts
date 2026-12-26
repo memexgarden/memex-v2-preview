@@ -12,7 +12,8 @@ export function followStandbyPageInput({
 }: {
   pageWindow: Window & typeof globalThis;
   onKey(event: KeyboardEvent): void;
-  onSelection(range: Range): void;
+  /** Also when a click or a key ends while the same text is still selected. */
+  onSelection(range: Range, hasChanged: boolean): void;
   onAddressChange(): void;
   onReturnToPage(): void;
 }): () => void {
@@ -32,7 +33,7 @@ export function followStandbyPageInput({
         ownerWindow: pageWindow,
       })
     ) {
-      onSelection(range);
+      onSelection(range, event.type === "selectionchange");
     }
   };
   for (const type of ["selectionchange", "mouseup", "keyup", "touchend"]) {

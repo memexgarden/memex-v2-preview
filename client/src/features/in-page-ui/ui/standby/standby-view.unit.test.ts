@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import { StandbyView } from "./standby-view";
-import { setupStandby } from "./test-in-page-standby";
+import { selectText, setupStandby } from "./test-in-page-standby";
 
 type SetupOptions = NonNullable<Parameters<typeof setupStandby>[0]>;
 
@@ -130,20 +130,87 @@ it("does not open the actions when the pointer left the window", async () => {
   expect(received).toEqual([]);
 });
 
+/** The notice with this text, as soon as it shows. */
+const waitForNotice = (button: HTMLElement, text: string) =>
+  vi.waitFor(() => {
+    const notice = (button.getRootNode() as ShadowRoot).querySelector(
+      ".notice:not([hidden])",
+    );
+    expect(notice?.textContent).toContain(text);
+    return notice as HTMLElement;
+  });
+
+/** As the styles do in a narrow window. The test page has no styles. */
+const showTrigger = (button: HTMLElement, isShown: boolean) => {
+  button.closest<HTMLElement>(".trigger")!.style.display = isShown
+    ? "block"
+    : "none";
+};
+
 it.each([
-  ["next to the button", "block", "56px"],
-  // As the styles do in a narrow window. The test page has no styles.
-  ["at the edge when the styles hide the button", "none", "8px"],
-])("shows a failed load %s", async (_place, display, right) => {
+  ["next to the button", true, "56px"],
+  ["at the edge when the styles hide the button", false, "8px"],
+])("shows a failed load %s", async (_place, isShown, right) => {
   const { button, starts } = await setupButton();
-  const root = button.getRootNode() as ShadowRoot;
-  root.querySelector<HTMLElement>(".trigger")!.style.display = display;
+  showTrigger(button, isShown);
   button.click();
   starts[0]?.fail(new Error("The script did not load"));
-  const notice = await vi.waitFor(() => {
-    const shown = root.querySelector<HTMLElement>(".notice:not([hidden])");
-    expect(shown?.textContent).toContain("Memex could not load.");
-    return shown!;
-  });
+  const notice = await waitForNotice(button, "Memex could not load.");
   expect(notice.style.right).toBe(right);
+  // The window gets narrower or wider, across the width of the styles.
+  showTrigger(button, !isShown);
+  window.dispatchEvent(new Event("resize"));
+  expect(notice.style.right).toBe(isShown ? "8px" : "56px");
+});
+
+it.each(["Memex could not load.", "Memex was updated."])(
+  "keeps '%s' closed when the pointer moves on in the corner, until the next use",
+  async (text) => {
+    const { button, disconnectExtension, starts } = await setupButton();
+    if (text === "Memex was updated.") disconnectExtension();
+    movePointer(140, 100);
+    starts[0]?.fail(new Error("The script did not load"));
+    const notice = await waitForNotice(button, text);
+    const startsBeforeClose = starts.length;
+    notice.querySelector<HTMLElement>("button.close")?.click();
+    expect(notice.hidden).toBe(true);
+    movePointer(130, 100);
+    expect(notice.hidden).toBe(true);
+    expect(starts).toHaveLength(startsBeforeClose);
+
+    button.click();
+    starts[startsBeforeClose]?.fail(new Error("The script did not load"));
+    await waitForNotice(button, text);
+  },
+);
+
+it("keeps the notice of a selection at the right edge off the scrollbar", async () => {
+  const { button, starts } = await setupButton();
+  const pageWidth = window.innerWidth - 15;
+  vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(
+    pageWidth,
+  );
+  Range.prototype.getBoundingClientRect = () =>
+    new DOMRect(pageWidth - 60, 20, 30, 10);
+  selectText("Hypertext");
+  document.dispatchEvent(new Event("selectionchange"));
+  const notice = button
+    .closest(".trigger")!
+    .parentNode!.querySelector<HTMLElement>(".notice")!;
+  // A box takes no more than the room on its right.
+  notice.getBoundingClientRect = () => {
+    const left = Number.parseFloat(notice.style.left) || 0;
+    return new DOMRect(left, 0, Math.min(330, pageWidth - left), 60);
+  };
+  for (const start of [0, 1]) {
+    if (start === 1) {
+      // A narrow message before this one was further to the right.
+      notice.style.left = `${pageWidth - 100}px`;
+      selectText("Hypertext is text");
+      document.dispatchEvent(new Event("selectionchange"));
+    }
+    starts[start]?.fail(new Error("The script did not load"));
+    await waitForNotice(button, "Memex could not load.");
+    expect(notice.style.left).toBe(`${pageWidth - 330 - 8}px`);
+  }
 });

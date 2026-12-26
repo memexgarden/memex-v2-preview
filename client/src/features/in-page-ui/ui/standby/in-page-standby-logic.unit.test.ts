@@ -200,6 +200,61 @@ it("opens the actions after the retry of a hover, which the pointer left for the
   expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
 });
 
+it("does not open the actions for a pointer that only passes the button after the retry", async () => {
+  const { logic, received, showUi, starts, trigger } = await setupStandby();
+  await isUnsavedShown(logic);
+  logic.prepareUi();
+  starts[0].fail(new Error("Failed to fetch the module"));
+  await vi.waitFor(() => expect(logic.state.loadUiState).toBe("error"));
+  logic.retry();
+  trigger.isPointerThere.mockReturnValue(false);
+  logic.openActions({ byPointer: true });
+  showUi();
+  expect(received).toEqual([]);
+});
+
+it.each(["mouseup", "keyup"])(
+  "loads nothing for the %s that closes the error while the text is still selected",
+  async (type) => {
+    const { logic, starts } = await setupStandby();
+    await isUnsavedShown(logic);
+    selectText("Hypertext");
+    document.dispatchEvent(new Event("selectionchange"));
+    starts[0].fail(new Error("Failed to fetch the module"));
+    await vi.waitFor(() => expect(logic.state.loadUiState).toBe("error"));
+    // A mouse comes up before the click, and a key after it.
+    if (type === "mouseup") document.dispatchEvent(new Event(type));
+    logic.closeNotice();
+    if (type === "keyup") document.dispatchEvent(new Event(type));
+    expect(starts).toHaveLength(1);
+
+    selectText("Hypertext is text");
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(starts).toHaveLength(2);
+  },
+);
+
+it("starts no second load after a close while one runs, which would remove the standby", async () => {
+  const { logic, received, remove, showUi, starts } = await setupStandby();
+  // The standby does not know the settings yet, so this does not count.
+  expect(logic.state.settings).toBeNull();
+  selectText("Hypertext");
+  await isUnsavedShown(logic);
+  await vi.waitFor(() => expect(logic.state.settings).not.toBeNull());
+  logic.prepareUi();
+  starts[0].fail(new Error("Failed to fetch the module"));
+  await vi.waitFor(() => expect(logic.state.loadUiState).toBe("error"));
+  document.dispatchEvent(new Event("mouseup"));
+  expect(starts).toHaveLength(2);
+  logic.closeNotice();
+  logic.openActions();
+  expect(starts).toHaveLength(2);
+  showUi();
+  await vi.waitFor(() => expect(logic.state.loadUiState).toBe("success"));
+  expect(remove).not.toHaveBeenCalled();
+  expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
+});
+
 it("shows the progress of a retry after a load that nobody waited for", async () => {
   const { logic, starts } = await setupStandby();
   await isUnsavedShown(logic);
@@ -240,6 +295,20 @@ it("asks for a reload when an update replaced the extension", async () => {
   logic.openActions();
   expect(logic.state.isOutdated).toBe(true);
   expect(starts).toHaveLength(0);
+});
+
+it("keeps the closed request for a reload closed when the address changes", async () => {
+  const { disconnectExtension, failRequests, logic } = await setupStandby();
+  await isUnsavedShown(logic);
+  disconnectExtension();
+  // Nobody answers a page whose extension was replaced.
+  failRequests("get_personal_page_status");
+  logic.openActions();
+  logic.closeNotice();
+  window.history.pushState(null, "", "#History");
+  window.dispatchEvent(new Event("hashchange"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(logic.state).toMatchObject({ isOutdated: false, isPageUnsaved: true });
 });
 
 it("checks each page of a single-page site", async () => {

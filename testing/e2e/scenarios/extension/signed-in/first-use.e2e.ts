@@ -240,7 +240,8 @@ test("a first use after an update of Memex asks for a reload of the tab", async 
 }) => {
   expect(signedInExtension.id).toBeTruthy();
   await extension.openWebsite(browser, `${STATUS_PAGES}/421`);
-  const standby = new ExtensionStandbyPageObject(extension.inPage(browser));
+  const inPage = extension.inPage(browser);
+  const standby = new ExtensionStandbyPageObject(inPage);
   await extension.unloadFromOpenTabs();
 
   await browser.keyboard.press("Alt+s");
@@ -248,5 +249,8 @@ test("a first use after an update of Memex asks for a reload of the tab", async 
   await expect(standby.reload).toBeVisible();
   await evidence.capture("notice-updated", standby.notice, { scale: 1 });
   await standby.close.tap();
+  await expect(standby.outdated).toBeHidden();
+  // The pointer moves on in the corner, where the notice was.
+  await new ExtensionRibbonPageObject(inPage, browser).approachCorner();
   await expect(standby.outdated).toBeHidden();
 });

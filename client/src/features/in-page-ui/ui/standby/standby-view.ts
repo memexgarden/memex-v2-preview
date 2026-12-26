@@ -117,6 +117,13 @@ export class StandbyView {
       },
       { signal },
     );
+    this.pageWindow.addEventListener(
+      "resize",
+      () => {
+        if (!this.notice.hidden) this.placeNotice(logic.state.noticePlace);
+      },
+      { signal },
+    );
     const render = () => this.render(logic);
     signal.addEventListener("abort", logic.subscribe(render));
     signal.addEventListener("abort", subscribeToSystemUIThemeChange(render));
@@ -298,7 +305,6 @@ export class StandbyView {
   private placeNotice(place: StandbyNoticePlace): void {
     const { notice, pageWindow } = this;
     notice.hidden = false;
-    const { width, height } = notice.getBoundingClientRect();
     if (typeof place === "string") {
       const isAtTop = this.trigger.dataset.position === "top";
       // A narrow window hides the button with a media query.
@@ -314,7 +320,12 @@ export class StandbyView {
       Math.max(8, Math.min(value, room - size - 8));
     notice.style.right = "auto";
     notice.style.bottom = "auto";
-    notice.style.left = `${inside(place.left, width, pageWindow.innerWidth)}px`;
+    // The text wraps earlier when the box starts further to the right.
+    notice.style.left = "8px";
+    const { width, height } = notice.getBoundingClientRect();
+    // Without the scrollbar.
+    const { clientWidth } = pageWindow.document.documentElement;
+    notice.style.left = `${inside(place.left, width, clientWidth)}px`;
     notice.style.top = `${inside(place.bottom + 8, height, pageWindow.innerHeight)}px`;
   }
 }

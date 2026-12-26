@@ -98,8 +98,9 @@ export class InPageStandbyLogic extends Logic<
   private boundShortcuts: UserSettings | undefined;
   private areShortcutsAllowed = false;
   private hasSelectionAction = false;
-  private wasOutdatedNoticeClosed = false;
-  private wasRetried = false;
+  private wasSelectionUsed = false;
+  private closedNotice: "outdated" | "load-error" | null = null;
+  private retryCount = 0;
 
   constructor(deps: InPageStandbyDeps) {
     super({
@@ -141,9 +142,11 @@ export class InPageStandbyLogic extends Logic<
 
   /** The person pressed the corner button, or rests the pointer on it. */
   openActions = ({ byPointer = false } = {}): void => {
+    const { retryCount } = this;
     this.useMemex("trigger", (events) => {
-      // The pointer went to "Try again", so it cannot rest on the button.
-      const isWanted = this.wasRetried || this.deps.trigger.isPointerThere();
+      // The pointer left the button for "Try again", so it cannot rest there.
+      const isWanted =
+        this.retryCount > retryCount || this.deps.trigger.isPointerThere();
       if (byPointer && !isWanted) return;
       events.emitDetached({ type: "sidebarOpen", mode: "ribbon" });
     });
@@ -151,11 +154,13 @@ export class InPageStandbyLogic extends Logic<
 
   /** The person brought the corner button up, or starts to press it. */
   prepareUi = (): void => {
+    // The pointer is in the corner when it closes a notice there.
+    if (this.closedNotice) return;
     if (this.state.loadUiState === "pristine") this.loadUi();
   };
 
   retry = (): void => {
-    this.wasRetried = true;
+    this.retryCount += 1;
     const { noticePlace } = this.state;
     this.setState({
       // The load that failed can be one that nobody waited for.
@@ -167,14 +172,14 @@ export class InPageStandbyLogic extends Logic<
   };
 
   closeNotice = (): void => {
-    this.wasOutdatedNoticeClosed ||= this.state.isOutdated;
+    this.closedNotice = this.state.isOutdated ? "outdated" : "load-error";
     this.actions.clear();
-    this.wasRetried = false;
     this.hasSelectionAction = false;
     this.setState({
       isOutdated: false,
       isPersonWaiting: false,
-      loadUiState: "pristine",
+      // A second start of the UI would remove the standby.
+      loadUiState: this.isLoadingUi() ? this.state.loadUiState : "pristine",
       loadUiError: null,
     });
   };
@@ -238,6 +243,8 @@ export class InPageStandbyLogic extends Logic<
     const { pageWindow } = this.deps;
     const url = pageWindow.location.href;
     if (this.isLoadingUi() || (url === this.pageUrl && !again)) return;
+    // Nobody answers after an update, and the person hears of it at a use.
+    if (!this.deps.isExtensionConnected()) return;
     this.pageUrl = url;
     this.pageContentId = null;
     this.setState({ isPageUnsaved: false });
@@ -374,13 +381,16 @@ export class InPageStandbyLogic extends Logic<
     );
   }
 
-  private handleSelection = (range: Range): void => {
+  private handleSelection = (range: Range, hasChanged: boolean): void => {
     if (
       !this.state.settings?.opensOnSelection ||
-      (this.wasOutdatedNoticeClosed && !this.deps.isExtensionConnected())
+      (this.closedNotice === "outdated" && !this.deps.isExtensionConnected())
     ) {
       return;
     }
+    // A click or a key on a notice does not use the selected text again.
+    if (this.wasSelectionUsed && !hasChanged) return;
+    this.wasSelectionUsed = true;
     if (this.hasSelectionAction) {
       this.loadUi();
       return;
