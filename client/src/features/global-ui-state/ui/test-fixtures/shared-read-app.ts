@@ -83,12 +83,17 @@ afterAll(async () => {
   await connection?.close();
 });
 
+/** The server that `runOnTestServer` gave to this file. */
+export function takenTestServer(): TestServerAccess {
+  if (!server) throw new Error("The test file does not call runOnTestServer");
+  return server;
+}
+
 /** Sets what the real server gets from an address outside Memex. */
 export function answerOutside(
   answer: Parameters<TestServerAccess["answerOutside"]>[0],
 ): Promise<void> {
-  if (!server) throw new Error("The test file does not call runOnTestServer");
-  return server.answerOutside(answer);
+  return takenTestServer().answerOutside(answer);
 }
 
 /**
@@ -363,6 +368,7 @@ async function setupSharedBackground(options?: {
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",
+      "get-agent-reference-context",
       "claim-shared-resource-invite",
       "resolve-shared-invite",
       ...(isVisitor ? ["initialize-user"] : []),

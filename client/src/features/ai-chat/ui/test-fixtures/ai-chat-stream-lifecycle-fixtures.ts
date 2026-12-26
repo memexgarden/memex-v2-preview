@@ -174,6 +174,10 @@ export const PROVIDER_MODEL: AiRuntimeModel = {
 
 export function buildProviderRuntimeSettings(
   defaultSettings: UserSettings,
+  {
+    id,
+    authMode,
+  }: Pick<AiRuntimeConnection, "id" | "authMode"> = PROVIDER_CONNECTION,
 ): UserSettings {
   return {
     ...defaultSettings,
@@ -185,20 +189,20 @@ export function buildProviderRuntimeSettings(
         ...defaultSettings.aiChat.config,
         selectedModelSource: {
           type: "provider_runtime",
-          connectionId: PROVIDER_CONNECTION_ID,
+          connectionId: id,
         },
         aiProviderConnections: [
           {
-            id: PROVIDER_CONNECTION_ID,
+            id,
             provider: "codex",
-            authMode: "subscription",
+            authMode,
             status: "connected",
           },
         ],
         providerRuntime: {
-          connectionId: PROVIDER_CONNECTION_ID,
+          connectionId: id,
           connections: {
-            [PROVIDER_CONNECTION_ID]: {
+            [id]: {
               provider: "codex",
               selectedModelId: PROVIDER_MODEL_ID,
               availableModels: [PROVIDER_MODEL],

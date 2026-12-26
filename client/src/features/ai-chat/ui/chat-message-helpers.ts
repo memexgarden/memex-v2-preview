@@ -232,6 +232,10 @@ function hasMeaningfulEditorNode(
 
 export function ensureTrailingDraftMessage(
   messages: ChatMessageEntity[],
+  options?: {
+    /** Leaves the ID before the draft free for the reply of a running run. */
+    awaitsReply?: boolean;
+  },
 ): ChatMessageEntity[] {
   const hasTrailingDraft = messages[messages.length - 1]?.llmMessage == null;
 
@@ -245,7 +249,7 @@ export function ensureTrailingDraftMessage(
       id:
         messages.reduce((maxId, message) => {
           return Math.max(maxId, Number(message.id));
-        }, 0) + 1,
+        }, 0) + (options?.awaitsReply ? 2 : 1),
       content: { type: "doc", content: [] },
     },
   ];

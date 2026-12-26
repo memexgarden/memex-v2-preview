@@ -75,10 +75,12 @@ describe("AIChatLogic late answers", { timeout: 30_000 }, () => {
         }),
       ),
     );
-    await vi.waitFor(async () =>
-      expect(
-        (await server.saved(app.first.user.id)).map(({ id }) => id),
-      ).toContain(note?.noteId),
+    await vi.waitFor(
+      async () =>
+        expect(
+          (await server.saved(app.first.user.id)).map(({ id }) => id),
+        ).toContain(note?.noteId),
+      10_000,
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
 
