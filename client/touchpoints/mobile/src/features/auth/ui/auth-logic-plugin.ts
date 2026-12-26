@@ -1,5 +1,4 @@
 import { Effect, Result } from "effect";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
@@ -7,6 +6,8 @@ import type { AppDependencies } from "~/features/core/types";
 import { getJwtSubject } from "~/features/core/utils/jwt";
 
 export interface GlobalUIAuthState {
+  syncWebAuthState: TaskState;
+  syncWebAuthError: string | null;
   nativeAuthSessionState: TaskState;
   nativeAuthSessionError: string | null;
   currentUserId: string | null;
@@ -36,6 +37,8 @@ export class AuthLogicPlugin extends LogicPlugin<
     super({
       deps,
       initialState: {
+        syncWebAuthState: "pristine",
+        syncWebAuthError: null,
         nativeAuthSessionState: "pristine",
         nativeAuthSessionError: null,
         currentUserId: null,
@@ -111,7 +114,7 @@ export class AuthLogicPlugin extends LogicPlugin<
     });
   };
 
-  setWebAuthState = async (params: {
+  setWebAuthState = (params: {
     hasAuthSession: boolean;
     userId?: string | null;
     remainingUsageBalanceMicros?: number | null;
@@ -124,6 +127,9 @@ export class AuthLogicPlugin extends LogicPlugin<
       ? getJwtSubject(nativeSession.accessToken)
       : (params.userId ?? null);
     this.setState({
+      // Each revision owns the task fields. Earlier SDK writes keep running.
+      syncWebAuthState: "pristine",
+      syncWebAuthError: null,
       hasAuthSession: params.hasAuthSession || hasNativeAuthSession,
       currentUserId,
       remainingUsageBalanceMicros:
@@ -133,44 +139,36 @@ export class AuthLogicPlugin extends LogicPlugin<
           : null,
     });
 
-    // executeTask would drop a login while the previous logout is syncing.
-    const outcome = await runTask({
-      name: "syncWebAuth",
-      deps: this.deps,
-      signal,
-      task: () =>
-        Effect.gen({ self: this }, function* () {
-          if (!params.hasAuthSession || currentUserId != null) {
-            const result = yield* Effect.result(
-              Effect.tryPromise({
-                try: () =>
-                  this.deps.services.revenuecat.syncUser(currentUserId),
-                catch: (error) => error,
-              }),
-            );
-            if (signal.aborted || revision !== this.webAuthRevision) return;
-            if (Result.isFailure(result)) {
-              this.deps.services.errorHandling.captureError(result.failure, {
-                context: "Failed to sync RevenueCat user",
-                errorClass: "yellow",
-              });
-            }
-          }
-          if (
-            !params.hasAuthSession &&
-            !hasNativeAuthSession &&
-            !this.state.hasAuthSession
-          ) {
-            this.deps.services.errorHandling.setUser(null);
-          }
-        }),
-    });
-    if (outcome.kind === "defect" || outcome.kind === "error") {
-      this.deps.services.errorHandling.captureError(outcome.error, {
-        context: "Failed to apply web auth state",
-        errorClass: "yellow",
-      });
-    }
+    return this.executeTask("syncWebAuth", () =>
+      Effect.gen({ self: this }, function* () {
+        if (params.hasAuthSession && currentUserId == null) return;
+        const result = yield* Effect.result(
+          Effect.tryPromise({
+            // Cleanup interrupts the wait, so report failures on the SDK promise.
+            try: () =>
+              this.deps.services.revenuecat
+                .syncUser(currentUserId)
+                .catch((error) => {
+                  this.deps.services.errorHandling.captureError(error, {
+                    context: "Failed to sync RevenueCat user",
+                    errorClass: "yellow",
+                  });
+                  throw error;
+                }),
+            catch: (error) => error,
+          }),
+        );
+        if (signal.aborted || revision !== this.webAuthRevision) return;
+        if (
+          !params.hasAuthSession &&
+          !hasNativeAuthSession &&
+          !this.state.hasAuthSession
+        ) {
+          this.deps.services.errorHandling.setUser(null);
+        }
+        if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
+      }),
+    );
   };
 
   incrementCount = () => {

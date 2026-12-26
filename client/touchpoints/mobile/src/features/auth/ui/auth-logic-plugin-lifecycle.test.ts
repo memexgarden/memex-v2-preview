@@ -112,6 +112,26 @@ describe("Mobile auth session lifecycle", () => {
     expect(identities).toEqual([null]);
   });
 
+  it("keeps the latest billing task active when an earlier sync finishes", async () => {
+    const { auth, syncs, users, capture } = await setupTest();
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    syncs.push(first.promise, second.promise);
+    const userId = randomUUID();
+    const logout = auth.setWebAuthState({ hasAuthSession: false });
+    const login = auth.setWebAuthState({ hasAuthSession: true, userId });
+    expect(users).toEqual([null, userId]);
+    first.resolve();
+    await logout;
+    expect(auth.state.syncWebAuthState).toBe("running");
+    const error = new Error("Billing login failed");
+    second.reject(error);
+    await login;
+    expect(auth.state.syncWebAuthState).toBe("error");
+    expect(auth.state.syncWebAuthError).toBe(error.message);
+    expect(capture).toEqual([error]);
+  });
+
   it("finishes sign-out and reports a failed billing sync", async () => {
     const { auth, syncs, identities, capture } = await setupTest();
     const error = new Error("billing unavailable");
@@ -151,6 +171,21 @@ describe("Mobile auth session lifecycle", () => {
     write.resolve();
     await persisted.promise;
     expect(await storage.nativeAuthSession.getAuthSession()).toEqual(session);
+  });
+
+  it("reports a late billing failure without changing the restarted session", async () => {
+    const { auth, globalLogic, syncs, capture, identities } = await setupTest();
+    const pending = Promise.withResolvers<void>();
+    syncs.push(pending.promise);
+    const logout = auth.setWebAuthState({ hasAuthSession: false });
+    await globalLogic.cleanup();
+    await globalLogic.initialize();
+    await logout;
+    const error = new Error("Billing logout failed");
+    pending.reject(error);
+    await vi.waitFor(() => expect(capture).toEqual([error]));
+    expect(auth.state.syncWebAuthState).toBe("pristine");
+    expect(identities).toEqual([]);
   });
 
   it("ignores logout completion from a previous run", async () => {
