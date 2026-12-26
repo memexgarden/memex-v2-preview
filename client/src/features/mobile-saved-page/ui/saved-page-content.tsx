@@ -1,9 +1,4 @@
 import { useEffect, useRef } from "react";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-} from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/features/core/ui/coss/empty";
 import { Textarea } from "@/features/core/ui/coss/textarea";
@@ -17,6 +12,7 @@ import { MobileSheetButton } from "@/features/core/ui/mobile-sheet-button";
 import type { MobileSavedPageNativeState } from "@app/common/features/mobile-saved-page/utils/bridge-protocol";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 import { SavedPageLogic } from "./logic";
+import { SavedPageNotice } from "./components/saved-page-notice";
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -92,7 +88,7 @@ export function SavedPageContent({
         <div
           className={cn(
             "flex shrink-0 justify-start",
-            !isTags && !isFailed && hasFailures ? "w-26" : "w-16",
+            !isTags && !isFailed && hasFailures ? "w-24" : "w-16",
           )}
         >
           <Button
@@ -108,7 +104,7 @@ export function SavedPageContent({
           </Button>
         </div>
         <h1
-          className="m-0 flex min-w-0 flex-1 items-center justify-center gap-2 text-center font-semibold text-lg wrap-anywhere"
+          className="m-0 flex min-w-0 flex-1 items-center justify-center gap-1.5 text-center font-semibold text-lg wrap-anywhere"
           aria-live="polite"
         >
           {isSaved ? (
@@ -128,7 +124,7 @@ export function SavedPageContent({
         <div
           className={cn(
             "flex shrink-0 items-center justify-end gap-1",
-            !isTags && !isFailed && hasFailures ? "w-26" : "w-16",
+            !isTags && !isFailed && hasFailures ? "w-24" : "w-16",
           )}
         >
           {!isTags && !isFailed && hasFailures ? (
@@ -158,40 +154,24 @@ export function SavedPageContent({
       </header>
       <div className="mx-auto min-h-0 w-full max-w-160 flex-1 overflow-auto overscroll-contain px-4 py-6">
         {!isFailed && signInRequired ? (
-          <Alert
+          <SavedPageNotice
             variant={state.signInError ? "error" : "info"}
-            className="mb-4 items-center"
+            className="mb-4"
+            actionLabel="Sign in"
+            onAction={() => void logic.signIn()}
           >
-            <AlertDescription className="wrap-anywhere">
-              {state.signInError ??
-                "This link is saved as soon as you sign in."}
-            </AlertDescription>
-            <AlertAction className="max-sm:mt-0">
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => void logic.signIn()}
-              >
-                Sign in
-              </Button>
-            </AlertAction>
-          </Alert>
+            {state.signInError ?? "This link is saved as soon as you sign in."}
+          </SavedPageNotice>
         ) : null}
         {!isFailed && !signInRequired && native.saveError ? (
-          <Alert variant="error" className="mb-4 items-center">
-            <AlertDescription className="wrap-anywhere">
-              {state.retrySaveError ?? native.saveError}
-            </AlertDescription>
-            <AlertAction className="max-sm:mt-0">
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => void logic.retrySave()}
-              >
-                {"Retry save"}
-              </Button>
-            </AlertAction>
-          </Alert>
+          <SavedPageNotice
+            variant="error"
+            className="mb-4"
+            actionLabel="Retry save"
+            onAction={() => void logic.retrySave()}
+          >
+            {state.retrySaveError ?? native.saveError}
+          </SavedPageNotice>
         ) : null}
         {isFailed ? (
           <section className="flex flex-col gap-4">
@@ -200,20 +180,14 @@ export function SavedPageContent({
               to send them to your library.
             </p>
             {native.saveQueue.error || state.retryError ? (
-              <Alert variant="error" className="mt-4 items-center">
-                <AlertDescription className="wrap-anywhere">
-                  {native.saveQueue.error || state.retryError}
-                </AlertDescription>
-                <AlertAction className="max-sm:mt-0">
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={() => void logic.resumeQueue()}
-                  >
-                    {"Try again"}
-                  </Button>
-                </AlertAction>
-              </Alert>
+              <SavedPageNotice
+                variant="error"
+                className="mt-4"
+                actionLabel="Try again"
+                onAction={() => void logic.resumeQueue()}
+              >
+                {native.saveQueue.error || state.retryError}
+              </SavedPageNotice>
             ) : null}
             {!failedItems.length && !native.saveQueue.error ? (
               <Empty>
@@ -269,20 +243,14 @@ export function SavedPageContent({
               placeholder="Search tags"
             />
             {state.tagsError ? (
-              <Alert variant="error" className="mt-4 items-center">
-                <AlertDescription className="wrap-anywhere">
-                  {state.tagsError}
-                </AlertDescription>
-                <AlertAction className="max-sm:mt-0">
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={() => void logic.loadTags()}
-                  >
-                    {"Try again"}
-                  </Button>
-                </AlertAction>
-              </Alert>
+              <SavedPageNotice
+                variant="error"
+                className="mt-4"
+                actionLabel="Try again"
+                onAction={() => void logic.loadTags()}
+              >
+                {state.tagsError}
+              </SavedPageNotice>
             ) : null}
             {state.loadTagsState === "running" ? (
               <div
@@ -387,16 +355,14 @@ export function SavedPageContent({
           </section>
         )}
         {!isFailed && state.loadPageError ? (
-          <Alert variant="error" className="mt-4 items-center">
-            <AlertDescription className="wrap-anywhere">
-              {state.loadPageError}
-            </AlertDescription>
-            <AlertAction className="max-sm:mt-0">
-              <Button variant="outline" size="lg" onClick={logic.retryPage}>
-                {"Try again"}
-              </Button>
-            </AlertAction>
-          </Alert>
+          <SavedPageNotice
+            variant="error"
+            className="mt-4"
+            actionLabel="Try again"
+            onAction={logic.retryPage}
+          >
+            {state.loadPageError}
+          </SavedPageNotice>
         ) : null}
       </div>
       <ConfirmationDialog logic={logic.plugins.confirmation} />

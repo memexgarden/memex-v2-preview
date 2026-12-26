@@ -20,19 +20,6 @@ export class SavedScreenPageObject {
     return this.#screen.getByText("Saving failed");
   }
 
-  /** Shown instead of "Saved!" when the link waits for a sign-in. */
-  get signInHeading(): Locator {
-    return this.#screen.getByText("Sign in to save");
-  }
-
-  get signInButton(): Locator {
-    return this.#screen.getByRole("button", { name: "Sign in", exact: true });
-  }
-
-  get retrySaveButton(): Locator {
-    return this.#screen.getByRole("button", "Retry save");
-  }
-
   get backToDashboardButton(): Locator {
     return this.#screen.getByRole("button", "Back to dashboard");
   }

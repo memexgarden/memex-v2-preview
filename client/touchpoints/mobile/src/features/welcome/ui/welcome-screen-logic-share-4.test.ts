@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 import {
@@ -240,7 +241,7 @@ describe("WelcomeScreenLogic shared image URLs", () => {
     };
     const refresh = vi
       .spyOn(t.app.services.nativeOAuth, "refreshAuthSession")
-      .mockResolvedValue(refreshed);
+      .mockReturnValue(Effect.succeed(refreshed));
     const save = vi
       .spyOn(t.app.services.welcomeCloud, "saveSharedImageUrl")
       .mockResolvedValue(cloudImage);

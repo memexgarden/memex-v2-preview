@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   getOAuthTwoFactorChallenge,
@@ -200,9 +201,18 @@ export class NativeOAuthService implements NativeOAuthServiceInterface {
     grant: "pkce" | "id_token" | "refresh_token",
     credentials: Record<string, string>,
   ): Promise<AuthSessionPayload> {
+    const response = await this.requestToken(grant, credentials);
+    return this.readSession(response, await response.json());
+  }
+
+  private requestToken(
+    grant: "pkce" | "id_token" | "refresh_token",
+    credentials: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<Response> {
     const url = new URL("/api/v1/auth/token", this.deps.apiUrl);
     url.searchParams.set("grant_type", grant);
-    const response = await fetch(url.href, {
+    return fetch(url.href, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -211,17 +221,20 @@ export class NativeOAuthService implements NativeOAuthServiceInterface {
       },
       body: JSON.stringify(credentials),
       redirect: "error",
+      signal,
     });
-    const result = await response.json();
+  }
+
+  private readSession(
+    response: Response,
+    result: Awaited<ReturnType<Response["json"]>>,
+  ): AuthSessionPayload {
     if (
       response.status === 401 &&
       result.code === "mfa_required" &&
       typeof result.challenge === "string"
     ) {
       throw new OAuthTwoFactorRequired(result.challenge);
-    }
-    if (response.status === 401 && grant === "refresh_token") {
-      throw new AuthSessionRejected();
     }
     if (
       !response.ok ||
@@ -235,11 +248,31 @@ export class NativeOAuthService implements NativeOAuthServiceInterface {
     return toAuthSessionPayload(result);
   }
 
-  async refreshAuthSession(
+  /** Fails with AuthSessionRejected when the server ended the session. */
+  refreshAuthSession(
     session: AuthSessionPayload,
-  ): Promise<AuthSessionPayload> {
-    return this.exchange("refresh_token", {
-      refresh_token: session.refreshToken,
+  ): Effect.Effect<AuthSessionPayload, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.requestToken(
+            "refresh_token",
+            { refresh_token: session.refreshToken },
+            signal,
+          ),
+        catch: (error) => error,
+      });
+      const result = yield* Effect.tryPromise({
+        try: () => response.json(),
+        catch: (error) => error,
+      });
+      if (response.status === 401 && result.code !== "mfa_required") {
+        return yield* Effect.fail(new AuthSessionRejected());
+      }
+      return yield* Effect.try({
+        try: () => this.readSession(response, result),
+        catch: (error) => error,
+      });
     });
   }
 

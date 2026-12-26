@@ -1293,12 +1293,6 @@
           "issue": "testing/e2e/coverage-plan/mobile.md",
           "note": "Needs offline (Android only); on Android every local save fails on the issuer defect, so retry cannot succeed. Not written."
         },
-        "saved-screen-states": {
-          "status": "covered",
-          "scenarios": [
-            "testing/e2e/scenarios/mobile-saved-page/saved-screen-states.e2e.ts"
-          ]
-        },
         "saved-screen-bridge-contract": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/mobile.md",

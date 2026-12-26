@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
   MobileWebSocketData,
@@ -78,7 +79,10 @@ export interface NativeOAuthServiceInterface {
     linkAccessToken?: string;
   }): Promise<string>;
   completeFromCallbackUrl(callbackUrl: string): Promise<AuthSessionPayload>;
-  refreshAuthSession(session: AuthSessionPayload): Promise<AuthSessionPayload>;
+  /** Fails with AuthSessionRejected when the server ended the session. */
+  refreshAuthSession(
+    session: AuthSessionPayload,
+  ): Effect.Effect<AuthSessionPayload, unknown>;
 }
 
 export type MobilePlatform = "ios" | "android";

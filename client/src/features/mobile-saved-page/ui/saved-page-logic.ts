@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -21,6 +22,7 @@ interface State {
   view: "saved" | "tags" | "failed";
   retryError: string | null;
   retrySaveError: string | null;
+  signInState: TaskState;
   signInError: string | null;
   note: string;
   savedNote: string;
@@ -65,6 +67,7 @@ export class SavedPageLogic extends Logic<
         view: "saved",
         retryError: null,
         retrySaveError: null,
+        signInState: "pristine",
         signInError: null,
         note: "",
         savedNote: "",
@@ -180,16 +183,18 @@ export class SavedPageLogic extends Logic<
     }
   };
 
-  signIn = async () => {
-    this.setState({ signInError: null });
-    try {
-      await this.deps.bridge.onSignIn();
-    } catch (error) {
-      this.setState({
-        signInError: this.report(error, "mobile-saved-page:sign-in"),
-      });
-    }
-  };
+  signIn = () => this.executeTask("signIn", () => this.signInEffect());
+
+  private signInEffect(): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => this.deps.bridge.onSignIn(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => void this.report(error, "mobile-saved-page:sign-in")),
+      ),
+    );
+  }
 
   resumeQueue = async () => {
     this.setState({ retryError: null });
