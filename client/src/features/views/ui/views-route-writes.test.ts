@@ -96,6 +96,38 @@ it("reports and surfaces a failed earlier save without disturbing a replacement 
     );
 });
 
+it("surfaces a failed save after the page restarts without putting a stale error on the new page", async () => {
+  const { logic, globalLogic, holdNext, capturedErrors } =
+    await setupViewsPage();
+  const messages: string[] = [];
+  onTestFinished(
+    globalLogic.events.listen((event) => {
+      if (event.type === "showError") messages.push(event.message);
+    }),
+  );
+  const gate = holdNext("create_view_with_ai");
+  logic.openCreateModal({ titleDraft: "Draft A" });
+  const saveA = logic.createView();
+  await gate.reached;
+  await logic.cleanup();
+  await logic.initialize();
+  gate.fail(new Error("Connection closed"));
+  await saveA;
+  expect(logic.state).toMatchObject({
+    createState: "pristine",
+    createError: null,
+  });
+  expect(messages).toEqual(["Something went wrong"]);
+  await expect
+    .poll(() => capturedErrors)
+    .toContainEqual(
+      expect.objectContaining({
+        type: "captureError",
+        options: { context: "View save failed", errorClass: "red" },
+      }),
+    );
+});
+
 it("deletes a view after the page restarts and clears its deleting mark", async () => {
   const { logic, holdNext, titles, cachedTitles, confirm } =
     await setupViewsPage({ savedTitle: "Old" });
@@ -111,6 +143,85 @@ it("deletes a view after the page restarts and clears its deleting mark", async 
   expect(cachedTitles()).toEqual([]);
   expect(logic.state.views).toEqual([]);
   expect(logic.state.deletingViewId).toBeNull();
+});
+
+it("keeps a replacement create draft opened during delete confirmation when the deletion succeeds", async () => {
+  const { logic, titles, cachedTitles } = await setupViewsPage({
+    savedTitle: "Old",
+  });
+  logic.openEditModal(logic.state.views[0]!);
+  const deletion = logic.deleteEditingView();
+  await expect
+    .poll(() => logic.plugins.confirmation.state.request)
+    .not.toBeNull();
+  logic.receiveInputs({
+    openRequest: {
+      createDraft: { titleDraft: "Draft B", descriptionDraft: "Next" },
+    },
+  });
+  logic.plugins.confirmation.confirm();
+  await deletion;
+  expect(await titles()).toEqual([]);
+  expect(cachedTitles()).toEqual([]);
+  expect(logic.state.views).toEqual([]);
+  expect(logic.state).toMatchObject({
+    isCreateModalOpen: true,
+    createState: "pristine",
+    createError: null,
+    editingViewId: null,
+    deletingViewId: null,
+    titleDraft: "Draft B",
+    descriptionDraft: "Next",
+  });
+});
+
+it("reports and surfaces a failed deletion without disturbing a replacement create draft", async () => {
+  const {
+    logic,
+    globalLogic,
+    holdNext,
+    cachedTitles,
+    confirm,
+    capturedErrors,
+  } = await setupViewsPage({ savedTitle: "Old" });
+  const messages: string[] = [];
+  onTestFinished(
+    globalLogic.events.listen((event) => {
+      if (event.type === "showError") messages.push(event.message);
+    }),
+  );
+  logic.openEditModal(logic.state.views[0]!);
+  const gate = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteEditingView();
+  await confirm();
+  await gate.reached;
+  logic.receiveInputs({
+    openRequest: {
+      createDraft: { titleDraft: "Draft B", descriptionDraft: "Next" },
+    },
+  });
+  gate.fail(new Error("Connection closed"));
+  await deletion;
+  expect(cachedTitles()).toEqual(["Old"]);
+  expect(logic.state.views.map((view) => view.title)).toEqual(["Old"]);
+  expect(logic.state).toMatchObject({
+    isCreateModalOpen: true,
+    createState: "pristine",
+    createError: null,
+    editingViewId: null,
+    deletingViewId: null,
+    titleDraft: "Draft B",
+    descriptionDraft: "Next",
+  });
+  expect(messages).toEqual(["Something went wrong"]);
+  await expect
+    .poll(() => capturedErrors)
+    .toContainEqual(
+      expect.objectContaining({
+        type: "captureError",
+        options: { context: "View deletion failed", errorClass: "red" },
+      }),
+    );
 });
 
 it("stores a submitted access change after the page closes", async () => {

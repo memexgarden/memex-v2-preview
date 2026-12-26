@@ -426,7 +426,13 @@ export class ViewsRouteLogic extends Logic<
     });
 
   deleteView = (view: ViewListItem) =>
-    deleteViewsRouteView(this.operations, view);
+    deleteViewsRouteView(
+      {
+        ...this.operations,
+        getCreateModalGeneration: () => this.createModalGeneration,
+      },
+      view,
+    );
 
   deleteEditingView = async () => {
     const view = this.state.views.find(
