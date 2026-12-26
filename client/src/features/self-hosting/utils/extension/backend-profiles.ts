@@ -27,7 +27,7 @@ import {
   MEMEX_RUNTIME_CONFIG_GLOBAL,
   type GlobalWithMemexWebRuntimeConfig,
 } from "@app/common/features/self-hosting/types";
-import { discoverMemexInstance } from "@app/common/features/self-hosting/utils/discover-instance";
+import { discoverMemexInstanceEffect } from "@app/common/features/self-hosting/utils/discover-instance";
 import { createServerUpdateRuntime } from "./server-update";
 import type {
   AdminUpdateServiceInterface,
@@ -150,7 +150,7 @@ export function addBackendProfile(
       try: () => normalizeMemexInstanceOriginInput(originInput),
       catch: (error) => error,
     });
-    const discovery = yield* attempt(() => discoverMemexInstance(origin));
+    const discovery = yield* discoverMemexInstanceEffect(origin);
     return yield* withBackendProfileStoreLock(
       storeDiscoveredProfile(origin, discovery),
     );
@@ -249,7 +249,7 @@ function refreshBackendProfileDiscovery(
     // The server can take many seconds, so the lock comes after its answer.
     const { profile } = yield* readProfile;
     const { publicOrigin, instanceId } = profile.discovery;
-    const discovery = yield* attempt(() => discoverMemexInstance(publicOrigin));
+    const discovery = yield* discoverMemexInstanceEffect(publicOrigin);
     if (discovery.instanceId !== instanceId) {
       return yield* Effect.fail(
         new Error("The server reports a different instance"),

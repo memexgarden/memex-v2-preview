@@ -5,12 +5,8 @@ import {
   type MemexInstanceDiscovery,
 } from "./contracts";
 import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 
 const DISCOVERY_TIMEOUT_MS = 15_000;
-
-export const discoverMemexInstance = (publicOrigin: string) =>
-  runBoundaryEffect(discoverMemexInstanceEffect(publicOrigin));
 
 export function discoverMemexInstanceEffect(
   publicOrigin: string,
