@@ -1,5 +1,5 @@
 import { readDatabase } from "@app/common/features/core/storage/storage-read";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { Effect } from "effect";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type {
@@ -144,34 +144,23 @@ export async function getNamedEntityFilterOptions(
   };
 }
 
-export async function getWebDomainFilterOptions(
+export function getWebDomainFilterOptions(
   db: CommonDataClient,
   params: {
     user_id: string;
     query?: string;
     limit?: number;
     offset?: number;
-    signal?: AbortSignal;
   },
-): Promise<string[]> {
-  const { signal } = params;
-  signal?.throwIfAborted();
-  try {
-    const data = await runBoundaryEffect(
-      readDatabase(() =>
-        db.rpc("search_user_web_domains", {
-          p_user_id: params.user_id,
-          p_query: params.query ?? "",
-          p_limit: params.limit ?? 50,
-          p_offset: params.offset ?? 0,
-        }),
-      ),
-      { signal },
-    );
-    return (data ?? []).map((row) => row.domain);
-  } finally {
-    signal?.throwIfAborted();
-  }
+): Effect.Effect<string[]> {
+  return readDatabase(() =>
+    db.rpc("search_user_web_domains", {
+      p_user_id: params.user_id,
+      p_query: params.query ?? "",
+      p_limit: params.limit ?? 50,
+      p_offset: params.offset ?? 0,
+    }),
+  ).pipe(Effect.map((data) => (data ?? []).map((row) => row.domain)));
 }
 
 /**

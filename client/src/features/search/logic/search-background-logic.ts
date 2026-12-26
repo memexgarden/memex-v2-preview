@@ -366,15 +366,12 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     const { pageInteractions } = this.deps.storage;
     return this.readForUser(
       (user) =>
-        cacheRead((signal) =>
-          pageInteractions.getWebDomainFilterOptions({
-            signal,
-            user_id: user.uid,
-            query: params.query,
-            limit: params.limit,
-            offset: params.offset,
-          }),
-        ),
+        pageInteractions.getWebDomainFilterOptions({
+          user_id: user.uid,
+          query: params.query,
+          limit: params.limit,
+          offset: params.offset,
+        }),
       [],
     );
   }
