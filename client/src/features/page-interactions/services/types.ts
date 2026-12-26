@@ -7,6 +7,7 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
+import type { TypedMessageListener } from "@/features/web-extension-api/utils/wake-event";
 import type { PageContent } from "../types";
 
 export interface SupportedCurrentWindowTabImportPreview {
@@ -55,7 +56,12 @@ export type PageRuntimeMessageListener = (event: {
 
 export interface PageInteractionsBrowserServiceInterface {
   getRuntimeId(): string;
-  onRuntimeMessage(listener: PageRuntimeMessageListener): () => void;
+  onRuntimeMessage(
+    listener: TypedMessageListener<
+      MemexExtensionCommand["type"],
+      PageRuntimeMessageListener
+    >,
+  ): () => void;
   onHistoryStateUpdated(listener: PageNavigationListener): () => void;
   onNavigationCommitted(listener: PageNavigationListener): () => void;
   onTabUpdated(
@@ -66,8 +72,11 @@ export interface PageInteractionsBrowserServiceInterface {
     }) => void,
   ): () => void;
   onTabRemoved(listener: (tabId: number) => void): () => void;
+  /** Returns nothing outside the extension, where no alarm ever fires. */
   onRepeatingAlarm(listener: (name: string) => void): (() => void) | undefined;
   createRepeatingAlarm(name: string, periodInMinutes: number): void;
+  /** Runs when a hidden page is shown again, also after the computer wakes. */
+  onPageVisible(listener: () => void): () => void;
   setBadgeText(params: { text: string; tabId?: number }): Promise<void>;
   getTab(tabId: number): Promise<{ url?: string }>;
   getActiveTab(): Promise<{ id?: number; url?: string } | undefined>;

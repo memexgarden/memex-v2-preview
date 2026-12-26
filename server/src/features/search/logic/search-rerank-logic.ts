@@ -42,7 +42,7 @@ type OpenRouterSelection = Extract<
 export type SearchRerankDeps = SearchRerankRequest & {
   searchWorkflow: Pick<
     FunctionHandlerDeps["searchWorkflow"],
-    "rerankCandidates" | "rerankJev"
+    "rerankCandidates" | "rerankJev" | "findGoodMatchesJev"
   >;
   services: Pick<
     FunctionHandlerDeps["services"],
@@ -122,9 +122,12 @@ const resolveProviderRerankModel = Effect.fnUntraced(function* (
     return undefined;
   }
 
-  const { connection } = yield* readEffect(() =>
-    providerRuntime.resolveTaskSelectionForUser({ userId, taskKind: "chat" }),
-  );
+  const { connection } = yield* providerRuntime.resolveTaskSelectionForUser({
+    userId,
+    taskKind: "chat",
+    // Search results do not wait for a model list that is still loading.
+    waitForFirstFill: false,
+  });
   const models = yield* readEffect(() =>
     providerRuntime.listConnectionModelsForUser!({
       userId,

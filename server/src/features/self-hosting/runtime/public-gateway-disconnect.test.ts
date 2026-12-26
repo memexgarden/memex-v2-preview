@@ -96,6 +96,33 @@ it("closes the upstream of a function stream when the client leaves", async () =
   await expect(proxied).resolves.toBe(true);
 });
 
+const SERVICES = [
+  ["auth", "/api/v1/auth/sign-in/email"],
+  ["the database API", "/api/v1/rest/rpc/search_library"],
+  ["storage", "/api/v1/storage/object/sign/images/one"],
+  ["transcription", "/api/transcription/transcribe"],
+  ["the provider runtime", "/api/provider/connections/events"],
+];
+
+it.each(SERVICES)(
+  "closes an answer of %s when the client leaves",
+  async (_name, path) => {
+    const { post, received, proxied } = await startGateway();
+    const client = post(path, { command: path });
+    const [, response] = await received;
+    const upstreamClosed = once(response, "close");
+    response.writeHead(200).write("first part");
+    const [answer] = (await once(client, "response")) as [IncomingMessage];
+    await once(answer, "data");
+
+    client.destroy();
+
+    await upstreamClosed;
+    expect(response.writableFinished).toBe(false);
+    await expect(proxied).resolves.toBe(true);
+  },
+);
+
 it("closes the upstream of a function read when the client leaves before the answer", async () => {
   const { post, received, proxied } = await startGateway();
   const client = post("/api/v1/functions/get-view", { viewId: "view" });
@@ -107,6 +134,19 @@ it("closes the upstream of a function read when the client leaves before the ans
   await upstreamClosed;
   expect(response.writableFinished).toBe(false);
   await expect(proxied).resolves.toBe(true);
+});
+
+it("passes the headers of a function stream before its first event", async () => {
+  const { post, received } = await startGateway();
+  const client = post(STREAM, { query: "effect" });
+  const [, response] = await received;
+  response.writeHead(200, { "content-type": "text/event-stream" });
+  response.flushHeaders();
+
+  const [answer] = (await once(client, "response")) as [IncomingMessage];
+
+  expect(answer.headers["content-type"]).toBe("text/event-stream");
+  client.destroy();
 });
 
 it("passes a complete function answer to a client that stays", async () => {
@@ -123,6 +163,28 @@ it("passes a complete function answer to a client that stays", async () => {
   await expect(proxied).resolves.toBe(true);
 });
 
+it("keeps the connection headers of the upstream away from the client", async () => {
+  const { post, received, proxied } = await startGateway();
+  const client = post(STREAM, { query: "effect" });
+  const [, response] = await received;
+  response
+    .writeHead(200, {
+      connection: "close, x-upstream-hop",
+      "keep-alive": "timeout=1234",
+      "x-upstream-hop": "one connection only",
+      "x-answer": "for the client",
+    })
+    .end("answer\n");
+  const [answer] = (await once(client, "response")) as [IncomingMessage];
+
+  expect(await text(answer)).toBe("answer\n");
+  expect(answer.headers.connection).toBe("keep-alive");
+  expect(answer.headers["keep-alive"]).not.toBe("timeout=1234");
+  expect(answer.headers).not.toHaveProperty("x-upstream-hop");
+  expect(answer.headers["x-answer"]).toBe("for the client");
+  await expect(proxied).resolves.toBe(true);
+});
+
 it.each([
   ["a function write", "/api/v1/functions/create-view"],
   ["an execution start", "/api/provider/executions"],
@@ -132,6 +194,7 @@ it.each([
     "/api/provider/executions/run/approvals/approval/decision",
   ],
   ["a cancel command", "/api/provider/executions/run/cancel"],
+  ...SERVICES,
 ])(
   "sends %s one time and keeps its upstream open after the client left",
   async (_name, path) => {

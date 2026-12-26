@@ -66,8 +66,7 @@ export class GetStartedPageLogic extends Logic<
   private readonly kindleLogin = new GetStartedKindleLogin({
     startLogin: () =>
       this.deps.startKindleImportLogin(this.currentInputs.context),
-    runTask: (login) =>
-      this.tasks.run("kindleLogin", () => Effect.runPromise(login)),
+    runTask: (login) => this.tasks.run("kindleLogin", () => login),
   });
   private readonly pathSaver = new OnboardingPathSaver({
     tasks: this.tasks,
@@ -327,7 +326,7 @@ export class GetStartedPageLogic extends Logic<
   handleContinueMobileApp = (): Promise<void> => {
     const { signal } = this;
     return this.tasks.run("continueMobileApp", () =>
-      Effect.runPromise(this.continueMobileAppEffect(signal)),
+      this.continueMobileAppEffect(signal),
     );
   };
 
@@ -368,7 +367,7 @@ export class GetStartedPageLogic extends Logic<
   handleContinueIntegrations = (): Promise<void> => {
     const { signal } = this;
     return this.tasks.run("continueIntegrations", () =>
-      Effect.runPromise(this.continueIntegrationsEffect(signal)),
+      this.continueIntegrationsEffect(signal),
     );
   };
 
@@ -451,7 +450,7 @@ export class GetStartedPageLogic extends Logic<
         this.extensionTutorialStartedForUserId = user.id;
         this.extensionTutorialStart = this.tasks
           .run("extensionTutorialStart", () =>
-            Effect.runPromise(this.startExtensionTutorialEffect(user.id)),
+            this.startExtensionTutorialEffect(user.id),
           )
           .catch(() => undefined);
       }
@@ -463,9 +462,11 @@ export class GetStartedPageLogic extends Logic<
   private startExtensionTutorialEffect(
     userId: string,
   ): Effect.Effect<void, unknown> {
-    return tryStep(async () => {
+    return Effect.gen({ self: this }, function* () {
       const { onboarding } = this.currentInputs.context.bgModules;
-      const onboardingPath = await onboarding.startExtensionTutorial();
+      const onboardingPath = yield* tryStep(() =>
+        onboarding.startExtensionTutorial(userId),
+      );
       if (onboardingPath) {
         this.pathSaver.updateLocalUser({ userId, onboardingPath });
       }

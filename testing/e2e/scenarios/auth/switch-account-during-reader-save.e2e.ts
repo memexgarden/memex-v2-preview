@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { type Browser, describe, type WebApp } from "@e2e-dev/web";
-import { expect, type Screen } from "e2e";
+import { describe } from "@e2e-dev/web";
+import { expect } from "e2e";
 import {
   type BackendProbe,
   holdContentLookups,
@@ -10,8 +10,8 @@ import {
   type TestAccount,
   test,
 } from "../../fixtures.ts";
-import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
-import { SignInPageObject } from "../../page-objects/sign-in-page-object.ts";
+import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
+import { SecondTabPageObject } from "../../page-objects/second-tab-page-object.ts";
 import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 // A real public video that every namespace has, so that its save calls no
@@ -31,26 +31,6 @@ const PAPER_FILE = fileURLToPath(
 const PAPER_PAGES = 11;
 // A well-formed id that no content has.
 const MISSING_CONTENT_ID = "00000000-0000-4000-8000-000000000000";
-
-/**
- * A sign-out in the reader's own tab would close the reader. From a second tab
- * the account changes while the reader stays open.
- */
-async function switchAccountInNewTab(
-  { app, browser, screen }: { app: WebApp; browser: Browser; screen: Screen },
-  account: TestAccount,
-) {
-  const appShell = new AppShellPageObject(app, screen);
-  const signInPage = new SignInPageObject(app, screen);
-  await browser.newTab();
-  await appShell.goto();
-  await appShell.signOut();
-  // The app opens the sign-in page itself.
-  await expect(signInPage.heading).toBeVisible();
-  await signInPage.openEmailLogIn();
-  await signInPage.signIn(account);
-  await expect(appShell.accountMenuButton).toBeVisible({ timeout: 30_000 });
-}
 
 async function savedIds(backend: BackendProbe, account: TestAccount) {
   const saved = await backend.rows<{ content_id: string }>(
@@ -95,7 +75,7 @@ describe("another account signs in while the reader saves a link", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const [readerTab] = browser.tabs();
@@ -103,16 +83,17 @@ describe("another account signs in while the reader saves a link", () => {
     await viewer.openLink(VIDEO_URL);
     await expect.poll(saves.handled, { timeout: 30_000 }).toBe(1);
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     saves.release();
 
     await expect.poll(saves.delivered).toBe(1);
     expect(await savedVideoIds(backend, first)).toEqual([VIDEO_ID]);
     expect(await savedVideoIds(backend, second)).toEqual([]);
+    // The page of the first account closed with its sign-out.
     await expect(viewer.title(VIDEO_TITLE)).toBeHidden();
     // The next account saves the link when it opens the link itself.
-    await browser.reload();
+    await viewer.openLink(VIDEO_URL);
     await expect(viewer.title(VIDEO_TITLE)).toBeVisible();
     await expect
       .poll(() => savedVideoIds(backend, second), { timeout: 30_000 })
@@ -127,9 +108,10 @@ describe("another account signs in while the reader saves a link", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
+    const library = new AddContentPageObject(app, screen);
     const [readerTab] = browser.tabs();
     const reads = await holdContentLookups(browser);
     const saves = await holdContentSaves(browser);
@@ -137,16 +119,15 @@ describe("another account signs in while the reader saves a link", () => {
     await viewer.openLink(VIDEO_URL, { contentId: MISSING_CONTENT_ID });
     await expect.poll(reads.handled).toBeGreaterThan(0);
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
-    await expect(viewer.noNotesYet).toBeHidden();
     reads.release();
 
-    await expect(viewer.noNotesYet).toBeVisible();
+    await expect(library.emptyLibraryMessage).toBeVisible();
     expect(await savedVideoIds(backend, first)).toEqual([]);
     expect(await savedVideoIds(backend, second)).toEqual([]);
     // The next account opens the link itself. This is the only save.
-    await browser.reload();
+    await viewer.openLink(VIDEO_URL, { contentId: MISSING_CONTENT_ID });
     await expect(viewer.title(VIDEO_TITLE)).toBeVisible({ timeout: 30_000 });
     expect(saves.sent()).toBe(1);
     expect(await savedVideoIds(backend, second)).toEqual([VIDEO_ID]);
@@ -162,9 +143,10 @@ describe("another account signs in while the reader saves a local PDF", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
+    const library = new AddContentPageObject(app, screen);
     const [readerTab] = browser.tabs();
     const uploads = await holdPdfUploads(browser);
     const saves = await holdContentSaves(browser);
@@ -175,15 +157,17 @@ describe("another account signs in while the reader saves a local PDF", () => {
     await expect.poll(uploads.handled, { timeout: 30_000 }).toBe(1);
     await expect(viewer.savePageButton).toBeHidden();
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     uploads.release();
 
-    await expect(viewer.savePageButton).toBeVisible({ timeout: 30_000 });
+    await expect(library.emptyLibraryMessage).toBeVisible();
+    // The page asks before it closes until the upload has ended.
+    await expect.poll(() => viewer.canLeave()).toBe(true);
     expect(saves.sent()).toBe(0);
     expect(await savedPdfIds(backend, second)).toEqual([]);
     // The next account opens the PDF itself. This is the only save.
-    await browser.reload();
+    await viewer.openLink(`file://${PAPER_FILE}`);
     await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
     await expect
       .poll(async () => (await savedPdfIds(backend, second)).length, {
@@ -203,24 +187,25 @@ describe("another account signs in while the reader saves a local PDF", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
+    const library = new AddContentPageObject(app, screen);
     const [readerTab] = browser.tabs();
     const saves = await holdContentSaves(browser);
     await viewer.openLink(`file://${PAPER_FILE}`);
     await viewer.choosePdfFile(PAPER_FILE);
     await expect.poll(saves.handled, { timeout: 30_000 }).toBe(1);
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     saves.release();
 
-    await expect(viewer.savePageButton).toBeVisible();
+    await expect(library.emptyLibraryMessage).toBeVisible();
     expect(await savedPdfIds(backend, first)).toHaveLength(1);
     expect(await savedPdfIds(backend, second)).toEqual([]);
     // The next account saves the PDF when it opens the PDF itself.
-    await browser.reload();
+    await viewer.openLink(`file://${PAPER_FILE}`);
     await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
     await expect
       .poll(async () => (await savedPdfIds(backend, second)).length, {
@@ -228,5 +213,54 @@ describe("another account signs in while the reader saves a local PDF", () => {
       })
       .toBe(1);
     await expect(viewer.savedButton).toBeVisible();
+  });
+});
+
+describe("another account signs in while the dashboard uploads a PDF", () => {
+  test("does not save the PDF for the next account", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    backend,
+    evidence,
+  }) => {
+    const first = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
+    await signIn(app, browser, first);
+    const addContent = new AddContentPageObject(app, screen);
+    const [dashboardTab] = browser.tabs();
+    const uploads = await holdPdfUploads(browser);
+    const saves = await holdContentSaves(browser);
+    saves.release();
+    await addContent.goto();
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
+    await addContent.uploadFiles([PAPER_FILE]);
+    await expect.poll(uploads.handled, { timeout: 30_000 }).toBe(1);
+    await expect(addContent.emptyLibraryMessage).toBeHidden();
+    await evidence.capture("pdf-uploading");
+
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
+    await dashboardTab!.activate();
+    uploads.release();
+    // The card of the first upload goes away without a save or a failure.
+    await expect(addContent.emptyLibraryMessage).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(addContent.indexingFailedLabel).toBeHidden();
+    await evidence.capture("pdf-after-account-change");
+    expect(saves.sent()).toBe(0);
+
+    // The next account uploads the PDF itself. This is the only save.
+    await browser.reload();
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
+    await addContent.uploadFiles([PAPER_FILE]);
+    await expect
+      .poll(async () => (await savedPdfIds(backend, second)).length, {
+        timeout: 30_000,
+      })
+      .toBe(1);
+    expect(saves.sent()).toBe(1);
+    expect(await savedPdfIds(backend, first)).toEqual([]);
   });
 });

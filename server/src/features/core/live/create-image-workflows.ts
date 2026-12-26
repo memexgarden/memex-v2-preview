@@ -12,12 +12,18 @@ export function createImageAnalysisWorkflow(
   imageAnalysis: Pick<ImageAnalysisLogic, keyof ImageAnalysisWorkflow>,
 ): ImageAnalysisWorkflow {
   return {
-    analyzeImage: (input) =>
-      runBoundaryEffect(imageAnalysis.analyzeImage(input)),
-    analyzeRemoteImageForIndexing: (params) =>
-      runBoundaryEffect(imageAnalysis.analyzeRemoteImageForIndexing(params)),
-    analyzeTransformedStorageImage: (params) =>
-      runBoundaryEffect(imageAnalysis.analyzeTransformedStorageImage(params)),
+    analyzeImage: (input, options) =>
+      runBoundaryEffect(imageAnalysis.analyzeImage(input), options),
+    analyzeRemoteImageForIndexing: (params, options) =>
+      runBoundaryEffect(
+        imageAnalysis.analyzeRemoteImageForIndexing(params),
+        options,
+      ),
+    analyzeTransformedStorageImage: (params, options) =>
+      runBoundaryEffect(
+        imageAnalysis.analyzeTransformedStorageImage(params),
+        options,
+      ),
     downloadTransformedStorageImage: (params) =>
       runBoundaryEffect(imageAnalysis.downloadTransformedStorageImage(params)),
   };

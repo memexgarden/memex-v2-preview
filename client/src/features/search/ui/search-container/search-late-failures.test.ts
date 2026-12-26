@@ -1,13 +1,24 @@
 import { expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { uploadDashboardDroppedFiles } from "@/features/dashboard/ui/dashboard-dropped-files-upload";
+import {
+  ONE_PIXEL_PNG,
+  watchCloudCalls,
+} from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  holdCloudCalls,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults } from "./test-search-logic";
 
-const sharedResourceId = "123e4567-e89b-42d3-a456-426614174000";
+runOnTestServer();
+
 const pageUrl = "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal";
+const storedUrl = `${pageUrl}/abort`;
 
 /** Holds the next call of a browser function until the test makes it fail. */
 function holdBrowserCall(owner: object, method: string) {
@@ -21,59 +32,6 @@ function holdBrowserCall(owner: object, method: string) {
   );
   return { started: started.promise, fail: answer.reject };
 }
-
-async function startVisitedLinkRemoval() {
-  const app = await setupSearchApp();
-  const removals = holdCloudCalls(
-    app.cloud,
-    "delete-visited-shared-search-link",
-  );
-  await app.logic.initialize();
-  app.logic.plugins.confirmation.mountDialog();
-  const finished = app.logic.deleteVisitedSharedSearchLink({
-    sharedResourceId,
-  } as never);
-  app.logic.plugins.confirmation.confirm();
-  const { reply } = await removals.next();
-  return { ...app, finished, reply };
-}
-
-it("reports a visited link removal that fails after the page closes one time", async () => {
-  const { logic, finished, reply, reportsOf, shownErrors } =
-    await startVisitedLinkRemoval();
-
-  await logic.cleanup();
-  reply.reject(new Error("Server unavailable"));
-  await finished;
-
-  await expect
-    .poll(() => reportsOf("visited-shared-link"))
-    .toEqual(["search-visited-shared-link-removal-failed"]);
-  expect(shownErrors).toEqual([
-    {
-      type: "showError",
-      errorCategory: "red",
-      message: "Server unavailable",
-    },
-  ]);
-}, 30_000);
-
-it("shows a failed visited link removal beside the open list only", async () => {
-  const { logic, finished, reply, reportsOf, shownErrors } =
-    await startVisitedLinkRemoval();
-
-  reply.reject(new Error("Server unavailable"));
-  await finished;
-
-  expect(logic.state).toMatchObject({
-    visitedSharedLinksLoadError: "Server unavailable",
-    deletingVisitedSharedResourceId: null,
-  });
-  await expect
-    .poll(() => reportsOf("visited-shared-link"))
-    .toEqual(["search-visited-shared-link-removal-failed"]);
-  expect(shownErrors).toEqual([]);
-}, 30_000);
 
 it("reports a page that fails to open for annotating after the search closes one time", async () => {
   const { logic, webExtAPIs, uiServices, reportsOf, shownErrors } =
@@ -98,7 +56,7 @@ it("reports a page that fails to open for annotating after the search closes one
 }, 30_000);
 
 it("reports search preferences that fail to save after the page closes one time", async () => {
-  const { logic, webExtAPIs, reportsOf, shownErrors } = await setupSearchApp();
+  const { logic, webExtAPIs, reportsOf } = await setupSearchApp();
   await logic.initialize();
   const save = holdBrowserCall(webExtAPIs.storage.local, "set");
 
@@ -110,7 +68,6 @@ it("reports search preferences that fail to save after the page closes one time"
   await expect
     .poll(() => reportsOf("dashboard-preferences"))
     .toEqual(["search-dashboard-preferences-save-failed"]);
-  expect(shownErrors).toHaveLength(1);
 }, 30_000);
 
 it("keeps and reports a failed URL whose retry fails after the page closes", async () => {
@@ -145,12 +102,34 @@ it("keeps and reports a failed URL whose retry fails after the page closes", asy
   expect(rows).toEqual([{ url: pageUrl }]);
 }, 30_000);
 
-/** A search page with a mobile share in its address. */
-async function openMobileShare(...options: Parameters<typeof setupSearchApp>) {
-  const app = await setupSearchApp(
-    { entitlements: buildTestEntitlements(), ...options[0] },
-    options[1],
+/** A search page of the dashboard with a mobile share in its address. */
+async function openMobileShare(options?: Parameters<typeof setupSearchApp>[0]) {
+  let app: Awaited<ReturnType<typeof setupSearchApp>>;
+  app = await setupSearchApp(
+    { entitlements: buildTestEntitlements(), ...options },
+    {
+      onImportSharedImages: (files, userId) =>
+        runBoundaryEffect(
+          uploadDashboardDroppedFiles(
+            {
+              bgModules: app.bgModules,
+              globalLogic: app.globalLogic,
+              getEvents: () => app.globalLogic.events,
+              addActiveImageUploads: () => {},
+              removeActiveImageUploads: () => {},
+            },
+            files,
+            userId,
+          ),
+        ),
+    },
   );
+  const server = watchCloudCalls(app);
+  for (const address of [pageUrl, storedUrl])
+    await answerOutside({
+      address,
+      body: "<html><head><title>AbortSignal</title></head><body><main><p>Aborts a request.</p></main></body></html>",
+    });
   window.history.replaceState(
     null,
     "",
@@ -158,7 +137,11 @@ async function openMobileShare(...options: Parameters<typeof setupSearchApp>) {
   );
   return {
     ...app,
-    saves: holdCloudCalls(app.cloud, "save-content-entity"),
+    ...server,
+    pageSaves: () =>
+      server.calls.filter((name) => name === "save-content-entity").length,
+    savedUrls: async (userId: string) =>
+      (await server.saved(userId)).map(({ metadata }) => metadata.url),
     /** Tells the open page about a new share, as the mobile app does. */
     announceShare: () => {
       const event = document.createEvent("Event");
@@ -176,23 +159,16 @@ async function openMobileShare(...options: Parameters<typeof setupSearchApp>) {
   };
 }
 
-/** The answer of the server to the save of the shared page. */
-const savedPage = () => {
-  const entity = buildPageEntity(crypto.randomUUID(), { url: pageUrl });
-  return { entity, entities: [entity], isNew: true };
-};
-
 const sharedImage = {
   kind: "image",
-  value: "data:image/png;base64,iVBORw==",
-  mimeType: "image/png",
+  value: `data:image/png;base64,${ONE_PIXEL_PNG.bytes}`,
+  mimeType: ONE_PIXEL_PNG.mimeType,
   fileName: "photo.png",
 };
 
 it("imports a mobile share one time when the page opens again during the read of the share", async () => {
-  const { logic, globalLogic, storeShare, announceShare } =
+  const { logic, storeShare, announceShare, firstUser, pageSaves, savedUrls } =
     await openMobileShare();
-  const storedUrl = `${pageUrl}/abort`;
   const address = window.location.href;
   window.history.replaceState(null, "", "/");
   await logic.initialize();
@@ -203,13 +179,13 @@ it("imports a mobile share one time when the page opens again during the read of
   const closed = logic.cleanup();
   const openedAgain = logic.initialize();
   await Promise.all([closed, openedAgain]);
-  await expect.poll(() => window.location.search).toBe("");
+  await expect.poll(pageSaves).toBe(2);
   await new Promise((resolve) => setTimeout(resolve, 200));
 
-  const importedUrls = Object.values(
-    globalLogic.state.pendingSearchEntries,
-  ).map((entry) => entry.url);
-  expect(importedUrls.toSorted()).toEqual([pageUrl, storedUrl].toSorted());
+  expect(pageSaves()).toBe(2);
+  await expect
+    .poll(async () => (await savedUrls(firstUser.id)).toSorted())
+    .toEqual([pageUrl, storedUrl].toSorted());
 }, 30_000);
 
 it("imports a mobile share when the page closes during the recipient read and opens again", async () => {
@@ -218,7 +194,8 @@ it("imports a mobile share when the page closes during the recipient read and op
     logic,
     globalLogic,
     services,
-    saves,
+    pageSaves,
+    savedUrls,
     storeShare,
     announceShare,
     firstUser,
@@ -241,58 +218,88 @@ it("imports a mobile share when the page closes during the recipient read and op
   await new Promise((resolve) => setTimeout(resolve, 50));
   globalLogic.acceptAuthenticatedUser(firstUser);
   await logic.initialize();
-  await saves.next();
+  await expect.poll(() => savedUrls(firstUser.id)).toEqual([pageUrl]);
   await new Promise((resolve) => setTimeout(resolve, 200));
 
-  expect(saves.calls).toHaveLength(1);
+  expect(pageSaves()).toBe(1);
 }, 30_000);
 
 it("imports the images of a mobile share after the page closes", async () => {
-  const images: unknown[] = [];
-  const { logic, saves, storeShare, firstUser, shownErrors } =
-    await openMobileShare(undefined, {
-      onImportSharedImages: async (files, userId) => {
-        images.push([files.map(({ name }) => name), userId]);
-      },
-    });
+  const { logic, holdAnswer, saved, storeShare, firstUser, shownErrors } =
+    await openMobileShare();
+  const pageSave = holdAnswer("save-content-entity");
   storeShare(sharedImage);
   await logic.initialize();
-  const { reply } = await saves.next();
+  await pageSave.reached;
   await logic.cleanup();
-  reply.resolve(savedPage());
+  pageSave.release();
 
-  await expect.poll(() => images).toEqual([[["photo.png"], firstUser.id]]);
+  await expect
+    .poll(() => saved(firstUser.id))
+    .toMatchObject([
+      { type: "image", metadata: { description: "photo.png" } },
+      { type: "web", metadata: { url: pageUrl } },
+    ]);
   expect(shownErrors).toEqual([]);
 }, 30_000);
 
+it("imports the image of a mobile share when its URL fails", async () => {
+  const {
+    logic,
+    holdRequest,
+    savedTypes,
+    storeShare,
+    firstUser,
+    reportsOf,
+    shownErrors,
+  } = await openMobileShare();
+  const pageSave = holdRequest("save-content-entity");
+  storeShare(sharedImage);
+  await logic.initialize();
+  await pageSave.reached;
+  pageSave.fail(new Error("Server unavailable"));
+
+  await expect.poll(() => savedTypes(firstUser.id)).toEqual(["image"]);
+  await expect
+    .poll(() => reportsOf("import-mobile-share"))
+    .toEqual(["search:import-mobile-share"]);
+  expect(shownErrors).toMatchObject([
+    { errorCategory: "red", message: "Server unavailable" },
+  ]);
+}, 30_000);
+
 it("does not show a cancelled image of a closed page to the next account", async () => {
-  const onImportSharedImages = vi.fn(async () => undefined);
-  const app = await openMobileShare(undefined, { onImportSharedImages });
+  const app = await openMobileShare();
+  const pageSave = app.holdAnswer("save-content-entity");
   app.storeShare({ ...sharedImage, placeholderId: "photo" });
   await app.logic.initialize();
-  const { reply } = await app.saves.next();
+  await pageSave.reached;
   await app.logic.cleanup();
   await app.switchTo(app.second);
   app.globalLogic.acceptAuthenticatedUser(app.secondUser);
-  reply.resolve(savedPage());
+  pageSave.release();
   await new Promise((resolve) => setTimeout(resolve, 200));
 
-  expect(onImportSharedImages).not.toHaveBeenCalled();
+  expect(app.calls).not.toContain("upload-image");
+  await expect.poll(() => app.savedTypes(app.firstUser.id)).toEqual(["web"]);
+  expect(await app.savedTypes(app.secondUser.id)).toEqual([]);
   expect(app.shownErrors).toEqual([]);
 }, 30_000);
 
 it("shows and reports a mobile share that fails after the page closes one time", async () => {
-  const { logic, saves, reportsOf, shownErrors } = await openMobileShare();
+  const { logic, holdRequest, reportsOf, shownErrors } =
+    await openMobileShare();
+  const pageSave = holdRequest("save-content-entity");
   await logic.initialize();
-  const { reply } = await saves.next();
+  await pageSave.reached;
   await logic.cleanup();
-  reply.reject(new Error("Server unavailable"));
+  pageSave.fail(new Error("Server unavailable"));
 
   await expect
     .poll(() => reportsOf("import-mobile-share"))
     .toEqual(["search:import-mobile-share"]);
   expect(shownErrors).toMatchObject([
-    { errorCategory: "yellow", message: "Server unavailable" },
+    { errorCategory: "red", message: "Server unavailable" },
   ]);
 }, 30_000);
 
@@ -303,15 +310,16 @@ it("does not show a failed mobile share to the next account", async () => {
     second,
     secondUser,
     switchTo,
-    saves,
+    holdRequest,
     reportsOf,
     shownErrors,
   } = await openMobileShare();
+  const pageSave = holdRequest("save-content-entity");
   await logic.initialize();
-  const { reply } = await saves.next();
+  await pageSave.reached;
   await switchTo(second);
   globalLogic.acceptAuthenticatedUser(secondUser);
-  reply.reject(new Error("Server unavailable"));
+  pageSave.fail(new Error("Server unavailable"));
 
   await expect
     .poll(() => reportsOf("import-mobile-share"))

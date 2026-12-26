@@ -1,7 +1,8 @@
-import { Effect } from "effect";
+import { Cause, Effect, Exit, Fiber } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { getPublishableKey } from "@/features/core/utils/api-url";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
@@ -17,40 +18,57 @@ interface ProviderCheck {
   verify(
     provider: SignUpProvider,
     accessToken: string,
-    signal: AbortSignal,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
 }
 
-const providerCheck: ProviderCheck = {
-  async verify(provider, accessToken, signal) {
-    const headers = {
-      "x-memex-key": getPublishableKey(),
-      authorization: `Bearer ${accessToken}`,
-    };
-    const authApi = MEMEX_PUBLIC_ENDPOINT_PATHS.authApi;
-    const options = { headers, signal, credentials: "omit" as const };
-    const response = await fetch(`${authApi}/user`, options);
+/** Reads who signed in, then closes that session also for a wrong provider. */
+const verifyProvider = Effect.fnUntraced(function* (
+  provider: SignUpProvider,
+  accessToken: string,
+): Effect.fn.Return<void, unknown> {
+  const headers = {
+    "x-memex-key": getPublishableKey(),
+    authorization: `Bearer ${accessToken}`,
+  };
+  const authApi = MEMEX_PUBLIC_ENDPOINT_PATHS.authApi;
+  const user = yield* cacheRead(async (signal) => {
+    const response = await fetch(`${authApi}/user`, {
+      headers,
+      signal,
+      credentials: "omit",
+    });
     if (!response.ok)
       throw new Error("The instance could not verify the sign-in result.");
-    const user = (await response.json()) as {
-      app_metadata?: { provider?: string };
-    };
-    if (signal.aborted) return;
-    const logout = await fetch(`${authApi}/logout?scope=local`, {
-      ...options,
-      method: "POST",
-    });
-    if (!logout.ok)
-      throw new Error("The verification session could not be closed.");
-    const signedInWith = user.app_metadata?.provider;
-    if (
-      signedInWith !== provider &&
-      !(provider === "twitter" && signedInWith === "x")
-    ) {
-      throw new Error("The sign-in completed with a different provider.");
-    }
-  },
-};
+    return (await response.json()) as { app_metadata?: { provider?: string } };
+  });
+  const logout = yield* Effect.exit(
+    cacheRead(async (signal) => {
+      const response = await fetch(`${authApi}/logout?scope=local`, {
+        method: "POST",
+        headers,
+        signal,
+        credentials: "omit",
+      });
+      if (!response.ok)
+        throw new Error("The verification session could not be closed.");
+    }),
+  );
+  const signedInWith = user.app_metadata?.provider;
+  if (
+    signedInWith !== provider &&
+    !(provider === "twitter" && signedInWith === "x")
+  ) {
+    return yield* Effect.fail(
+      new Error(
+        "The sign-in completed with a different provider.",
+        Exit.isFailure(logout) ? { cause: Cause.squash(logout.cause) } : {},
+      ),
+    );
+  }
+  yield* logout;
+});
+
+export const providerCheck: ProviderCheck = { verify: verifyProvider };
 
 type CheckDependencies = {
   accessToken: string | null;
@@ -74,32 +92,45 @@ export class VerifySignInLogic extends Logic<
     return this.executeTask("verify", () => this.verifyEffect());
   }
 
+  /**
+   * The check closes the session of the token. So it runs once and to its end:
+   * a closed page does not stop it, and a page that shows again waits for it.
+   */
+  private check: Fiber.Fiber<void, Error> | null = null;
+
   private verifyEffect(): Effect.Effect<void, Error> {
-    const { signal } = this;
-    const { accessToken, provider, service, errorHandling } = this.deps;
-    if (!accessToken) {
-      return Effect.fail(
-        new Error(
-          "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
-        ),
-      );
-    }
-    return Effect.tryPromise({
-      try: () => service.verify(provider, accessToken, signal),
-      catch: (error) =>
+    return Effect.gen({ self: this }, function* () {
+      const { accessToken } = this.deps;
+      if (!accessToken) {
+        return yield* Effect.fail(
+          new Error(
+            "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
+          ),
+        );
+      }
+      this.check ??= yield* Effect.forkDetach(this.checkOnce(accessToken));
+      yield* Fiber.join(this.check);
+    });
+  }
+
+  private checkOnce(accessToken: string): Effect.Effect<void, Error> {
+    const { provider, service, errorHandling } = this.deps;
+    return service.verify(provider, accessToken).pipe(
+      Effect.mapError((error) =>
         error instanceof Error
           ? error
           : new Error("The sign-in check failed.", { cause: error }),
-    }).pipe(
+      ),
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (signal.aborted) return;
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed sign-in verification even after the page closes.
           errorHandling.captureError(error, {
             context: "self-hosted-setup-verify-sign-in",
             errorClass: "yellow",
           });
         }),
       ),
+      Effect.uninterruptible,
     );
   }
 }

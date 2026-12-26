@@ -84,6 +84,9 @@ export const useResultCardShellState = ({
   const deviceInfo = passedDeviceInfo ?? observedState.deviceInfo;
   const hasShadowRoot = passedHasShadowRoot ?? shadowRoot != null;
   const isTouchDevice = deviceInfo?.isTouchDevice === true;
+  // A laptop with a touchscreen has a mouse as well, so it gets the button.
+  const hasCollapseButton =
+    !isTouchDevice || deviceInfo?.shouldUseHoverInteractions === true;
   const shouldForceMobileActionSheet =
     deviceInfo?.presentation === "touch" ||
     deviceInfo?.isMobilePreview === true ||
@@ -100,13 +103,11 @@ export const useResultCardShellState = ({
       !shouldForceMobileActionSheet
     );
   const shouldRenderTagPickerAsBottomSheet =
-    shouldUseDashboardTouchInteractions &&
-    dashboardViewType === "mobilePhone" &&
-    !shouldForceMobileActionSheet;
-  const hasFullscreenTagPicker =
-    shouldForceMobileActionSheet || shouldRenderTagPickerAsBottomSheet;
+    shouldForceMobileActionSheet ||
+    (shouldUseDashboardTouchInteractions &&
+      dashboardViewType === "mobilePhone");
   const usesTouchTagPickerOverlay =
-    hasFullscreenTagPicker ||
+    shouldRenderTagPickerAsBottomSheet ||
     (shouldUseDashboardTouchInteractions &&
       dashboardViewType === "mobileTablet");
   const rawContentEntitiesById =
@@ -172,12 +173,12 @@ export const useResultCardShellState = ({
     deviceInfo,
     hasShadowRoot,
     isTouchDevice,
+    hasCollapseButton,
     shouldForceMobileActionSheet,
     shouldUseDashboardTouchInteractions,
     hasDashboardActionSheet,
     shouldOpenDashboardActionSheetOnCardClick,
     shouldRenderTagPickerAsBottomSheet,
-    hasFullscreenTagPicker,
     rawContentEntitiesById,
     logic,
     state,

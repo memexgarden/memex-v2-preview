@@ -1,42 +1,51 @@
+import { readFileSync } from "node:fs";
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import { SAVE_ENTITLEMENTS_REFRESH_DELAY_MS } from "./content-script-save-helpers";
-import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
+import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  setupSharedContentScriptApp,
+  runOnTestServer,
+} from "./test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const PAGE_URL = "https://en.wikipedia.org/wiki/Memex";
+const PDF_FIXTURE =
+  "../server/src/features/page-interactions/testing/pdf-fixtures/2406.00693v2";
+// The arXiv paper of the shared PDF fixture, with the content that the server read.
+const PDF_URL = "https://arxiv.org/pdf/2406.00693v2.pdf";
+const [{ type, metadata }] = JSON.parse(
+  readFileSync(`${PDF_FIXTURE}/recording.json`, "utf8"),
+).expected.contentEntities;
+const PDF = { type, title: metadata.title };
 const IMAGE_URL =
   "https://upload.wikimedia.org/wikipedia/commons/8/87/Vannevar_Bush_portrait.jpg";
 
-/** The content script with the real background and database. Only the server functions are doubles. */
-async function setup() {
-  const app = await setupSharedContentScriptApp({ url: PAGE_URL });
+/** The content script with the real background, server and database. */
+async function setup(url: string) {
+  const app = await setupSharedContentScriptApp({ url });
   app.contentExtraction.setPageContent({
     cleanedHtml: "<html><body><p>Memex</p></body></html>",
     innerText: "Memex",
   });
-  const requested = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<void>();
-  onTestFinished(() => answer.resolve());
-  const requests: SaveContentInput[] = [];
-  app.cloud.setMockResponse(
-    "save-content-entity",
-    async (input: SaveContentInput) => {
-      requests.push(input);
-      requested.resolve();
-      await answer.promise;
-      const entity = { ...input.data, id: crypto.randomUUID() };
-      return { entity, entities: [entity], isNew: true };
-    },
-  );
-  return { ...app, requests, requested: requested.promise, answer };
+  const server = watchCloudCalls(app);
+  await answerOutside({
+    address: PDF_URL,
+    body: readFileSync(`${PDF_FIXTURE}/source.pdf`),
+    contentType: "application/pdf",
+  });
+  return { ...app, server };
 }
 
 it.each([{ stopped: false }, { stopped: true }])(
   "gives the credits of the page to the background only while it is open (stopped: $stopped)",
   async ({ stopped }) => {
-    const app = await setup();
-    const { logic, modules } = app;
+    // The answer to a PDF save is the saved content, so no later read delays it.
+    const app = await setup(PDF_URL);
+    const { logic, modules, server } = app;
     const backgroundCredits = async () =>
       (await modules.auth.getCachedCurrentUser())?.entitlements
         ?.usageBalancePaygMicros;
@@ -46,19 +55,24 @@ it.each([{ stopped: false }, { stopped: true }])(
       usageBalancePaygMicros: 99_000_000,
     };
     logic.setUsageEntitlement(spent);
-    const save = logic.saveCurrentPageAndWait();
-    await app.requested;
+    const answer = server.holdAnswer("save-content-entity");
+    const save = logic.saveCurrentPage();
+    await answer.reached;
     if (stopped) await logic.cleanup();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const timers = vi.spyOn(globalThis, "setTimeout");
     onTestFinished(() => {
       vi.useRealTimers();
     });
 
-    app.answer.resolve();
+    answer.release();
     await save;
-    expect(app.requests.map(({ data }) => data.url)).toEqual([PAGE_URL]);
+    expect(await server.saved(app.firstUser.id)).toMatchObject([
+      { type: "pdf", metadata: { url: PDF_URL } },
+    ]);
     expect(await backgroundCredits()).toBe(before);
-    if (stopped) expect(vi.getTimerCount()).toBe(0);
+    const delays = timers.mock.calls.map(([, delay]) => delay);
+    expect(delays.includes(SAVE_ENTITLEMENTS_REFRESH_DELAY_MS)).toBe(!stopped);
     await vi.advanceTimersByTimeAsync(SAVE_ENTITLEMENTS_REFRESH_DELAY_MS);
 
     expect(await backgroundCredits()).toBe(
@@ -70,12 +84,14 @@ it.each([{ stopped: false }, { stopped: true }])(
 );
 
 it("reports a refused image read one time after the page stops", async () => {
-  const app = await setup();
+  const app = await setup(PAGE_URL);
   const { logic, contentExtraction } = app;
   const read = Promise.withResolvers<never>();
   const fetchImage = vi
     .spyOn(contentExtraction, "fetchImage")
-    .mockReturnValue(read.promise);
+    .mockReturnValue(
+      Effect.tryPromise({ try: () => read.promise, catch: (error) => error }),
+    );
   const save = logic.remoteInterface.contextMenu.saveImage({
     imageUrl: IMAGE_URL,
   });
@@ -92,5 +108,5 @@ it("reports a refused image read one time after the page stops", async () => {
       options: { context: "cs-save-image-failed", errorClass: "red" },
     },
   ]);
-  expect(app.requests).toEqual([]);
+  expect(await app.server.saved(app.firstUser.id)).toEqual([]);
 }, 30000);

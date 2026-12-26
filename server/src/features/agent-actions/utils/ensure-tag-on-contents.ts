@@ -39,17 +39,17 @@ export function ensureTagOnContents(params: {
       );
     }
 
-    const existingTags = yield* attempt(() =>
-      deps.storage.pageInteractions.findOrdinaryTagsByNames(userId, [tagName]),
-    );
+    const existingTags =
+      yield* deps.storage.pageInteractions.findOrdinaryTagsByNames(userId, [
+        tagName,
+      ]);
     const tagExisted = existingTags.size > 0;
 
-    const [tag] = yield* attempt(() =>
-      deps.pageInteractionsRuntimeWorkflow.resolveRequestedSaveTags({
+    const [tag] =
+      yield* deps.pageInteractionsRuntimeWorkflow.resolveRequestedSaveTags({
         userId,
         payload: { tags: [tagName] },
-      }),
-    );
+      });
     if (!tag) {
       return yield* Effect.fail(new ActionInputError("Tag name is required"));
     }

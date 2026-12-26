@@ -7,7 +7,9 @@ export class AccountChangedError extends Error {
   readonly errorCode = ACCOUNT_CHANGED;
 
   constructor() {
-    super("Your account changed.");
+    super(
+      "Your account changed. Check which account is signed in, then try again.",
+    );
   }
 }
 
@@ -20,7 +22,7 @@ export function isAccountChangedError(error: unknown): boolean {
   );
 }
 
-export function requireCurrentAccountAccessToken(
+function requireCurrentAccountAccessToken(
   session: AuthSessionPayload | null,
 ): string {
   if (!session?.accessToken) throw new AccountChangedError();
@@ -49,6 +51,31 @@ export function readAccountAccessToken(
       catch: (error) => error,
     });
   });
+}
+
+interface SessionAuth {
+  getCurrentAuthUser(): Promise<{ uid: string } | null>;
+}
+
+export function readSessionUserId(
+  auth: SessionAuth,
+): Effect.Effect<string | undefined, unknown> {
+  return Effect.tryPromise({
+    try: () => auth.getCurrentAuthUser(),
+    catch: (error) => error,
+  }).pipe(Effect.map((user) => user?.uid));
+}
+
+/** A closed page UI gets no news of a sign-in, so this asks the background. */
+export function requireSessionUserId(
+  auth: SessionAuth,
+  userId: string | undefined,
+): Effect.Effect<void, unknown> {
+  return readSessionUserId(auth).pipe(
+    Effect.flatMap((current) =>
+      current === userId ? Effect.void : Effect.fail(new AccountChangedError()),
+    ),
+  );
 }
 
 export function requireCurrentAccount(

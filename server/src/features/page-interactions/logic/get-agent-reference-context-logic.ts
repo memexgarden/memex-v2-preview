@@ -19,7 +19,9 @@ import {
   getReferencedContentEntityUrl,
 } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { getContentEntities } from "../utils/get-content-entities";
+import { finishAfterStop } from "../../core/utils/stop-within";
+import { getContentEntitiesEffect } from "../utils/get-content-entities";
+import { NoReadableContentError } from "../../core/errors/no-readable-content-error";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import {
@@ -166,14 +168,12 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
   }
 
   const startedAt = performance.now();
-  const loadedContentEntities = yield* step(() =>
-    getContentEntities(
-      {
-        contentIds: uniqueContentIds(input.contentIds),
-        includeHtml: false,
-      },
-      deps,
-    ),
+  const loadedContentEntities = yield* getContentEntitiesEffect(
+    {
+      contentIds: uniqueContentIds(input.contentIds),
+      includeHtml: false,
+    },
+    deps,
   );
   const contentLoadMs = Math.round(performance.now() - startedAt);
   const projected = yield* Effect.forEach(
@@ -268,40 +268,46 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
             }),
           );
         }
-        const [fullEntity] = yield* step(() =>
-          getContentEntities(
-            {
-              contentIds: [loadedEntity.id],
-              includeHtml: true,
-              includeTranscript: true,
-            },
-            deps,
-          ),
+        const [fullEntity] = yield* getContentEntitiesEffect(
+          {
+            contentIds: [loadedEntity.id],
+            includeHtml: true,
+            includeTranscript: true,
+          },
+          deps,
         );
         if (!fullEntity) {
           return yield* Effect.fail(
             new Error(`Content entity ${loadedEntity.id} is unavailable`),
           );
         }
-        const enrichedEntity = yield* step(() =>
+        const enrichedEntity = yield* finishAfterStop(
           ensureContentEntityRequiredEnrichment({
             deps,
             entity: fullEntity,
             allowUnavailableTranscripts: false,
           }),
+          {
+            onLateFailure: (error) =>
+              deps.services.backendSentry.captureException(error, {
+                context: "agent-reference-context:enrichment",
+                extras: { contentEntityId: fullEntity.id },
+              }),
+          },
         );
         rootContentEntity = enrichedEntity;
-        const preparedChunks = yield* step(() =>
-          deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks({
-            deps,
-            userId,
-            parentContentEntityId: enrichedEntity.id,
-            parentLibraryId: enrichedEntity.id,
-            parentContentType: enrichedEntity.type,
-            externalId: enrichedEntity.external_id,
-            row: { ...enrichedEntity },
-          }),
-        );
+        const preparedChunks =
+          yield* deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks(
+            {
+              deps,
+              userId,
+              parentContentEntityId: enrichedEntity.id,
+              parentLibraryId: enrichedEntity.id,
+              parentContentType: enrichedEntity.type,
+              externalId: enrichedEntity.external_id,
+              row: { ...enrichedEntity },
+            },
+          );
         canonicalChunks = preparedChunks;
         blockEntities = preparedChunks.map((chunk) =>
           deps.pageInteractionsRuntimeWorkflow.buildCanonicalChunkReferenceEntity(
@@ -314,7 +320,7 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
       }
       if (canonicalChunks.length === 0) {
         return yield* Effect.fail(
-          new Error(
+          new NoReadableContentError(
             `Full content is unavailable for ${rootContentEntity.id}: enrichment produced no readable content blocks`,
           ),
         );

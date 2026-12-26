@@ -1,4 +1,4 @@
-import { Effect, Fiber } from "effect";
+import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -50,6 +50,7 @@ import type { SidebarLogicDeps, SidebarLogicState } from "./logic-state";
 import {
   createSidebarDashboardQueue,
   resetSidebarDashboardQueue,
+  sidebarStep,
 } from "./sidebar-dashboard-events";
 import {
   cleanupSidebarResize,
@@ -79,6 +80,7 @@ import {
   openMemexDashboard,
 } from "./sidebar-page-actions";
 import { updateSidebarHostLayout } from "./sidebar-host-layout";
+import { taskResult } from "@/features/core/utils/task-result";
 import {
   clearDraggedImage,
   listenToDraggedImages,
@@ -106,6 +108,7 @@ export class SidebarLogic extends Logic<
   private resizeFrame = createSidebarResizeFrame();
   private dashboardQueue = createSidebarDashboardQueue();
   private actionRibbonReorder = createActionRibbonReorder();
+  private askAiDisplaySaves = { running: 0, savedFloating: false };
   private shouldReinitializeAfterLoad = false;
   private lastNotifiedMobileActionSidebarHidden: boolean | null = null;
   private configuredSidebarMode: {
@@ -136,8 +139,8 @@ export class SidebarLogic extends Logic<
   }
 
   /**
-   * Rule W: each call starts its own write, and the end of the sidebar does not
-   * stop it. The task only shows its state. The caller gets its result.
+   * Rule W: each call runs its own write, which finishes also after the sidebar
+   * closes. The task keeps the end of the last one. Each caller gets its result.
    */
   private trackWrite<A>(
     name:
@@ -145,20 +148,16 @@ export class SidebarLogic extends Logic<
       | "openDashboard"
       | "saveDraggedImage"
       | "savePage"
+      | "setAskAiDisplay"
       | "toggleTheme",
-    write: () => Promise<A>,
+    write: Effect.Effect<A, unknown>,
   ): Promise<A> {
-    const showState = (running: Fiber.Fiber<A, unknown>) =>
-      this.executeTask(name, () => Fiber.join(running).pipe(Effect.asVoid));
+    if (this.signal.aborted) return runBoundaryEffect(write);
     return runBoundaryEffect(
-      Effect.gen(function* () {
-        const running = yield* Effect.forkDetach(
-          Effect.tryPromise({ try: write, catch: (error) => error }),
-          { startImmediately: true },
-        );
-        yield* Effect.promise(() => showState(running));
-        return yield* Fiber.join(running);
-      }),
+      taskResult((task) => {
+        this.setState({ [`${name}State`]: "pristine" });
+        return this.executeTask(name, task);
+      }, write),
     );
   }
 
@@ -258,9 +257,7 @@ export class SidebarLogic extends Logic<
     finishActionRibbonReorder(this.reorderDeps());
 
   openDashboard = () =>
-    this.trackWrite("openDashboard", () =>
-      openMemexDashboard(this.deps.bgModules),
-    );
+    this.trackWrite("openDashboard", openMemexDashboard(this.deps.bgModules));
 
   openAskAI = (options?: { shiftKey?: boolean }) => {
     requestAskAI(
@@ -271,13 +268,18 @@ export class SidebarLogic extends Logic<
 
   /** Moves the open sidebar to the chosen display and remembers it on this device. */
   setAskAiDisplay = (display: "floating" | "sidebar"): Promise<void> =>
-    this.executeTask("setAskAiDisplay", () => {
-      const wasFloating = this.state.isFloating;
-      this.setState({ isFloating: display === "floating" });
-      return saveAskAiDisplayEffect(this.deps, display, () =>
-        this.setState({ isFloating: wasFloating }),
-      );
-    });
+    this.trackWrite(
+      "setAskAiDisplay",
+      saveAskAiDisplayEffect(
+        {
+          ...this.access,
+          ...this.deps,
+          saves: this.askAiDisplaySaves,
+          signal: this.signal,
+        },
+        display,
+      ),
+    ).catch(() => undefined);
 
   connect = ({ resetState = false }: { resetState?: boolean } = {}): void => {
     if (this.signal.aborted || this.connected) {
@@ -501,7 +503,10 @@ export class SidebarLogic extends Logic<
   };
 
   savePage = (): Promise<boolean> =>
-    this.trackWrite("savePage", () => this.deps.globalLogic.savePage());
+    this.trackWrite(
+      "savePage",
+      sidebarStep(() => this.deps.globalLogic.savePage()),
+    );
 
   showCurrentWindowTabImportOverlay = (): void => {
     this.deps.globalLogic.showCurrentWindowTabImportOverlay();
@@ -539,13 +544,15 @@ export class SidebarLogic extends Logic<
   };
 
   confirmPageDelete = (): Promise<boolean> =>
-    this.trackWrite("confirmPageDelete", () =>
-      this.deps.globalLogic.confirmPageDelete(),
+    this.trackWrite(
+      "confirmPageDelete",
+      sidebarStep(() => this.deps.globalLogic.confirmPageDelete()),
     );
 
   toggleTheme = () =>
-    this.trackWrite("toggleTheme", () =>
-      this.deps.globalLogic.toggleColorTheme(),
+    this.trackWrite(
+      "toggleTheme",
+      sidebarStep(() => this.deps.globalLogic.toggleColorTheme()),
     );
 
   private tagPickerDeps(): SidebarTagPickerDeps & { signal: AbortSignal } {
@@ -593,7 +600,8 @@ export class SidebarLogic extends Logic<
   };
 
   saveDraggedImage = (fallbackImageUrl?: string | null) =>
-    this.trackWrite("saveDraggedImage", () =>
+    this.trackWrite(
+      "saveDraggedImage",
       saveDraggedImage(
         { ...this.access, globalLogic: this.deps.globalLogic },
         fallbackImageUrl,

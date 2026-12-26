@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import { MuseHost, museCommandId } from "../../core/utils/muse-host";
 import { getRecord, getString } from "../../core/utils/record-fields";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { readProcessOutput } from "../../core/utils/process-output";
 
 import type {
@@ -29,13 +28,7 @@ interface NativeSubscriptionValidationServiceDeps {
 export class NativeSubscriptionValidationService implements SubscriptionConnectionValidationServiceInterface {
   constructor(private readonly deps: NativeSubscriptionValidationServiceDeps) {}
 
-  validate(params: SubscriptionValidationInput): Promise<void> {
-    return runRuntimeEffect(this.validateEffect(params));
-  }
-
-  private validateEffect(
-    params: SubscriptionValidationInput,
-  ): Effect.Effect<void, unknown> {
+  validate(params: SubscriptionValidationInput): Effect.Effect<void, unknown> {
     const { nativeHome, provider, signal } = params;
     if (!nativeHome)
       return Effect.fail(

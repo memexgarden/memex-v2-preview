@@ -16,6 +16,8 @@ const QUEUED_IMPORT_SIZE = 6;
 const IMPORT_PROGRESS_READ =
   "**/content_processing_requests?*save-content-bulk-import-item*";
 
+const SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
+
 interface ProcessingRequest {
   fetch_status: string;
   original_payload: { data?: { url?: string } };
@@ -68,12 +70,20 @@ describe("imports from two open tabs", () => {
         (_, index) => `${UNREACHABLE}/${tab}/${index}`,
       );
 
-    await addContent.importUrls(linksOf("second").join("\n"));
-    // A tab reads the progress after it has stored its queued import.
-    await expect.poll(() => progressReads).toBe(1);
+    // The server answers when its workers have the import, and a sleeping
+    // worker starts first. Then the tab stores its import, and after that it
+    // reads the progress.
+    const importAndReadProgress = async (tab: string) => {
+      const reads = progressReads;
+      const answered = browser.waitForResponse(SAVE_FUNCTION);
+      await addContent.importUrls(linksOf(tab).join("\n"));
+      await answered;
+      await expect.poll(() => progressReads).toBe(reads + 1);
+    };
+
+    await importAndReadProgress("second");
     await firstTab!.activate();
-    await addContent.importUrls(linksOf("first").join("\n"));
-    await expect.poll(() => progressReads).toBe(2);
+    await importAndReadProgress("first");
     await expect(addContent.urlsField).toBeHidden();
     await browser.reload();
 

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE,
@@ -29,10 +31,6 @@ const NOTEBOOK_CLICK_DELAY_MS = 500;
 const NOTEBOOK_SETTLE_TIMEOUT_MS = 5000;
 const NOTEBOOK_SETTLE_POLL_MS = 250;
 const NOTEBOOK_DELTA_OVERLAP_MS = 24 * 60 * 60 * 1000;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function looksLoggedOut(documentObject: Document): boolean {
   const text =
@@ -181,35 +179,36 @@ function scrollNotebookAnnotations(): void {
   }
 }
 
-async function waitForNotebookContentChange(params: {
+function waitForNotebookContentChange(params: {
   marketplaceDomain?: string;
   previousTextLength: number;
   selectedBook?: KindleImportBook;
-}): Promise<ReturnType<typeof extractKindleNotebookDomPayload>> {
-  const startedAt = Date.now();
-  let latestPayload = extractKindleNotebookDomPayload({
-    marketplaceDomain: params.marketplaceDomain,
-    selectedBook: params.selectedBook,
-  });
+}): Effect.Effect<ReturnType<typeof extractKindleNotebookDomPayload>> {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    const extract = () =>
+      extractKindleNotebookDomPayload({
+        marketplaceDomain: params.marketplaceDomain,
+        selectedBook: params.selectedBook,
+      });
+    let latestPayload = extract();
 
-  while (Date.now() - startedAt < NOTEBOOK_SETTLE_TIMEOUT_MS) {
-    const currentTextLength = visibleNotebookTextLength();
-    latestPayload = extractKindleNotebookDomPayload({
-      marketplaceDomain: params.marketplaceDomain,
-      selectedBook: params.selectedBook,
-    });
+    while (Date.now() - startedAt < NOTEBOOK_SETTLE_TIMEOUT_MS) {
+      const currentTextLength = visibleNotebookTextLength();
+      latestPayload = extract();
 
-    if (
-      currentTextLength !== params.previousTextLength ||
-      latestPayload.diagnostics?.annotationBlockCount
-    ) {
-      return latestPayload;
+      if (
+        currentTextLength !== params.previousTextLength ||
+        latestPayload.diagnostics?.annotationBlockCount
+      ) {
+        return latestPayload;
+      }
+
+      yield* Effect.sleep(NOTEBOOK_SETTLE_POLL_MS);
     }
 
-    await sleep(NOTEBOOK_SETTLE_POLL_MS);
-  }
-
-  return latestPayload;
+    return latestPayload;
+  });
 }
 
 function mergeDiagnostics(
@@ -262,83 +261,87 @@ function mergeDiagnostics(
   );
 }
 
-async function extractAllNotebookDomPayload(params: {
+/** Opens each book and reads its annotations. An interruption stops the clicks and the scrolls. */
+function extractAllNotebookDomPayload(params: {
   marketplaceDomain?: string;
   since?: string | null;
-}): Promise<{
+}): Effect.Effect<{
   books: KindleImportBook[];
   annotations: KindleImportAnnotation[];
   loggedOut?: boolean;
   diagnostics?: KindleNotebookDomDiagnostics;
 }> {
-  if (looksLoggedOut(document)) {
-    return { books: [], annotations: [], loggedOut: true };
-  }
+  return Effect.gen(function* () {
+    if (looksLoggedOut(document)) {
+      return { books: [], annotations: [], loggedOut: true };
+    }
 
-  const books: KindleImportBook[] = [];
-  const annotations: KindleImportAnnotation[] = [];
-  const diagnostics: Array<KindleNotebookDomDiagnostics | undefined> = [];
-  const initialPayload = extractKindleNotebookDomPayload({
-    marketplaceDomain: params.marketplaceDomain,
+    const books: KindleImportBook[] = [];
+    const annotations: KindleImportAnnotation[] = [];
+    const diagnostics: Array<KindleNotebookDomDiagnostics | undefined> = [];
+    const initialPayload = extractKindleNotebookDomPayload({
+      marketplaceDomain: params.marketplaceDomain,
+    });
+    books.push(...initialPayload.books);
+    annotations.push(...initialPayload.annotations);
+    diagnostics.push(initialPayload.diagnostics);
+
+    const initialBookCount = notebookBookElements().length;
+    for (let index = 0; index < initialBookCount; index += 1) {
+      const bookElement = notebookBookElements()[index];
+      if (!bookElement) {
+        continue;
+      }
+      if (
+        shouldStopAtBookElement({
+          element: bookElement,
+          since: params.since,
+        })
+      ) {
+        break;
+      }
+
+      const clickedBook = extractKindleNotebookDomPayload({
+        root: bookElement,
+        marketplaceDomain: params.marketplaceDomain,
+      }).books[0];
+      if (clickedBook) {
+        books.push(clickedBook);
+      }
+      const previousTextLength = visibleNotebookTextLength();
+      bookElement.scrollIntoView({ block: "center" });
+      clickNotebookBookElement(bookElement);
+      yield* Effect.sleep(NOTEBOOK_CLICK_DELAY_MS);
+      const settledPayload = yield* waitForNotebookContentChange({
+        marketplaceDomain: params.marketplaceDomain,
+        previousTextLength,
+        selectedBook: clickedBook,
+      });
+      diagnostics.push(settledPayload.diagnostics);
+
+      scrollNotebookAnnotations();
+      yield* Effect.sleep(NOTEBOOK_CLICK_DELAY_MS);
+      const payload = extractKindleNotebookDomPayload({
+        marketplaceDomain: params.marketplaceDomain,
+        selectedBook: clickedBook,
+      });
+      books.push(...payload.books);
+      annotations.push(...payload.annotations);
+      diagnostics.push(payload.diagnostics);
+    }
+
+    return {
+      books: mergeByKey(books, bookKey),
+      annotations: mergeByKey(annotations, annotationKey),
+      diagnostics: mergeDiagnostics(diagnostics),
+    };
   });
-  books.push(...initialPayload.books);
-  annotations.push(...initialPayload.annotations);
-  diagnostics.push(initialPayload.diagnostics);
-
-  const initialBookCount = notebookBookElements().length;
-  for (let index = 0; index < initialBookCount; index += 1) {
-    const bookElement = notebookBookElements()[index];
-    if (!bookElement) {
-      continue;
-    }
-    if (
-      shouldStopAtBookElement({
-        element: bookElement,
-        since: params.since,
-      })
-    ) {
-      break;
-    }
-
-    const clickedBook = extractKindleNotebookDomPayload({
-      root: bookElement,
-      marketplaceDomain: params.marketplaceDomain,
-    }).books[0];
-    if (clickedBook) {
-      books.push(clickedBook);
-    }
-    const previousTextLength = visibleNotebookTextLength();
-    bookElement.scrollIntoView({ block: "center" });
-    clickNotebookBookElement(bookElement);
-    await sleep(NOTEBOOK_CLICK_DELAY_MS);
-    const settledPayload = await waitForNotebookContentChange({
-      marketplaceDomain: params.marketplaceDomain,
-      previousTextLength,
-      selectedBook: clickedBook,
-    });
-    diagnostics.push(settledPayload.diagnostics);
-
-    scrollNotebookAnnotations();
-    await sleep(NOTEBOOK_CLICK_DELAY_MS);
-    const payload = extractKindleNotebookDomPayload({
-      marketplaceDomain: params.marketplaceDomain,
-      selectedBook: clickedBook,
-    });
-    books.push(...payload.books);
-    annotations.push(...payload.annotations);
-    diagnostics.push(payload.diagnostics);
-  }
-
-  return {
-    books: mergeByKey(books, bookKey),
-    annotations: mergeByKey(annotations, annotationKey),
-    diagnostics: mergeDiagnostics(diagnostics),
-  };
 }
 
 export function setupKindleImportNotebookDomRpc(
   webExtension: WebExtensionServiceInterface,
 ): () => void {
+  const unloaded = new AbortController();
   const handleMessage = (
     message: Partial<KindleImportNotebookDomRequest>,
     _sender: unknown,
@@ -348,13 +351,16 @@ export function setupKindleImportNotebookDomRpc(
       return false;
     }
 
-    void extractAllNotebookDomPayload({
-      marketplaceDomain:
-        typeof message.marketplaceDomain === "string"
-          ? message.marketplaceDomain
-          : undefined,
-      since: typeof message.since === "string" ? message.since : null,
-    })
+    void runBoundaryEffect(
+      extractAllNotebookDomPayload({
+        marketplaceDomain:
+          typeof message.marketplaceDomain === "string"
+            ? message.marketplaceDomain
+            : undefined,
+        since: typeof message.since === "string" ? message.since : null,
+      }),
+      { signal: unloaded.signal },
+    )
       .then((payload) => {
         sendResponse({
           type: KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE,
@@ -376,5 +382,9 @@ export function setupKindleImportNotebookDomRpc(
     return true;
   };
 
-  return webExtension.addRuntimeMessageListener(handleMessage);
+  const removeListener = webExtension.addRuntimeMessageListener(handleMessage);
+  return () => {
+    removeListener();
+    unloaded.abort();
+  };
 }

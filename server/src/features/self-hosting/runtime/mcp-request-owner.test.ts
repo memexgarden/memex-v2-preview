@@ -166,7 +166,6 @@ it("does not run or replay a finished write when the client reconnects", async (
   onTestFinished(() => stream.abort());
   let replayed = "";
   let status: number | undefined;
-  // The stream has no event, so its headers can stay open too.
   const reconnected = fetch(`${serverOrigin}${list.path}`, {
     headers: { ...list.headers, "last-event-id": "1" },
     signal: stream.signal,
@@ -185,10 +184,11 @@ it("does not run or replay a finished write when the client reconnects", async (
     { description: "sign-in of the reconnected client" },
   );
   await complete();
+  // The stream has no event, but its headers arrive.
+  await expect.poll(() => status, { timeout: 10_000 }).toBe(200);
   stream.abort();
   await reconnected;
 
-  expect([undefined, 200]).toContain(status);
   expect(replayed).toBe("");
   expect(readSteps(requests.slice(start))).toEqual(listSteps);
   expect(await countViews()).toBe(1);

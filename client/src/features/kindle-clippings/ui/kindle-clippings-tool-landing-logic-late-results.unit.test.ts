@@ -3,7 +3,6 @@ import type { EnrichKindleClippingsBooksInput } from "@app/common/features/kindl
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
-import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import {
   holdCloudCalls,
   setupSharedReadApp,
@@ -72,9 +71,7 @@ async function setup() {
       initialInputs: {
         ...createWebsiteKindleClippingsToolLandingLogicDependencies({
           kindleImport: app.bgModules.kindleImport,
-          imageSupport: app.bgModules.imageSupport,
           persistence: kindleClippingsTool,
-          uiCapabilities: createAppUICapabilities(),
           browserFile: app.uiServices.browserFile,
         }),
         redirectTo: (url) => openedUrls.push(url),
@@ -96,6 +93,7 @@ async function setup() {
     logic,
     createLogic,
     upgradeDatabase: clippings.upgradeDatabase,
+    fillLocalStorage: clippings.fillLocalStorage,
     openedUrls,
     capturedErrors: app.capturedErrors,
     searches,
@@ -271,6 +269,45 @@ it("keeps the newer import when the book refresh of a restored import ends late"
   expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
 }, 60000);
 
+it("removes the notice of a failed book search when the refresh finds the books", async () => {
+  const { logic, createLogic, searches, answerSearch, savedImport } =
+    await setup();
+  const failedSearch = logic.processText(CLIPPINGS_TEXT);
+  (await searches.next(0)).reply.reject(new Error("Google Books quota"));
+  await failedSearch;
+  expect(await savedImport()).toMatchObject({ notice: expect.any(String) });
+
+  const reopened = createLogic();
+  const restored = reopened.initialize();
+  await answerSearch(1);
+  await restored;
+
+  expect(reopened.state.notice).toBeNull();
+  expect(await savedImport()).toMatchObject({ notice: null });
+}, 60000);
+
+it("keeps the import of a new page when the book refresh of a closed page ends late", async () => {
+  const { logic, createLogic, searches, answerSearch, savedImport } =
+    await setup();
+  const failedSearch = logic.processText(CLIPPINGS_TEXT);
+  (await searches.next(0)).reply.reject(new Error("Google Books quota"));
+  await failedSearch;
+  const closed = createLogic();
+  // The close cancels the start.
+  const restored = closed.initialize().catch(() => undefined);
+  await searches.next(1);
+  const closing = closed.cleanup();
+
+  const newerImport = logic.processText(ATOMIC_TEXT);
+  await answerSearch(2);
+  await newerImport;
+  await answerSearch(1);
+  await restored;
+  await closing;
+
+  expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
+}, 60000);
+
 it("saves the start of the import when the page closes, but opens no dashboard", async () => {
   const { logic, savedImport, openedUrls, capturedErrors } = await setup();
   logic.onEnrichChange(false);
@@ -310,4 +347,68 @@ it("reports a failed save and search one time", async () => {
     },
   ]);
   expect(openedUrls).toEqual([]);
+}, 60000);
+
+const reportOf = (context: string) => ({
+  type: "captureError",
+  options: { context },
+});
+
+it("keeps the import on the page when its save fails, and reports it one time", async () => {
+  const { logic, upgradeDatabase, savedImport, bookKeys, capturedErrors } =
+    await setup();
+  logic.onEnrichChange(false);
+  await upgradeDatabase();
+
+  await logic.processText(CLIPPINGS_TEXT);
+
+  expect(logic.state).toMatchObject({
+    status: "success",
+    parseState: "success",
+    persistImportState: "error",
+    persistImportError: expect.stringContaining("version"),
+    saveTimestampState: "success",
+  });
+  expect(bookKeys()).toEqual([THINKING_KEY, ATOMIC_KEY]);
+  expect(await savedImport()).toBeUndefined();
+  expect(capturedErrors).toMatchObject([
+    reportOf("kindle-clippings:write-import-state"),
+  ]);
+}, 60000);
+
+it("saves the import of a closed page when the save of the parse time fails", async () => {
+  const { logic, searches, answerSearch, savedImport, ...page } = await setup();
+  const processing = logic.processText(CLIPPINGS_TEXT);
+  await searches.next(0);
+  await page.fillLocalStorage();
+
+  await logic.cleanup();
+  await answerSearch(0);
+  await processing;
+
+  expect(await savedImport()).toMatchObject({ sourceText: CLIPPINGS_TEXT });
+  expect(page.capturedErrors).toMatchObject([
+    reportOf("kindle-clippings:save-timestamp"),
+  ]);
+}, 60000);
+
+it("reports a failed save of a closed page one time", async () => {
+  const { logic, searches, answerSearch, savedImport, ...page } = await setup();
+  logic.onEnrichChange(false);
+  await logic.processText(CLIPPINGS_TEXT);
+  const before = await savedImport();
+  logic.onEnrichChange(true);
+  await searches.next(0);
+  await page.upgradeDatabase();
+
+  await logic.cleanup();
+  await answerSearch(0);
+  await vi.waitFor(() => expect(page.capturedErrors).toHaveLength(1));
+  // A second try would add its report after this read of the browser.
+  expect(await savedImport()).toEqual(before);
+  await settled();
+
+  expect(page.capturedErrors).toMatchObject([
+    reportOf("kindle-clippings:write-import-state"),
+  ]);
 }, 60000);

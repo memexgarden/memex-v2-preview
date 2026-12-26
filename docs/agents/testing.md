@@ -62,11 +62,26 @@ provider.
   [`external-http-replay.ts`](../../server/src/features/core/tests/external-http-replay.ts).
   For a running backend use the
   [fixture bundles](../../server/functions/_shared/test-fixtures/fixture-bundles.ts).
+- No test backend reaches OpenRouter. In each E2E namespace the
+  [fake OpenRouter](../../testing/e2e/fake-openrouter/preload.mjs) answers
+  embeddings, Jev decisions, summaries, titles and agent chats with fixed
+  output, and the key check and the model list with recorded responses. It
+  accepts only `FAKE_OPENROUTER_KEY`, which a scenario types into the app. A
+  real key never reaches a namespace, also not from `provider-keys.env`.
+- The fixed output shows that the app works, not that a model answers well. Do
+  not test the wording of an answer or the quality of a search with it. A
+  request that the fake does not know gets an error and a `[fake-openrouter]`
+  line in the log of the service. The CI jobs, the daily black box suite and
+  `pnpm run test:e2e:full` fail when a log has such a line, also when each test
+  passed. Add the answer in the same change.
 - Record a response once from the real provider and remove private data and
   secrets. Never invent provider output that a test presents as real.
 - A call without a recording fails the test. Never fall back to a live call.
 - Some older tests still call live services. Do not add new ones. When you
   change such a test, convert it to a recording in the same change.
+- [The daily black box suite](e2e-testing.md#the-daily-black-box-suite) on
+  `main` gives a Stripe key in test mode to its backends. No check of a pull
+  request gets this key, and the rules above stay for each new or changed test.
 
 ## Coverage policy and manifest
 
@@ -231,16 +246,19 @@ width (1280 and 390 px) runs five times. The template section
 [Rendering benchmark](https://github.com/memexgarden/vibecoding-boilerplate/blob/main/docs/agents/testing.md#rendering-benchmark)
 describes the fields and the runner.
 
-- Automatic local runs are on. `pr:check`, `pr:ship`, `pr:push` and
-  `ci:all-checks` run `pnpm run ci:local:project`. It measures only when a
-  rendering input changed since the merge base with `origin/main` (or the base
-  of `pr:check`), and it reuses `.cache/render-benchmark/passed.json` while
-  the inputs are the same.
-- Hosted runs are on. The "Rendering benchmark" job of `ci.yml` runs on GitHub's
-  Ubuntu 24.04 when a pull request in [CI](ci.md) changes a rendering input.
-  Five unchanged runs there gave false `REVIEW` flags in four runs against the
-  Apple Silicon baseline, in the scroll and return phases. So hosted flags are
-  notes until the journey gives the same counts on Linux.
+- `automatic.local` and `automatic.hosted` are both `false` in
+  `testing/performance.project.mjs`. Local checks and pull requests skip
+  measurement. Run `pnpm run benchmark` to check the dashboard manually.
+- A phase ends when the page has settled: no open request, no render work of
+  React, and no commit or row measurement for 250 ms. The scroll phase settles
+  after each of its 15 steps. The journey also delivers the load events of
+  images one at a time. Without this, image loads and the next page of results
+  fell into different phases on each run. In 25 hosted sessions the mounts,
+  unmounts and row remounts were identical, and one session measured fewer
+  rows. Commits, layouts and style recalculations still differ a little between
+  runs, and more on a busy machine.
+- A step may take 90 seconds. A busy machine, or a network change
+  such as a new container or VPN connection, can make a local run invalid.
 - Install Chromium with `pnpm exec playwright install --only-shell chromium`.
   `pnpm run benchmark` measures and compares now. `pnpm run benchmark:update`
   writes `testing/performance.project.baseline.json`.

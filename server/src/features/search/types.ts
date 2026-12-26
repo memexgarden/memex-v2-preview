@@ -257,6 +257,8 @@ export type QdrantSearchQuery = {
   scoreThreshold?: number;
   // HNSW search width; Qdrant otherwise searches max(limit, ef_construct) wide.
   hnswEf?: number;
+  // Disable float32 rescoring on dense quantized vectors to avoid disk reads.
+  quantizationRescore?: boolean;
 } & ({ kind: "dense"; vector: number[] } | { kind: "lexical"; text: string });
 
 export interface QdrantSearchHit {
@@ -315,7 +317,7 @@ export type SearchIndexingOperations = {
     parentContentType: string;
     externalId?: string | null;
     row: Record<string, unknown>;
-  }) => Promise<CanonicalChunkSpec[]>;
+  }) => Effect.Effect<CanonicalChunkSpec[], unknown>;
   /**
    * Materializes the same transient selector shape that indexing will later
    * persist for a canonical chunk. The target entity is intentionally omitted:

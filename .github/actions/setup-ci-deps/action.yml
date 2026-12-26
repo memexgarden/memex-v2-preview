@@ -1,0 +1,112 @@
+name: Set up Node, pnpm, and dependencies
+description: Sets up pinned Node and pnpm, restores the pnpm store and lockfile verification cache, and optionally installs workspace dependencies.
+inputs:
+  install:
+    description: Whether to install workspace dependencies with pnpm.
+    required: false
+    default: "true"
+  client-only:
+    description: Skip provider runtime CLIs for client tests and lint.
+    required: false
+    default: "false"
+  save-cache:
+    description: Whether to save updated pnpm caches on cache miss.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # Omit registry-url so setup-node does not write a NODE_AUTH_TOKEN placeholder into .npmrc
+    # (which would break npm OIDC trusted publishing in release-sdk.yml).
+    - name: Set up pinned Node
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+
+    # No `version`: pnpm is the one that package.json pins.
+    - name: Set up pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+    # pnpm v12 auto-installs missing node_modules on `pnpm run` unless disabled.
+    - name: Keep pnpm run from installing the full workspace
+      if: ${{ inputs.install != 'true' || inputs.client-only == 'true' }}
+      shell: bash
+      run: echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
+
+    - name: Resolve pnpm cache paths
+      id: pnpm-paths
+      if: ${{ inputs.install == 'true' }}
+      shell: bash
+      env:
+        CLIENT_ONLY: ${{ inputs.client-only }}
+      run: |
+        prefix=pnpm-store-v1
+        if [[ "$CLIENT_ONLY" == true ]]; then
+          prefix=pnpm-client-v1
+        fi
+        echo "prefix=$prefix-$RUNNER_OS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+        store_path="$(pnpm store path --silent | tail -n 1)"
+        metadata_dir="${RUNNER_TEMP}/pnpm-metadata"
+        mkdir -p "$metadata_dir"
+        echo "store-path=${store_path}" >> "$GITHUB_OUTPUT"
+        echo "pnpm_config_cache_dir=${metadata_dir}" >> "$GITHUB_ENV"
+
+    - name: Restore pnpm store
+      id: pnpm-store-cache
+      if: ${{ inputs.install == 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-paths.outputs.store-path }}
+        key: ${{ steps.pnpm-paths.outputs.prefix }}${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+        restore-keys: ${{ steps.pnpm-paths.outputs.prefix }}
+
+    # pnpm minimumReleaseAge verifies every package against registry metadata on cold
+    # installs unless lockfile-verified.jsonl already certifies the lockfile hash.
+    - name: Restore pnpm lockfile verification cache
+      id: pnpm-verified-cache
+      if: ${{ inputs.install == 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pnpm-metadata/lockfile-verified.jsonl
+        key: pnpm-verified-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+
+    # Scope SKIP_INSTALL_SIMPLE_GIT_HOOKS to install so hook tests still run with a clean env.
+    - name: Install dependencies
+      if: ${{ inputs.install == 'true' }}
+      shell: bash
+      env:
+        SKIP_INSTALL_SIMPLE_GIT_HOOKS: "1"
+        CLIENT_ONLY: ${{ inputs.client-only }}
+      run: |
+        if [[ "$CLIENT_ONLY" == true ]]; then
+          pnpm --filter '!memex-provider-runtime' install --frozen-lockfile
+        else
+          pnpm install --frozen-lockfile
+        fi
+
+    - name: Check lockfile verification file
+      id: pnpm-verified-file
+      if: ${{ inputs.install == 'true' && inputs.save-cache == 'true' && inputs.client-only != 'true' && steps.pnpm-verified-cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        if [ -f "${RUNNER_TEMP}/pnpm-metadata/lockfile-verified.jsonl" ]; then
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Save pnpm lockfile verification cache
+      if: ${{ inputs.install == 'true' && inputs.save-cache == 'true' && inputs.client-only != 'true' && steps.pnpm-verified-cache.outputs.cache-hit != 'true' && steps.pnpm-verified-file.outputs.exists == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pnpm-metadata/lockfile-verified.jsonl
+        key: pnpm-verified-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+
+    # Only push runs save the pnpm store so PR runs never evict the 10 GB repository cache.
+    - name: Save pnpm store
+      if: ${{ inputs.install == 'true' && github.event_name == 'push' && inputs.save-cache == 'true' && steps.pnpm-store-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-paths.outputs.store-path }}
+        key: ${{ steps.pnpm-store-cache.outputs.cache-primary-key }}

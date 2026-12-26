@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type {
+  Tables,
   TablesInsert,
   TablesUpdate,
 } from "@app/common/features/core/database/database.types";
@@ -45,6 +46,11 @@ export interface SharingStorageInterface {
     sharedResourceId: string;
     granteeUserId: string;
   }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
+  listGrantedChatsReferencing(params: {
+    granteeUserId: string;
+    contentId: string;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
@@ -52,6 +58,7 @@ export interface SharingStorageInterface {
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   }): Effect.Effect<GrantedSharedResource[], unknown>;
   listOwnedLibraryEntryResourcesForContent(params: {
     ownerUserId: string;
@@ -60,6 +67,7 @@ export interface SharingStorageInterface {
   listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   }): Effect.Effect<SharedResourceRow[], unknown>;
   listOwnedViewResources(params: {
     ownerUserId: string;
@@ -67,9 +75,9 @@ export interface SharingStorageInterface {
   listGrantedViewResources(params: {
     granteeUserId: string;
   }): Effect.Effect<GrantedSharedResource[], unknown>;
-  getContentEntityExternalId(
+  getContentEntityIdentity(
     contentId: string,
-  ): Effect.Effect<string | null, unknown>;
+  ): Effect.Effect<SharedContentIdentity | null, unknown>;
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -140,12 +148,13 @@ export interface SharingStorageInterface {
     ids: string[],
   ): Effect.Effect<SharedResourceRow[], unknown>;
   listSharedResourceGrants(): Promise<SharedResourceGrantRow[]>;
+  hasWriterGrantForViews(params: {
+    userId: string;
+    viewIds: string[];
+  }): Effect.Effect<boolean, unknown>;
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
-  listActiveWriterGrantsForResources(
-    sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]>;
   listActiveGrantsForResources(
     sharedResourceIds: string[],
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
@@ -213,8 +222,15 @@ export interface SharingStorageInterface {
   getOwnerTagEntitiesByIds(params: {
     ownerUserId: string;
     tagIds: string[];
-  }): Promise<TagEntity[]>;
+  }): Effect.Effect<TagEntity[], unknown>;
 }
+
+export type SharedContentType = Tables<"content_entities">["type"];
+
+export type SharedContentIdentity = {
+  type: SharedContentType;
+  externalId: string | null;
+};
 
 export type GrantedSharedResource = {
   grant: SharedResourceGrantRow;

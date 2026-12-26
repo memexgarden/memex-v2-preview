@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   afterAll,
   afterEach,
@@ -13,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { readSubscriptionRefreshToken } from "../../core/utils/native-home-bundle";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
@@ -81,13 +82,16 @@ function credential(expiresAt: number): { token: string; bundle: string } {
 
 async function connectClaude() {
   const userId = await database.createUser();
-  const { id } = await storage.createConnection({
-    userId,
-    provider: "claude",
-    authMode: "subscription",
-    credential: credential(Date.now() + 1_000).bundle,
-    capabilities: {} as CreateConnectionParams["capabilities"],
-  });
+  const { id } = await runRuntimeEffect(
+    storage.createConnection({
+      userId,
+      provider: "claude",
+      authMode: "subscription",
+      displayName: "Claude",
+      credential: credential(Date.now() + 1_000).bundle,
+      capabilities: {} as CreateConnectionParams["capabilities"],
+    }),
+  );
   return { userId, connectionId: id };
 }
 
@@ -171,25 +175,31 @@ it("deletes the file of an account that the user disconnected", async () => {
   const owner = await connectClaude();
   const renewed = await loseSave(owner);
   const claimToken = randomUUID();
-  await storage.claimSubscriptionRefresh({
-    ...owner,
-    claimToken,
-    leaseSeconds: 60,
-  });
-  await storage.revokeConnection(owner.userId, owner.connectionId);
+  await runRuntimeEffect(
+    storage.claimSubscriptionRefresh({
+      ...owner,
+      claimToken,
+      leaseSeconds: 60,
+    }),
+  );
+  await runRuntimeEffect(
+    storage.revokeConnection(owner.userId, owner.connectionId),
+  );
 
   await runFirstSweep();
 
   expect(await remaining(owner)).toEqual([]);
   // The other process that holds the claim could not have stored the file.
   await expect(
-    storage.updateSubscriptionAuthWork({
-      ...owner,
-      leaseToken: claimToken,
-      action: "commit",
-      expectedVersion: 0,
-      credential: renewed.bundle,
-    }),
+    runRuntimeEffect(
+      storage.updateSubscriptionAuthWork({
+        ...owner,
+        leaseToken: claimToken,
+        action: "commit",
+        expectedVersion: 0,
+        credential: renewed.bundle,
+      }),
+    ),
   ).resolves.toBe(-1);
 });
 
@@ -230,11 +240,13 @@ it("deletes the file of a version that a newer sign-in replaced", async () => {
   const owner = await connectClaude();
   await loseSave(owner);
   const signIn = credential(Date.now() + 10 * HOUR);
-  await storage.saveSubscriptionCredential({
-    ...owner,
-    leaseToken: randomUUID(),
-    credential: signIn.bundle,
-  });
+  await runRuntimeEffect(
+    storage.saveSubscriptionCredential({
+      ...owner,
+      leaseToken: randomUUID(),
+      credential: signIn.bundle,
+    }),
+  );
 
   const { refresh } = await runFirstSweep();
 
@@ -258,7 +270,9 @@ it("keeps an unsaved token of a connected account and recovers it", async () => 
 it("deletes nothing when the database cannot be read", async () => {
   const owner = await connectClaude();
   await loseSave(owner);
-  await storage.revokeConnection(owner.userId, owner.connectionId);
+  await runRuntimeEffect(
+    storage.revokeConnection(owner.userId, owner.connectionId),
+  );
   const scanFailed = vi.spyOn(console, "error").mockReturnValue(undefined);
   const request = vi.fn(async () => {
     throw new TypeError("fetch failed");
@@ -284,18 +298,22 @@ it("deletes nothing when the database cannot be read", async () => {
 it("keeps the file while a refresh of another process runs", async () => {
   const owner = await connectClaude();
   await loseSave(owner);
-  await storage.saveSubscriptionCredential({
-    ...owner,
-    leaseToken: randomUUID(),
-    credential: credential(Date.now() + 10 * HOUR).bundle,
-  });
+  await runRuntimeEffect(
+    storage.saveSubscriptionCredential({
+      ...owner,
+      leaseToken: randomUUID(),
+      credential: credential(Date.now() + 10 * HOUR).bundle,
+    }),
+  );
   const claim = { ...owner, claimToken: randomUUID() };
-  await storage.claimSubscriptionRefresh({ ...claim, leaseSeconds: 60 });
+  await runRuntimeEffect(
+    storage.claimSubscriptionRefresh({ ...claim, leaseSeconds: 60 }),
+  );
 
   await cleanUp();
   expect(await remaining(owner)).toHaveLength(1);
 
-  await storage.releaseSubscriptionRefresh(claim);
+  await runRuntimeEffect(storage.releaseSubscriptionRefresh(claim));
   await cleanUp();
   expect(await remaining(owner)).toEqual([]);
 });
@@ -309,12 +327,14 @@ it("keeps the file of a refresh that runs while the user disconnects", async () 
       stopRefresh = () => resume(Effect.die(new Error("Refresh stopped")));
     }),
   );
-  const refreshing = runtime.credentials
-    .refreshConnectionIfNeeded(owner)
-    .catch(() => undefined);
+  const refreshing = runRuntimeEffect(
+    runtime.credentials.refreshIfNeeded(owner),
+  ).catch(() => undefined);
   await vi.waitFor(() => expect(runtime.refresh).toHaveBeenCalled());
   await loseSave(owner);
-  await storage.revokeConnection(owner.userId, owner.connectionId);
+  await runRuntimeEffect(
+    storage.revokeConnection(owner.userId, owner.connectionId),
+  );
 
   await runFirstSweep(runtime);
   expect(await remaining(owner)).toHaveLength(1);
@@ -331,7 +351,9 @@ it("does not touch the home of a running session", async () => {
   const home = files.directory(owner.userId, owner.connectionId, randomUUID());
   await files.prepare(home);
   await files.persist(home, credential(Date.now()).bundle);
-  await storage.revokeConnection(owner.userId, owner.connectionId);
+  await runRuntimeEffect(
+    storage.revokeConnection(owner.userId, owner.connectionId),
+  );
 
   await runFirstSweep();
 
@@ -341,7 +363,9 @@ it("does not touch the home of a running session", async () => {
 it("reports a failed delete, still refreshes and deletes at the next sweep", async () => {
   const owner = await connectClaude();
   await loseSave(owner);
-  await storage.revokeConnection(owner.userId, owner.connectionId);
+  await runRuntimeEffect(
+    storage.revokeConnection(owner.userId, owner.connectionId),
+  );
   const other = await connectClaude();
   const before = await storedToken(other);
   const directory = dirname(recoveryPath(owner));
@@ -376,5 +400,55 @@ it("refreshes the other accounts when one refresh fails unexpectedly", async () 
   expect(output).toHaveBeenCalledWith(
     "[provider-runtime] subscription_keep_alive_failed",
     expect.objectContaining({ reason: "Unexpected answer" }),
+  );
+});
+
+it.each<[string, (runtime: ReturnType<typeof createRuntime>) => void]>([
+  [
+    "its preparation fails",
+    () => {
+      throw new Error("Preparation failed");
+    },
+  ],
+  ["the runtime stops", ({ credentials }) => credentials.shutdown()],
+])("leaves no session home when %s", async (_reason, interrupt) => {
+  const owner = await connectClaude();
+  const runtime = createRuntime();
+
+  await expect(
+    runRuntimeEffect(
+      runtime.credentials.acquire({
+        ...owner,
+        prepare: () => attempt(() => interrupt(runtime)),
+      }),
+    ),
+  ).rejects.toThrow();
+
+  const entries = await readdir(root, { recursive: true });
+  expect(entries.filter((entry) => basename(entry) === "home")).toEqual([]);
+  expect(await remaining(owner)).toEqual([]);
+});
+
+it("reports a session home that it cannot delete", async () => {
+  const owner = await connectClaude();
+  const directory = dirname(dirname(recoveryPath(owner)));
+
+  await expect(
+    runRuntimeEffect(
+      createRuntime().credentials.acquire({
+        ...owner,
+        prepare: () =>
+          attempt(async () => {
+            await chmod(directory, 0o500);
+            throw new Error("Preparation failed");
+          }),
+      }),
+    ),
+  ).rejects.toThrow("Preparation failed");
+  await chmod(directory, 0o700);
+
+  expect(output).toHaveBeenCalledWith(
+    "[provider-runtime] subscription_credential_home_remove_failed",
+    { connectionId: owner.connectionId, reason: "file_error" },
   );
 });

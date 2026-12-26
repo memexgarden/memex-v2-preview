@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { onTestFinished } from "vitest";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type {
@@ -11,6 +12,7 @@ import {
   createConfiguredBackendStorage,
 } from "../../core/live/workflows";
 import type { TestBackend } from "../../core/tests/api";
+import { createDataClient } from "../../core/tests/index";
 import { createCaller } from "../../core/tests/leaving-caller";
 import {
   createTestBackendServices,
@@ -21,6 +23,7 @@ import {
 export type QueryStep = (
   query: string,
   send: () => Promise<Response>,
+  request: Request,
 ) => Promise<Response>;
 
 function createSteppedDatabase(
@@ -32,12 +35,34 @@ function createSteppedDatabase(
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) => {
-        const { method, url } = new Request(input, init);
-        const table = new URL(url).pathname.split("/").at(-1);
-        return step(`${method} ${table}`, () => gateway(input, init));
+        const request = new Request(input, init);
+        const table = new URL(request.url).pathname.split("/").at(-1);
+        return step(
+          `${request.method} ${table}`,
+          () => gateway(input, init),
+          request,
+        );
       },
     },
   });
+}
+
+/** A real guest account, which has no email address. */
+export async function createGuest({
+  stack,
+  serviceClient,
+}: Pick<TestBackend, "stack" | "serviceClient">) {
+  const { data, error } = await createDataClient(stack, {
+    key: stack.publishableKey,
+  }).auth.signInAnonymously();
+  if (error || !data.user) {
+    throw new Error("The guest sign-in failed", { cause: error });
+  }
+  const { id } = data.user;
+  onTestFinished(async () => {
+    await serviceClient.auth.admin.deleteUser(id);
+  });
+  return { id };
 }
 
 /** Calls the real sharing handlers as one user over the real database. */
@@ -47,6 +72,7 @@ export function createSharingCaller({
   step,
   signal,
   overrides,
+  reported,
 }: {
   backend: TestBackend;
   userId: string | null;
@@ -54,6 +80,8 @@ export function createSharingCaller({
   /** Aborts when the request ends. */
   signal?: AbortSignal;
   overrides?: TestBackendServiceOverrides;
+  /** Receives each error that the backend reports. */
+  reported?: unknown[];
 }) {
   pointBackendCodeAtNamespace(backend);
   Object.assign(process.env, {
@@ -66,6 +94,11 @@ export function createSharingCaller({
     buildDeps: (callerDb) => {
       const db = step ? createSteppedDatabase(backend, step) : callerDb;
       const services = createTestBackendServices({ db, overrides });
+      if (reported) {
+        services.backendSentry.captureException = (error) => {
+          reported.push(error);
+        };
+      }
       const storage = createConfiguredBackendStorage({
         initDb: () => {
           throw new Error("No direct database access");

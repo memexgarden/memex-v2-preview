@@ -59,12 +59,12 @@ export function runDashboardUrlImportEffect(
     const source = params.source ?? "dashboard-manual";
     const trigger = params.trigger ?? "add-content";
     const tagIds = [...new Set((params.tagIds ?? []).filter(Boolean))];
-    const { expectedUserId } = params;
     const importableUrls: string[] = [];
     let jobId: string | null = null;
     let receivedSaveResult = false;
     let pendingItems: PendingUrlImportItem[] = [];
     const owner = host.getUserId();
+    const { expectedUserId = owner } = params;
     // The server keeps an accepted import. Its queued links stay hidden until
     // the owner returns.
     const endForChangedAccount = (): boolean => {
@@ -223,7 +223,7 @@ export function runDashboardUrlImportEffect(
           url,
           entity,
           ownerId: owner,
-          expectedUserId,
+          expectedUserId: params.expectedUserId,
         });
         return;
       }
@@ -237,6 +237,7 @@ export function runDashboardUrlImportEffect(
             },
             ...(tagIds.length > 0 ? { tag_ids: tagIds } : {}),
           })),
+          expectedUserId,
         }),
       );
       receivedSaveResult = true;
@@ -332,6 +333,7 @@ export function runDashboardUrlImportEffect(
                 source,
                 failureCode: item.errorCode ?? "save-content-entity-error",
                 failureMessage: item.error,
+                expectedUserId,
               });
               if (endForChangedAccount()) return;
               controller.markPendingFailed({
@@ -363,6 +365,8 @@ export function runDashboardUrlImportEffect(
           if (isAccountChangedError(error)) {
             controller.cancelPendingItems(pendingItems);
             host.removeCancelledBulkImportProgress(jobId);
+            // The page already shows the next account.
+            if (!params.expectedUserId && host.getUserId() !== owner) return;
             return yield* Effect.fail(error);
           }
           if (endForChangedAccount()) {

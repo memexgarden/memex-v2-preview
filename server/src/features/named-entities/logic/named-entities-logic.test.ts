@@ -1,8 +1,7 @@
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { describe, expect, it } from "vitest";
-import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
-import type { OpenRouterChatOptions } from "../../open-router/types";
 import type {
   ContentEntityNamedEntityRecord,
   NamedEntitiesStorageInterface,
@@ -11,7 +10,7 @@ import type {
   NamedEntitySkippedMentionRecord,
   QdrantNamedEntitiesStorageInterface,
 } from "../storage/types";
-import type { ExtractedMention } from "../types";
+import type { ExtractedMention, ResolvedMentionsResult } from "../types";
 import { NamedEntitiesLogic } from "./named-entities-logic";
 
 const post = loadFacebookTomBilyeuPostFixture().expected;
@@ -30,7 +29,6 @@ function findParagraph(phrase: string): string {
   return paragraphs.find((text) => text.includes(phrase))!;
 }
 
-type LogFields = Record<string, unknown>;
 type AliasRow = Parameters<NamedEntitiesStorageInterface["upsertAlias"]>[0];
 
 class InMemoryNamedEntitiesStorage implements NamedEntitiesStorageInterface {
@@ -121,11 +119,20 @@ class InMemoryNamedEntitiesStorage implements NamedEntitiesStorageInterface {
   async insertSkippedMentions(records: NamedEntitySkippedMentionRecord[]) {
     this.skipped.push(...records);
   }
-  async clearContentAssociations() {
-    const ids = this.rollups.map(({ namedEntityId }) => namedEntityId);
-    this.rollups = [];
-    this.evidence = [];
-    return ids;
+  getContentEntityRollups() {
+    return Effect.sync(() => [...this.rollups]);
+  }
+  deleteContentEntityRollups(params: { namedEntityIds: string[] }) {
+    return Effect.sync(() => {
+      this.rollups = this.rollups.filter(
+        ({ namedEntityId }) => !params.namedEntityIds.includes(namedEntityId),
+      );
+    });
+  }
+  clearEvidence() {
+    return Effect.sync(() => {
+      this.evidence = [];
+    });
   }
   async upsertContentEntityRollups(records: ContentEntityNamedEntityRecord[]) {
     this.rollups.push(...records);
@@ -152,110 +159,59 @@ type EvaluatorCase = {
 
 function setupTest() {
   const storage = new InMemoryNamedEntitiesStorage();
-  const openRouter = new TestOpenRouterService();
-  openRouter.setMockResponse("chat", async (request) =>
-    answerWithNamesInText(request),
-  );
   const indexedAliases: string[] = [];
   const evaluator = {
     /** The cases of each request, in request order. */
     requests: [] as EvaluatorCase[][],
     choose: (_item: EvaluatorCase): string | undefined => undefined,
   };
-  const logs: Array<{ message: string; fields?: LogFields }> = [];
-  const log = (message: string, fields?: LogFields) => {
-    logs.push({ message, fields });
-  };
   const logic = new NamedEntitiesLogic({
     storage: {
       namedEntities: storage,
       namedEntitiesQdrant: {
-        upsertAliases: async (records: Array<{ id: string }>) => {
-          indexedAliases.push(...records.map(({ id }) => id));
-        },
+        upsertAliases: (records: Array<{ id: string }>) =>
+          Effect.sync(() => {
+            indexedAliases.push(...records.map(({ id }) => id));
+          }),
       } as Partial<QdrantNamedEntitiesStorageInterface> as QdrantNamedEntitiesStorageInterface,
     },
-    services: {
-      openRouter,
-      logger: { debug: log, info: log, warn: log, error: log },
-    },
-    batchLimits: {},
     createEvaluator: () => ({
-      hasApiKey: () => true,
-      evaluate: async (options) => {
-        const { cases } = JSON.parse(String(options.state)) as {
-          cases: EvaluatorCase[];
-        };
-        evaluator.requests.push(cases);
-        const answers = cases.flatMap((item, index) => {
-          const choice = evaluator.choose(item);
-          return choice ? [[String(index), { type: "choice", choice }]] : [];
-        });
-        return { answers: Object.fromEntries(answers) } as never;
-      },
+      evaluate: (options) =>
+        attempt(async () => {
+          const { cases } = JSON.parse(String(options.state)) as {
+            cases: EvaluatorCase[];
+          };
+          evaluator.requests.push(cases);
+          const answers = cases.flatMap((item, index) => {
+            const choice = evaluator.choose(item);
+            return choice ? [[String(index), { type: "choice", choice }]] : [];
+          });
+          return { answers: Object.fromEntries(answers) } as never;
+        }),
     }),
   });
-  const index = (texts: string[], isCurrentGeneration?: () => boolean) =>
-    logic.indexContentNamedEntities({
-      userId: "user-1",
-      contentEntityId: "content-1",
-      contentType: "facebook-post",
-      contentRow: {},
-      chunks: texts.map((text, ordinal) => ({
-        type: "chunk",
-        text,
-        searchChunkId: `chunk-${ordinal}`,
-      })),
-      isCurrentGeneration:
-        isCurrentGeneration && (async () => isCurrentGeneration()),
-    });
   const resolve = (
     mentions: ExtractedMention[],
     contentRow: Record<string, unknown> = {},
   ) =>
-    logic.resolveMentions({
-      userId: "user-1",
-      contentRow,
-      mentions,
-      unitsById: new Map([
-        ["post", { unitId: "post", text: post.text }],
-        ["claude", { unitId: "claude", text: CLAUDE_TEXT }],
-      ]),
-    });
+    Effect.runPromise(
+      logic.resolveMentions({
+        userId: "user-1",
+        contentRow,
+        mentions,
+        unitsById: new Map([
+          ["post", { unitId: "post", text: post.text }],
+          ["claude", { unitId: "claude", text: CLAUDE_TEXT }],
+        ]),
+      }),
+    );
   return {
     storage,
-    openRouter,
     indexedAliases,
     evaluator,
-    logs,
     logic,
-    index,
     resolve,
   };
-}
-
-function readUnits(options: OpenRouterChatOptions) {
-  const content = options.messages.find(({ role }) => role === "user")?.content;
-  return (
-    JSON.parse(String(content)) as {
-      units: Array<{ unitId: string; text: string }>;
-    }
-  ).units;
-}
-
-function answerWithNamesInText(options: OpenRouterChatOptions) {
-  const mentions = readUnits(options).flatMap((unit) =>
-    NAMES_IN_POST.filter(({ name }) => unit.text.includes(name)).map(
-      ({ name, kind }) => ({
-        unitId: unit.unitId,
-        mentionText: name,
-        canonicalNameGuess: name,
-        kind,
-        extractionCertainty: "likely",
-      }),
-    ),
-  );
-  return { content: JSON.stringify({ mentions }) };
 }
 
 function mentionOf(
@@ -273,8 +229,8 @@ function mentionOf(
 }
 
 describe("NamedEntitiesLogic", () => {
-  it("creates, indexes and persists the entities that a post names", async () => {
-    const { storage, indexedAliases, evaluator, logs, index } = setupTest();
+  it("replaces the entities of the content with those that the post names", async () => {
+    const { storage, indexedAliases, evaluator, logic } = setupTest();
     storage.rollups = [
       {
         contentEntityId: "content-1",
@@ -283,8 +239,39 @@ describe("NamedEntitiesLogic", () => {
         evidenceCount: 1,
       },
     ];
+    const texts = [CLAUDE_TEXT, RESEARCH_TEXT, COMPANY_TEXT];
+    const content = {
+      userId: "user-1",
+      contentRow: {},
+      unitsById: new Map(
+        texts.map((text, ordinal) => {
+          const id = `chunk-${ordinal}`;
+          return [id, { unitId: id, searchChunkId: id, text }];
+        }),
+      ),
+    };
+    const persist = (resolution: ResolvedMentionsResult) =>
+      Effect.runPromise(
+        logic.persistResolution({
+          ...content,
+          ...resolution,
+          contentEntityId: "content-1",
+        }),
+      );
 
-    await index([CLAUDE_TEXT, RESEARCH_TEXT, COMPANY_TEXT], () => true);
+    await persist(
+      await Effect.runPromise(
+        logic.resolveMentions({
+          ...content,
+          mentions: texts.flatMap((text, ordinal) =>
+            NAMES_IN_POST.filter(({ name }) => text.includes(name)).map(
+              ({ name, kind }) =>
+                mentionOf(name, { unitId: `chunk-${ordinal}`, kind }),
+            ),
+          ),
+        }),
+      ),
+    );
 
     expect(
       storage.entities.map(({ canonicalName, kind }) => [canonicalName, kind]),
@@ -303,74 +290,15 @@ describe("NamedEntitiesLogic", () => {
       ["chunk-1", "new-3"],
       ["chunk-2", "new-4"],
     ]);
-    expect(storage.refreshedEntityIds).toEqual([
-      "previous",
-      "new-1",
-      "new-2",
-      "new-3",
-      "new-4",
-    ]);
+    const current = ["new-1", "new-2", "new-3", "new-4"];
+    expect(storage.rollups.map((row) => row.namedEntityId)).toEqual(current);
+    expect(storage.refreshedEntityIds).toEqual(["previous", ...current]);
     expect(evaluator.requests).toEqual([]);
-    expect(logs.at(-1)).toMatchObject({
-      message: "Named entity indexing completed",
-      fields: { mentionCount: 4, resolvedCount: 4, skippedCount: 0 },
-    });
-  });
 
-  it("does not persist for a stale generation and clears content without text", async () => {
-    const { storage, logs, index } = setupTest();
-    await index([CLAUDE_TEXT]);
-    expect(storage.rollups).toHaveLength(1);
-
-    await index([COMPANY_TEXT], () => false);
-    await index([], () => false);
-    expect(storage.rollups[0].namedEntityId).toBe("new-1");
-    expect(logs.at(-1)?.message).toBe(
-      "Skipping named entity persistence for stale generation",
-    );
-
-    await index([]);
+    await persist({ resolvedMentions: [], skippedMentions: [] });
     expect(storage.rollups).toEqual([]);
-    expect(storage.refreshedEntityIds).toEqual(["new-1"]);
-  });
-
-  it("retries the units of a timed-out batch one by one", async () => {
-    const { storage, openRouter, index } = setupTest();
-    const requestedUnits: string[][] = [];
-    openRouter.setMockResponse("chat", async (request) => {
-      const units = readUnits(request);
-      requestedUnits.push(units.map(({ unitId }) => unitId));
-      if (units.length > 1) {
-        throw new DOMException("Signal timed out.", "TimeoutError");
-      }
-      return answerWithNamesInText(request);
-    });
-
-    await index([CLAUDE_TEXT, COMPANY_TEXT]);
-
-    expect(requestedUnits).toEqual([
-      ["chunk-0", "chunk-1"],
-      ["chunk-0"],
-      ["chunk-1"],
-    ]);
-    expect(storage.rollups).toHaveLength(2);
-  });
-
-  it("reports an extraction failure and keeps the stored associations", async () => {
-    const { storage, openRouter, logs, index } = setupTest();
-    await index([CLAUDE_TEXT]);
-    const failure = new Error("Provider unavailable");
-    openRouter.setMockResponse("chat", async () => {
-      throw failure;
-    });
-
-    await expect(index([CLAUDE_TEXT, COMPANY_TEXT])).rejects.toBe(failure);
-
-    expect(storage.rollups).toHaveLength(1);
-    expect(logs.at(-1)).toEqual({
-      message: "Skipping named entity indexing",
-      fields: { contentEntityId: "content-1", error: failure },
-    });
+    expect(storage.evidence).toEqual([]);
+    expect(storage.refreshedEntityIds).toEqual(current);
   });
 
   it("uses the only candidate of the same kind and stores the new aliases", async () => {

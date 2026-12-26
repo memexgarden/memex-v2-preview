@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { buildTestUser } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   createSearchLogicHarness,
@@ -11,12 +12,13 @@ import {
 describe("SearchLogic writes that finish after cleanup", () => {
   it("shows the red error of a failed delete that ends after cleanup", async () => {
     const deletion = deferred();
-    const { logic, shownErrors, settle } = await startDashboard({
+    const { logic, globalLogic, shownErrors, settle } = await startDashboard({
       answers: {
         "pageInteractions.deleteFailedUrlInboxEntry": () => deletion.promise,
       },
     });
 
+    globalLogic.acceptAuthenticatedUser(buildTestUser());
     const removal = logic.removeFailedUrlInboxEntry(
       "123e4567-e89b-42d3-a456-426614174000",
     );

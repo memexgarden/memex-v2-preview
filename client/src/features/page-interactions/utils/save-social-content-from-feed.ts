@@ -18,15 +18,20 @@ import {
   saveContentEntityEffect,
   saveContentReceiptEffect,
 } from "./save-content-operations";
-import { reportFailure } from "./save-outbox";
 
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
 /** The account that starts the save, and its tag for this kind of save. */
-function readSaveOwner(ctx: TagAttachContext, saveType: SpecialTagType) {
+function readSaveOwner(
+  ctx: TagAttachContext,
+  saveType: SpecialTagType,
+  expectedUserId?: string,
+) {
   return Effect.gen(function* () {
-    const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+    const userId = yield* tryAsync(() =>
+      requireCurrentUserId(ctx.deps, expectedUserId),
+    );
     const tag = yield* tryAsync(() =>
       ctx.deps.storage.pageInteractions.getOrCreateSpecialTagByType(
         userId,
@@ -39,31 +44,28 @@ function readSaveOwner(ctx: TagAttachContext, saveType: SpecialTagType) {
 
 function saveReceiptFromFeed(
   ctx: TagAttachContext,
-  { url, saveType }: { url: string; saveType: SpecialTagType },
+  {
+    url,
+    saveType,
+    expectedUserId,
+  }: { url: string; saveType: SpecialTagType; expectedUserId?: string },
 ): Promise<SaveContentReceiptOutput> {
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const { userId, tagId } = yield* readSaveOwner(ctx, saveType);
+      const { userId, tagId } = yield* readSaveOwner(
+        ctx,
+        saveType,
+        expectedUserId,
+      );
       const receipt = yield* saveContentReceiptEffect(
         ctx,
         { data: { url }, tag_ids: [tagId], responseMode: "receipt" },
         userId,
       );
       // The receipt does not wait for the tag usage.
-      yield* Effect.forkDetach(
-        tryAsync(() => ctx.recordTagUsage(tagId)).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() =>
-              reportFailure(
-                ctx.deps,
-                "page-interactions:receipt-save-tag-usage",
-                error,
-              ),
-            ),
-          ),
-        ),
-        { startImmediately: true },
-      );
+      yield* Effect.forkDetach(ctx.recordTagUsage(tagId), {
+        startImmediately: true,
+      });
       return receipt;
     }),
   );
@@ -71,38 +73,54 @@ function saveReceiptFromFeed(
 
 export function saveTweetFromFeed(
   ctx: TagAttachContext,
-  params: { url: string; saveType: "like" | "retweet" | "bookmark" },
+  params: {
+    url: string;
+    saveType: "like" | "retweet" | "bookmark";
+    expectedUserId?: string;
+  },
 ): Promise<SaveContentReceiptOutput> {
   return saveReceiptFromFeed(ctx, params);
 }
 
 export function saveTikTokFromFeed(
   ctx: TagAttachContext,
-  params: { url: string; saveType: TikTokSaveType },
+  params: { url: string; saveType: TikTokSaveType; expectedUserId?: string },
 ): Promise<SaveContentReceiptOutput> {
   return saveReceiptFromFeed(ctx, params);
 }
 
 export function saveYoutubeShortFromFeed(
   ctx: TagAttachContext,
-  params: { url: string; saveType: YoutubeShortsSaveType },
+  params: {
+    url: string;
+    saveType: YoutubeShortsSaveType;
+    expectedUserId?: string;
+  },
 ): Promise<SaveContentReceiptOutput> {
   return saveReceiptFromFeed(ctx, params);
 }
 
 export function saveFacebookReelFromFeed(
   ctx: TagAttachContext,
-  { url, saveType }: { url: string; saveType: FacebookReelSaveType },
+  {
+    url,
+    saveType,
+    expectedUserId,
+  }: { url: string; saveType: FacebookReelSaveType; expectedUserId?: string },
 ): Promise<ContentEntity> {
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const { userId, tagId } = yield* readSaveOwner(ctx, saveType);
+      const { userId, tagId } = yield* readSaveOwner(
+        ctx,
+        saveType,
+        expectedUserId,
+      );
       const entity = yield* saveContentEntityEffect(ctx, {
         data: { url },
         expectedUserId: userId,
       });
       if (entity.tag_ids?.includes(tagId)) {
-        yield* tryAsync(() => ctx.recordTagUsage(tagId));
+        yield* ctx.recordTagUsage(tagId);
         return entity;
       }
       return yield* attachTagToContentEffect(ctx, {

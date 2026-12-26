@@ -433,7 +433,7 @@ Stability: not-applicable (internal transport; protected by every extension work
 ### Workflow: service-worker-restart (extension-level, recorded here)
 
 - Intent: Memex keeps working after Chrome stops the idle MV3 worker.
-- Entry point(s): RPC transport + fatal-channel circuit breaker (`WebExtensionRpcTransport`), session restore in `background.ts:main`.
+- Entry point(s): RPC transport + fatal-channel circuit breaker (`WebExtensionRpcTransport`), session restore in `startBackground`.
 - Starting state: signed in, page open with the ribbon loaded.
 - Steps: harness stops the service worker (CDP `ServiceWorker.stopWorker`) → user clicks Save Page / highlights text.
 - Acceptance: action succeeds (Saved state + row); user still signed in; no "unknown error" toast.
@@ -617,4 +617,4 @@ Fixtures (`testing/e2e/fixtures.ts`, extension variant):
 | realtime-update-across-tabs                                                   | `signed-in/realtime-across-tabs.e2e.ts` (save in tab B, tab A's open sidebar shows Saved)                                                        | pass. The in-page UI follows changes only while its sidebar is open; an open dashboard does not add a page saved elsewhere until reload (open question)                                 |
 | web-app-detects-extension                                                     | `signed-in/web-app-detects-extension.e2e.ts` (dashboard "Save content on the go", no install button)                                             | pass                                                                                                                                                                                    |
 | save-image                                                                    | —                                                                                                                                                | not drivable: native context menu only; the sidebar drop-zone save has no rendered drop zone                                                                                            |
-| connect-self-hosted-server (second reachable server), extension-update-notice | —                                                                                                                                                | blocked: chrome.runtime.reload() (called by "Add server", needed for an update) unloads the extension in Chrome for Testing, with --load-extension and with CDP Extensions.loadUnpacked |
+| connect-self-hosted-server (second reachable server), extension-update-notice | `fresh-install/second-server.e2e.ts` (add, pair twice, server update, extension update, remove); no scenario for the notice                      | second server: passes. A reload unloads the extension, so the test starts a new browser on a copy of the profile. Notice: blocked by that unload, also with CDP Extensions.loadUnpacked |

@@ -66,6 +66,12 @@ export function createContentAccessWorkflow({
   const preparePdfSourceUpload = new PreparePdfSourceUploadLogic({ storage });
   const saveUserLibraryEntry = new SaveUserLibraryEntryLogic({
     storage,
+    services,
+    isContentIdWithinSharedLibraryEntryReadScope: (params) =>
+      sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope({
+        deps: { storage },
+        ...params,
+      }),
     resolveLibrarySaveChargeMicros:
       contentBilling.resolveLibrarySaveChargeMicros.bind(contentBilling),
   });
@@ -103,9 +109,10 @@ export function createContentAccessWorkflow({
     getPdfSearchSnippets: (input) => getPdfSearchSnippetsLogic.execute(input),
     getPdfViewerSource: (params) => pdfViewerSource.execute(params),
     patchContentEntityMetadata: (params) =>
-      patchContentEntityMetadata.execute(params),
+      runBoundaryEffect(patchContentEntityMetadata.execute(params)),
     preparePdfSourceUpload: (params) => preparePdfSourceUpload.execute(params),
     saveUserLibraryEntry: (params) => saveUserLibraryEntry.execute(params),
-    setAnnotationPrivate: (params) => setAnnotationPrivate.execute(params),
+    setAnnotationPrivate: (params) =>
+      runBoundaryEffect(setAnnotationPrivate.execute(params)),
   };
 }

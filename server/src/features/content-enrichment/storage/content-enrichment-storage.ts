@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import type {
@@ -148,21 +150,19 @@ export class ContentEnrichmentStorage implements ContentEnrichmentStorageInterfa
     }
   }
 
-  async getMediaTranscriptionDataByIdentifiers(
-    identifiers: string[],
-  ): Promise<unknown | null> {
-    const { data, error } = await this.deps.db
-      .from("media_transcriptions")
-      .select("data")
-      .overlaps("identifiers", identifiers)
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data?.data ?? null;
+  getMediaTranscriptionData(id: string): Effect.Effect<unknown, unknown> {
+    return attempt((signal) =>
+      this.deps.db
+        .from("media_transcriptions")
+        .select("data")
+        .eq("id", id)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(
+      Effect.flatMap(({ data, error }) =>
+        error ? Effect.fail(error) : Effect.succeed(data?.data ?? null),
+      ),
+    );
   }
 
   async getFirstTwoPdfDocumentPages(

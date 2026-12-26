@@ -4,6 +4,8 @@ import type { CommonJson } from "@app/common/features/core/database/database-cli
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
+import { attemptSync } from "../../core/utils/attempt";
 import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 
 export async function getSearchChunks(
@@ -127,24 +129,21 @@ export async function getSearchChunkReferenceRows(
   }));
 }
 
-export async function getPrimarySearchChunkAnchors(
+export function getPrimarySearchChunkAnchors(
   db: BackendDatabaseClient,
   searchChunkIds: string[],
-): Promise<
-  Array<{
-    search_chunk_id: string;
-    selector_content_entity_id: string;
-  }>
+): Effect.Effect<
+  Array<{ search_chunk_id: string; selector_content_entity_id: string }>,
+  unknown
 > {
-  const { data, error } = await db
-    .from("content_search_chunk_anchors")
-    .select("search_chunk_id, selector_content_entity_id")
-    .in("search_chunk_id", searchChunkIds)
-    .eq("role", "primary");
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+  return readByIdsEffect(searchChunkIds, (batch, signal) =>
+    db
+      .from("content_search_chunk_anchors")
+      .select("search_chunk_id, selector_content_entity_id")
+      .in("search_chunk_id", batch)
+      .eq("role", "primary")
+      .abortSignal(signal),
+  );
 }
 
 export async function getSearchChunkIdsForSelector(
@@ -175,22 +174,23 @@ export async function getSearchChunkMetadataByIds(
   return data ?? [];
 }
 
-export async function getSearchChunkTexts(
+export function getSearchChunkTexts(
   db: BackendDatabaseClient,
   searchChunkIds: string[],
-): Promise<Array<{ id: string; text: string }>> {
-  if (searchChunkIds.length === 0) return [];
-  const { data, error } = await db
-    .from("content_search_chunks")
-    .select("id, text:chunk_text")
-    .in("id", searchChunkIds);
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    text: requireSearchChunkText(row),
-  }));
+): Effect.Effect<Array<{ id: string; text: string }>, unknown> {
+  return readByIdsEffect(searchChunkIds, (ids, signal) =>
+    db
+      .from("content_search_chunks")
+      .select("id, text:chunk_text")
+      .in("id", ids)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.flatMap((rows) =>
+      attemptSync(() =>
+        rows.map((row) => ({ id: row.id, text: requireSearchChunkText(row) })),
+      ),
+    ),
+  );
 }
 
 export async function deleteSearchChunks(

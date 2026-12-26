@@ -1,4 +1,3 @@
-import { MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE } from "./types";
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
@@ -188,7 +187,6 @@ import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/so
 export { extractTwitterVideoMediaEntries, normalizeTwitterMediaEntries };
 import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
 export { normalizeRedditMediaEntries };
-export type { FetchSubredditByNameResult } from "~/features/reddit/types";
 import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePrimarySummaryMap,
@@ -219,23 +217,12 @@ export const INDEXING_DONE_STATUS = "indexing-done";
 
 export const SAVE_CONTENT_BULK_IMPORT_THRESHOLD = 5;
 
-export const SAVE_CONTENT_BULK_IMPORT_SOURCE = "save-content-bulk-import";
-
-export const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE =
-  "save-content-bulk-import-item";
-
-export const QUEUED_SAVE_CONTENT_ITEM_SOURCES = [
+export {
   SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
-  MEMEX_V1_CONTENT_MIGRATION_ITEM_SOURCE,
-] as const;
+  SAVE_CONTENT_BULK_IMPORT_SOURCE,
+} from "../types";
 
 export const SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY = 25;
-
-export const SAVE_CONTENT_BULK_IMPORT_INITIAL_QUEUE_SIZE = 100;
-
-export const SAVE_CONTENT_BULK_IMPORT_REFILL_QUEUE_SIZE = 100;
-
-export const SAVE_CONTENT_BULK_IMPORT_STALE_AFTER_MS = 10 * 60 * 1000;
 
 export const REDDIT_ORIGIN = "https://www.reddit.com";
 
@@ -286,27 +273,6 @@ export const ANNOTATION_REFERENCE_ID_ATTR_KEYS = [
 
 export { WebFetchFailedError } from "../types";
 export type { FetchedPublicUrlContent, WebFetchFailureReason } from "../types";
-
-export type QueuedSaveContentBulkImportItemRow = Pick<
-  ContentProcessingRequestRow,
-  "id" | "parent_request_id" | "user_id" | "original_payload"
->;
-
-export type SaveContentBulkImportDrainInput = {
-  parentRequestId?: string;
-  batchSize?: number;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
-};
-
-export type SaveContentBulkImportDrainConfig = {
-  initialClaimBatchSize: number;
-  refillBatchSize: number;
-  concurrency: number;
-  staleAfterMs: number;
-};
 
 export type DeterministicSharedSegmentSelector =
   TranscriptSegmentSelectorEntity | TextChunkSelectorEntity;

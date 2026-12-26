@@ -1,3 +1,6 @@
+import { Effect, type Scope } from "effect";
+import { attempt } from "../../core/utils/attempt";
+
 export type AdvisoryLockClient = {
   connect(): Promise<unknown>;
   query(
@@ -11,12 +14,18 @@ export type AdvisoryLockClient = {
 export type ExclusiveRunResult<Result> =
   { acquired: true; result: Result } | { acquired: false };
 
-export interface BackgroundWorkerLockServiceInterface {
-  runExclusive<Result>(params: {
-    lockName: string;
-    onClientError: (error: Error) => void;
-    job: () => Promise<Result>;
-  }): Promise<ExclusiveRunResult<Result>>;
+type LockParams = {
+  lockName: string;
+  onClientError: (error: Error) => void;
+};
+
+interface BackgroundWorkerLockServiceInterface {
+  runExclusive<Result>(
+    params: LockParams & { job: Effect.Effect<Result, unknown> },
+  ): Effect.Effect<ExclusiveRunResult<Result>, unknown>;
+  waitForPredecessor(
+    params: LockParams,
+  ): Effect.Effect<void, unknown, Scope.Scope>;
 }
 
 /**
@@ -29,32 +38,62 @@ export class BackgroundWorkerLockService implements BackgroundWorkerLockServiceI
     private readonly deps: { createClient: () => AdvisoryLockClient },
   ) {}
 
-  async runExclusive<Result>(params: {
-    lockName: string;
-    onClientError: (error: Error) => void;
-    job: () => Promise<Result>;
-  }): Promise<ExclusiveRunResult<Result>> {
-    const client = this.deps.createClient();
-    client.on("error", params.onClientError);
-    try {
-      await client.connect();
-      const { rows } = await client.query(
-        "select pg_try_advisory_lock(hashtext($1)) as acquired",
-        [params.lockName],
-      );
-      if (rows[0]?.acquired !== true) {
-        return { acquired: false };
-      }
-      return { acquired: true, result: await params.job() };
-    } finally {
-      // Ending the session releases its advisory lock.
-      await client
-        .end()
-        .catch((error: unknown) =>
-          params.onClientError(
-            error instanceof Error ? error : new Error(String(error)),
+  runExclusive<Result>(
+    params: LockParams & { job: Effect.Effect<Result, unknown> },
+  ): Effect.Effect<ExclusiveRunResult<Result>, unknown> {
+    return Effect.scoped(
+      Effect.gen({ self: this }, function* () {
+        const client = yield* this.openSession(params.onClientError);
+        const { rows } = yield* attempt(() =>
+          client.query(
+            "select pg_try_advisory_lock(hashtext($1)) as acquired",
+            [params.lockName],
           ),
         );
-    }
+        if (rows[0]?.acquired !== true) return { acquired: false };
+        return { acquired: true, result: yield* params.job };
+      }),
+    );
+  }
+
+  /**
+   * Ends when no older process holds the name, and holds it until the scope
+   * closes. During a deploy the new process so waits for the old one to end,
+   * and then sees each item that the old one left unfinished.
+   */
+  waitForPredecessor(
+    params: LockParams,
+  ): Effect.Effect<void, unknown, Scope.Scope> {
+    return Effect.gen({ self: this }, function* () {
+      const client = yield* this.openSession(params.onClientError);
+      yield* attempt(() =>
+        client.query("select pg_advisory_lock(hashtext($1))", [
+          params.lockName,
+        ]),
+      );
+    });
+  }
+
+  /** Ending the session releases its advisory lock. */
+  private openSession(
+    onClientError: (error: Error) => void,
+  ): Effect.Effect<AdvisoryLockClient, unknown, Scope.Scope> {
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        const client = this.deps.createClient();
+        client.on("error", onClientError);
+        return client;
+      }),
+      (client) =>
+        attempt(() => client.end()).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              onClientError(
+                error instanceof Error ? error : new Error(String(error)),
+              ),
+            ),
+          ),
+        ),
+    ).pipe(Effect.tap((client) => attempt(() => client.connect())));
   }
 }

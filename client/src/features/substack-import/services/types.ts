@@ -12,13 +12,6 @@ export interface SubstackImportHttpServiceDeps {
   fetch: typeof fetch;
 }
 
-export interface SubstackImportBridgeServiceInterface {
-  canUseDirectExtensionRuntime(): boolean;
-  sendStartImportCommand(
-    input: SubstackImportInput,
-  ): Effect.Effect<void, Error>;
-}
-
 interface SubstackImportStartMessage {
   url?: unknown;
   mode?: SubstackImportInput["mode"];

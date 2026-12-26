@@ -244,7 +244,7 @@ function injectBrowserPdfViewerToolbarButton({
       diagnostics,
       "skipping injection because document already has button",
     );
-    return false;
+    return true;
   }
 
   const toolbarEnd = findPdfViewerToolbarEnd(doc, chromeDomApi, diagnostics);
@@ -262,7 +262,7 @@ function injectBrowserPdfViewerToolbarButton({
       diagnostics,
       "skipping injection because toolbar already has button",
     );
-    return false;
+    return true;
   }
 
   const button = doc.createElement("button");
@@ -336,7 +336,16 @@ export function setupBrowserPdfViewerToolbarProbe(params: {
     hasChromeDomApi: chromeDomApi?.openOrClosedShadowRoot != null,
   });
 
+  let disposed = false;
+  const onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) {
+      dispose();
+    }
+  };
+
   const dispose = () => {
+    disposed = true;
+    win.removeEventListener("pagehide", onPageHide);
     const disconnectedObservers = observers.length;
     for (const observer of observers) {
       observer.disconnect();
@@ -357,6 +366,9 @@ export function setupBrowserPdfViewerToolbarProbe(params: {
   };
 
   const tryInject = () => {
+    if (disposed) {
+      return false;
+    }
     logProbeDiagnostic(diagnostics, "tryInject started", {
       observedRootCount: observedRoots.size,
     });
@@ -451,7 +463,7 @@ export function setupBrowserPdfViewerToolbarProbe(params: {
     return { dispose };
   }
 
-  observeAccessibleRoots();
+  win.addEventListener("pagehide", onPageHide);
   logProbeDiagnostic(diagnostics, "starting interval scan", {
     intervalMs: PROBE_SCAN_INTERVAL_MS,
     timeoutMs: observerTimeoutMs,

@@ -26,7 +26,10 @@ import {
 import { getDirectEmbedPdfSelectorIdCandidates } from "./embedpdf-selector-ids";
 import { getPdfTextSelectorMarkupType } from "./embedpdf-annotations";
 import { getPdfTextMarkupSubtype } from "./embedpdf-annotation-kinds";
-import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+import {
+  isLoggedDefect,
+  submitSelectorWrite,
+} from "@/features/core/utils/selector-write-order";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -169,10 +172,7 @@ function findSelectorOfAppearanceChange(
         getReferenceableEmbedPdfSelectorById({
           selectorId,
           contentEntities: context.globalLogic.state.contentEntities,
-        }) ??
-        (yield* attempt(() =>
-          fetchSavedEmbedPdfSelectorById({ selectorId, context }),
-        ));
+        }) ?? (yield* fetchSavedEmbedPdfSelectorById({ selectorId, context }));
       if (selector) {
         break;
       }
@@ -265,6 +265,7 @@ function saveAppearanceOfAnnotation(
         return attempt(() =>
           context.bgModules.pageInteractions.updateSelector({
             selector: updatedSelector,
+            expectedUserId: userId,
           }),
         ).pipe(
           Effect.tap(() =>
@@ -311,8 +312,11 @@ export function persistSelectedEmbedPdfAnnotationAppearance(
         );
       }
       if (failures.length > 0) {
+        const unlogged = failures.filter((error) => !isLoggedDefect(error));
         return yield* Effect.fail(
-          new AggregateError(failures, "Failed to update PDF annotations"),
+          unlogged.length > 0
+            ? new AggregateError(unlogged, "Failed to update PDF annotations")
+            : failures[0],
         );
       }
     }),

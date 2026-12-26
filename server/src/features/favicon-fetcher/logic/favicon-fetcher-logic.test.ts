@@ -6,20 +6,20 @@ import { FaviconFetcherLogic } from "./favicon-fetcher-logic";
 const PNG = btoa("\x89PNG\r\n\x1a\n");
 
 function setup(discovery: Partial<FaviconDiscoveryServiceInterface> = {}) {
-  const saveFavicon = vi.fn(async () => undefined);
+  const saveFavicon = vi.fn(() => Effect.void);
   const requestedUrls: string[] = [];
   const logic = new FaviconFetcherLogic({
     storage: { saveFavicon } as never,
     logger: { warn: vi.fn() } as never,
     discovery: {
-      fetchDuckDuckGoIconUrl: async () => null,
-      fetchPageHtml: async () => null,
-      fetchManifest: async () => null,
-      fetchFaviconData: async (url) => {
+      fetchDuckDuckGoIconUrl: () => Effect.succeed(null),
+      fetchPageHtml: () => Effect.succeed(null),
+      fetchManifest: () => Effect.succeed(null),
+      fetchFaviconData: (url) => {
         requestedUrls.push(url);
-        return PNG;
+        return Effect.succeed(PNG);
       },
-      verifyFaviconUrl: async () => false,
+      verifyFaviconUrl: () => Effect.succeed(false),
       ...discovery,
     },
   });
@@ -29,7 +29,7 @@ function setup(discovery: Partial<FaviconDiscoveryServiceInterface> = {}) {
 describe("FaviconFetcherLogic", () => {
   it("saves the icon that the page names", async () => {
     const { logic, saveFavicon, requestedUrls } = setup({
-      fetchPageHtml: async () => '<link rel="icon" href="/logo.png">',
+      fetchPageHtml: () => Effect.succeed('<link rel="icon" href="/logo.png">'),
     });
 
     const result = await Effect.runPromise(
@@ -51,9 +51,12 @@ describe("FaviconFetcherLogic", () => {
 
   it("does not request an icon at an internal address", async () => {
     const { logic, saveFavicon, requestedUrls } = setup({
-      fetchPageHtml: async () =>
-        '<link rel="icon" href="https://169.254.169.254/icon.png">',
-      fetchDuckDuckGoIconUrl: async () => "https://localhost/icon.png",
+      fetchPageHtml: () =>
+        Effect.succeed(
+          '<link rel="icon" href="https://169.254.169.254/icon.png">',
+        ),
+      fetchDuckDuckGoIconUrl: () =>
+        Effect.succeed("https://localhost/icon.png"),
     });
 
     const result = await Effect.runPromise(

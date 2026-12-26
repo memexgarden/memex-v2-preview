@@ -103,6 +103,7 @@ export function createGlobalUIPluginFactories(
     autoTagging: () =>
       new AutoTaggingGlobalLogicPlugin({
         pageInteractions: deps.bgModules.pageInteractions,
+        getUserId: () => getHost().getState().user?.id,
       }),
     highlightAnchoring: () =>
       new HighlightAnchoringGlobalPlugin({
@@ -148,6 +149,14 @@ export function createGlobalUIPluginFactories(
             annotationService.refreshHighlightColor(...args),
         },
         pageInteractions: deps.bgModules.pageInteractions,
+        writeApp: {
+          get state() {
+            return getHost().getState();
+          },
+          get plugins() {
+            return getHost().plugins;
+          },
+        },
         webExtension: deps.services.webExtension,
         errorHandling: deps.bgModules.errorHandling,
         runtimeConfig: deps.services.runtimeConfig,
@@ -166,7 +175,9 @@ export function createGlobalUIPluginFactories(
           } as Partial<ExtGlobalUIState>);
         },
         isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
+        hasReaderDocument: () => getHost().hasReaderDocument(),
       }),
+    highlightSaves: () => new KeyedSavesPlugin({ services: deps.services }),
     onboarding: () => {
       const saves = new KeyedSavesPlugin({ services: deps.services });
       return new OnboardingGlobalPlugin({

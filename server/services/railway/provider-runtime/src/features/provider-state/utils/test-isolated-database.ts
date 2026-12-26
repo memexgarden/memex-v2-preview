@@ -1,20 +1,29 @@
 import { randomUUID } from "node:crypto";
-import { App } from "@supabase/lite";
+import { App, setExperimental } from "@supabase/lite";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import {
-  createDatabaseTemplate,
-  openTestDatabase,
-} from "../../../../../../../../testing/e2e/pglite/database";
+import { openTestDatabase } from "../../../../../../../../testing/e2e/pglite/database";
+import { createTestObjectStorage } from "../../../../../../../../testing/e2e/pglite/object-storage";
+import { loadDatabaseTemplate } from "./test-database-template";
 
 const ORIGIN = "http://127.0.0.1:54321";
 type Send = (request: Request) => Promise<Response>;
 
 /**
- * An in-process database with every migration. `db` is the client of the
+ * An in-process database with every migration, and its object storage. `db` is the client of the
  * runtime. `query` reads rows without the Storage code that wrote them.
  */
 export async function openIsolatedDatabase() {
-  const connection = await openTestDatabase(await createDatabaseTemplate());
+  setExperimental("storage", true);
+  const connection = await openTestDatabase(await loadDatabaseTemplate());
+  // This server ignores the condition of a unique index, so it would give one
+  // account for each user. The same rule with the provider column avoids that.
+  for (const statement of [
+    "drop index public.ai_runtime_one_connected_openrouter_per_user",
+    `create unique index ai_runtime_one_connected_openrouter_per_user
+      on public.ai_runtime_connections (user_id, provider)
+      where provider = 'openrouter' and status = 'connected'`,
+  ])
+    await connection.driver.query(statement, []);
   const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
   const app = new App({
     connection,
@@ -26,9 +35,24 @@ export async function openIsolatedDatabase() {
       site_url: ORIGIN,
       email: { enable_confirmations: false },
     },
+    storage: { enabled: true },
     options: { server: { disableFallback: true } },
   });
+  app._storageAdapter = createTestObjectStorage();
   await app.init();
+  // The storage gateway makes this bucket at its start.
+  await connection.driver.query(
+    "insert into storage.buckets (id, name, public) values ('ai-runtime-state', 'ai-runtime-state', false)",
+    [],
+  );
+  // Two requests at one time would share a transaction and its role, because
+  // the database has one connection.
+  let last: Promise<unknown> = Promise.resolve();
+  const inOrder = <Result>(work: () => Promise<Result>): Promise<Result> => {
+    const result = last.then(work);
+    last = result.catch(() => {});
+    return result;
+  };
   const answer: Send = async (request) => {
     const url = new URL(request.url);
     const select = url.searchParams.get("select");
@@ -42,7 +66,7 @@ export async function openIsolatedDatabase() {
           "ai_runtime_connections!connection_id(",
         ),
       );
-    return app.fetch(new Request(url, request));
+    return inOrder(async () => app.fetch(new Request(url, request)));
   };
   /** A client of the runtime. A test can hold a request in `send`. */
   const connect = (send: Send = answer): SupabaseClient =>
@@ -51,7 +75,7 @@ export async function openIsolatedDatabase() {
       global: { fetch: (input, init) => send(new Request(input, init)) },
     });
   const query = async <Row>(sql: string, values: unknown[]): Promise<Row[]> =>
-    (await connection.driver.query<Row>(sql, values)).rows;
+    (await inOrder(() => connection.driver.query<Row>(sql, values))).rows;
   const createUser = async (): Promise<string> => {
     const userId = randomUUID();
     const email = `${userId}@example.com`;
@@ -73,6 +97,8 @@ export async function openIsolatedDatabase() {
   if (error) throw new Error(error.message);
   return {
     db,
+    origin: ORIGIN,
+    secretKey,
     connect,
     answer,
     query,

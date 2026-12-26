@@ -1,17 +1,22 @@
-// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { ONE_PIXEL_PNG } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { createTestImageSupportBackground } from "@/features/images/logic/test-image-support-background";
 import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
 import { retryYoutubeScreenshotEffect } from "./youtube-screenshot-retry";
 
-const SCREENSHOT = { base64: "aW1hZ2U=", mimeType: "image/png" };
+const IMAGE_ID = "0b8f0c52-93f5-4a53-8f0e-1f6c2f4f7a21";
+const SCREENSHOT = {
+  base64: ONE_PIXEL_PNG.bytes,
+  mimeType: ONE_PIXEL_PNG.mimeType,
+};
 
-/** The real pill, image Logic and events. The player and the server are doubles. */
-function setup(answer?: () => Promise<unknown>) {
-  const background = createTestImageSupportBackground({ answer });
+/** The real pill, image Logic, database and events. The player is a double. */
+async function setup() {
+  const background = await createTestImageSupportBackground();
   const player = {
     setCurrentTime: () => undefined,
     getCurrentTime: () => 0,
@@ -32,6 +37,7 @@ function setup(answer?: () => Promise<unknown>) {
       errorHandling: { events: errorEvents },
     },
     events,
+    getUserId: () => background.userId,
   };
   const retry = () =>
     Promise.resolve(
@@ -39,8 +45,8 @@ function setup(answer?: () => Promise<unknown>) {
         retryYoutubeScreenshotEffect({
           deps: deps as never,
           image,
-          imageId: "image-1",
-          fileName: "image-1",
+          imageId: IMAGE_ID,
+          fileName: IMAGE_ID,
           screenshotTime: undefined,
         }),
       ),
@@ -62,7 +68,12 @@ function setup(answer?: () => Promise<unknown>) {
     ]);
   };
   return {
-    images: background.images,
+    filesOfNextAccount: background.filesOfNextAccount,
+    signInNextAccount: background.signInNextAccount,
+    files: background.files,
+    savedTypes: background.savedTypes,
+    screenshotFile: { name: background.pathOf(IMAGE_ID), ...ONE_PIXEL_PNG },
+    holdUpload: background.holdUpload,
     captured,
     expectOneReport,
     image,
@@ -75,21 +86,16 @@ function setup(answer?: () => Promise<unknown>) {
 
 describe("retryYoutubeScreenshotEffect", () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("shows the new screenshot and stores it under the image of the pill", async () => {
-    const { captured, image, images, retry, shown } = setup();
+    const { captured, files, image, retry, savedTypes, screenshotFile, shown } =
+      await setup();
     await retry();
 
-    expect([...images.keys()]).toEqual(["image-1"]);
-    expect(images.get("image-1")).toMatchObject({
-      bytesBase64: SCREENSHOT.base64,
-      mimeType: SCREENSHOT.mimeType,
-      skipContentEntitySave: true,
-      isReference: true,
-      sourceUrl: window.location.href,
-    });
+    expect(await files()).toEqual([screenshotFile]);
+    expect(await savedTypes()).toEqual([]);
     expect(image.state).toMatchObject({
       imageSrc: `data:${SCREENSHOT.mimeType};base64,${SCREENSHOT.base64}`,
       imageLoadFailed: false,
@@ -101,7 +107,8 @@ describe("retryYoutubeScreenshotEffect", () => {
   });
 
   it("stores the screenshot when the pill closes during the capture", async () => {
-    const { captured, image, images, player, retry } = setup();
+    const { captured, files, image, player, retry, screenshotFile } =
+      await setup();
     const started = Promise.withResolvers<void>();
     const screenshot = Promise.withResolvers<typeof SCREENSHOT>();
     player.getScreenshot = () => {
@@ -112,13 +119,11 @@ describe("retryYoutubeScreenshotEffect", () => {
     void retry();
     await started.promise;
     await image.cleanup();
-    expect(images.size).toBe(0);
+    expect(await files()).toEqual([]);
     screenshot.resolve(SCREENSHOT);
 
-    await vi.waitFor(() =>
-      expect(images.get("image-1")).toMatchObject({
-        bytesBase64: SCREENSHOT.base64,
-      }),
+    await vi.waitFor(async () =>
+      expect(await files()).toEqual([screenshotFile]),
     );
     expect(captured).toEqual([]);
   });
@@ -127,27 +132,51 @@ describe("retryYoutubeScreenshotEffect", () => {
     { name: "while the pill is open", closes: false },
     { name: "after the pill closes", closes: true },
   ])("reports a refused upload one time, $name", async ({ closes }) => {
-    const started = Promise.withResolvers<void>();
-    const reply = Promise.withResolvers<never>();
-    const { captured, expectOneReport, image, images, retry } = setup(() => {
-      started.resolve();
-      return reply.promise;
-    });
+    const { captured, expectOneReport, files, holdUpload, image, retry } =
+      await setup();
+    const upload = holdUpload();
     const error = new Error("offline");
     const retrying = retry();
-    await started.promise;
+    await upload.reached;
 
     if (closes) await image.cleanup();
-    reply.reject(error);
+    upload.fail(error);
     await retrying;
 
     await vi.waitFor(() => expect(captured).toHaveLength(1));
     expectOneReport(error);
-    expect(images.size).toBe(0);
+    expect(await files()).toEqual([]);
+  });
+
+  it("stores nothing for an account that signed in during the capture", async () => {
+    const {
+      expectOneReport,
+      filesOfNextAccount,
+      image,
+      player,
+      retry,
+      signInNextAccount,
+    } = await setup();
+    const started = Promise.withResolvers<void>();
+    const screenshot = Promise.withResolvers<typeof SCREENSHOT>();
+    player.getScreenshot = () => {
+      started.resolve();
+      return screenshot.promise;
+    };
+
+    const retrying = retry();
+    await started.promise;
+    await signInNextAccount();
+    screenshot.resolve(SCREENSHOT);
+    await retrying;
+
+    expect(await filesOfNextAccount()).toEqual([]);
+    expectOneReport(new AccountChangedError());
+    expect(image.state.imageLoadFailed).toBe(true);
   });
 
   it("reports a player call that throws", async () => {
-    const { expectOneReport, image, images, retry, video } = setup();
+    const { expectOneReport, files, image, retry, video } = await setup();
     const error = new Error("player is gone");
     video.findFirstVideoPlayer = () => {
       throw error;
@@ -160,6 +189,6 @@ describe("retryYoutubeScreenshotEffect", () => {
       isImageLoading: false,
       retryScreenshotState: "error",
     });
-    expect(images.size).toBe(0);
+    expect(await files()).toEqual([]);
   });
 });

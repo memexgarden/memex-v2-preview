@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
 import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";
@@ -147,45 +149,63 @@ const createBrowserDatabaseClient = (options?: {
   });
   const restEndpoint = `${url.replace(/\/$/, "")}/api/v1/rest/`;
   let rejectedToken: string | undefined;
-  const sessionAwareFetch: typeof fetch = async (input, init) => {
-    const response = await fetchRequest(input, init);
-    const requestUrl = input instanceof Request ? input.url : String(input);
-    if (response.status !== 401 || !requestUrl.startsWith(restEndpoint)) {
-      return response;
-    }
-
-    const authorization = new Headers(
-      init?.headers ?? (input instanceof Request ? input.headers : undefined),
-    ).get("authorization");
-    if (!authorization || authorization === rejectedToken) return response;
-
-    const rejection: unknown = await response
-      .clone()
-      .json()
-      .catch((error: unknown) => {
-        reportError(error, "read rejected data access token response");
-        return null;
-      });
-    if (
-      !isResponseObject(rejection) ||
-      rejection.code !== "PGRST301" ||
-      authorization === rejectedToken
-    ) {
-      return response;
-    }
-    rejectedToken = authorization;
-    try {
-      if (authorization.startsWith("Bearer ")) {
-        await auth.handleRejectedSession(authorization.slice("Bearer ".length));
+  const fetchWithSessionCheck = (
+    ...[input, init]: Parameters<typeof fetch>
+  ): Effect.Effect<Response, unknown> =>
+    Effect.gen(function* () {
+      const response = yield* cacheRead(() => fetchRequest(input, init));
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      if (response.status !== 401 || !requestUrl.startsWith(restEndpoint)) {
+        return response;
       }
-    } catch (error) {
-      // The caller still receives the rejected response, as before.
-      reportError(error, "handle rejected data access token");
-    } finally {
-      if (rejectedToken === authorization) rejectedToken = undefined;
-    }
-    return response;
-  };
+
+      const authorization = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined),
+      ).get("authorization");
+      if (!authorization || authorization === rejectedToken) return response;
+
+      const rejection = yield* cacheRead<unknown>(() =>
+        response.clone().json(),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            // A caller that stops its request also ends the body.
+            if (!init?.signal?.aborted) {
+              reportError(error, "read rejected data access token response");
+            }
+            return null;
+          }),
+        ),
+      );
+      if (
+        !isResponseObject(rejection) ||
+        rejection.code !== "PGRST301" ||
+        authorization === rejectedToken ||
+        !authorization.startsWith("Bearer ")
+      ) {
+        return response;
+      }
+      rejectedToken = authorization;
+      yield* cacheRead(() =>
+        auth.handleRejectedSession(authorization.slice("Bearer ".length)),
+      ).pipe(
+        // The caller still receives the rejected response, as before.
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            reportError(error, "handle rejected data access token"),
+          ),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (rejectedToken === authorization) rejectedToken = undefined;
+          }),
+        ),
+      );
+      return response;
+    });
+  // A stopped caller does not stop the end of a rejected session.
+  const sessionAwareFetch: typeof fetch = (input, init) =>
+    runCacheRead(fetchWithSessionCheck(input, init));
 
   const client: CommonDataClient = createDatabaseClient({
     url,

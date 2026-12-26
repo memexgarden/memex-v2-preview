@@ -4,6 +4,10 @@ import type {
   ExecuteMemexActionOutput,
 } from "@app/common/features/agent-actions/types";
 import type {
+  AgentSource,
+  AgentSourceAnnotation,
+} from "@app/common/features/page-interactions/handlers/types";
+import type {
   ChatThreadEntity,
   ContentEntity,
   TagEntity,
@@ -63,6 +67,21 @@ export interface AgentRuntimeActionsLogicInterface {
   listThreadReferences(
     threadId: string,
   ): Effect.Effect<ContentEntity[], unknown>;
+}
+
+export type SavedContentByUrl =
+  | { found: false; sources: []; annotations: [] }
+  | {
+      found: true;
+      sources: [AgentSource];
+      annotations: AgentSourceAnnotation[];
+    };
+
+export interface SavedContentByUrlLogicInterface {
+  find(params: {
+    url: string;
+    userId: string;
+  }): Effect.Effect<SavedContentByUrl, unknown>;
 }
 
 export type AgentTagOperations = {

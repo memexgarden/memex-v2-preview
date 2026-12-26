@@ -4,7 +4,7 @@ export type ResolveTwitterBotDashboardViewerInput = {
   tid?: string | null;
 };
 
-export async function resolveTwitterBotDashboardViewerApi(
+export function resolveTwitterBotDashboardViewerApi(
   payload: ResolveTwitterBotDashboardViewerInput,
   deps: WrapperDeps,
 ) {

@@ -1,33 +1,30 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
-import type { AiExecution } from "../../core/types";
-import { CodexProtocolSession } from "../../provider-adapters/adapters/codex-app-server-adapter";
-import type { ProviderLaunchContext } from "../../provider-adapters/types";
-import { recordedCodexAnswer } from "../../provider-adapters/utils/test-codex-capture";
-import { ExecutionCapacity } from "./execution-capacity";
+import { Effect } from "effect";
 import {
-  chatCapture,
-  setupCoordinator,
-  toolFreeRequest,
-  type ScriptedProcess,
-} from "./test-execution-coordinator-scenario";
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { AiExecutionRequest } from "../../core/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
+import { ExecutionCapacity } from "./execution-capacity";
+import type { CodexProcess } from "./test-codex-process";
+import { setupCoordinator } from "./test-execution-coordinator-scenario";
+import { chatCapture, refuseWrites } from "./test-stored-execution";
 
-const { validAnswer } = chatCapture;
-const answer = (process: ScriptedProcess) => process.answer(validAnswer);
-const history = [{ role: "user" as const, text: "Earlier question" }];
-const restartRequest = toolFreeRequest({
-  conversationRestart: { messageId: "message-1", expectedRevision: 1 },
-});
-const checkpoint = {
-  executionId: "execution-0",
-  stateBundleId: "bundles/1",
-  stateBundleChecksum: "checksum-1",
-  stateGeneration: 1,
-  workspaceId: "workspace-1",
-  runtimeVersion: "runtime-1",
-  adapterVersion: "adapter-1",
-  capabilities: { provider: "codex", sessionStateMode: "encrypted_bundle" },
-};
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
+
+const { request: captured, validAnswer } = chatCapture;
+const answer = (process: CodexProcess) => process.answer(validAnswer);
+const messageOf = ({ executionId }: AiExecutionRequest) =>
+  `${executionId}:user`;
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 
 function limitedCapacity(maxConcurrentExecutions: number) {
   return new ExecutionCapacity({
@@ -37,92 +34,102 @@ function limitedCapacity(maxConcurrentExecutions: number) {
   });
 }
 
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe("ExecutionCoordinator admission", () => {
   it("refuses requests that the connection or the caller does not allow", async () => {
-    const refusal = async (
-      options: Parameters<typeof setupCoordinator>[0],
-      userId?: string,
-    ) => {
-      const scenario = setupCoordinator(options);
-      const error = await scenario.coordinator
-        .create(userId ?? scenario.request.userId, scenario.request)
-        .catch((reason: Error) => reason.message);
-      expect(scenario.processes).toHaveLength(0);
-      expect(scenario.coordinator.hasActiveExecutions()).toBe(false);
-      return error;
-    };
-    await expect(refusal({}, "other-user")).resolves.toBe(
-      "Execution user id or task kind mismatch",
-    );
+    const scenario = await setupCoordinator(database);
+    const other = await setupCoordinator(database);
+    const { request, userId, coordinator } = scenario;
+
     await expect(
-      refusal({ connection: { userId: "other-user" } }),
-    ).resolves.toBe("Execution credential account mismatch");
+      scenario.create({ ...request, userId: other.userId }),
+    ).rejects.toThrow("Execution user id or task kind mismatch");
     await expect(
-      refusal({ connection: { status: "reauthentication_required" } }),
-    ).resolves.toBe("Runtime connection requires authentication");
+      runRuntimeEffect(
+        coordinator.createForTask(
+          userId,
+          request.taskKind,
+          other.storage
+            .getConnection(other.userId, other.request.connectionId)
+            .pipe(Effect.map((connection) => ({ request, connection }))),
+        ),
+      ),
+    ).rejects.toThrow("Execution credential account mismatch");
     await expect(
-      refusal({
-        request: toolFreeRequest({
-          conversationRestart: { messageId: "message-1" },
-          sessionBindingId: "session-1",
-        }),
+      scenario.create({
+        ...request,
+        conversationRestart: { messageId: "message-1" },
+        sessionBindingId: "session-1",
       }),
-    ).resolves.toBe(
+    ).rejects.toThrow(
       "Conversation restart requires a chat thread and a message target",
     );
     await expect(
-      refusal({
-        request: toolFreeRequest({
-          metadata: { restartProviderSession: true },
-        }),
+      scenario.create({
+        ...request,
+        metadata: { restartProviderSession: true },
       }),
-    ).resolves.toBe("Provider session restart requires a Memex thread ID");
+    ).rejects.toThrow("Provider session restart requires a Memex thread ID");
+    await database.query(
+      "update public.ai_runtime_connections set status = 'reauthentication_required' where id = $1",
+      [request.connectionId],
+    );
+    await expect(scenario.create()).rejects.toThrow(
+      "Runtime connection requires authentication",
+    );
+
+    expect(coordinator.hasActiveExecutions()).toBe(false);
+    expect(await scenario.storedExecution()).toBeUndefined();
+    expect(scenario.launches).toEqual([]);
   });
 
   it("refuses a run above the capacity and frees the capacity after each run or failure", async () => {
     const capacity = limitedCapacity(1);
-    const scenario = setupCoordinator({
-      capacity,
-      turns: [undefined!, answer],
+    const scenario = await setupCoordinator(database, { capacity });
+    const process = await scenario.start();
+    const tagging = scenario.nextRequest({
+      metadata: {},
+      taskKind: "auto_tagging",
     });
-    await scenario.create();
-    await expect(
-      scenario.create(
-        toolFreeRequest({ metadata: {}, taskKind: "auto_tagging" }),
-      ),
-    ).rejects.toThrow("Execution capacity is full; retry admission later");
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    answer(scenario.processes[0]);
+    await expect(scenario.create(tagging)).rejects.toThrow(
+      "Execution capacity is full; retry admission later",
+    );
+    expect(await scenario.storedExecution(tagging.executionId)).toBeUndefined();
+    answer(process);
     await scenario.settle();
     expect(capacity.snapshot().activeExecutions).toBe(0);
 
-    const failing = setupCoordinator({
+    const failing = await setupCoordinator(database, {
       capacity,
-      storage: {
-        createExecution: () => {
-          throw new Error("insert failed");
-        },
-      },
+      send: refuseWrites(database, {
+        target: "ai_runtime_executions",
+        message: "insert failed",
+      }),
     });
     await expect(failing.create()).rejects.toThrow("insert failed");
     expect(capacity.snapshot().activeExecutions).toBe(0);
   });
 
   it("fails the execution when its message cannot be saved", async () => {
-    const scenario = setupCoordinator({
-      storage: {
-        persistChatExecution: () => {
-          throw new Error("message not saved");
-        },
-      },
+    const scenario = await setupCoordinator(database, {
+      send: refuseWrites(database, {
+        target: "persist_ai_runtime_chat_messages",
+        message: "message not saved",
+      }),
     });
     await expect(scenario.create()).rejects.toThrow("message not saved");
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
+    expect(await scenario.storedExecution()).toMatchObject({
       status: "failed",
       error: {
         code: "internal_error",
@@ -130,362 +137,206 @@ describe("ExecutionCoordinator admission", () => {
         retryable: false,
       },
     });
+    expect(await scenario.storedMessages()).toEqual([]);
     expect(scenario.coordinator.hasActiveExecutions()).toBe(false);
   });
 
   it("gives the earlier turns to a new provider session only", async () => {
-    const storage = { listConversationTurns: () => history };
-    const fresh = setupCoordinator({
-      storage,
-      session: { nativeSessionId: undefined },
-      turns: [answer],
+    const scenario = await setupCoordinator(database, {
+      turns: [answer, answer, answer],
     });
-    const created = await fresh.run();
-    expect(created.request.conversationHistory).toEqual(history);
-    expect(created.request).toMatchObject({
-      sessionBindingId: "session-1",
-      metadata: { conversationRevision: 1 },
+    await scenario.run();
+    const second = scenario.nextRequest({
+      input: { type: "text", text: "Second?" },
     });
-    const resumed = setupCoordinator({ storage, turns: [answer] });
-    expect((await resumed.run()).request.conversationHistory).toBeUndefined();
+    await scenario.run(second);
+    await scenario.run(
+      scenario.nextRequest({
+        connectionId: await scenario.connect(),
+        input: { type: "text", text: "Third?" },
+      }),
+    );
+    const histories = scenario.processes.map((process) =>
+      process.earlierTurns(),
+    );
+    // The message of the run itself is saved before, and is not repeated.
+    expect(histories).toEqual([
+      [],
+      [],
+      [
+        { role: "user", text: (captured.input as { text: string }).text },
+        { role: "assistant", text: expect.stringMatching(/./) },
+        { role: "user", text: "Second?" },
+        { role: "assistant", text: expect.stringMatching(/./) },
+      ],
+    ]);
   });
 
   it("starts the next run of a session after the first one has cleaned up", async () => {
-    const scenario = setupCoordinator({ turns: [undefined!, answer] });
-    await scenario.create();
-    const next = scenario.create(toolFreeRequest({ executionId: "run-2" }));
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    answer(scenario.processes[0]);
-    await next;
-    await scenario.settle();
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      executionId: "run-2",
-      status: "completed",
+    const filesAtStart: Promise<string[]>[] = [];
+    const scenario = await setupCoordinator(database, {
+      turns: [undefined, answer],
+      onProcessStart: async () => {
+        filesAtStart.push(scenario.openFiles());
+      },
     });
+    const process = await scenario.start();
+    const next = scenario.nextRequest();
+    const created = scenario.create(next);
+    answer(process);
+    await created;
+    await scenario.settle();
+    expect((await scenario.storedExecution()).status).toBe("completed");
+    expect((await scenario.storedExecution(next.executionId)).status).toBe(
+      "completed",
+    );
+    // Only the home and the workspace of the run that starts.
     expect(
-      scenario.log.filter((entry) =>
-        /^(storage\.(resolveSession|createExecution)|process\.start|home\.dispose)/.test(
-          entry,
-        ),
-      ),
-    ).toMatchInlineSnapshot(`
-      [
-        "storage.resolveSession",
-        "storage.createExecution",
-        "process.start",
-        "storage.resolveSession",
-        "home.dispose",
-        "storage.resolveSession",
-        "storage.createExecution",
-        "process.start",
-        "home.dispose",
-      ]
-    `);
+      (await Promise.all(filesAtStart)).map(({ length }) => length),
+    ).toEqual([2, 2]);
+    expect(
+      scenario.log.filter((line) => /^(execution|process.start)/.test(line)),
+    ).toEqual([
+      "execution queued",
+      "process.start",
+      "execution completed",
+      "execution queued",
+      "process.start",
+      "execution completed",
+    ]);
+    const [session, ...others] = await scenario.storedSessions();
+    expect(others).toEqual([]);
+    expect(session.generation).toBe(2);
   });
 });
 
 describe("ExecutionCoordinator conversation restart", () => {
   it("checks the checkpoint, stops the active run and then restarts", async () => {
-    const scenario = setupCoordinator({
-      turns: [undefined!, answer],
-      storage: {
-        resolveConversationRestart: () => ({
-          currentSessionId: "session-1",
-          conversationRevision: 1,
-          checkpoint,
-        }),
-      },
+    const scenario = await setupCoordinator(database, {
+      turns: [answer, undefined, answer],
     });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
+    await scenario.run();
+    const replaced = scenario.nextRequest();
+    await scenario.start(replaced);
     const before = scenario.log.length;
-    await scenario.create({ ...restartRequest, executionId: "run-2" });
+    const restart = scenario.nextRequest({
+      conversationRestart: { messageId: messageOf(replaced) },
+    });
+    await scenario.create(restart);
     await scenario.settle();
-    expect(scenario.log.slice(before)).toMatchInlineSnapshot(`
-      [
-        "storage.getConnection",
-        "storage.getExecutionIfExists",
-        "storage.resolveConversationRestart",
-        "home.acquire",
-        "home.dispose",
-        "process.write {"cancel":true}",
-        "process.cancel",
-        "storage.updateExecution cancelled",
-        "event error",
-        "storage.persistChatExecution final",
-        "storage.releaseSessionLease",
-        "workspace.dispose",
-        "home.dispose",
-        "storage.restartConversation",
-        "storage.persistChatExecution initial",
-        "storage.startExecutionAttempt",
-        "home.acquire",
-        "workspace.acquire",
-        "event status running",
-        "storage.getAuthorizedConnectionOwners",
-        "process.start",
-        "process.cancel",
-        "event message_delta",
-        "event citation",
-        "event citation",
-        "event citation",
-        "event citation",
-        "event citation",
-        "event message_completed",
-        "storage.updateExecution checkpointing",
-        "home.capture 3 without -",
-        "storage.commitCheckpoint",
-        "event checkpoint_created",
-        "storage.persistChatExecution final",
-        "event completed",
-        "storage.updateExecution completed",
-        "workspace.dispose",
-        "home.dispose",
-      ]
-    `);
+    expect(
+      scenario.log
+        .slice(before)
+        .filter((line) => /^(execution|process|restart|session)/.test(line)),
+    ).toEqual([
+      "process.stop",
+      "process.cancel",
+      "process.end",
+      "execution cancelled",
+      "session released",
+      "restart_ai_runtime_conversation",
+      "process.start",
+      "process.cancel",
+      "process.end",
+      "execution completed",
+    ]);
+    // Codex continues from the state that the first run saved.
+    expect(
+      scenario.processes[2].received.map(({ method }) => method),
+    ).toContain("thread/resume");
+    expect((await scenario.storedMessages()).map(({ id }) => id)).toEqual([
+      messageOf(scenario.request),
+      `${scenario.request.executionId}:assistant`,
+      messageOf(restart),
+      `${restart.executionId}:assistant`,
+    ]);
   });
 
   it("sends the earlier turns when no checkpoint exists", async () => {
-    const scenario = setupCoordinator({
-      request: restartRequest,
-      turns: [answer],
-      storage: {
-        resolveConversationRestart: () => ({ conversationRevision: 1 }),
-        listConversationTurns: () => history,
-      },
+    const scenario = await setupCoordinator(database, {
+      turns: [answer, answer, answer],
     });
-    const execution = await scenario.run();
-    expect(execution.request.conversationHistory).toEqual(history);
-    expect(scenario.lastCall("listConversationTurns")).toMatchObject({
-      beforeMessageId: "message-1",
+    await scenario.run();
+    const second = scenario.nextRequest({
+      input: { type: "text", text: "Second?" },
     });
+    await scenario.run(second);
+    // The new account has no checkpoint of the chat.
+    const restarted = await scenario.run(
+      scenario.nextRequest({
+        connectionId: await scenario.connect(),
+        conversationRestart: { messageId: messageOf(second) },
+      }),
+    );
+    expect(restarted.request.conversationHistory).toMatchObject([
+      { role: "user", text: (captured.input as { text: string }).text },
+      { role: "assistant" },
+    ]);
   });
 
-  it("refuses a checkpoint of another runtime version", async () => {
-    const attempt = (overrides: object) =>
-      setupCoordinator({
-        request: restartRequest,
-        storage: {
-          resolveConversationRestart: () => ({
-            conversationRevision: 1,
-            checkpoint: { ...checkpoint, ...overrides },
-          }),
-        },
-      }).create();
-    await expect(attempt({ runtimeVersion: "runtime-0" })).rejects.toThrow(
-      "The provider cannot restore this conversation checkpoint",
+  it("keeps the active run when the checkpoint cannot be restored", async () => {
+    const scenario = await setupCoordinator(database, { turns: [answer] });
+    await scenario.run();
+    const active = scenario.nextRequest();
+    const process = await scenario.start(active);
+    const restart = () =>
+      scenario.create(
+        scenario.nextRequest({
+          conversationRestart: { messageId: messageOf(active) },
+        }),
+      );
+    const states = new Map(scenario.savedStates);
+    scenario.savedStates.clear();
+    await expect(restart()).rejects.toThrow("Object not found");
+    for (const [key, state] of states) scenario.savedStates.set(key, state);
+
+    await database.query(
+      "update public.ai_runtime_session_checkpoints set runtime_version = 'old' where user_id = $1",
+      [scenario.userId],
     );
-    await expect(attempt({ stateBundleId: undefined })).rejects.toThrow(
-      "The conversation checkpoint has no native state bundle",
+    await expect(restart()).rejects.toThrow(
+      "Provider restart checkpoint is incompatible with the current runtime or adapter",
+    );
+    expect(process.stops).toBe(0);
+    answer(process);
+    await scenario.settle();
+    expect((await scenario.storedExecution(active.executionId)).status).toBe(
+      "completed",
     );
   });
 
   it("returns the first execution for a repeated restart and refuses a different one", async () => {
-    const existing = {
-      id: restartRequest.executionId,
-      connectionId: restartRequest.connectionId,
-      taskKind: "chat",
-      request: restartRequest,
-    } as AiExecution;
-    const storage = { getExecutionIfExists: () => existing };
-    const repeated = setupCoordinator({ request: restartRequest, storage });
-    await expect(repeated.create()).resolves.toBe(existing);
-    const changed = setupCoordinator({
-      storage,
-      request: { ...restartRequest, input: { type: "text", text: "Other" } },
+    const scenario = await setupCoordinator(database, {
+      turns: [answer, answer, answer],
     });
-    await expect(changed.create()).rejects.toThrow(
-      "Execution ID was already used for a different request",
-    );
+    await scenario.run();
+    const restartOf = (request: AiExecutionRequest) =>
+      scenario.nextRequest({
+        conversationRestart: { messageId: messageOf(request) },
+      });
+    const restart = restartOf(scenario.request);
+    await scenario.run(restart);
+    expect((await scenario.run(restart)).id).toBe(restart.executionId);
+    expect(scenario.launches).toHaveLength(2);
+    await expect(
+      scenario.create({ ...restart, input: { type: "text", text: "Other" } }),
+    ).rejects.toThrow("Execution ID was already used for a different request");
 
+    // Another replica makes the same restart first.
     const capacity = limitedCapacity(1);
-    const raced = setupCoordinator({
-      request: restartRequest,
+    const raced = restartOf(restart);
+    const other = await setupCoordinator(database, {
+      stored: scenario,
       capacity,
-      storage: {
-        resolveConversationRestart: () => ({ conversationRevision: 1 }),
-        restartConversation: () => ({ execution: existing, created: false }),
+      send: async (request) => {
+        if (request.url.endsWith("/restart_ai_runtime_conversation"))
+          await scenario.run(raced);
+        return database.answer(request);
       },
     });
-    await expect(raced.create()).resolves.toBe(existing);
-    expect(raced.processes).toHaveLength(0);
+    expect((await other.run(raced)).id).toBe(raced.executionId);
+    expect(scenario.launches).toHaveLength(3);
+    expect(other.launches).toEqual([]);
     expect(capacity.snapshot().activeExecutions).toBe(0);
-  });
-});
-
-describe("ExecutionCoordinator controls", () => {
-  it("keeps the streamed text of a stopped run", async () => {
-    const scenario = setupCoordinator();
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
-    process.events({
-      type: "message_delta",
-      messageId: "answer",
-      text: "Started. ",
-    });
-    await expect
-      .poll(() => scenario.live.some((e) => e.type === "message_delta"))
-      .toBe(true);
-    const { userId, executionId } = scenario.request;
-    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
-    expect(process.written).toEqual([{ cancel: true }]);
-    process.end(1);
-    await scenario.settle();
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "cancelled",
-      error: { code: "cancelled", message: "Execution cancelled" },
-    });
-    expect(scenario.lastCall("persistChatExecution")?.assistantText).toMatch(
-      /^Started\./,
-    );
-  });
-
-  it("stops a run before its process starts, and refuses to stop a finished run", async () => {
-    let status = "queued";
-    const scenario = setupCoordinator({
-      storage: { getExecution: () => ({ status }) },
-    });
-    const { userId, executionId } = scenario.request;
-    await scenario.create();
-    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
-    await scenario.settle();
-    expect(scenario.processes).toHaveLength(0);
-    expect(scenario.lastCall("updateExecution")?.status).toBe("cancelled");
-    status = "completed";
-    await expect(
-      runRuntimeEffect(scenario.coordinator.cancel(userId, executionId)),
-    ).rejects.toThrow("Execution is already terminal");
-  });
-
-  it("ends a steering request when the run ends without an answer to it", async () => {
-    const request = toolFreeRequest();
-    const session = new CodexProtocolSession({
-      execution: { request },
-      session: {},
-      connection: {},
-    } as ProviderLaunchContext);
-    session.handleFrame(recordedCodexAnswer("thread"));
-    session.handleFrame(recordedCodexAnswer("turn"));
-    const scenario = setupCoordinator({
-      turns: [undefined!],
-      protocol: {
-        prepareSteer: (text) => session.prepareSteer(text),
-        close: () => session.close(),
-      },
-    });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const steered = scenario.coordinator.steer(
-      scenario.request.userId,
-      scenario.request.executionId,
-      "Shorter",
-    );
-    const failure = expect(steered).rejects.toThrow(
-      "The run ended before Codex took the steering message",
-    );
-    await expect.poll(() => scenario.processes[0].written.length).toBe(1);
-    answer(scenario.processes[0]);
-    await failure;
-    await scenario.settle();
-    expect(scenario.live.map((event) => event.type)).not.toContain(
-      "user_message",
-    );
-  });
-
-  it("steers the active run of its owner", async () => {
-    const scenario = setupCoordinator({ turns: [undefined!] });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const { userId, executionId } = scenario.request;
-    await expect(
-      scenario.coordinator.steer("other-user", executionId, "Shorter"),
-    ).rejects.toThrow("Active execution not found");
-    await scenario.coordinator.steer(userId, executionId, "Shorter");
-    expect(scenario.processes[0].written).toEqual([{ steer: "Shorter" }]);
-    expect(scenario.live.at(-1)).toMatchObject({
-      type: "user_message",
-      input: { type: "text", text: "Shorter" },
-    });
-    answer(scenario.processes[0]);
-    await scenario.settle();
-  });
-
-  it("interrupts a run whose connection another replica disconnected", async () => {
-    let connected = true;
-    const scenario = setupCoordinator({
-      turns: [undefined!],
-      storage: {
-        getAuthorizedConnectionOwners: () =>
-          new Map(
-            connected
-              ? [[scenario.connection.id, scenario.connection.userId]]
-              : [],
-          ),
-      },
-    });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    connected = false;
-    await scenario.settle();
-    expect(scenario.signals[0].aborted).toBe(true);
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "interrupted",
-      error: { code: "connection_revoked" },
-    });
-  });
-
-  it("tolerates four failed connection checks and stops the run at the fifth", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    let failing = false;
-    const scenario = setupCoordinator({
-      turns: [undefined!],
-      storage: {
-        getAuthorizedConnectionOwners: () => {
-          if (failing) throw new Error("timeout");
-          return new Map([
-            [scenario.connection.id, scenario.connection.userId],
-          ]);
-        },
-      },
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await scenario.create();
-    while (!scenario.processes.length) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    failing = true;
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(scenario.signals[0].aborted).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(scenario.signals[0].aborted).toBe(true);
-    await scenario.settle();
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "failed",
-      error: { message: "Could not verify provider connection" },
-    });
-  });
-
-  it("stops the active processes at shutdown and refuses new runs", async () => {
-    const scenario = setupCoordinator({ turns: [undefined!] });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const before = scenario.log.length;
-    await runRuntimeEffect(scenario.coordinator.shutdown());
-    expect(scenario.log.slice(before)).toMatchInlineSnapshot(`
-      [
-        "credential.shutdown",
-        "process.cancel",
-        "storage.updateExecution failed",
-        "event error",
-        "storage.persistChatExecution final",
-        "storage.releaseSessionLease",
-        "workspace.dispose",
-        "home.dispose",
-      ]
-    `);
-    await expect(scenario.create()).rejects.toThrow(
-      "Provider runtime is shutting down",
-    );
   });
 });

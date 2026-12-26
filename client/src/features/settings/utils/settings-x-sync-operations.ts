@@ -48,8 +48,14 @@ export function runXSyncAction(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   input: ManageXSyncInput,
 ): Promise<void> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
   return ctx
-    .runSettingsWrite("xSync", () => manageXSync(ctx, input))
+    .runSettingsWrite("xSync", () =>
+      manageXSync(ctx, input).pipe(
+        reportActionFailure(ctx, { context: "settings-x-sync", userId }),
+        Effect.asVoid,
+      ),
+    )
     .catch(() => {
       // The task shows the failure in the X sync row.
     });
@@ -59,21 +65,26 @@ function manageXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
   input: ManageXSyncInput,
 ): Effect.Effect<void, unknown> {
-  return showToSameAccount(
-    ctx,
-    request(() => ctx.deps.bgModules.settings.manageXSync(input)),
-    ({ status, estimate }) =>
-      ctx.setState({
-        xSyncStatus: status,
-        ...(estimate ? { xSyncEstimate: estimate } : {}),
-      }),
-  );
+  return Effect.suspend(() => {
+    const { globalLogic, bgModules } = ctx.deps;
+    const account = { expectedUserId: globalLogic.state.user?.id };
+    return showToSameAccount(
+      ctx,
+      request(() => bgModules.settings.manageXSync(input, account)),
+      ({ status, estimate }) =>
+        ctx.setState({
+          xSyncStatus: status,
+          ...(estimate ? { xSyncEstimate: estimate } : {}),
+        }),
+    );
+  });
 }
 
 /** Finishes a connect that left for X and came back with provider tokens. */
 export function refreshXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ): Promise<void> {
+  if (!ctx.deps.globalLogic.state.user?.id) return Promise.resolve();
   return ctx
     .runSettingsWrite("xSync", () => finishXSyncConnect(ctx))
     .catch(() => {
@@ -86,9 +97,10 @@ function finishXSyncConnect(
 ): Effect.Effect<void, unknown> {
   const { globalLogic, bgModules } = ctx.deps;
   const userId = globalLogic.state.user?.id;
+  if (!userId) return Effect.void;
   return Effect.gen(function* () {
     const tokens = yield* request(() =>
-      bgModules.auth.consumeXSyncConnectProviderToken(),
+      bgModules.auth.consumeXSyncConnectProviderToken({ userId }),
     );
     // The tokens connect X to the account that left for X.
     if (globalLogic.state.user?.id !== userId) return;
@@ -127,8 +139,10 @@ export function connectXSync(
   return ctx
     .runSettingsEffect("xSync", () =>
       Effect.gen(function* () {
-        if (!isSameAccount()) return;
-        const connectId = yield* request(() => auth.startXSyncConnect());
+        if (!userId || !isSameAccount()) return;
+        const connectId = yield* request(() =>
+          auth.startXSyncConnect({ userId }),
+        );
         if (!isSameAccount()) return;
         const link = yield* Effect.tryPromise({
           try: () => {
@@ -136,6 +150,7 @@ export function connectXSync(
             redirectUrl.searchParams.set("xSyncConnect", "1");
             redirectUrl.searchParams.set("xSyncConnectId", connectId);
             return auth.linkOAuthIdentity("twitter", {
+              userId,
               scopes: X_SYNC_OAUTH_SCOPES,
               redirectTo: redirectUrl.toString(),
               skipBrowserRedirect: true,
@@ -204,24 +219,20 @@ export function saveXDeveloperCredentials(
   >,
   credentials: XDeveloperCredentialInput,
 ): Promise<void> {
-  const { settings, errorHandling } = ctx.deps.bgModules;
+  const { bgModules, globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
   return ctx
     .runSettingsWrite("updateXDeveloperCredentials", () =>
       storeXDeveloperCredentials(ctx, () =>
-        settings.saveXDeveloperCredentials(credentials),
+        bgModules.settings.saveXDeveloperCredentials(credentials, {
+          expectedUserId: userId,
+        }),
       ).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() =>
-            errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "x-developer-credentials-save-failed",
-                errorClass: "yellow",
-              },
-            }),
-          ),
-        ),
+        reportActionFailure(ctx, {
+          context: "x-developer-credentials-save-failed",
+          userId,
+        }),
+        Effect.asVoid,
       ),
     )
     .catch(() => {
@@ -235,9 +246,11 @@ export function removeXDeveloperCredentials(
     "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
 ): Promise<void> {
+  const { bgModules, globalLogic } = ctx.deps;
+  const account = { expectedUserId: globalLogic.state.user?.id };
   return ctx.runSettingsWrite("updateXDeveloperCredentials", () =>
     storeXDeveloperCredentials(ctx, () =>
-      ctx.deps.bgModules.settings.removeXDeveloperCredentials(),
+      bgModules.settings.removeXDeveloperCredentials(account),
     ),
   );
 }

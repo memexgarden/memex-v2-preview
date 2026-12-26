@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
+import { createTestWorkOwnership } from "../../core/tests/test-work-ownership";
 import { TestMigrationBackend } from "./test-migration-backend";
 import type { TestRow } from "./test-migration-database-functions";
 
@@ -9,8 +11,7 @@ export const TEST_RUN_ID = "79b80147-1fab-4a83-8438-bce173ec869f";
 export const WEB_CONTENT_ID = "ed7e86b9-2367-52c3-9977-68be8800daa0";
 export const VIDEO_CONTENT_ID = "c3ca2408-49d6-5bdb-a32f-978c22142dec";
 export const PDF_CONTENT_ID = "19d0f8ca-b4d2-5da4-96c7-0d58d43cf038";
-export const LEASE_LOST_LOG =
-  "stopped run because its lease was lost or paused";
+export const RUN_STOPPED_LOG = "stopped a run that was paused or ended";
 export const MISSING_IMAGE_URL =
   "https://cloudfare-memex.memex.workers.dev/images/get?id=imageMissing";
 
@@ -197,6 +198,9 @@ function addProviderRoutes(backend: TestMigrationBackend): void {
     body: PAGE_HTML,
     type: "text/html",
   }));
+  // Without an answer, the search for an icon repeats each request after 1
+  // second.
+  routes.set("https://www.memex.garden/", () => ({ status: 404 }));
   routes.set(
     "http://127.0.0.1:54321/api/v1/storage/",
     reply({ Key: "key", Id: "id", path: "path" }),
@@ -269,7 +273,6 @@ export function finishContentQueue(backend: TestMigrationBackend): void {
  */
 const EXPECTED_LOGS = [
   "Error fetching transcript",
-  "https://www.memex.garden/",
   "Failed to summarize text for indexing",
   "Failed to generate default summary",
   "Internal function invocation failed",
@@ -277,7 +280,8 @@ const EXPECTED_LOGS = [
   "Auto-tagging failed without blocking",
   "enrich-content invocation failed",
   "Failed to analyze YouTube screenshot",
-  LEASE_LOST_LOG,
+  RUN_STOPPED_LOG,
+  "stopped before all items were stored",
 ];
 
 /** Records the expected logs. Another log still fails the test. */
@@ -335,7 +339,10 @@ export function createTestMigration(run: TestRow = {}) {
   const logs = recordExpectedLogs();
   const backend = new TestMigrationBackend();
   activeBackend = backend;
-  vi.stubGlobal("fetch", backend.fetch);
+  const fetch: typeof globalThis.fetch = (input, init) =>
+    backend.transport(input, init);
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal(Symbol.for("memex.workOwnership"), createTestWorkOwnership());
   addProviderRoutes(backend);
   addLibraryDocuments(backend);
   const row: TestRow = {
@@ -345,10 +352,8 @@ export function createTestMigration(run: TestRow = {}) {
     consecutive_failures: 0,
     status: "running",
     stage: "paused",
-    lease_owner: null,
-    lease_expires_at: null,
     started_at: null,
-    next_attempt_at: null,
+    updated_at: new Date().toISOString(),
     ...run,
   };
   backend.rows("user_data_migration_runs").push(row);
@@ -365,7 +370,7 @@ export function createTestMigration(run: TestRow = {}) {
           context: options.context,
         });
       },
-      captureExceptionAndFlush: async () => true,
+      captureExceptionAndFlush: () => Effect.succeed(true),
     },
   };
   return { backend, workerOptions, run: row, captured, logs };

@@ -39,7 +39,7 @@ import {
   buildTextSelectorFromEmbedPdfAnnotations,
   getPdfAnnotationSelectorIdForPersistence,
 } from "./embedpdf-selector-building";
-import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+import { submitSelectorWrite } from "@/features/core/utils/selector-write-order";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -141,7 +141,7 @@ type SelectorSaveParams = {
   onOptimisticSelector?: (params: {
     selector: PersistedEmbedPdfSelector & { unsaved: true };
     imageEntity: ImageContentEntity | null;
-  }) => void | Promise<void>;
+  }) => Effect.Effect<void, unknown>;
 };
 
 type BuiltSelector = {
@@ -154,7 +154,7 @@ function buildSelectorOfAnnotation(
   params: SelectorSaveParams,
   targetContentId: string,
 ): Effect.Effect<BuiltSelector, unknown> {
-  return attempt(async () => {
+  return Effect.gen(function* () {
     const appearancePatch =
       params.getAppearancePatch?.() ?? params.appearancePatch;
     const annotation = applyEmbedPdfAnnotationAppearancePatch(
@@ -169,9 +169,11 @@ function buildSelectorOfAnnotation(
 
     if (isRectLikeAnnotation(annotation)) {
       if (!params.render) {
-        throw new Error("EmbedPDF render plugin is unavailable");
+        return yield* Effect.fail(
+          new Error("EmbedPDF render plugin is unavailable"),
+        );
       }
-      return buildImageSelectorFromEmbedPdfRectangle({
+      return yield* buildImageSelectorFromEmbedPdfRectangle({
         annotation,
         render: params.render,
         documentId: params.documentId,
@@ -214,6 +216,7 @@ function sendSelector(
     targetContentId: string;
     userId: string | undefined;
     isStored: boolean;
+    isSameAccount: () => boolean;
   },
   { selector, imageEntity, snapshot }: BuiltSelector,
 ): Effect.Effect<ContentEntity | undefined, unknown> {
@@ -225,23 +228,29 @@ function sendSelector(
       document: resolvedDocument.document,
       sourceUrl: resolvedDocument.sourceUrl,
       uploadPdfSourceForIngestion: pageInteractions.uploadPdfSourceForIngestion,
+      expectedUserId: params.userId,
     });
     if (snapshot && imageEntity) {
       // Wait for the local outbox commit. The background module sends
       // the image independently of the selector save.
-      yield* attempt(() =>
-        stagePdfImageSnapshot({
-          context,
-          imageId: imageEntity.id,
-          snapshot,
-          sourceUrl: resolvedDocument.sourceUrl,
-          sourceTitle: resolvedDocument.entity.title,
-        }),
-      );
+      yield* stagePdfImageSnapshot({
+        context,
+        imageId: imageEntity.id,
+        snapshot,
+        sourceUrl: resolvedDocument.sourceUrl,
+        sourceTitle: resolvedDocument.entity.title,
+        userId: params.userId,
+        isSameAccount: params.isSameAccount,
+      });
     }
 
     if (params.isStored) {
-      yield* attempt(() => pageInteractions.updateSelector({ selector }));
+      yield* attempt(() =>
+        pageInteractions.updateSelector({
+          selector,
+          expectedUserId: params.userId,
+        }),
+      );
       return undefined;
     }
     return yield* attempt(() =>
@@ -335,12 +344,10 @@ export function saveEmbedPdfPaintedAnnotationSelector(
 
           const { onOptimisticSelector } = params;
           if (onOptimisticSelector) {
-            yield* attempt(async () =>
-              onOptimisticSelector({
-                selector: { ...selector, unsaved: true },
-                imageEntity,
-              }),
-            );
+            yield* onOptimisticSelector({
+              selector: { ...selector, unsaved: true },
+              imageEntity,
+            });
           }
           if (params.skipPersistence) {
             // The note of `onOptimisticSelector` stored it.
@@ -353,7 +360,7 @@ export function saveEmbedPdfPaintedAnnotationSelector(
             imageEntity ? [...(isNewest() ? [selector] : []), imageEntity] : [],
           );
           const savedEntity = yield* sendSelector(
-            { ...params, targetContentId, userId, isStored },
+            { ...params, targetContentId, userId, isStored, isSameAccount },
             built,
           ).pipe(Effect.tapError(() => Effect.sync(undoOptimisticEntities)));
 

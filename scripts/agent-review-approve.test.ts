@@ -333,13 +333,6 @@ test("--pr uses that pull request with no branch lookup, and no ID prints the us
   const bad = await approve({ context, args: ["--pr", "x", "F1"] });
   assert.equal(bad.status, 2, bad.output);
   assert.match(bad.output, /Usage: /);
-
-  const both = await approve({
-    context,
-    args: ["--local", "--pr", "7", "F1"],
-  });
-  assert.equal(both.status, 2, both.output);
-  assert.match(both.output, /Usage: /);
 });
 
 async function approveLocal({

@@ -97,6 +97,7 @@ Options:
   --node-deps                          Also install frozen self-hosted production Node dependencies
   --skip-node-deps                     Skip frozen self-hosted production Node dependencies during install
   --no-seed / --skip-seed              Skip local development SQL/catalog seeding on prepare
+  --no-demo-search                     Leave the landing demo items out of the search index on up / reset
   --skip-realtime                      Skip Realtime schema/seed preparation on prepare
   --skip-functions-build               Skip local functions and Node runtime bundle preparation
   --follow                             Follow log output for logs command

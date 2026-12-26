@@ -2,6 +2,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { ReferencesByResultId } from "@app/common/features/cloud-functions/services/types";
 import { describe, expect, test, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import {
   post,
   segment,
@@ -52,7 +53,10 @@ async function build({
       storage: { search: {} },
       services: {
         runtimeConfig: {},
-        youtubeTranscripts: { fetchTranscript },
+        youtubeTranscripts: {
+          fetchTranscript: (videoId: string) =>
+            attempt(() => fetchTranscript(videoId)),
+        },
       },
     } as unknown as FunctionHandlerDeps,
     userId: "user",

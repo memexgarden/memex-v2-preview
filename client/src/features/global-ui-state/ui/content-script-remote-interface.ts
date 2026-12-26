@@ -34,14 +34,13 @@ function fetchImageAsBase64Effect(
     return Effect.succeed(imageUrl);
   }
 
-  return Effect.tryPromise({
-    try: () => services.contentExtraction.fetchImage(imageUrl),
-    catch: (error) => error,
-  }).pipe(
-    Effect.map(({ bytesBase64, mimeType }) =>
-      base64ToDataUrl(bytesBase64, mimeType),
-    ),
-  );
+  return services.contentExtraction
+    .fetchImage(imageUrl)
+    .pipe(
+      Effect.map(({ bytesBase64, mimeType }) =>
+        base64ToDataUrl(bytesBase64, mimeType),
+      ),
+    );
 }
 
 /** The upload that the open sidebar shows. A closed sidebar has none. */
@@ -219,7 +218,8 @@ export function createContentScriptRemoteInterface(
   return {
     events: deps.events,
     auth: {
-      setCurrentUserEntitlements: async (entitlements) => {
+      setCurrentUserEntitlements: async (userId, entitlements) => {
+        if (deps.getState().user?.id !== userId) return;
         deps.setUserEntitlementsState(entitlements);
       },
     },
@@ -255,11 +255,8 @@ export function createContentScriptRemoteInterface(
       },
     },
     ui: {
-      anchorAndScrollToSelector: async ({ contentId }) => {
-        await deps.plugins.highlightAnchoring
-          .anchorAndScrollToSelector(contentId)
-          .catch(() => {});
-      },
+      anchorAndScrollToSelector: ({ contentId }) =>
+        deps.plugins.highlightAnchoring.anchorAndScrollToSelector(contentId),
       openSidebar: async ({
         tab,
         forceOpen,

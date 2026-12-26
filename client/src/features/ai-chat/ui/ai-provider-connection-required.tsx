@@ -26,6 +26,7 @@ export const AIProviderConnectionRequiredOverlay: FC<
   return (
     <ProviderConnectionGate
       bgModules={bgModules}
+      globalLogic={globalLogic}
       services={services}
       isDashboard
       mode={mode}

@@ -5,7 +5,7 @@ import type {
   AiRuntimeStorageInterface,
   SubscriptionCredentialFilesInterface,
 } from "../../provider-state/types";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 const SAVE_ATTEMPT_LIMIT_MS = 10_000;
 const FIRST_SAVE_PAUSE_MS = 250;
@@ -117,16 +117,14 @@ export function saveRefreshedCredential(
       );
       let base = latest;
       const saveOnce = Effect.gen(function* () {
-        const version = yield* attempt(() =>
-          storage.updateSubscriptionAuthWork({
-            userId,
-            connectionId,
-            leaseToken: params.leaseToken,
-            action: "commit",
-            expectedVersion: base.credentialVersion,
-            credential: refreshedCredential,
-          }),
-        );
+        const version = yield* storage.updateSubscriptionAuthWork({
+          userId,
+          connectionId,
+          leaseToken: params.leaseToken,
+          action: "commit",
+          expectedVersion: base.credentialVersion,
+          credential: refreshedCredential,
+        });
         if (version >= 0) {
           return {
             ...base,
@@ -134,8 +132,9 @@ export function saveRefreshedCredential(
             credentialVersion: version,
           };
         }
-        const reloaded = yield* attempt(() =>
-          storage.getConnectionCredential(userId, connectionId),
+        const reloaded = yield* storage.getConnectionCredential(
+          userId,
+          connectionId,
         );
         // An earlier attempt was stored, but its answer was lost.
         if (reloaded.credential === refreshedCredential) return reloaded;

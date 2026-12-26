@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SharingStorage } from "./sharing-storage";
@@ -111,13 +112,14 @@ describe("shared resource lists", () => {
             storage.listGrantedLibraryEntryResourcesForExternalId({
               granteeUserId: "guest",
               externalId: "external-1",
+              contentTypes: ["web"],
             }),
           ),
       ),
     ).toMatchInlineSnapshot(`
       {
         "requests": [
-          "GET shared_resources?select=*,shared_resource_grants!inner(*)&resource_type=eq.library_entry&external_id=eq.external-1&shared_resource_grants.grantee_user_id=eq.guest&shared_resource_grants.revoked_at=is.null&shared_resource_grants.role=in.(viewer,writer)",
+          "GET shared_resources?select=*,content_entities!inner(),shared_resource_grants!inner(*)&resource_type=eq.library_entry&external_id=eq.external-1&content_entities.type=in.(web)&shared_resource_grants.grantee_user_id=eq.guest&shared_resource_grants.revoked_at=is.null&shared_resource_grants.role=in.(viewer,writer)",
         ],
         "result": [
           {
@@ -211,6 +213,7 @@ describe("shared resource lists", () => {
           storage.listOwnedLibraryEntryResourcesForExternalId({
             ownerUserId: "owner",
             externalId: "external-1",
+            contentTypes: ["web"],
           }),
         ),
         await runBoundaryEffect(
@@ -221,7 +224,7 @@ describe("shared resource lists", () => {
       {
         "requests": [
           "GET shared_resources?select=*&owner_user_id=eq.owner&resource_type=eq.library_entry&resource_id=eq.content-1&order=created_at.desc",
-          "GET shared_resources?select=*&owner_user_id=eq.owner&resource_type=eq.library_entry&external_id=eq.external-1&order=created_at.desc",
+          "GET shared_resources?select=*,content_entities!inner()&owner_user_id=eq.owner&resource_type=eq.library_entry&external_id=eq.external-1&content_entities.type=in.(web)&order=created_at.desc",
           "GET shared_resources?select=*&owner_user_id=eq.owner&resource_type=eq.view&order=created_at.desc",
         ],
         "result": [
@@ -354,20 +357,20 @@ describe("shared content", () => {
     `);
   });
 
-  test("reads the external ID and the library entry of a content item", async () => {
+  test("reads the type, the external ID and the library entry of a content item", async () => {
     expect(
       await run(
         [
-          { external_id: " external-1 " },
-          { external_id: " " },
+          { type: "web", external_id: " external-1 " },
+          { type: "web", external_id: " " },
           { id: "entry" },
         ],
         async (storage) => [
           await runBoundaryEffect(
-            storage.getContentEntityExternalId("content-1"),
+            storage.getContentEntityIdentity("content-1"),
           ),
           await runBoundaryEffect(
-            storage.getContentEntityExternalId("content-1"),
+            storage.getContentEntityIdentity("content-1"),
           ),
           await runBoundaryEffect(
             storage.getUserLibraryEntryIdForContentId({
@@ -380,13 +383,19 @@ describe("shared content", () => {
     ).toMatchInlineSnapshot(`
       {
         "requests": [
-          "GET content_entities?select=external_id&id=eq.content-1",
-          "GET content_entities?select=external_id&id=eq.content-1",
+          "GET content_entities?select=type,external_id&id=eq.content-1",
+          "GET content_entities?select=type,external_id&id=eq.content-1",
           "GET user_content_entities?select=id&user_id=eq.owner&content_id=eq.content-1",
         ],
         "result": [
-          "external-1",
-          null,
+          {
+            "externalId": "external-1",
+            "type": "web",
+          },
+          {
+            "externalId": null,
+            "type": "web",
+          },
           "entry",
         ],
       }
@@ -490,14 +499,18 @@ describe("shared content", () => {
     };
     expect(
       await run([[{ ...tag, id: "tag-1" }]], async (storage) => [
-        await storage.getOwnerTagEntitiesByIds({
-          ownerUserId: "owner",
-          tagIds: ["tag-1"],
-        }),
-        await storage.getOwnerTagEntitiesByIds({
-          ownerUserId: "owner",
-          tagIds: [],
-        }),
+        await Effect.runPromise(
+          storage.getOwnerTagEntitiesByIds({
+            ownerUserId: "owner",
+            tagIds: ["tag-1"],
+          }),
+        ),
+        await Effect.runPromise(
+          storage.getOwnerTagEntitiesByIds({
+            ownerUserId: "owner",
+            tagIds: [],
+          }),
+        ),
       ]),
     ).toMatchInlineSnapshot(`
       {

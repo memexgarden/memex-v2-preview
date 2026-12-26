@@ -20,6 +20,19 @@ export class ViewerPageObject {
   }
 
   /**
+   * Whether the browser leaves the page without a question. The reader shows a
+   * save at once, but asks before it leaves until the server has answered.
+   */
+  async canLeave(): Promise<boolean> {
+    if (!this.#browser) {
+      throw new Error("ViewerPageObject needs the browser to leave the page.");
+    }
+    return this.#browser.evaluate(() =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  }
+
+  /**
    * Opens a link that can be new to the library, at the address of the phone
    * dashboard's reader. The reader saves a link that the library does not have.
    */
@@ -35,7 +48,10 @@ export class ViewerPageObject {
     return this.#screen.getByRole("button", { name: "Back", exact: true });
   }
 
-  /** The reader's header title. */
+  /**
+   * The title under a video in the phone reader. The desktop reader shows the
+   * title only in the browser tab: check that with `toHaveTitle`.
+   */
   title(title: string): Locator {
     return this.#screen.getByText(title, { exact: true }).first();
   }
@@ -70,6 +86,21 @@ export class ViewerPageObject {
       "Viewer content was not found or is not accessible for the current user",
       { exact: true },
     );
+  }
+
+  /** The page before the reader knows what a link opens. */
+  get loadingPage(): Locator {
+    return this.#screen.getByRole("status", { name: "Loading", exact: true });
+  }
+
+  /** Shown when a read of the link failed. Its other button is `backButton`. */
+  get linkFailure(): Locator {
+    return this.#screen.getByText("Could not open this link", { exact: true });
+  }
+
+  /** Its name is "Try again Loading" while the retry runs. */
+  get tryAgainButton(): Locator {
+    return this.#screen.getByRole("button", { name: /^Try again\b/ });
   }
 
   get noteEditor(): Locator {

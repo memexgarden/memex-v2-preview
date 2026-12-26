@@ -1,8 +1,6 @@
 import type { KindleClippingBookMetadata } from "@app/common/features/kindle-clippings/types";
 import type { KindleImportBackgroundRemoteInterface } from "@/features/kindle-import/logic/types";
 import type { KindleClippingsToolBackgroundRemoteInterface } from "../logic/types";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
-import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import {
   createKindleClippingBookEnricher,
   createKindleClippingsToolLandingLogicDependencies,
@@ -15,8 +13,6 @@ export function createWebsiteKindleClippingsToolLandingLogicDependencies(depende
     "enrichClippingBookMetadata"
   >;
   persistence: KindleClippingsToolBackgroundRemoteInterface;
-  imageSupport: Pick<ImageSupportBackgroundRemoteInterface, "fetchImage">;
-  uiCapabilities: ExtUICapabilities;
   browserFile: Parameters<
     typeof createKindleClippingsToolLandingLogicDependencies
   >[0]["browserFile"];

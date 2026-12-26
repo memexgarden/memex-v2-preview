@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 import {
   getSearchResultPageSize,
-  isMemoryStyleSearchQuery,
   shouldEnableSearchRerank,
 } from "@app/common/features/search/utils";
 import { extractPeopleSearchTerms } from "@app/common/features/search/utils/stream-search";
@@ -25,8 +24,7 @@ import type {
 } from "./types";
 
 const DEFAULT_LIMIT = 30;
-const DEFAULT_RERANK_WINDOW = 15;
-const MEMORY_QUERY_RERANK_WINDOW = 30;
+const DEFAULT_RERANK_WINDOW = 30;
 
 export type SearchFlowOptions = {
   isPublicSharedSearch?: boolean;
@@ -34,6 +32,8 @@ export type SearchFlowOptions = {
   userId?: string;
   isDemoSearch?: boolean;
   isTwitterBotPreview?: boolean;
+  /** Ends an AI search with good matches after a few loosely related results. */
+  limitLooseResults?: boolean;
   /**
    * Receives the task that ranks and stores the query's whole result
    * list. The caller runs it after it has answered the request.
@@ -137,12 +137,9 @@ export function prepareSearchFlow(
       input.limit ?? getSearchResultPageSize(input.query) ?? DEFAULT_LIMIT,
     );
     const searchMode = input.searchMode ?? "hybrid";
-    const defaultRerankWindow = isMemoryStyleSearchQuery(input.query)
-      ? MEMORY_QUERY_RERANK_WINDOW
-      : DEFAULT_RERANK_WINDOW;
     const rerankWindow = Math.min(
       MAX_RERANK_WINDOW,
-      Math.max(1, input.rerankWindow ?? defaultRerankWindow),
+      Math.max(1, input.rerankWindow ?? DEFAULT_RERANK_WINDOW),
     );
     const shouldRerank =
       (yield* hasJevKeyEffect(deps)) &&
@@ -213,6 +210,7 @@ export function prepareSearchFlow(
             blockWidth,
             rerankWindow,
             broadRerank,
+            limitLooseResults: options.limitLooseResults === true,
             provider: getEnv("SEARCH_RERANK_PROVIDER"),
             lightweight: getEnv("SEARCH_LIGHTWEIGHT_RANKING_MODE"),
             coverage: input.enableExperimentalCoverageRanking,

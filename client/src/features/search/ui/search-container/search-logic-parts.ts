@@ -75,10 +75,7 @@ export function createSearchLogicParts({
   const view = createSearchViewSettings({
     ...core,
     clearSummarySelection: () => keyboard.clearSummarySelection(),
-    handleSelectSummary: (entity) => keyboard.selectSummaryFromCard(entity),
-    handleSelect: (...args) => keyboard.handleSelect(...args),
-    applySearchFilterUpdates: (...args) =>
-      filterUpdates.applySearchFilterUpdates(...args),
+    filterUpdates: () => filterUpdates,
     persist: () => persist,
   });
   const related = createSearchRelatedContent({
@@ -122,7 +119,7 @@ export function createSearchLogicParts({
     runtime: runtime,
     getNavigableResults: (...args) => nav.getNavigableResults(...args),
     deletion: () => deletion,
-    addTag: (...args) => mutations.addTag(...args),
+    saveTags: (...args) => mutations.saveTags(...args),
   });
   const deletion = createSearchResultDeletion({
     ...core,
@@ -219,7 +216,6 @@ export function createSearchLogicParts({
   });
   const filterActions = createSearchFilterActions({
     ...core,
-    runtime: runtime,
     filterUpdates: () => filterUpdates,
     postInitial: () => postInitial,
     persist: () => persist,
@@ -290,6 +286,7 @@ export function createSearchLogicParts({
     clearSummarySelection: () => keyboard.clearSummarySelection(),
     loadTriggers: () => loadTriggers,
     filterOptions: () => filterOptions,
+    inbox: () => inbox,
     views: () => views,
     query: () => query,
     mobileShare: () => mobileShare,

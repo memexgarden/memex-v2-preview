@@ -4,24 +4,18 @@
  * client adds the X identity of the sign-in and calls the real Memex Auth.
  */
 import { Effect } from "effect";
-import { createClient } from "@supabase/supabase-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
-import type { BackendDatabase } from "../../core/database/database";
-import { createBackendStorage } from "../../core/live/backend-storage";
-import { openObjectStorage } from "../../core/live/object-storage";
 import {
   createTestBackend,
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
-import { createTestBackendServices } from "../../core/tests/test-services";
-import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
-import { TestBackendSentryService } from "../../error-handling/services/test-backend-sentry-service";
 import { QdrantChunkIndexingLogicPlugin } from "../../search/logic/qdrant-chunk-indexing-logic-plugin";
-import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
-import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
-import { TestXSignInAuthService } from "../services/test-x-sign-in-auth-service";
+import {
+  createTestTwitterBot,
+  createXAccount,
+} from "../utils/test-twitter-bot-backend";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 type Phase = "sent" | "answered";
 type Write = { method: string; path: string };
@@ -55,7 +49,6 @@ function createWorkflow(
   xAccount: XAccount,
   options: { onWrite?: OnWrite; withoutSearch?: boolean } = {},
 ) {
-  const { stack } = backend;
   const observedFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const write = {
@@ -68,52 +61,22 @@ function createWorkflow(
     await onWrite?.("answered", write);
     return response;
   };
-  const db = createClient<BackendDatabase>(
-    stack.baseUrl,
-    stack.serviceRoleKey,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: withMemexApiRequests(observedFetch, [stack.baseUrl]) },
-    },
-  );
-  const storage = createBackendStorage({
-    db,
-    initDb: () => undefined,
-    getServerTimestamp: Date.now,
-    ...openObjectStorage({
-      publicOrigin: stack.baseUrl,
-      serviceKey: stack.serviceRoleKey,
-      fetch: observedFetch,
-    }),
-    xSync: new XSyncStorage({ db, encryptionKey: "" }),
-    searchQdrant: options.withoutSearch
-      ? undefined
-      : new QdrantSearchStorage({
-          endpoint: stack.qdrantUrl,
-          apiKey: stack.qdrantApiKey,
-          collection: stack.qdrantCollection,
-          fetch: observedFetch,
-        }),
-  });
-  const backendSentry = new TestBackendSentryService();
-  const { twitterBotWorkflow } = createTestBackendWorkflows({
-    db,
+  const {
     storage,
-    services: {
-      ...createTestBackendServices({ db }),
-      authAdmin: new TestXSignInAuthService({
-        stack,
-        xAccount,
-        fetch: observedFetch,
-      }),
-      backendSentry,
-    },
-    getServerTimestamp: Date.now,
+    reports,
+    workflows: { twitterBotWorkflow },
+  } = createTestTwitterBot({
+    stack: backend.stack,
+    xAccount,
+    fetch: observedFetch,
+    withoutSearch: options.withoutSearch,
   });
   return {
     storage,
-    reports: backendSentry.reports,
-    getOrCreateUser: twitterBotWorkflow.getOrCreateUser,
+    reports,
+    getOrCreateUser: (
+      input: Parameters<typeof twitterBotWorkflow.getOrCreateUser>[0],
+    ) => Effect.runPromise(twitterBotWorkflow.getOrCreateUser(input)),
     claim: (userId: string) =>
       Effect.runPromise(
         twitterBotWorkflow.claimAccount({ payload: {}, userId }),
@@ -174,12 +137,7 @@ function addMention(
  * a "papers" tag and the bookmark tag. Only the X bot account has "sourdough".
  */
 async function createClaim() {
-  const xAccount = {
-    id: String(
-      BigInt(`0x${crypto.randomUUID().slice(0, 13).replace("-", "")}`),
-    ),
-    handle: `x${crypto.randomUUID().slice(0, 8)}`,
-  };
+  const xAccount = createXAccount();
   const { getOrCreateUser, storage } = createWorkflow(xAccount);
   const user = await backend.createUser();
   const placeholder = await getOrCreateUser({
@@ -195,16 +153,18 @@ async function createClaim() {
     storage,
     services: {},
   });
-  await indexing.syncEntity({
-    entityId: starter.contentId,
-    chunks: [
-      {
-        id: crypto.randomUUID(),
-        text: "Feed the starter daily.",
-        chunk_type: "text",
-      },
-    ],
-  });
+  await runBoundaryEffect(
+    indexing.syncEntity({
+      entityId: starter.contentId,
+      chunks: [
+        {
+          id: crypto.randomUUID(),
+          text: "Feed the starter daily.",
+          chunk_type: "text",
+        },
+      ],
+    }),
+  );
 
   const sourdoughTagId = await addTag(placeholder.id, "sourdough");
   const papersTagId = await addTag(placeholder.id, "papers");

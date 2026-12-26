@@ -73,6 +73,10 @@ function project(t: TestContext) {
   const { scripts } = JSON.parse(
     readFileSync(path.join(repository, "package.json"), "utf8"),
   ) as { scripts: Record<string, string> };
+  // The project uses the installed packages of this checkout through a link.
+  // Without the setting, pnpm sees a package that needs no dependencies and
+  // removes the installed ones through the link.
+  write("pnpm-workspace.yaml", "verifyDepsBeforeRun: false\n");
   write(
     "package.json",
     JSON.stringify({

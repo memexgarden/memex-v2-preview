@@ -15,6 +15,10 @@ const IMPORTER_LOGIN_ERROR = "Kindle login tab could not be opened";
 // The app's own texts for these states.
 const REAUTH_MESSAGE =
   "Kindle sync needs you to sign in to Amazon again before we can continue importing highlights.";
+// The importer's own message when a highlight has no matching book
+// (client/src/features/kindle-import/utils/kindle-held-highlights.ts).
+const UNMATCHED_MESSAGE =
+  "2 Kindle highlights have no matching book and were not saved. The next sync tries them again.";
 
 describe("Kindle import from the web app", () => {
   test("without the extension, connecting Kindle explains that the extension is needed", async ({
@@ -79,6 +83,34 @@ describe("Kindle import from the web app", () => {
       integrations.kindleAttentionMessage(REAUTH_MESSAGE),
     ).toBeVisible();
     await expect(integrations.reconnectKindle).toBeVisible();
+
+    await integrations.dismissKindleAlert.click();
+
+    await expect(integrations.kindleAttentionAlert).toBeHidden();
+  });
+
+  test("a Kindle sync that left out highlights without a book says so without asking to reconnect, and Dismiss hides it", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const account = await accounts.create();
+    await enablePrivateBetaFeature(account, "kindleImport");
+    await storeKindleSyncState(account, {
+      status: "success",
+      errorMessage: UNMATCHED_MESSAGE,
+    });
+    await signIn(app, browser, account);
+    const integrations = new DashboardIntegrationsPageObject(app, screen);
+    await integrations.goto();
+
+    await integrations.open();
+
+    await expect(
+      integrations.kindleAttentionMessage(UNMATCHED_MESSAGE),
+    ).toBeVisible();
+    await expect(integrations.reconnectKindle).toBeHidden();
 
     await integrations.dismissKindleAlert.click();
 

@@ -1,8 +1,10 @@
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 import type { ResultCardHeightChangeHandler } from "../result-cards";
 import { GridRearrangeAnimator } from "./grid-rearrange-animator";
+import { SearchResultCardLayouts } from "./search-result-card-layouts";
 import { isMeasuredGridItemHeight } from "./results-virtual-layout-model";
 import type { ExtDependencies } from "@/features/core/live/types";
 import {
@@ -195,27 +197,25 @@ export class SearchResultsPaneViewLogic extends Logic<
   // A failed load releases the held cards: each card then shows the
   // failure, and the error system records it here.
   private async loadStaticDocumentContent(): Promise<void> {
-    await this.executeTask("loadStaticDocumentContent", async () => {
-      try {
-        await lazyMemexStaticContent.load();
-        if (this.signal.aborted) return;
-        this.setState({ isStaticDocumentContentReady: true });
-      } catch (error) {
-        if (!this.signal.aborted) {
-          reportLazyLoadErrorOnce(error, (cause) =>
-            this.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error: cause,
-              options: {
-                context: "search-results:load-static-content",
-                errorClass: "yellow",
-              },
-            }),
-          );
-        }
-        throw error;
-      }
-    });
+    await this.executeTask("loadStaticDocumentContent", () =>
+      cacheRead(() => lazyMemexStaticContent.load()).pipe(
+        Effect.map(() => this.setState({ isStaticDocumentContentReady: true })),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            reportLazyLoadErrorOnce(error, (cause) =>
+              this.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error: cause,
+                options: {
+                  context: "search-results:load-static-content",
+                  errorClass: "yellow",
+                },
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
     if (!this.signal.aborted) {
       this.syncStaticDocumentContent();
     }
@@ -333,6 +333,8 @@ export class SearchResultsPaneViewLogic extends Logic<
   ): void => {
     this.revealedAnnotationReadinessKeys.set(resultKey, readinessKey);
   };
+
+  readonly cardLayouts = new SearchResultCardLayouts();
 
   private readonly gridRearrange = new GridRearrangeAnimator();
   readonly syncGridRearrange = this.gridRearrange.sync;

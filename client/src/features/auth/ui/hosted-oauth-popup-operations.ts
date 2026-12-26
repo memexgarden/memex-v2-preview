@@ -1,12 +1,17 @@
 import { Effect } from "effect";
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
-import type { OAuthProviderId } from "@app/common/features/auth/services/types";
+import type {
+  AuthSessionPayload,
+  OAuthProviderId,
+} from "@app/common/features/auth/services/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   isTrustedHostedOAuthTokenMessage,
   replaceHostedOAuthPopup,
 } from "@/features/auth/ui/hosted-oauth-popup";
+import { SIGN_IN_WINDOW_CLOSED } from "@/features/auth/utils/auth-form-errors";
 import { toError } from "@/features/auth/utils/to-error";
+import { readSessionUserId } from "@/features/core/utils/require-current-account";
 import type { AuthSuccessPayload } from "./logic-types";
 import type { AuthPageRuntimeConfig } from "./runtime";
 
@@ -83,7 +88,6 @@ export function startHostedPopupOAuth({
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
-          if (getSignal().aborted) return;
           reportError(error, "Start hosted popup sign-in");
           // A page that opened again keeps the sign-in that it shows now.
           if (signal.aborted) return;
@@ -97,84 +101,147 @@ export function startHostedPopupOAuth({
   });
 }
 
-export async function requestHostedPopupOAuth({
+export function requestHostedPopupOAuth({
   providerId,
   endpoints,
   auth,
+  userId,
+  isExtensionPage,
   pendingPopup,
 }: {
   providerId: OAuthProviderId;
   endpoints: { authUrl: string; publicOrigin: string };
-  auth: Pick<AuthBackgroundRemoteInterface, "loginWithToken">;
+  auth: Pick<
+    AuthBackgroundRemoteInterface,
+    "loginWithToken" | "getCurrentAuthUser"
+  >;
+  /** The account that was signed in at the click. */
+  userId: string | undefined;
+  isExtensionPage: boolean;
   /** The Logic owns the open popup; a new sign-in or a closed page closes it. */
   pendingPopup: { current: Window | null };
-}): Promise<AuthSuccessPayload> {
-  const requestId = generateUUID();
+}): Effect.Effect<AuthSuccessPayload, Error> {
+  return Effect.gen(function* () {
+    const requestId = generateUUID();
+    const popup = yield* Effect.try({
+      try: () => openHostedPopup({ providerId, requestId, endpoints }),
+      catch: toError,
+    });
+    pendingPopup.current = replaceHostedOAuthPopup({
+      current: pendingPopup.current,
+      next: popup,
+    });
+    const session = yield* waitForPopupSession({
+      popup,
+      requestId,
+      hostedOrigin: endpoints.publicOrigin,
+    }).pipe(
+      Effect.mapError((error) =>
+        // Only the extension can still get the session, through its sign-in link.
+        isExtensionPage
+          ? Object.assign(
+              new Error(
+                "The sign-in did not finish. Finish it in its window, or try again.",
+              ),
+              { code: SIGN_IN_WINDOW_CLOSED },
+            )
+          : error,
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (pendingPopup.current === popup) pendingPopup.current = null;
+        }),
+      ),
+    );
+    // The sign-in link, or another account, can be there first. It stays.
+    if (isExtensionPage) {
+      const currentUserId = yield* readSessionUserId(auth).pipe(
+        Effect.mapError(toError),
+      );
+      if (currentUserId !== userId) {
+        popup.close();
+        return { isNewUser: false };
+      }
+    }
+    // Rule W: a received session is stored also when the page closes.
+    const result = yield* Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => auth.loginWithToken(session),
+        catch: toError,
+      }),
+    );
+    popup.close();
+    return result;
+  });
+}
+
+function openHostedPopup({
+  providerId,
+  requestId,
+  endpoints,
+}: {
+  providerId: OAuthProviderId;
+  requestId: string;
+  endpoints: { authUrl: string };
+}): Window {
   const url = new URL(endpoints.authUrl);
   url.searchParams.set("mode", "auth");
   url.searchParams.set("requestId", requestId);
   // The popup's page starts the sign-in on the hosted origin, whose
   // auth client then recognises the callback.
   url.searchParams.set(HOSTED_POPUP_OAUTH_PROVIDER_PARAM, providerId);
-  const popupUrl = url.href;
   const popup = window.open(
-    popupUrl,
+    url.href,
     "memex-auth",
     "popup,width=520,height=720",
   );
   if (!popup) {
-    throw new Error("Failed to open OAuth popup window");
+    throw new Error(
+      "The browser blocked the sign-in window. Allow popups for Memex, then try again.",
+    );
   }
-  pendingPopup.current = replaceHostedOAuthPopup({
-    current: pendingPopup.current,
-    next: popup,
-  });
-  const hostedOrigin = endpoints.publicOrigin;
-  return new Promise<AuthSuccessPayload>((resolve, reject) => {
-    let pollId: number | null = null;
-    const cleanup = () => {
+  return popup;
+}
+
+/** Fails when the popup closes without a session. */
+function waitForPopupSession({
+  popup,
+  requestId,
+  hostedOrigin,
+}: {
+  popup: Window;
+  requestId: string;
+  hostedOrigin: string;
+}): Effect.Effect<AuthSessionPayload, Error> {
+  return Effect.callback((resume) => {
+    const stop = () => {
       window.removeEventListener("message", handleMessage);
-      if (pollId != null) {
-        window.clearInterval(pollId);
-      }
-      if (pendingPopup.current === popup) {
-        pendingPopup.current = null;
-      }
-    };
-    const fail = (error: Error) => {
-      cleanup();
-      reject(error);
+      window.clearInterval(pollId);
     };
     const handleMessage = (event: MessageEvent) => {
+      const { origin, source, data } = event;
       if (
-        !isTrustedHostedOAuthTokenMessage({
-          origin: event.origin,
-          source: event.source,
-          data: event.data,
+        isTrustedHostedOAuthTokenMessage({
+          origin,
+          source,
+          data,
           expectedOrigin: hostedOrigin,
           expectedSource: popup,
           expectedRequestId: requestId,
         })
       ) {
-        return;
+        stop();
+        resume(Effect.succeed(data.session));
       }
-      cleanup();
-      void auth
-        .loginWithToken(event.data.session)
-        .then((result) => {
-          popup.close();
-          resolve(result);
-        })
-        .catch((error) => {
-          reject(toError(error));
-        });
     };
     window.addEventListener("message", handleMessage);
-    pollId = window.setInterval(() => {
-      if (!popup.closed) {
-        return;
-      }
-      fail(new Error("OAuth popup closed before login completed"));
+    const pollId = window.setInterval(() => {
+      if (!popup.closed) return;
+      stop();
+      resume(
+        Effect.fail(new Error("The sign-in did not finish. Please try again.")),
+      );
     }, HOSTED_OAUTH_POPUP_POLL_INTERVAL_MS);
+    return Effect.sync(stop);
   });
 }

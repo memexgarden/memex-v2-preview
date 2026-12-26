@@ -12,13 +12,6 @@ export const backgroundRunnerFactories = new Map<
     },
   ],
   [
-    "chat-thread-indexing",
-    async (options) => {
-      const module = await import("./runners/chat-thread-indexing.js");
-      return module.createChatThreadIndexingRunner(options);
-    },
-  ],
-  [
     "pdf-ingestion",
     async (options) => {
       const module = await import("./runners/pdf-ingestion.js");
@@ -68,24 +61,10 @@ export const backgroundRunnerFactories = new Map<
     },
   ],
   [
-    "model-catalog-refresh",
-    async (options) => {
-      const module = await import("./runners/model-catalog-refresh.js");
-      return module.createModelCatalogRefreshRunner(options);
-    },
-  ],
-  [
     "content-body-cleanup",
     async (options) => {
       const module = await import("./runners/content-body-cleanup.js");
       return module.createContentBodyCleanupRunner(options);
-    },
-  ],
-  [
-    "content-indexing-resume",
-    async (options) => {
-      const module = await import("./runners/content-indexing-resume.js");
-      return module.createContentIndexingResumeRunner(options);
     },
   ],
 ]);

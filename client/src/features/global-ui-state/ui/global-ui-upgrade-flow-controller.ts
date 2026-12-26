@@ -317,11 +317,15 @@ export class GlobalUIUpgradeFlowController {
       // Transitional outcomes can contain stale snapshots while
       // backend transfer/webhook propagation is still in flight.
       const isTrusted = outcome === "up_to_date" || outcome === "transferred";
-      if (isTrusted && entitlement) {
+      const { userId } = purchase;
+      if (isTrusted && entitlement && userId) {
         this.deps.setUserEntitlementsState(entitlement);
         yield* Effect.tryPromise({
           try: () =>
-            this.deps.bgModules.auth.setCurrentUserEntitlements(entitlement),
+            this.deps.bgModules.auth.setCurrentUserEntitlements(
+              userId,
+              entitlement,
+            ),
           catch: (error) => error,
         });
       }
@@ -342,15 +346,12 @@ export class GlobalUIUpgradeFlowController {
 
   private showCreditsEffect(
     entitlements: UsageEntitlement | null,
-  ): Effect.Effect<void, unknown> {
-    return Effect.tryPromise({
-      try: () => {
-        this.statusOverlayOwner = null;
-        return this.deps.showUpgradeSuccessOverlay(
-          getTotalUsageBalanceMicros(entitlements),
-        );
-      },
-      catch: (error) => error,
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.statusOverlayOwner = null;
+      return this.deps.showUpgradeSuccessOverlay(
+        getTotalUsageBalanceMicros(entitlements),
+      );
     });
   }
 
@@ -362,7 +363,7 @@ export class GlobalUIUpgradeFlowController {
     result: UpgradeFlowResult;
     error: unknown;
     syncError: unknown;
-  }): Effect.Effect<UpgradeFlowResult, unknown> {
+  }): Effect.Effect<UpgradeFlowResult> {
     const refreshMessage =
       error instanceof Error ? error.message : "Failed to refresh entitlements";
     const syncMessage =
@@ -371,12 +372,9 @@ export class GlobalUIUpgradeFlowController {
       syncMessage == null
         ? refreshMessage
         : `${String(syncMessage)}. ${refreshMessage}`;
-    return Effect.tryPromise({
-      try: () => {
-        this.statusOverlayOwner = null;
-        return this.deps.showUpgradeErrorOverlay(message);
-      },
-      catch: (overlayError) => overlayError,
+    return Effect.suspend(() => {
+      this.statusOverlayOwner = null;
+      return this.deps.showUpgradeErrorOverlay(message);
     }).pipe(Effect.as({ ...result, status: "error" as const, error: message }));
   }
 }

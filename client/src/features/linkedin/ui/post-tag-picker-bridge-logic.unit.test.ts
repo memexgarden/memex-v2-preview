@@ -1,18 +1,30 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { PostTagPickerBridgeLogic } from "./post-tag-picker-bridge-logic";
 
-const POST_URL = "https://www.linkedin.com/feed/update/urn:li:activity:1";
+runOnTestServer();
 
-type SaveInput = { data: { url: string }; tag_ids: string[] };
+const POST_URL =
+  "https://www.linkedin.com/feed/update/urn:li:share:7475148172114284544/";
+const POST_PAGE = readFileSync(
+  "../server/src/features/linkedIn/testing/linkedin-7475148172114284544-no-quote.html",
+  "utf8",
+);
 
-/** The picker with the real background and database. Only the server function is a double. */
+/** The picker with the real background and database. Only LinkedIn is a double. */
 async function setup() {
   const app = await setupSharedReadApp();
-  const { sql, cloud, bgModules } = app;
+  await answerOutside({ address: POST_URL, body: POST_PAGE });
+  const { sql, bgModules } = app;
   const userId = app.first.user.id;
   const { rows: tags } = await sql.query<{ id: string }>(
     "insert into public.user_tags (user_id, name) values ($1, $2) returning id",
@@ -20,31 +32,8 @@ async function setup() {
   );
   const tag = { id: tags[0].id } as TagEntity;
 
-  const requested = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<void>();
-  // The server stores the post with its tags when the test lets it answer.
-  cloud.setMockResponse(
-    "save-content-entity",
-    async ({ data, tag_ids }: SaveInput) => {
-      requested.resolve();
-      await answer.promise;
-      const { rows } = await sql.query<{ id: string }>(
-        "insert into public.content_entities (type, external_id, metadata) values ('linkedin', $1, $2::jsonb) returning id",
-        [crypto.randomUUID(), JSON.stringify(data)],
-      );
-      const contentId = rows[0].id;
-      const library = await sql.query<{ id: string }>(
-        "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'linkedin') returning id",
-        [userId, contentId],
-      );
-      for (const tagId of tag_ids)
-        await sql.query(
-          "insert into public.user_content_entity_tags (user_library_id, tag_id, user_id, content_entity_id) values ($1, $2, $3, $4)",
-          [library.rows[0].id, tagId, userId, contentId],
-        );
-      return { contentEntityId: contentId };
-    },
-  );
+  const server = watchCloudCalls(app);
+  const request = server.holdRequest("save-content-entity");
 
   const logError = vi.fn();
   const events = new EventEmitter<ExtUIEvent>();
@@ -56,14 +45,19 @@ async function setup() {
     storage: {} as never,
     services: { logger: { error: logError } as never },
     api: { background: bgModules },
-    initialInputs: { events, now: () => 1, overlayHost: null },
+    initialInputs: {
+      events,
+      now: () => 1,
+      getUserId: () => app.globalLogic.state.user?.id,
+      overlayHost: null,
+    },
   });
   await logic.initialize();
   const pill = document.createElement("span");
   pill.dataset.linkedinPostUrl = POST_URL;
   document.body.append(pill);
   onTestFinished(async () => {
-    answer.resolve();
+    request.release();
     await logic.cleanup();
   });
   await events.emit({
@@ -74,8 +68,9 @@ async function setup() {
   return {
     logic,
     tag,
-    requested: requested.promise,
-    answer,
+    request,
+    signInSecond: () => app.switchTo(app.second),
+    savedOfSecond: () => server.saved(app.second.user.id),
     logError,
     errors,
     pill,
@@ -93,27 +88,27 @@ async function setup() {
 }
 
 it("stores the post with the tag one time and closes the picker", async () => {
-  const { logic, tag, requested, answer, errors, pill, taggedPosts } =
-    await setup();
+  const { logic, tag, request, errors, pill, taggedPosts } = await setup();
   const save = logic.selectTag(tag);
   await logic.selectTag(tag);
   expect(pill.textContent).toBe("Saving...");
   expect(logic.state.savingTagId).toBe(tag.id);
 
-  await requested;
-  answer.resolve();
+  await request.reached;
+  request.release();
   await save;
-  expect(await taggedPosts()).toEqual([POST_URL]);
+  // The server answers first, and then stores the post.
+  await expect.poll(taggedPosts).toEqual([POST_URL]);
   expect(pill.textContent).toBe("Tagged");
   expect(logic.state.request).toBeNull();
   expect(errors).toEqual([]);
 }, 30000);
 
 it("keeps the picker open after a failed save", async () => {
-  const { logic, tag, answer, logError, errors, pill, taggedPosts } =
+  const { logic, tag, request, logError, errors, pill, taggedPosts } =
     await setup();
   const save = logic.selectTag(tag);
-  answer.reject(new Error("offline"));
+  request.fail(new Error("offline"));
   await save;
   expect(await taggedPosts()).toEqual([]);
   expect(pill.textContent).toBe("Add tags");
@@ -124,24 +119,24 @@ it("keeps the picker open after a failed save", async () => {
 }, 30000);
 
 it("stores the post after the picker leaves the page", async () => {
-  const { logic, tag, requested, answer, errors, taggedPosts } = await setup();
+  const { logic, tag, request, errors, taggedPosts } = await setup();
   const save = logic.selectTag(tag);
-  await requested;
+  await request.reached;
   await logic.cleanup();
-  answer.resolve();
+  request.release();
   await save;
-  expect(await taggedPosts()).toEqual([POST_URL]);
+  // The server answers first, and then stores the post.
+  await expect.poll(taggedPosts).toEqual([POST_URL]);
   expect(errors).toEqual([]);
 }, 30000);
 
 it("reports a save once that fails after the picker leaves the page", async () => {
-  const { logic, tag, requested, answer, logError, errors, pill } =
-    await setup();
+  const { logic, tag, request, logError, errors, pill } = await setup();
   const save = logic.selectTag(tag);
-  await requested;
+  await request.reached;
   await logic.cleanup();
   const error = new Error("offline");
-  answer.reject(error);
+  request.fail(error);
   await save;
   expect(errors).toEqual([
     {
@@ -154,4 +149,22 @@ it("reports a save once that fails after the picker leaves the page", async () =
     ["Memex: Failed to save LinkedIn post with tag", { error }],
   ]);
   expect(pill.textContent).toBe("Add tags");
+}, 30000);
+
+it("does not store the post in an account that the page does not know yet", async () => {
+  const { logic, tag, request, errors, pill, ...app } = await setup();
+  await app.signInSecond();
+  request.release();
+  await logic.selectTag(tag);
+
+  expect(await app.savedOfSecond()).toEqual([]);
+  expect(pill.textContent).toBe("Add tags");
+  expect(errors).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message:
+        "Error saving LinkedIn post with tag: Your account changed. Check which account is signed in, then try again.",
+    },
+  ]);
 }, 30000);

@@ -132,15 +132,15 @@ export class TwitterService implements DirectTwitterServiceInterface {
   fetchRemoteImageAssetEffect(
     sourceUrl: string,
   ): Effect.Effect<TwitterRemoteImageAsset, unknown> {
-    return Effect.acquireUseRelease(
-      Effect.sync(() => new AbortController()),
-      (controller) =>
+    return this.withRequestTimeoutEffect(
+      (timeoutMs) => `Twitter image request timed out after ${timeoutMs}ms`,
+      (signal) =>
         Effect.gen(function* () {
           const response = yield* Effect.tryPromise({
             try: () =>
               fetch(sourceUrl, {
                 headers: TWITTER_IMAGE_FETCH_HEADERS,
-                signal: controller.signal,
+                signal,
               }),
             catch: (error) => error,
           });
@@ -167,19 +167,6 @@ export class TwitterService implements DirectTwitterServiceInterface {
               "application/octet-stream",
           };
         }),
-      (controller, exit) =>
-        Exit.isFailure(exit)
-          ? Effect.sync(() => {
-              if (!controller.signal.aborted) {
-                controller.abort(
-                  new DOMException(
-                    "Twitter image request aborted",
-                    "AbortError",
-                  ),
-                );
-              }
-            })
-          : Effect.void,
     );
   }
 
@@ -310,7 +297,7 @@ export class TwitterService implements DirectTwitterServiceInterface {
     });
   }
 
-  fetchUserProfileByUsernameEffect(
+  private fetchUserProfileByUsernameEffect(
     username: string,
     params?: { provider?: SaveContentProvider },
   ): Effect.Effect<unknown, unknown> {

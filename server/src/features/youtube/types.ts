@@ -33,50 +33,20 @@ export interface YoutubeChannelInfo {
   subscriberCount?: number;
 }
 
-export interface YoutubeChannelVideo {
-  videoId: string;
-  title?: string;
-  description?: string;
-  thumbnailUrl?: string;
-  publishedAt?: string;
-  publishedText?: string;
-}
-
-export interface YoutubeChannelVideoPage {
-  videos: YoutubeChannelVideo[];
-  nextPageToken?: string;
-}
-
-interface YoutubeChannelVideoPageFetchOptions {
-  pageToken?: string;
-}
-
 export interface YoutubeTranscriptServiceInterface {
-  fetchVideoInfo(videoId: string): Promise<YoutubeVideoInfo>;
+  fetchVideoInfo(videoId: string): Effect.Effect<YoutubeVideoInfo, unknown>;
   fetchTranscript(
     videoId: string,
     language: string,
-  ): Promise<TranscriptSegment[]>;
+  ): Effect.Effect<TranscriptSegment[], unknown>;
   // Short-lived stream link, used once to transcribe the audio; never store it.
-  fetchAudio?(videoId: string): Promise<YoutubeAudioStream>;
+  fetchAudio?(videoId: string): Effect.Effect<YoutubeAudioStream, unknown>;
 }
 
 export interface YoutubeChannelServiceInterface {
-  fetchChannelInfo(channelId: string): Promise<YoutubeChannelInfo>;
-  searchChannels(query: string): Promise<YoutubeChannelInfo[]>;
-  fetchChannelVideoPage?(
+  fetchChannelInfo(
     channelId: string,
-    options?: YoutubeChannelVideoPageFetchOptions,
-  ): Promise<YoutubeChannelVideoPage>;
-  fetchChannelVideos(
-    channelId: string,
-    options?: YoutubeChannelVideosFetchOptions,
-  ): Promise<YoutubeChannelVideo[]>;
-}
-
-export interface YoutubeChannelVideosFetchOptions {
-  limit?: number;
-  publishedAfter?: string;
+  ): Effect.Effect<YoutubeChannelInfo, unknown>;
 }
 
 export type EnrichYoutubeContentInput = {
@@ -93,6 +63,7 @@ export interface SummarizeYoutubeTranscriptInput {
   entityId?: string;
   youtubeId?: string;
   userId?: string | null;
+  signal?: AbortSignal;
   /** Awaited after a failed summary has been reported. */
   onSummaryError?: (error: unknown) => Promise<void>;
 }
@@ -130,11 +101,6 @@ export interface YoutubeTranscriptDataLogicInterface {
     T extends Partial<YoutubeVideoLikeContentEntity>,
   >(
     entity: T,
-  ): Promise<T>;
-  hydrateStoredYoutubeTranscriptEffect<
-    T extends Partial<YoutubeVideoLikeContentEntity>,
-  >(
-    entity: T,
   ): Effect.Effect<T, unknown>;
   getYoutubeMetadataAndTranscriptForSave(params: {
     userId: string | null;
@@ -142,16 +108,16 @@ export interface YoutubeTranscriptDataLogicInterface {
     contentEntityId: string;
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
     language?: string;
-  }): Promise<Partial<YoutubeContentEntity>>;
+  }): Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
   getYoutubeMetadataData(
     userId: string | null,
     youtubeId: string,
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>,
     options?: YoutubeVideoMetadataOptions,
-  ): Promise<Partial<YoutubeContentEntity>>;
+  ): Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
   getYoutubeTranscriptDataOnly(
     params: YoutubeCaptionsParams,
-  ): Promise<Partial<YoutubeContentEntity>>;
+  ): Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
   /**
    * Transcribes the audio of a video without captions, on the user's request
    * and at their cost. The stream link is short-lived and is not stored.
@@ -161,21 +127,7 @@ export interface YoutubeTranscriptDataLogicInterface {
   transcribeYoutubeAudio(params: {
     youtubeId: string;
     billingUserId: string;
-  }): Promise<NonNullable<VideoMediaEntry["transcript"]>>;
-  getYoutubeTranscriptData(
-    userId: string | null,
-    youtubeId: string,
-    language?: string,
-  ): Promise<YoutubeContentEntity>;
-  getFormattedYoutubeTranscript(
-    userId: string | null,
-    youtubeId: string,
-    options?: {
-      startTime?: number;
-      endTime?: number;
-      language?: string;
-    },
-  ): Promise<string | null>;
+  }): Effect.Effect<NonNullable<VideoMediaEntry["transcript"]>, unknown>;
 }
 
 export type YoutubeVideoMetadataOptions = {

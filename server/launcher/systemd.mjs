@@ -1,7 +1,7 @@
 import { Effect } from "effect";
-import { io, pathExists } from "./io.mjs";
+import { io, pathExists, writeSharedFile } from "./io.mjs";
 import { spawn } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
@@ -9,6 +9,7 @@ import {
   resolveServiceIdleSleepMinutes,
 } from "./performance.mjs";
 import { resolveDependencyOrder } from "./supervisor.mjs";
+import { systemdStopWindowMs } from "./stop-windows.mjs";
 
 export const DEFAULT_SYSTEMD_UNIT_DIR = "/etc/systemd/system";
 export const DEFAULT_SYSTEMD_ENV_FILE = "/etc/memex/memex.env";
@@ -330,7 +331,7 @@ function renderServiceUnit(
     // A clean idle exit of core must restart it too.
     `Restart=${holdsListenSockets ? "always" : "on-failure"}`,
     `RestartSec=${isCore ? "2s" : "5s"}`,
-    `TimeoutStopSec=${isPostgres ? "120s" : "30s"}`,
+    `TimeoutStopSec=${isPostgres ? 120 : systemdStopWindowMs(service) / 1_000}s`,
     ...(isPostgres ? ["KillSignal=SIGINT"] : []),
     ...(isGateway
       ? [
@@ -555,7 +556,7 @@ export const writeSystemdUnits = Effect.fnUntraced(function* ({
   const written = [];
   for (const [filename, content] of units.entries()) {
     const filePath = path.join(outputDir, filename);
-    yield* io(() => writeFile(filePath, content, { mode: 0o644 }));
+    yield* writeSharedFile(filePath, content, { mode: 0o644 });
     written.push(filePath);
     log(`Wrote ${filePath}`);
   }

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, readdir, mkdir, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
@@ -5,8 +6,13 @@ import process from "node:process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { EdgeDependencyCompiler } from "../edge-functions/dependency-compiler.mjs";
 import {
+  deleteOldChunks,
+  readOutputs,
+  summarizeFunction,
+} from "../edge-functions/compiled-output.mjs";
+import {
+  COMPILED_FOLDER,
   compiledEntrypoint,
   readFunctionRoutes,
   routeEntrypoint,
@@ -26,10 +32,8 @@ const serverRoot = configuredServerRoot
   ? resolveInsideRepository(configuredServerRoot)
   : path.join(root, "server");
 const functionsRoot = path.join(serverRoot, "functions");
-const requested = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+const requested = process.argv.slice(2).filter((arg) => arg !== "--local");
 const local = process.argv.includes("--local");
-const analyzeOnly = process.argv.includes("--analyze");
-const compare = process.argv.includes("--compare");
 
 function resolveInsideRepository(value) {
   const resolved = path.resolve(root, value);
@@ -67,7 +71,7 @@ for (const directory of await readdir(functionsRoot, { withFileTypes: true })) {
     );
   customEntries.add(directory.name);
 }
-const entries = [];
+const entries = new Map();
 for (const name of Object.keys(configuredFunctions).sort()) {
   const route = routes[name];
   if (Boolean(route) === customEntries.has(name))
@@ -75,7 +79,7 @@ for (const name of Object.keys(configuredFunctions).sort()) {
       `Give "${name}" either a route in a function-routes.json or server/functions/${name}/index.ts, not both.`,
     );
   if (customEntries.has(name)) {
-    entries.push(path.join(functionsRoot, name, "index.ts"));
+    entries.set(name, path.join(functionsRoot, name, "index.ts"));
     continue;
   }
   const entry = path.join(serverRoot, routeEntrypoint(name));
@@ -84,21 +88,25 @@ for (const name of Object.keys(configuredFunctions).sort()) {
     await mkdir(path.dirname(entry), { recursive: true });
     await writeFile(entry, source);
   }
-  entries.push(entry);
+  entries.set(name, entry);
 }
 for (const name of requested) {
   if (!Object.hasOwn(configuredFunctions, name))
     throw new Error(`Unknown cloud function: ${name}`);
 }
-let compiler = new EdgeDependencyCompiler({ root, functionsRoot, entries });
+const selected = requested.length
+  ? [...new Set(requested)]
+  : [...entries.keys()];
+const outputRoot = path.join(serverRoot, COMPILED_FOLDER);
+const outputEntry = (name) =>
+  path.relative(
+    outputRoot,
+    path.join(serverRoot, compiledEntrypoint(name, local)),
+  );
 // Pins the npm specifiers that the Node functions build resolves.
 const importMap = JSON.parse(
   await readFile(path.join(functionsRoot, "import-map.json"), "utf8"),
 ).imports;
-const summaries = [];
-// esbuild uses several cores for one function, so a few at once are enough.
-const compileConcurrency = 4;
-const escapePattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // tsconfig.json maps these two. esbuild resolves them itself, because a
 // callback for each application import takes longer than the bundling.
 const packageFilter =
@@ -115,180 +123,140 @@ function installedVersion(packageName) {
     );
   return installedVersions.get(packageName);
 }
-async function compileEntry({ entry, profile, templates }) {
-  const name = path.basename(path.dirname(entry));
-  // The npm specifiers behind each package import in the output.
-  const specifiers = new Map();
-  const external = (specifier) => {
-    const { path: importPath } = npmDependency(specifier);
-    const known = specifiers.get(importPath) ?? new Set();
-    specifiers.set(importPath, known.add(specifier));
-    return { path: importPath, external: true };
-  };
-  let specialize = true;
-  const options = {
-    absWorkingDir: root,
-    // Its paths resolve ~/ and @app/common/ to server/src and common/src.
-    tsconfig: path.join(functionsRoot, "tsconfig.json"),
-    entryPoints: [entry],
-    outfile: path.join(serverRoot, compiledEntrypoint(name, local)),
-    write: false,
-    bundle: true,
-    format: "esm",
-    platform: "neutral",
-    target: "es2022",
-    treeShaking: true,
-    minifySyntax: true,
-    minifyWhitespace: !local,
-    charset: "utf8",
-    minifyIdentifiers: !local,
-    keepNames: !local,
-    define: {
-      "import.meta.requestFixtures": String(local),
-      "import.meta.openRouterFixtures": String(
-        local && profile.services.includes("openRouter"),
-      ),
-    },
-    legalComments: "none",
-    metafile: true,
-    logLevel: "silent",
-    plugins: [
-      {
-        name: "edge-dependency-profile",
-        setup(plugin) {
-          const templatePattern = [...templates.keys()]
-            .map(escapePattern)
-            .join("|");
-          plugin.onLoad(
-            { filter: new RegExp(`^(?:${templatePattern})$`) },
-            (args) =>
-              specialize
-                ? {
-                    contents: templates.get(args.path),
-                    loader: "ts",
-                    resolveDir: path.dirname(args.path),
-                  }
-                : undefined,
+// The npm specifiers behind each package import in the output.
+const specifiers = new Map();
+function external(specifier) {
+  const { path: importPath } = npmDependency(specifier);
+  const known = specifiers.get(importPath) ?? new Set();
+  specifiers.set(importPath, known.add(specifier));
+  return { path: importPath, external: true };
+}
+
+// One build for all functions. A server process loads many of them, so code
+// that two functions use goes to a chunk that the process loads once.
+const result = await build({
+  absWorkingDir: root,
+  // Its paths resolve ~/ and @app/common/ to server/src and common/src.
+  tsconfig: path.join(functionsRoot, "tsconfig.json"),
+  entryPoints: Object.fromEntries(
+    selected.map((name) => [
+      outputEntry(name).replace(/\.mjs$/, ""),
+      entries.get(name),
+    ]),
+  ),
+  outdir: outputRoot,
+  outExtension: { ".js": ".mjs" },
+  // The name depends on the content: a process never mixes two builds.
+  chunkNames: "_chunks/[name]-[hash]",
+  write: false,
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  platform: "neutral",
+  target: "es2022",
+  treeShaking: true,
+  minifySyntax: true,
+  minifyWhitespace: !local,
+  charset: "utf8",
+  minifyIdentifiers: !local,
+  keepNames: !local,
+  define: {
+    "import.meta.requestFixtures": String(local),
+    "import.meta.openRouterFixtures": String(local),
+  },
+  legalComments: "none",
+  metafile: true,
+  logLevel: "silent",
+  // The output would import a file that is not in the build.
+  logOverride: { "unsupported-dynamic-import": "error" },
+  plugins: [
+    {
+      name: "npm-dependencies",
+      setup(plugin) {
+        plugin.onResolve({ filter: packageFilter }, async (args) => {
+          if (args.kind === "entry-point") return undefined;
+          if (/^(?:npm:)?@supabase\/supabase-js(?:@2)?$/.test(args.path))
+            return external(databaseClientPackage);
+          if (args.path.startsWith("npm:")) return external(args.path);
+          if (args.path.startsWith("node:"))
+            return { path: args.path, external: true };
+          if (/^(?:jsr:|https?:)/.test(args.path))
+            throw new Error("Unresolved external dependency: " + args.path);
+          const mapped = importMap[args.path];
+          if (mapped?.startsWith("npm:")) return external(mapped);
+          const packageName = args.path.startsWith("@")
+            ? args.path.split("/").slice(0, 2).join("/")
+            : args.path.split("/")[0];
+          // dependencies.json pins the installed version. A missing package
+          // remains a build error.
+          const version = await installedVersion(packageName);
+          require.resolve(args.path);
+          return external(
+            `npm:${packageName}@${version}${args.path.slice(packageName.length)}`,
           );
-          plugin.onResolve({ filter: packageFilter }, async (args) => {
-            if (args.kind === "entry-point") return undefined;
-            if (/^(?:npm:)?@supabase\/supabase-js(?:@2)?$/.test(args.path))
-              return external(databaseClientPackage);
-            if (args.path.startsWith("npm:")) return external(args.path);
-            if (args.path.startsWith("node:"))
-              return { path: args.path, external: true };
-            if (/^(?:jsr:|https?:)/.test(args.path))
-              throw new Error("Unresolved external dependency: " + args.path);
-            const mapped = importMap[args.path];
-            if (mapped?.startsWith("npm:")) return external(mapped);
-            const packageName = args.path.startsWith("@")
-              ? args.path.split("/").slice(0, 2).join("/")
-              : args.path.split("/")[0];
-            // dependencies.json pins the installed version. A missing package
-            // remains a build error.
-            const version = await installedVersion(packageName);
-            require.resolve(args.path);
-            return external(
-              `npm:${packageName}@${version}${args.path.slice(packageName.length)}`,
-            );
-          });
-        },
+        });
       },
-    ],
-  };
-  const result = await build(options);
-  const output = result.outputFiles[0];
-  const [outputMeta] = Object.values(result.metafile.outputs);
-  // The functions server calls the default export of each module.
-  if (!outputMeta.exports.includes("default"))
-    throw new Error("Expected a default export handler in " + entry);
-  // Only imports that are left in the output need an installed package.
-  const dependencies = {};
-  for (const { path: importPath } of outputMeta.imports) {
-    for (const specifier of specifiers.get(importPath) ?? []) {
-      const { name: packageName, pin } = npmDependency(specifier, true);
-      if (dependencies[packageName] && dependencies[packageName] !== pin)
-        throw new Error("Conflicting versions of " + packageName);
-      dependencies[packageName] = pin;
-    }
-  }
-  const summary = {
-    name,
-    ...profile,
-    bytes: output.contents.byteLength,
-    dependencies,
-    inputs: Object.entries(outputMeta.inputs)
-      .filter(([, value]) => value.bytesInOutput > 0)
-      .map(([file]) => file)
-      .sort(),
-    externalImports: outputMeta.imports.map((item) => item.path).sort(),
-  };
-  if (compare) {
-    specialize = false;
-    const baseline = await build({
-      ...options,
-      define: {
-        ...options.define,
-        "import.meta.openRouterFixtures": String(local),
-      },
-    });
-    summary.fullCatalogBytes = baseline.outputFiles[0].contents.byteLength;
-    summary.reductionPercent = Math.round(
-      (1 - summary.bytes / summary.fullCatalogBytes) * 100,
-    );
-  }
-  await mkdir(path.dirname(output.path), { recursive: true });
-  await writeFile(output.path + ".tmp", output.contents);
-  await rename(output.path + ".tmp", output.path);
-  await writeFile(
-    path.join(
-      path.dirname(output.path),
-      local ? "dependencies.local.json" : "dependencies.json",
-    ),
-    JSON.stringify(summary, null, 2) + "\n",
-  );
-  summaries.push(summary);
-  process.stdout.write(
-    `${name}: ${Math.round(summary.bytes / 1024)} KiB; ${profile.services.length} services, ${profile.storage.length} stores, ${profile.workflows.length} workflows${compare ? `; ${summary.reductionPercent}% smaller than full catalog` : ""}\n`,
-  );
+    },
+  ],
+});
+
+const outputs = readOutputs({ metafile: result.metafile, root, outputRoot });
+const summaries = selected.map((name) => ({
+  name,
+  ...summarizeFunction({ entry: outputEntry(name), outputs, specifiers }),
+}));
+
+async function writeAtomic(file, contents) {
+  const temporary = `${file}.${process.pid}.tmp`;
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(temporary, contents);
+  await rename(temporary, file);
 }
-const selectedEntries = entries.filter(
-  (entry) =>
-    !requested.length || requested.includes(path.basename(path.dirname(entry))),
+// Chunks first: an entry never names a chunk that is not there.
+const isChunk = ({ path: file }) =>
+  path.basename(path.dirname(file)) === "_chunks";
+for (const files of [
+  result.outputFiles.filter(isChunk),
+  result.outputFiles.filter((file) => !isChunk(file)),
+]) {
+  await Promise.all(files.map((file) => writeAtomic(file.path, file.contents)));
+}
+await Promise.all(
+  summaries.map((summary) =>
+    writeAtomic(
+      path.join(
+        outputRoot,
+        summary.name,
+        local ? "dependencies.local.json" : "dependencies.json",
+      ),
+      JSON.stringify(summary, null, 2) + "\n",
+    ),
+  ),
 );
-if (analyzeOnly) {
-  for (const entry of selectedEntries) {
-    const name = path.basename(path.dirname(entry));
-    process.stdout.write(
-      JSON.stringify({ name, ...compiler.analyze(entry) }) + "\n",
-    );
-  }
-} else {
-  const queue = selectedEntries.map((entry) => {
-    const profile = compiler.analyze(entry);
-    return { entry, profile, templates: compiler.templates(profile) };
-  });
-  // The program takes several hundred MB. Free it before esbuild starts.
-  compiler = undefined;
-  await Promise.all(
-    Array.from(
-      { length: Math.min(compileConcurrency, queue.length) },
-      async () => {
-        while (queue.length) {
-          try {
-            await compileEntry(queue.shift());
-          } catch (error) {
-            // The other workers take no new function.
-            queue.length = 0;
-            throw error;
-          }
-        }
-      },
-    ),
-  );
-}
-if (!analyzeOnly) {
-  process.stdout.write(
-    `Compiled ${summaries.length} cloud functions with selected dependency profiles.\n`,
-  );
-}
+await deleteOldChunks(path.join(outputRoot, "_chunks"));
+
+// Functions share chunks, so a chunk that fails to load breaks all of them.
+// Every build loads each one here, before a deploy can use it.
+execFileSync(
+  process.execPath,
+  [
+    path.join(root, "scripts/edge-functions/check-functions-load.mjs"),
+    outputRoot,
+  ],
+  {
+    env: {},
+    input: JSON.stringify({
+      entries: summaries.map(({ entry }) => entry),
+      files: [...new Set(summaries.flatMap(({ files }) => files))],
+    }),
+    stdio: ["pipe", "inherit", "inherit"],
+  },
+);
+
+const bytes = result.outputFiles.reduce(
+  (total, file) => total + file.contents.byteLength,
+  0,
+);
+process.stdout.write(
+  `Compiled and loaded ${summaries.length} cloud functions with ${result.outputFiles.length - summaries.length} shared chunks, ${Math.round(bytes / 1024)} KiB in total.\n`,
+);

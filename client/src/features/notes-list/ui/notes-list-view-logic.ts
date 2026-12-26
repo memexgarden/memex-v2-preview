@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
+import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type {
   SharedLibraryEntryLinkListItem,

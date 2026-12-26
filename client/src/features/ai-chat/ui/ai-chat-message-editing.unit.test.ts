@@ -3,7 +3,10 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { JSONContent } from "@tiptap/core";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID } from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
+import {
+  STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
+  steveJobsDConferenceLocalhostYoutubeEntity,
+} from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
 import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
 
 const THREAD_ID = STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID;
@@ -248,6 +251,84 @@ describe("AIChatLogic message editing", () => {
     ).toMatchInlineSnapshot(
       `"- The hosts explain that getting Steve Jobs to appear on stage required a “dance” (back-and-forth), because he didn’t us"`,
     );
+  });
+});
+
+describe("AIChatLogic copies with formats", () => {
+  const REFERENCE_ID = steveJobsDConferenceLocalhostYoutubeEntity.id;
+  const list: JSONContent = {
+    type: "doc",
+    content: [
+      {
+        type: "heading",
+        attrs: { level: 2 },
+        content: [{ type: "text", text: "Jobs & Gates" }],
+      },
+      {
+        type: "orderedList",
+        content: ["First", "Second"].map((text) => ({
+          type: "listItem",
+          content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+        })),
+      },
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "See " },
+          {
+            type: "memex-reference",
+            attrs: { contentId: REFERENCE_ID, label: "[1]" },
+          },
+        ],
+      },
+    ],
+  };
+
+  it("copies a message in each format", async () => {
+    const { logic, services, registerEditor } = await setup();
+    await logic.loadThread(THREAD_ID);
+    const message = logic.state.messages.find(
+      ({ llmMessage }) => llmMessage?.role === "user",
+    );
+    if (!message) throw new Error("Expected a user message");
+    registerEditor(message.id, list);
+    const copied: unknown[] = [];
+    vi.spyOn(services.clipboard, "copyText").mockImplementation(
+      async (text) => {
+        copied.push(text);
+      },
+    );
+    vi.spyOn(services.clipboard, "copyRichContent").mockImplementation(
+      async (content) => {
+        copied.push(content);
+      },
+    );
+
+    await logic.copyMessage(message.id, "markdown");
+    await logic.copyMessage(message.id, "html");
+    await logic.copyMessage(message.id, "rich-text");
+
+    expect(copied).toMatchInlineSnapshot(`
+      [
+        "## Jobs & Gates
+
+      1. First
+      2. Second
+
+      See [9](https://www.youtube.com/watch?v=boCM-3W6-Sk)",
+        "<h2>Jobs &amp; Gates</h2><ol><li><p>First</p></li><li><p>Second</p></li></ol><p>See <a target="_blank" href="https://www.youtube.com/watch?v=boCM-3W6-Sk">[9]</a></p>",
+        {
+          "html": "<h2>Jobs &amp; Gates</h2><ol><li><p>First</p></li><li><p>Second</p></li></ol><p>See [<a target="_blank" href="https://www.youtube.com/watch?v=boCM-3W6-Sk">9</a>]</p>",
+          "plainText": "Jobs & Gates
+
+      1. First
+
+      2. Second
+
+      See [9]",
+        },
+      ]
+    `);
   });
 });
 

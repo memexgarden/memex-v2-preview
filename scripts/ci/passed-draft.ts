@@ -53,18 +53,20 @@ function passedDraft(): number | undefined {
     `runs/${latest.id}/jobs?filter=latest&per_page=100`,
   );
   const passed = jobs.filter((job) => job.conclusion === "success");
+  const hasStep = (jobName: string, stepName: string) =>
+    passed.some(
+      (job) =>
+        job.name === jobName &&
+        job.steps.some(
+          (step) => step.name === stepName && step.conclusion === "success",
+        ),
+    );
   if (
     passed.some((job) => job.name === "CI passed") &&
     passed.some((job) => job.name === "Rendering benchmark") &&
-    passed.some(
-      (job) =>
-        job.name === "Checks" &&
-        job.steps.some(
-          (step) =>
-            step.name === `Run checks on ${GITHUB_SHA}` &&
-            step.conclusion === "success",
-        ),
-    )
+    hasStep("Checks", `Run checks on ${GITHUB_SHA}`) &&
+    hasStep("Lint (ci-client)", `Run lint on ${GITHUB_SHA}`) &&
+    hasStep("Lint (ci-workspace)", `Run lint on ${GITHUB_SHA}`)
   ) {
     return latest.id;
   }
@@ -74,10 +76,12 @@ try {
   const run = passedDraft();
   if (run) {
     process.stdout.write(
-      `Reusing Checks and Rendering benchmark from Draft CI run ${run}.\n`,
+      `Reusing Checks, Lint, and Rendering benchmark from Draft CI run ${run}.\n`,
     );
     appendFileSync(process.env.GITHUB_OUTPUT!, "passed=true\n");
   }
 } catch {
-  process.stdout.write("Could not confirm Draft CI. Running both jobs.\n");
+  process.stdout.write(
+    "Could not confirm Draft CI. Running Checks, Lint, and Rendering benchmark.\n",
+  );
 }

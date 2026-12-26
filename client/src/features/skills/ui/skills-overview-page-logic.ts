@@ -88,10 +88,7 @@ export class SkillsOverviewPageLogic extends Logic<
         try: () => import("../utils/library"),
         catch: (error) => error,
       });
-      const skills = yield* Effect.tryPromise({
-        try: () => loadAllSkillMetadata(),
-        catch: (error) => error,
-      });
+      const skills = yield* loadAllSkillMetadata();
       this.replaceFilters({ skills });
     }).pipe(
       Effect.tapError(() =>

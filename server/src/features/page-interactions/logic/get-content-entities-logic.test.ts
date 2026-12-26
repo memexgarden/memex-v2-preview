@@ -71,15 +71,16 @@ function setUp(
       },
     },
     sharingAccessWorkflow: {
-      isContentIdWithinSharedLibraryEntryReadScope: async () =>
-        world.inScope ?? false,
-      resolvePublicSharedAccessContext: async () => ({
-        resourceType: world.tokenResourceType ?? "library_entry",
-        sharedResourceId: "share",
-        rootContentEntityId: "page",
-        contentType: "web",
-        ownerUserId: "owner",
-      }),
+      isContentIdWithinSharedLibraryEntryReadScope: () =>
+        Effect.succeed(world.inScope ?? false),
+      resolvePublicSharedAccessContextEffect: () =>
+        Effect.succeed({
+          resourceType: world.tokenResourceType ?? "library_entry",
+          sharedResourceId: "share",
+          rootContentEntityId: "page",
+          contentType: "web",
+          ownerUserId: "owner",
+        }),
     },
     services: {},
   } as never);

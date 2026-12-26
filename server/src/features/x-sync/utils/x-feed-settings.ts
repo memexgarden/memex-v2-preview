@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import { isSpecialTagType } from "@app/common/features/content-tags/types";
 import type { XSyncFeed } from "../types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 
 export interface XFeedSettingsDeps {
   storage: {
@@ -11,36 +13,37 @@ export interface XFeedSettingsDeps {
   };
 }
 
-export async function getEnabledFeeds(
+export function getEnabledFeeds(
   deps: XFeedSettingsDeps,
   userId: string,
-): Promise<XSyncFeed[]> {
-  const settings =
-    await deps.storage.user.getUserSettingsForSettingsRoute(userId);
-  return (settings?.xIntegration?.config?.enabledSaveTypes ?? []).filter(
-    isSpecialTagType,
+): Effect.Effect<XSyncFeed[], unknown> {
+  return attempt(() =>
+    deps.storage.user.getUserSettingsForSettingsRoute(userId),
+  ).pipe(
+    Effect.map((settings) =>
+      (settings?.xIntegration?.config?.enabledSaveTypes ?? []).filter(
+        isSpecialTagType,
+      ),
+    ),
   );
 }
 
-export async function enableFeed(
+export function enableFeed(
   deps: XFeedSettingsDeps,
   userId: string,
   feed: XSyncFeed,
-): Promise<void> {
-  const settings =
-    await deps.storage.user.getUserSettingsForSettingsRoute(userId);
-  if (!settings) {
-    return;
-  }
-  await deps.storage.user.updateUserSettings(userId, {
-    xIntegration: {
-      ...settings.xIntegration,
-      config: {
-        ...settings.xIntegration.config,
-        enabledSaveTypes: [
-          ...new Set([...settings.xIntegration.config.enabledSaveTypes, feed]),
-        ],
+): Effect.Effect<void, unknown> {
+  return deps.storage.user
+    .updateUserSettings(userId, ({ xIntegration }) => ({
+      xIntegration: {
+        ...xIntegration,
+        config: {
+          ...xIntegration.config,
+          enabledSaveTypes: [
+            ...new Set([...xIntegration.config.enabledSaveTypes, feed]),
+          ],
+        },
       },
-    },
-  });
+    }))
+    .pipe(Effect.asVoid);
 }

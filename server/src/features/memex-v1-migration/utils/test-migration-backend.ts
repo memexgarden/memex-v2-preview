@@ -5,6 +5,7 @@ import {
 } from "./contracts";
 import {
   databaseFunctions,
+  newProcessingRequest,
   type TestRow,
 } from "./test-migration-database-functions";
 
@@ -167,7 +168,7 @@ export class TestMigrationBackend {
       const databaseFunction = databaseFunctions[name];
       if (!databaseFunction)
         throw new Error(`Unexpected database function: ${path}`);
-      const result = databaseFunction(
+      const result = await databaseFunction(
         (table) => this.rows(table),
         body as TestRow,
       );
@@ -175,6 +176,9 @@ export class TestMigrationBackend {
     }
     return this.queryTable(path, request, url, body);
   };
+
+  /** Carries every request. A test can send some of them to the test stack. */
+  transport: typeof globalThis.fetch = this.fetch;
 
   private queryTable(
     table: string,
@@ -197,12 +201,15 @@ export class TestMigrationBackend {
           ),
         );
         if (existing) return ignore ? existing : Object.assign(existing, row);
-        const created = {
-          id: crypto.randomUUID(),
-          created_at: now,
-          updated_at: now,
-          ...row,
-        };
+        const created =
+          table === "content_processing_requests"
+            ? newProcessingRequest(row)
+            : {
+                id: crypto.randomUUID(),
+                created_at: now,
+                updated_at: now,
+                ...row,
+              };
         rows.push(created);
         return created;
       });

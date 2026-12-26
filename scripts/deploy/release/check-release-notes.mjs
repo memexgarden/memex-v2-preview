@@ -130,6 +130,19 @@ function buildUpdateGuidance(baseRef, baseCommit, changedPlatforms) {
 
 /**
  * Runs release-notes validation in `--validate` mode, `--base <ref>` mode, or both.
+ *
+ * @param {{
+ *   repoRoot: string,
+ *   baseRef?: string,
+ *   validate?: boolean,
+ *   nativeFingerprintChanged?: boolean,
+ *   changedPlatforms?: string[],
+ *   computeFingerprints?: (
+ *     repoRoot: string,
+ *     platforms: string[],
+ *     label: string,
+ *   ) => Promise<Record<string, string>>,
+ * }} options
  */
 export async function checkReleaseNotes({
   repoRoot,

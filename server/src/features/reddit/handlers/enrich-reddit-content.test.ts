@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import {
   createRecordedDeps,
@@ -60,8 +61,8 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "storage.pageInteractions.patchContentEntityMetadata": undefined,
       "services.logger.warn": undefined,
       "services.logger.error": undefined,
-      "services.reddit.resolveVideoAudioFileUrl":
-        "https://v.redd.it/one/audio.mp4",
+      "services.reddit.resolveVideoAudioFileUrl": () =>
+        Effect.promise(async () => "https://v.redd.it/one/audio.mp4"),
       "contentBillingWorkflow.resolveBillingUserIdForEntity": "payer",
       "contentBillingWorkflow.hasUsageBalanceToStartStep": true,
       "imageAnalysisWorkflow.analyzeRemoteImageForIndexing": ({
@@ -72,17 +73,18 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "pageInteractionsRuntimeWorkflow.saveContentEntity": { isNew: true },
       "contentProcessingWorkflow.recordSummaryAiConnectionUnavailable":
         undefined,
-      "redditMediaWorkflow.uploadRedditImageAsset": undefined,
-      "redditMediaWorkflow.uploadRedditVideoAsset": undefined,
+      "redditMediaWorkflow.uploadRedditImageAsset": () => Effect.void,
+      "redditMediaWorkflow.uploadRedditVideoAsset": () => Effect.void,
       "socialProfileAssetsWorkflow.getSocialAvatarAssetPath": "avatars/author",
-      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": false,
+      "socialProfileAssetsWorkflow.hasStoredImageAssetPath":
+        Effect.succeed(false),
       "socialProfileAssetsWorkflow.buildUnavatarUrl": ({
         handle,
       }: {
         handle: string;
       }) => `https://unavatar.io/reddit/${handle}`,
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        undefined,
+        Effect.void,
       ...answers,
     },
   });
@@ -250,57 +252,59 @@ it("describes, transcribes and stores the media of a post", async () => {
   `);
   expect(world.world.inputs("transcribeMediaUrlCandidatesWithBilling"))
     .toMatchInlineSnapshot(`
-    [
-      {
-        "billing": {
-          "action": "reddit_initial_transcription",
-          "details": {
-            "audioFileUrl": "https://v.redd.it/two/audio.mp4",
-            "contentEntityId": "reddit-1",
-            "videoUrl": "https://v.redd.it/two/DASH_720.mp4",
+      [
+        {
+          "billing": {
+            "action": "reddit_initial_transcription",
+            "details": {
+              "audioFileUrl": "https://v.redd.it/two/audio.mp4",
+              "contentEntityId": "reddit-1",
+              "videoUrl": "https://v.redd.it/two/DASH_720.mp4",
+            },
+            "userId": "payer",
           },
-          "userId": "payer",
-        },
-        "deps": "[deps]",
-        "mapResult": "[function]",
-        "mediaDurationMs": undefined,
-        "speakerId": true,
-        "transcriptionProgress": {
-          "mediaKey": "1",
-          "processingRequestId": "request-1",
-        },
-        "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
-        "urls": [
-          "https://v.redd.it/two/audio.mp4",
-          "https://v.redd.it/two/DASH_720.mp4",
-        ],
-      },
-      {
-        "billing": {
-          "action": "reddit_initial_transcription",
-          "details": {
-            "audioFileUrl": "https://v.redd.it/one/audio.mp4",
-            "contentEntityId": "reddit-1",
-            "videoUrl": "https://v.redd.it/one/DASH_720.mp4",
+          "deps": "[deps]",
+          "mapResult": "[function]",
+          "mediaDurationMs": undefined,
+          "signal": {},
+          "speakerId": true,
+          "transcriptionProgress": {
+            "mediaKey": "1",
+            "processingRequestId": "request-1",
           },
-          "userId": "payer",
+          "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
+          "urls": [
+            "https://v.redd.it/two/audio.mp4",
+            "https://v.redd.it/two/DASH_720.mp4",
+          ],
         },
-        "deps": "[deps]",
-        "mapResult": "[function]",
-        "mediaDurationMs": 3000,
-        "speakerId": true,
-        "transcriptionProgress": {
-          "mediaKey": "0",
-          "processingRequestId": "request-1",
+        {
+          "billing": {
+            "action": "reddit_initial_transcription",
+            "details": {
+              "audioFileUrl": "https://v.redd.it/one/audio.mp4",
+              "contentEntityId": "reddit-1",
+              "videoUrl": "https://v.redd.it/one/DASH_720.mp4",
+            },
+            "userId": "payer",
+          },
+          "deps": "[deps]",
+          "mapResult": "[function]",
+          "mediaDurationMs": 3000,
+          "signal": {},
+          "speakerId": true,
+          "transcriptionProgress": {
+            "mediaKey": "0",
+            "processingRequestId": "request-1",
+          },
+          "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
+          "urls": [
+            "https://v.redd.it/one/audio.mp4",
+            "https://v.redd.it/one/DASH_720.mp4",
+          ],
         },
-        "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
-        "urls": [
-          "https://v.redd.it/one/audio.mp4",
-          "https://v.redd.it/one/DASH_720.mp4",
-        ],
-      },
-    ]
-  `);
+      ]
+    `);
   expect(
     world.world.inputs(
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources",
@@ -365,10 +369,12 @@ it("reports each failed step and still finishes the post", async () => {
       }
       throw new Error("no worker");
     },
-    "redditMediaWorkflow.uploadRedditImageAsset": fail("no image upload"),
-    "redditMediaWorkflow.uploadRedditVideoAsset": fail("no video upload"),
+    "redditMediaWorkflow.uploadRedditImageAsset": () =>
+      Effect.fail(new Error("no image upload")),
+    "redditMediaWorkflow.uploadRedditVideoAsset": () =>
+      Effect.fail(new Error("no video upload")),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-      fail("no avatar"),
+      Effect.fail(new Error("no avatar")),
   });
 
   const result = await enrich(world);

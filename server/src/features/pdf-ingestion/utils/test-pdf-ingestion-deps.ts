@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import type { SafeOutboundBytesResponse } from "../../core/utils/outbound-request-safety";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { OpenRouterChatOptions } from "~/features/open-router/types";
 import type { PdfIngestionLogicDeps } from "./pdf-ingestion-logic-types";
@@ -10,6 +12,7 @@ import type {
   PdfRenderedDocument,
 } from "../types";
 import type { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
+import { attemptSync } from "../../core/utils/attempt";
 
 // A real arXiv paper with the model responses recorded from OpenRouter.
 const FIXTURE_DIRECTORY = path.resolve(
@@ -55,14 +58,9 @@ export const paperRecording = JSON.parse(
 ) as PdfRecording;
 
 export const runnerConfig: PdfIngestionRunnerConfig = {
-  claimBatchSize: 1,
-  staleInterval: "20 minutes",
-  pageStaleInterval: "20 minutes",
+  documentConcurrency: 1,
   pageJobMaxAttempts: 5,
   pageClaimBatchSize: 40,
-  notifyChannel: "pdf_ingestion_pending",
-  listenEnabled: true,
-  fallbackSweepMs: 60_000,
 };
 
 export function recordedChat(kind: "page" | "metadata", pageNumber?: number) {
@@ -164,15 +162,14 @@ export function createTestPdfIngestionDeps({
     string,
     { status: number; contentType?: string; bytes: Uint8Array }
   >();
-  const notifications: {
-    channel?: string;
-    onNotification?: (payload: string) => void;
-    closed: number;
-    startError?: Error;
-  } = { closed: 0 };
-  const intervals: Array<{ callback: () => void; ms: number; live: boolean }> =
-    [];
-  const intervalHandles = new Map<unknown, (typeof intervals)[number]>();
+  const dispatchFailure: { index?: Error; autoTag?: Error } = {};
+  const failedRequests: Array<{
+    requestId: string | undefined;
+    stage: string;
+    message: string;
+  }> = [];
+  const ownedKeys: string[] = [];
+  const takenKeys = new Set<string>();
   const chat = {
     respond: async (
       request: OpenRouterChatOptions,
@@ -186,10 +183,27 @@ export function createTestPdfIngestionDeps({
   const searchFailure: { error?: Error } = {};
   const recordSearchCall =
     (call: string) =>
-    async ({ contentId }: { contentId: string }) => {
-      searchIndexCalls.push({ call, contentId });
-      if (searchFailure.error) throw searchFailure.error;
-    };
+    ({ contentId }: { contentId: string }) =>
+      attemptSync(() => {
+        searchIndexCalls.push({ call, contentId });
+        if (searchFailure.error) throw searchFailure.error;
+      });
+
+  const recordRequestFailure = async ({
+    requestId,
+    stage,
+    error,
+  }: {
+    requestId?: string;
+    stage: string;
+    error: unknown;
+  }) => {
+    failedRequests.push({
+      requestId,
+      stage,
+      message: (error as Error).message,
+    });
+  };
 
   const deps: PdfIngestionLogicDeps = {
     storage: { pdfIngestion: storage },
@@ -203,35 +217,40 @@ export function createTestPdfIngestionDeps({
       } as PdfIngestionLogicDeps["services"]["openRouter"],
       pdfDocumentRenderer: renderer.service,
       pdfIngestion: {
-        dispatchIndexContent: async (contentEntityId) => {
-          indexDispatches.push(contentEntityId);
+        dispatchIndexContent: (contentEntityId) =>
+          Effect.suspend(() => {
+            indexDispatches.push(contentEntityId);
+            return dispatchFailure.index
+              ? Effect.fail(dispatchFailure.index)
+              : Effect.void;
+          }),
+        dispatchAutoTagContent: (input) =>
+          Effect.suspend(() => {
+            autoTagDispatches.push(input);
+            return dispatchFailure.autoTag
+              ? Effect.fail(dispatchFailure.autoTag)
+              : Effect.void;
+          }),
+      },
+      workOwnership: {
+        hold: (key, work) => {
+          ownedKeys.push(key);
+          return work;
         },
-        dispatchAutoTagContent: async (input) => {
-          autoTagDispatches.push(input);
-        },
-        startNotifications: async ({ channel, onNotification }) => {
-          if (notifications.startError) throw notifications.startError;
-          Object.assign(notifications, { channel, onNotification });
-          return async () => {
-            notifications.closed += 1;
-          };
-        },
-        startInterval: (callback, ms) => {
-          const interval = { callback, ms, live: true };
-          intervals.push(interval);
-          const handle = {} as ReturnType<typeof setInterval>;
-          intervalHandles.set(handle, interval);
-          return handle;
-        },
-        stopInterval: (handle) => {
-          intervalHandles.get(handle)!.live = false;
+        waitUntilFree: () => Effect.void,
+        runIfFree: (key, work) => {
+          if (takenKeys.has(key)) return Effect.succeed({ acquired: false });
+          ownedKeys.push(key);
+          return Effect.map(work, (result) => ({ acquired: true, result }));
         },
       },
       safeOutboundRequests: {
-        fetchBytes: async (url) => {
+        fetchBytesEffect: (url) => {
           const response = sourceResponses.get(String(url));
-          if (!response) throw new Error(`No response for ${String(url)}`);
-          return {
+          if (!response) {
+            return Effect.fail(new Error(`No response for ${String(url)}`));
+          }
+          return Effect.succeed({
             status: response.status,
             bytes: response.bytes,
             headers: new Headers(
@@ -239,11 +258,7 @@ export function createTestPdfIngestionDeps({
                 ? { "content-type": response.contentType }
                 : {},
             ),
-          } as Awaited<
-            ReturnType<
-              PdfIngestionLogicDeps["services"]["safeOutboundRequests"]["fetchBytes"]
-            >
-          >;
+          } as SafeOutboundBytesResponse);
         },
       },
     },
@@ -254,6 +269,13 @@ export function createTestPdfIngestionDeps({
       >;
     },
     saveContentEntityDeps: {
+      contentProcessingWorkflow: {
+        markContentProcessingStageFailed: recordRequestFailure,
+      },
+      contentProcessingTriggerWorkflow: {
+        recordFailure: (failure: Parameters<typeof recordRequestFailure>[0]) =>
+          Effect.promise(() => recordRequestFailure(failure)),
+      },
       searchWorkflow: {
         syncSearchContentUserIds: recordSearchCall("sync-users"),
         deleteSearchContentPoints: recordSearchCall("delete-points"),
@@ -283,7 +305,9 @@ export function createTestPdfIngestionDeps({
     searchFailure,
     capturedErrors,
     sourceResponses,
-    notifications,
-    intervals,
+    dispatchFailure,
+    failedRequests,
+    ownedKeys,
+    takenKeys,
   };
 }

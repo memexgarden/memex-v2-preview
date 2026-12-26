@@ -1,4 +1,7 @@
+import { Effect, Exit } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { nextFrame } from "@/features/core/utils/next-frame";
 import { isSelectorOwnedByCurrentUser } from "../../utils/highlight-ownership";
 import {
   isEventInsidePdfImageSelectionSurface,
@@ -41,7 +44,9 @@ type TooltipSelectionContext = Pick<
   takeClosedByEscape(): boolean;
   clearClickedHighlightSelection(): void;
   clearPendingPdfImageSelection(): void;
-  createHighlight(props: CreateHighlightProps): Promise<void>;
+  createHighlightEffect(
+    props: CreateHighlightProps,
+  ): Effect.Effect<void, unknown>;
 };
 
 /**
@@ -79,27 +84,72 @@ export function createTooltipSelectionEvents(ctx: TooltipSelectionContext) {
     );
   };
 
-  const createAutoHighlight = async (range: Range): Promise<void> => {
-    const signal = ctx.getConnectionSignal();
-    const creationRange = range.cloneRange();
-    await ctx.createHighlight({
-      range: creationRange,
-      renderImmediately: true,
+  /** Rule W: the highlight is saved also after the tooltip closes. */
+  const createAutoHighlight = (range: Range): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const signal = ctx.getConnectionSignal();
+      const creation = yield* Effect.exit(
+        ctx.createHighlightEffect({
+          range: range.cloneRange(),
+          renderImmediately: true,
+        }),
+      );
+      // A failed highlight already reported itself.
+      if (
+        Exit.isFailure(creation) ||
+        signal.aborted ||
+        !ctx.getState().isAutoHighlightActive
+      ) {
+        return;
+      }
+
+      ctx.setState({
+        isOpen: true,
+        selectionRange: range,
+        clickedSelectorId: null,
+        pendingPdfImageSelectionId: null,
+        pendingPdfImageSelectionColor: null,
+        isColorPickerOpen: false,
+      });
     });
 
-    if (signal.aborted || !ctx.getState().isAutoHighlightActive) {
-      return;
-    }
+  /** Shows the note of the highlight, then opens the tooltip at its new place. */
+  const openClickedHighlight = (
+    contentId: string,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const selectHighlight = () =>
+        ctx.deps.globalLogic.plugins.highlightAnchoring.selectHighlight(
+          contentId,
+          ctx.getOwnerDocument(),
+        );
+      const highlightRange = selectHighlight();
+      if (!highlightRange) {
+        return;
+      }
 
-    ctx.setState({
-      isOpen: true,
-      selectionRange: range,
-      clickedSelectorId: null,
-      pendingPdfImageSelectionId: null,
-      pendingPdfImageSelectionColor: null,
-      isColorPickerOpen: false,
+      yield* Effect.tryPromise({
+        try: () =>
+          ctx.getInputs().events.emit({
+            type: "dashboardSelectorNoteViewRequested",
+            selectorId: contentId,
+          }),
+        catch: (error) => error,
+      });
+      yield* nextFrame(ctx.getOwnerWindow());
+      ctx.setTooltipState({
+        isOpen: true,
+        selectionRange: selectHighlight() ?? highlightRange,
+        clickedSelectorId: contentId,
+        canDeleteClickedSelector: isSelectorOwnedByCurrentUser(
+          ctx.deps.globalLogic.state,
+          contentId,
+        ),
+        pendingPdfImageSelectionId: null,
+        pendingPdfImageSelectionColor: null,
+        isColorPickerOpen: false,
+      });
     });
-  };
 
   const updateSelection = (
     selection: Selection | null,
@@ -134,7 +184,7 @@ export function createTooltipSelectionEvents(ctx: TooltipSelectionContext) {
         clickedSelectorId: null,
       });
       if (options.commitAutoHighlight === true) {
-        void createAutoHighlight(range);
+        void runBoundaryEffect(createAutoHighlight(range));
       }
       return;
     }
@@ -332,49 +382,19 @@ export function createTooltipSelectionEvents(ctx: TooltipSelectionContext) {
         isMoreMenuOpen: false,
       });
     },
-    handleHighlightClick: async (event: { contentId: string }) => {
+    handleHighlightClick: async (event: {
+      contentId: string;
+    }): Promise<void> => {
       const signal = highlightClickRequest.start();
       if (isTooltipBlockedForCurrentPage(ctx)) {
         return;
       }
-      const { contentId } = event;
-      const highlightRange =
-        ctx.deps.globalLogic.plugins.highlightAnchoring.selectHighlight(
-          contentId,
-          ctx.getOwnerDocument(),
-        );
-
-      if (highlightRange) {
-        await ctx.getInputs().events.emit({
-          type: "dashboardSelectorNoteViewRequested",
-          selectorId: contentId,
+      try {
+        await runBoundaryEffect(openClickedHighlight(event.contentId), {
+          signal,
         });
-        if (signal.aborted) {
-          return;
-        }
-        await new Promise<void>((resolve) => {
-          ctx.getOwnerWindow().requestAnimationFrame(() => resolve());
-        });
-        if (signal.aborted) {
-          return;
-        }
-        const currentHighlightRange =
-          ctx.deps.globalLogic.plugins.highlightAnchoring.selectHighlight(
-            contentId,
-            ctx.getOwnerDocument(),
-          ) ?? highlightRange;
-        ctx.setTooltipState({
-          isOpen: true,
-          selectionRange: currentHighlightRange,
-          clickedSelectorId: contentId,
-          canDeleteClickedSelector: isSelectorOwnedByCurrentUser(
-            ctx.deps.globalLogic.state,
-            contentId,
-          ),
-          pendingPdfImageSelectionId: null,
-          pendingPdfImageSelectionColor: null,
-          isColorPickerOpen: false,
-        });
+      } catch (error) {
+        if (!signal.aborted) throw error;
       }
     },
   };

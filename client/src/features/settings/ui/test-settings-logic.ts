@@ -68,6 +68,8 @@ export function createSettingsLogic(
     plugins: {
       settings: {
         state: { settings: defaultSettings() as UserSettings | undefined },
+        getSettingsOf: (): UserSettings | undefined =>
+          globalLogic.plugins.settings.state.settings,
         refreshDeferredSettings: vi.fn(async () => undefined),
       },
     },
@@ -122,14 +124,19 @@ export function createSettingsLogic(
       ),
     },
     auth: {
+      getCurrentAuthUser: vi.fn(async () =>
+        globalLogic.state.user ? { uid: globalLogic.state.user.id } : null,
+      ),
       refreshIdToken: vi.fn(async () => ({
         accessToken: "access-token",
       })) as ReturnType<typeof vi.fn>,
       loginWithToken: vi.fn(async () => undefined),
-      consumeXSyncConnectProviderToken: vi.fn(async () => null) as ReturnType<
-        typeof vi.fn
-      >,
-      startXSyncConnect: vi.fn(async () => "connect-1"),
+      consumeXSyncConnectProviderToken: vi.fn(
+        async (_params: { userId: string }) => null,
+      ) as ReturnType<typeof vi.fn>,
+      startXSyncConnect: vi.fn(
+        async (_params: { userId: string }) => "connect-1",
+      ),
       linkOAuthIdentity: vi.fn(async () => undefined),
       deleteAccount: vi.fn(async () => undefined),
     },
@@ -180,7 +187,9 @@ export function createSettingsLogic(
       })),
     },
     kindleImport: {
-      forceSync: vi.fn(async (_params: unknown) => undefined),
+      forceSync: vi.fn(
+        async (_params: unknown): Promise<string | undefined> => undefined,
+      ),
       startLoginFlow: vi.fn(async (_params: unknown) => undefined),
     },
     entitlements: {

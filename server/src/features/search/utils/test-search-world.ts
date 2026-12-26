@@ -170,14 +170,16 @@ export function createSearchWorld({
             )
             .map(entityOf),
         ),
-      getSearchChunkTexts: async (ids: string[]) =>
-        world.documents.flatMap((document) =>
-          (document.chunks ?? [{ text: `Text of ${document.id}` }])
-            .map(({ text }, index) => ({
-              id: chunkId(document.id, index),
-              text,
-            }))
-            .filter(({ id }) => ids.includes(id)),
+      getSearchChunkTexts: (ids: string[]) =>
+        Effect.sync(() =>
+          world.documents.flatMap((document) =>
+            (document.chunks ?? [{ text: `Text of ${document.id}` }])
+              .map(({ text }, index) => ({
+                id: chunkId(document.id, index),
+                text,
+              }))
+              .filter(({ id }) => ids.includes(id)),
+          ),
         ),
       getSocialBacklinks: noReferences,
       getValidRewriteCacheEntry: async () => null,
@@ -317,8 +319,10 @@ export function createSearchWorld({
         candidates: Array<{ id: string }>;
       }) => ({
         rankedIds: candidates.map(({ id }) => id).toReversed(),
+        confidentIds: [],
         rerankModelSelection: modelSelection,
       }),
+      findGoodMatchesJev: async () => [],
       rerankCandidates: async ({
         candidates,
       }: {

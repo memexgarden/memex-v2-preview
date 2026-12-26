@@ -4,10 +4,10 @@ import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { timeDashboardLoadEffect } from "@/features/core/utils/dashboard-load-benchmark";
 import {
-  isDeletedAccountError,
   isRecentlyCreatedAuthUser,
   isWebAuthCallbackRoute,
 } from "./auth-user-checks";
+import { checkSessionWithoutProfile } from "./check-session-without-profile";
 import type { AuthOperationContext } from "./operation-context";
 import {
   isCachedCurrentUserStale,
@@ -162,6 +162,7 @@ function runHydration(
           ),
         );
         if (!profile) {
+          yield* checkSessionWithoutProfile(context, authUser.uid);
           const latest = yield* call(() => auth.getCurrentUser());
           if (latest?.uid !== authUser.uid) effectiveAuthUser = latest;
         } else {
@@ -178,23 +179,14 @@ function runHydration(
         // The sign-out event of the deleted account interrupts this load.
         Effect.catch((error) =>
           Effect.gen(function* () {
-            const cleared = yield* clearDeletedAccountSessionIfNeeded(
-              context,
-              error,
-              authUser,
-            ).pipe(
-              Effect.catch((signOutError) =>
-                Effect.sync(() => {
-                  logger.error("Failed to clear deleted-account auth session", {
-                    error: signOutError,
-                  });
-                  return false;
-                }),
-              ),
-            );
             logger.error("Failed to initialize user for auth session", {
               error,
             });
+            yield* checkSessionWithoutProfile(context, authUser.uid);
+            const sessionUser = yield* call(() => auth.getCurrentUser()).pipe(
+              Effect.orElseSucceed(() => authUser),
+            );
+            const cleared = sessionUser === null;
             const sessionUserId = authSession.authUser?.uid ?? authUser.uid;
             if (cleared && sessionUserId === authUser.uid) {
               yield* endDeletedAccountSession(context, authUser);
@@ -244,31 +236,14 @@ function endDeletedAccountSession(
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     yield* storeSessionProfile(currentUser, null, null);
-    const { authUser } = authSession;
-    if (authUser && authUser.uid !== deletedUser.uid) return;
+    const { authUser, isSignedOut } = authSession;
+    // The auth listener announces the sign-out when it hears of it first.
+    if (isSignedOut || (authUser && authUser.uid !== deletedUser.uid)) return;
+    if (authUser !== undefined) authSession.setAuthUser(null);
     events.emitDetached({
       type: "authStateChanged",
       user: null,
       hasAuthSession: false,
     });
-  });
-}
-
-function clearDeletedAccountSessionIfNeeded(
-  { auth, currentUser }: Pick<AuthOperationContext, "auth" | "currentUser">,
-  error: unknown,
-  deletedUser: AuthUser,
-): Effect.Effect<boolean, unknown> {
-  return Effect.gen(function* () {
-    if (!isDeletedAccountError(error)) {
-      return false;
-    }
-    yield* call(() => currentUser.clear());
-    // The sign-out would end the session of an account that signed in meanwhile.
-    // The service also knows a session from another tab or after cleanup.
-    const sessionUser = yield* call(() => auth.getCurrentUser());
-    if (sessionUser && sessionUser.uid !== deletedUser.uid) return false;
-    yield* call(() => auth.signOut());
-    return true;
   });
 }

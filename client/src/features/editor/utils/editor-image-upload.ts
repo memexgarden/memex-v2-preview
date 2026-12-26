@@ -69,40 +69,27 @@ function reportImageInsertFailure(
   });
 }
 
-function publicImageUrl(
-  context: Pick<EditorContext, "deps">,
-  imageId: string,
-): string | null {
-  const userId = context.deps.globalLogic.state.user?.id;
-  return userId
-    ? getPublicImageUrl(
-        { userId, imageId },
-        context.deps.services.runtimeConfig,
-      )
-    : null;
-}
-
-/** uploadImage reports its own failure. */
+/**
+ * Returns the account that has the image, or undefined when none has it.
+ * uploadImage reports its own failure.
+ */
 function uploadImageFile(
   context: Pick<EditorContext, "deps">,
   imageId: string,
   { file, originalUrl }: InsertImageParams,
-): Effect.Effect<boolean> {
+): Effect.Effect<string | undefined> {
   return Effect.uninterruptible(
-    Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: () =>
-          context.deps.globalLogic.uploadImage({
-            imageId,
-            file,
-            description: "",
-            originalUrl,
-            isReference: true,
-          }),
-        catch: (error) => error,
-      });
-      return true;
-    }).pipe(Effect.catch(() => Effect.succeed(false))),
+    Effect.tryPromise({
+      try: () =>
+        context.deps.globalLogic.uploadImage({
+          imageId,
+          file,
+          description: "",
+          originalUrl,
+          isReference: true,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.catch(() => Effect.succeed(undefined))),
   );
 }
 
@@ -166,8 +153,8 @@ function showLocalImage(
 
 /**
  * Rule W: the image that the user inserts uploads also after the editor
- * closes. An editor that is destroyed before the content ID arrives gets no
- * image and no upload.
+ * closes. An editor that closes before the content ID arrives gets no image and
+ * no upload, so the user sees an error.
  */
 function insertAndUploadImageEffect(
   context: ImageUploadContext,
@@ -205,8 +192,21 @@ function insertAndUploadImageEffect(
           }),
         ),
       );
-      if (imageId == null || !isCurrentLiveEditor(context, editor)) {
+      if (imageId == null) {
         insertion?.dispose();
+        return;
+      }
+      // Tiptap destroys an editor only a moment after it left the page.
+      if (
+        !isCurrentLiveEditor(context, editor) ||
+        !editor.view.dom.isConnected
+      ) {
+        insertion?.dispose();
+        reportImageInsertFailure(context, {
+          error: new Error("The editor closed before the image had an ID"),
+          context: "Memex editor closed before the image insertion",
+          message: "Could not insert the image. Please try again.",
+        });
         return;
       }
 
@@ -228,16 +228,19 @@ function insertAndUploadImageEffect(
         return;
       }
 
-      const isUploaded = yield* uploadImageFile(context, imageId, params);
+      const userId = yield* uploadImageFile(context, imageId, params);
       if (!isCurrentLiveEditor(context, editor)) {
         return;
       }
       updateReferenceNodeAttrs(
         context,
         imageId,
-        isUploaded
+        userId
           ? {
-              imageUrl: publicImageUrl(context, imageId),
+              imageUrl: getPublicImageUrl(
+                { userId, imageId },
+                context.deps.services.runtimeConfig,
+              ),
               referenceType: "image",
               renderType: "big",
             }
@@ -253,42 +256,4 @@ export function insertAndUploadImage(
   params: InsertImageParams,
 ): Promise<void> {
   return runBoundaryEffect(insertAndUploadImageEffect(context, params));
-}
-
-export async function insertImageFromBase64(
-  context: Pick<
-    EditorContext,
-    "deps" | "getEditor" | "getInputs" | "registerCleanup"
-  >,
-  imageBase64: string,
-) {
-  const editor = context.getEditor();
-  if (!editor) return;
-
-  const dataUrl = imageBase64;
-  const matches = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-  if (!matches) {
-    return;
-  }
-
-  const mimeType = matches[1];
-  const base64Data = matches[2];
-
-  const binary = atob(base64Data);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const blob = new Blob([bytes], { type: mimeType });
-  const file = new File([blob], `screenshot-${Date.now()}.jpg`, {
-    type: mimeType,
-  });
-
-  editor.chain().focus().run();
-  const currentPos = editor.state.selection.anchor;
-  await insertAndUploadImage(context, {
-    file,
-    insertAt: currentPos,
-  });
 }

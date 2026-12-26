@@ -26,6 +26,7 @@ import type {
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cleanObject } from "@app/common/features/core/utils/clean-object";
+import { ContentEntityMissingError } from "@app/common/features/core/utils/content/content-entity-missing-error";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import {
@@ -39,11 +40,15 @@ import {
   normalizePdfFingerprint,
 } from "@app/common/features/core/utils/content/content-id-policy";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
-import { preserveGeneratedMedia } from "../utils/preserve-generated-media";
+import { pickChangedMetadata } from "../utils/pick-changed-metadata";
 
-type WorkflowStorage = PageInteractionsStorage;
+type SaveContentParams = {
+  data: ContentEntity;
+  userId?: string;
+  now?: number;
+};
 
-type PageInteractionsLogicDeps = { storage: WorkflowStorage };
+type PageInteractionsLogicDeps = { storage: PageInteractionsStorage };
 
 export class PageInteractionsLogic extends Logic<
   PageInteractionsLogicDeps,
@@ -53,143 +58,156 @@ export class PageInteractionsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  saveContentEntity = async (params: {
-    data: ContentEntity;
-    userId?: string;
-    now?: number;
-  }): Promise<{ contentEntityId: string; isNew: boolean }> => {
-    const { data } = params;
-    const userId = params.userId;
-    let contentEntityId: string;
-    let isNewContent = false;
+  saveContentEntity = (
+    params: SaveContentParams,
+  ): Promise<{ contentEntityId: string; isNew: boolean }> =>
+    runBoundaryEffect(this.saveContentEntityEffect(params));
 
-    const isSharedType = isSharedContentType(data.type);
-    const dataWithIds = data as ContentEntity & {
-      content_id?: string;
-      contentEntityId?: string;
-    };
-    const providedId =
-      dataWithIds.id ||
-      dataWithIds.content_id ||
-      dataWithIds.contentEntityId ||
-      "";
-    const isSharedPublicWeb =
-      data.type === "web" &&
-      (data as Partial<PageEntity>).public_web_scope === "shared-public-web";
+  private saveContentEntityEffect(params: SaveContentParams) {
+    return Effect.gen({ self: this }, function* () {
+      const { storage } = this.deps;
+      const { data, userId } = params;
+      const { external_id: externalId } = data;
+      let contentEntityId: string;
+      let isNewContent = false;
 
-    const lookup = (lookupParams: {
-      id?: string;
-      type?: ContentEntity["type"];
-      externalId?: string;
-      userId?: string;
-    }) => this.deps.storage.lookupContentEntityIdForSave(lookupParams);
+      const isSharedType = isSharedContentType(data.type);
+      const dataWithIds = data as ContentEntity & {
+        content_id?: string;
+        contentEntityId?: string;
+      };
+      const providedId =
+        dataWithIds.id ||
+        dataWithIds.content_id ||
+        dataWithIds.contentEntityId ||
+        "";
+      const isSharedPublicWeb =
+        data.type === "web" &&
+        (data as Partial<PageEntity>).public_web_scope === "shared-public-web";
 
-    // A caller-chosen ID can name a new row, a row the caller owns, an
-    // unowned row, or a globally shared selector. For this check, a
-    // globally shared selector owned by another user counts as unowned.
-    // Only rows the caller owns can be patched.
-    let isUnownedExistingRow = false as boolean;
-    const contentEntityExistsForCaller = async (
-      id: string,
-      callerId: string,
-    ): Promise<boolean> => {
-      const existing =
-        await this.deps.storage.getContentEntityOwnershipForSave(id);
-      if (!existing) {
-        return false;
-      }
-      isUnownedExistingRow =
-        existing.user_id == null ||
-        (existing.user_id !== callerId &&
-          isGloballySharedUserSelector({
-            type: existing.type,
-            metadata: existing.metadata as Record<string, unknown>,
-          }));
-      if (
-        existing.type !== data.type ||
-        (existing.user_id !== callerId && !isUnownedExistingRow)
-      ) {
-        throw new Error(`Content entity ${id} cannot be saved`);
-      }
-      return true;
-    };
-
-    if (data.type === "pdf") {
-      if (!data.external_id) {
-        throw new Error("A PDF fingerprint is required");
-      }
-      const normalizedFingerprint = normalizePdfFingerprint(data.external_id);
-      const isProvisionalPdfFingerprint =
-        normalizedFingerprint.startsWith("provisional:");
-      const deterministicPdfContentId = isProvisionalPdfFingerprint
-        ? providedId
-        : await mapPdfContentIdDeterministic({
-            fingerprint: normalizedFingerprint,
-          });
-      if (
-        isProvisionalPdfFingerprint &&
-        !isUuidString(deterministicPdfContentId)
-      ) {
-        throw new Error("A provisional PDF ID must be a valid UUID");
-      }
-      const existingId = await lookup({
-        type: "pdf",
-        externalId: normalizedFingerprint,
-      });
-      contentEntityId = existingId ?? deterministicPdfContentId;
-      isNewContent = !existingId;
-      if (isNewContent && userId && isProvisionalPdfFingerprint) {
-        await contentEntityExistsForCaller(contentEntityId, userId);
-      }
-    } else if (isSharedPublicWeb) {
-      if (!data.external_id) {
-        throw new Error(
-          "external_id is required for shared public web content",
+      const lookup = (lookupParams: {
+        id?: string;
+        type?: ContentEntity["type"];
+        externalId?: string;
+        userId?: string;
+      }) =>
+        Effect.promise(() =>
+          storage.lookupContentEntityIdForSave(lookupParams),
         );
-      }
-      contentEntityId = await mapPublicWebContentIdDeterministic({
-        externalId: data.external_id,
-      });
-      const existingId = await lookup({ id: contentEntityId });
-      isNewContent = !existingId;
-    } else if (
-      (data.type === "web" || data.type === "substack") &&
-      data.external_id &&
-      userId
-    ) {
-      contentEntityId = await mapUserOwnedContentIdDeterministic({
-        userId,
-        type: data.type,
-        externalId: data.external_id,
-      });
-      const existingId = await lookup({ id: contentEntityId });
-      isNewContent = !existingId;
-    } else if (isSharedType) {
-      if (!data.external_id) {
-        throw new Error(
-          `external_id is required for shared content type "${data.type}"`,
+
+      // A caller-chosen ID can name a new row, a row the caller owns, an
+      // unowned row, or a globally shared selector. For this check, a
+      // globally shared selector owned by another user counts as unowned.
+      // Only rows the caller owns can be patched.
+      let isUnownedExistingRow = false as boolean;
+      const contentEntityExistsForCaller = Effect.fnUntraced(function* (
+        id: string,
+        callerId: string,
+      ) {
+        const existing = yield* Effect.promise(() =>
+          storage.getContentEntityOwnershipForSave(id),
         );
-      }
-      const existingId = await lookup({
-        type: data.type,
-        externalId: data.external_id,
+        if (!existing) {
+          return false;
+        }
+        isUnownedExistingRow =
+          existing.user_id == null ||
+          (existing.user_id !== callerId &&
+            isGloballySharedUserSelector({
+              type: existing.type,
+              metadata: existing.metadata as Record<string, unknown>,
+            }));
+        if (
+          existing.type !== data.type ||
+          (existing.user_id !== callerId && !isUnownedExistingRow)
+        ) {
+          throw new Error(`Content entity ${id} cannot be saved`);
+        }
+        return true;
       });
-      contentEntityId =
-        existingId ??
-        (await mapSharedContentIdDeterministic({
-          type: data.type,
-          externalId: data.external_id,
-        }));
-      isNewContent = !existingId;
-    } else {
-      const isSharedWebWithoutUser =
-        !userId && (data.type === "web" || data.type === "substack");
-      if (isSharedWebWithoutUser) {
-        if (data.external_id) {
-          const existingId = await lookup({
+
+      if (data.type === "pdf") {
+        if (!externalId) {
+          throw new Error("A PDF fingerprint is required");
+        }
+        const normalizedFingerprint = normalizePdfFingerprint(externalId);
+        const isProvisionalPdfFingerprint =
+          normalizedFingerprint.startsWith("provisional:");
+        const deterministicPdfContentId = isProvisionalPdfFingerprint
+          ? providedId
+          : yield* Effect.promise(() =>
+              mapPdfContentIdDeterministic({
+                fingerprint: normalizedFingerprint,
+              }),
+            );
+        if (
+          isProvisionalPdfFingerprint &&
+          !isUuidString(deterministicPdfContentId)
+        ) {
+          throw new Error("A provisional PDF ID must be a valid UUID");
+        }
+        const existingId = yield* lookup({
+          type: "pdf",
+          externalId: normalizedFingerprint,
+        });
+        contentEntityId = existingId ?? deterministicPdfContentId;
+        isNewContent = !existingId;
+        if (isNewContent && userId && isProvisionalPdfFingerprint) {
+          yield* contentEntityExistsForCaller(contentEntityId, userId);
+        }
+      } else if (isSharedPublicWeb) {
+        if (!externalId) {
+          throw new Error(
+            "external_id is required for shared public web content",
+          );
+        }
+        contentEntityId = yield* Effect.promise(() =>
+          mapPublicWebContentIdDeterministic({
+            externalId,
+          }),
+        );
+        const existingId = yield* lookup({ id: contentEntityId });
+        isNewContent = !existingId;
+      } else if (
+        (data.type === "web" || data.type === "substack") &&
+        externalId &&
+        userId
+      ) {
+        contentEntityId = yield* Effect.promise(() =>
+          mapUserOwnedContentIdDeterministic({
+            userId,
             type: data.type,
-            externalId: data.external_id,
-          });
+            externalId,
+          }),
+        );
+        const existingId = yield* lookup({ id: contentEntityId });
+        isNewContent = !existingId;
+      } else if (isSharedType) {
+        if (!externalId) {
+          throw new Error(
+            `external_id is required for shared content type "${data.type}"`,
+          );
+        }
+        const existingId = yield* lookup({
+          type: data.type,
+          externalId,
+        });
+        contentEntityId =
+          existingId ??
+          (yield* Effect.promise(() =>
+            mapSharedContentIdDeterministic({
+              type: data.type,
+              externalId,
+            }),
+          ));
+        isNewContent = !existingId;
+      } else {
+        const isSharedWebWithoutUser =
+          !userId && (data.type === "web" || data.type === "substack");
+        if (isSharedWebWithoutUser) {
+          const existingId = externalId
+            ? yield* lookup({ type: data.type, externalId })
+            : undefined;
           if (existingId) {
             contentEntityId = existingId;
           } else {
@@ -199,143 +217,129 @@ export class PageInteractionsLogic extends Logic<
               );
             }
             contentEntityId = providedId;
+            isNewContent =
+              Boolean(externalId) || !(yield* lookup({ id: contentEntityId }));
+          }
+        } else if (!userId) {
+          throw new Error(
+            `userId is required for user-owned content type "${data.type}"`,
+          );
+        } else {
+          const byExternalId = data.type !== "selector" && externalId;
+          const existingId = byExternalId
+            ? yield* lookup({
+                type: data.type,
+                userId,
+                externalId: byExternalId,
+              })
+            : null;
+          if (existingId) {
+            contentEntityId = existingId;
+          } else if (
+            byExternalId &&
+            isDeterministicUserOwnedContentType(data.type)
+          ) {
+            contentEntityId = yield* Effect.promise(() =>
+              mapUserOwnedContentIdDeterministic({
+                userId,
+                type: data.type,
+                externalId: byExternalId,
+              }),
+            );
             isNewContent = true;
+          } else {
+            if (!isUuidString(providedId)) {
+              throw new Error(
+                data.type === "selector"
+                  ? "Valid UUID id is required to create user-owned selector content"
+                  : `Valid UUID id is required to create user-owned content type "${data.type}"`,
+              );
+            }
+            contentEntityId = providedId;
+            isNewContent = !(yield* contentEntityExistsForCaller(
+              contentEntityId,
+              userId,
+            ));
           }
-        } else {
-          if (!isUuidString(providedId)) {
-            throw new Error(
-              "Valid UUID id is required to create shared web content without a user",
-            );
-          }
-          contentEntityId = providedId;
-          isNewContent = !(await lookup({ id: contentEntityId }));
         }
-      } else if (!userId) {
-        throw new Error(
-          `userId is required for user-owned content type "${data.type}"`,
-        );
-      } else if (data.type === "selector") {
-        if (!isUuidString(providedId)) {
-          throw new Error(
-            "Valid UUID id is required to create user-owned selector content",
-          );
-        }
-        contentEntityId = providedId;
-        isNewContent = !(await contentEntityExistsForCaller(
-          contentEntityId,
-          userId,
-        ));
-      } else if (data.external_id) {
-        const existingId = await lookup({
-          type: data.type,
-          userId,
-          externalId: data.external_id,
-        });
-        if (existingId) {
-          contentEntityId = existingId;
-        } else if (isDeterministicUserOwnedContentType(data.type)) {
-          contentEntityId = await mapUserOwnedContentIdDeterministic({
-            userId,
+      }
+
+      const metadata = { ...data } as Record<string, unknown>;
+      const externalIdForStorage =
+        data.type === "pdf"
+          ? normalizePdfFingerprint(externalId ?? "")
+          : externalId;
+      if (data.type === "pdf") {
+        metadata.canonical_fingerprint = externalIdForStorage;
+      }
+      delete metadata.id;
+      delete metadata.type;
+      delete metadata.external_id;
+      delete metadata.user_id;
+      delete metadata.created_at;
+      delete metadata.updated_at;
+      delete metadata.tag_ids;
+      delete metadata.reference_content_ids;
+      delete metadata.full_text;
+
+      const isExistingGlobalContentEntity =
+        !isNewContent &&
+        (isUnownedExistingRow ||
+          isSharedType ||
+          data.type === "pdf" ||
+          isSharedPublicWeb ||
+          isGloballySharedUserSelector({
             type: data.type,
-            externalId: data.external_id,
-          });
-          isNewContent = true;
-        } else {
-          if (!isUuidString(providedId)) {
-            throw new Error(
-              `Valid UUID id is required to create user-owned content type "${data.type}"`,
-            );
-          }
-          contentEntityId = providedId;
-          isNewContent = !(await contentEntityExistsForCaller(
-            contentEntityId,
-            userId,
-          ));
-        }
-      } else {
-        if (!isUuidString(providedId)) {
-          throw new Error(
-            `Valid UUID id is required to create user-owned content type "${data.type}"`,
-          );
-        }
-        contentEntityId = providedId;
-        isNewContent = !(await contentEntityExistsForCaller(
-          contentEntityId,
-          userId,
-        ));
-      }
-    }
+            metadata,
+          }));
 
-    const metadata = { ...data } as Record<string, unknown>;
-    const externalIdForStorage =
-      data.type === "pdf"
-        ? normalizePdfFingerprint(data.external_id ?? "")
-        : data.external_id;
-    if (data.type === "pdf") {
-      metadata.canonical_fingerprint = externalIdForStorage;
-    }
-    delete metadata.id;
-    delete metadata.type;
-    delete metadata.external_id;
-    delete metadata.user_id;
-    delete metadata.created_at;
-    delete metadata.updated_at;
-    delete metadata.tag_ids;
-    delete metadata.reference_content_ids;
-    delete metadata.full_text;
-
-    const isExistingGlobalContentEntity =
-      !isNewContent &&
-      (isUnownedExistingRow ||
-        isSharedType ||
-        data.type === "pdf" ||
-        isSharedPublicWeb ||
-        isGloballySharedUserSelector({
-          type: data.type,
-          metadata,
-        }));
-
-    if (isNewContent) {
-      await this.deps.storage.createContentEntity({
-        id: contentEntityId,
-        type: data.type,
-        externalId: externalIdForStorage,
-        user_id: userId,
-        metadata: normalizeContentEntityOriginDateFields(cleanObject(metadata)),
-        now: params.now ?? getContentEntityCreatedAt(data),
-      });
-    } else if (
-      Object.keys(metadata).length > 0 &&
-      !isExistingGlobalContentEntity
-    ) {
-      const existingEntity =
-        await this.deps.storage.getContentEntityMetadataForPatch(
-          contentEntityId,
+      if (isNewContent) {
+        yield* Effect.promise(() =>
+          storage.createContentEntity({
+            id: contentEntityId,
+            type: data.type,
+            externalId: externalIdForStorage,
+            user_id: userId,
+            metadata: normalizeContentEntityOriginDateFields(
+              cleanObject(metadata),
+            ),
+            now: params.now ?? getContentEntityCreatedAt(data),
+          }),
         );
-      if (!existingEntity) {
-        throw new Error(`Content entity not found for id ${contentEntityId}`);
+      } else if (
+        Object.keys(metadata).length > 0 &&
+        !isExistingGlobalContentEntity
+      ) {
+        const existingEntity = yield* Effect.promise(() =>
+          storage.getContentEntityMetadataForPatch(contentEntityId),
+        );
+        if (!existingEntity) {
+          throw new Error(`Content entity not found for id ${contentEntityId}`);
+        }
+        const existingMetadata =
+          existingEntity.metadata &&
+          typeof existingEntity.metadata === "object" &&
+          !Array.isArray(existingEntity.metadata)
+            ? (existingEntity.metadata as Record<string, unknown>)
+            : {};
+        yield* Effect.promise(() =>
+          storage.updateContentEntityMetadataRecord({
+            contentEntityId,
+            type: data.type,
+            previousMetadata: existingMetadata,
+            writeKeys: Object.keys(metadata),
+            metadata: {
+              ...existingMetadata,
+              ...metadata,
+            },
+            now: params.now,
+          }),
+        );
       }
-      const existingMetadata =
-        existingEntity.metadata &&
-        typeof existingEntity.metadata === "object" &&
-        !Array.isArray(existingEntity.metadata)
-          ? (existingEntity.metadata as Record<string, unknown>)
-          : {};
-      await this.deps.storage.updateContentEntityMetadataRecord({
-        contentEntityId,
-        type: data.type,
-        previousMetadata: existingMetadata,
-        writeKeys: Object.keys(metadata),
-        metadata: {
-          ...existingMetadata,
-          ...metadata,
-        },
-        now: params.now,
-      });
-    }
 
-    return { contentEntityId, isNew: isNewContent };
-  };
+      return { contentEntityId, isNew: isNewContent };
+    }).pipe(Effect.uninterruptible);
+  }
 
   saveUserLibraryEntry = async (params: {
     userId: string;
@@ -395,43 +399,43 @@ export class PageInteractionsLogic extends Logic<
       ),
     );
 
-  patchContentEntityMetadata = async (params: {
+  patchContentEntityMetadata = (params: {
     contentEntityId: string;
     patch: Record<string, unknown>;
-  }): Promise<void> => {
-    const entity = await this.deps.storage.getContentEntityMetadataForPatch(
-      params.contentEntityId,
-    );
-    if (!entity) {
-      throw new Error(
-        `Content entity not found for id ${params.contentEntityId}`,
-      );
-    }
+  }): Promise<void> =>
+    runBoundaryEffect(this.patchContentEntityMetadataEffect(params));
 
-    const currentMetadata =
-      entity.metadata &&
-      typeof entity.metadata === "object" &&
-      !Array.isArray(entity.metadata)
-        ? { ...(entity.metadata as Record<string, unknown>) }
-        : {};
-    const metadataPatch: Record<string, unknown> = {};
-    for (const [key, patchValue] of Object.entries(params.patch ?? {})) {
-      if (patchValue === undefined) continue;
-      const existingValue = currentMetadata[key];
-      const nextValue =
-        key === "media"
-          ? preserveGeneratedMedia(existingValue, patchValue)
-          : patchValue;
-      if (JSON.stringify(existingValue) !== JSON.stringify(nextValue)) {
-        metadataPatch[key] = nextValue;
+  private patchContentEntityMetadataEffect({
+    contentEntityId,
+    patch,
+  }: {
+    contentEntityId: string;
+    patch: Record<string, unknown>;
+  }): Effect.Effect<void, unknown> {
+    const { storage } = this.deps;
+    return Effect.gen(function* () {
+      const entity = yield* Effect.tryPromise({
+        try: () => storage.getContentEntityMetadataForPatch(contentEntityId),
+        catch: (error) => error,
+      });
+      if (!entity) {
+        return yield* Effect.fail(
+          new ContentEntityMissingError(contentEntityId),
+        );
       }
-    }
-    if (Object.keys(metadataPatch).length === 0) return;
-    await this.deps.storage.updateContentEntityMetadataPatch({
-      contentEntityId: params.contentEntityId,
-      patch: metadataPatch,
-    });
-  };
+
+      const metadataPatch = pickChangedMetadata(entity.metadata, patch);
+      if (Object.keys(metadataPatch).length === 0) return;
+      yield* Effect.tryPromise({
+        try: () =>
+          storage.updateContentEntityMetadataPatch({
+            contentEntityId,
+            patch: metadataPatch,
+          }),
+        catch: (error) => error,
+      });
+    }).pipe(Effect.uninterruptible);
+  }
 
   deleteAnnotationsForPage = (
     pageId: string,

@@ -3,8 +3,8 @@ import { Effect, Result } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
-import { submittedWrite } from "@/features/core/logic/submitted-write";
+import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import { submittedWrite } from "@/features/core/utils/submitted-write";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
@@ -349,6 +349,7 @@ export class SharedResourcePageLogic extends Logic<
       }
       // A list read started before the write can return the old row.
       this.visitedLinksRequest.cancel();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: update the global visited-links cache after the submitted write succeeds for the same account.
       globalLogic.setVisitedSharedLinks(
         params.change(globalLogic.state.visitedSharedLinks),
       );

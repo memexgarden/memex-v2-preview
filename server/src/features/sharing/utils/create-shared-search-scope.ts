@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { readEffect } from "~/features/core/utils/read-effect";
+import { removeFailedShare } from "~/features/core/utils/remove-failed-share";
 import type {
   CreateSharedSearchScopeInput,
   CreateSharedSearchScopeOutput,
@@ -42,7 +43,7 @@ export function createSharedSearchScope({
   input,
   userId,
   sharing,
-  crypto,
+  services: { crypto, backendSentry },
   sendSharedResourceInvites,
 }: {
   input: CreateSharedSearchScopeInput;
@@ -54,7 +55,7 @@ export function createSharedSearchScope({
     | "deleteSharedResource"
     | "listOwnedPublicSharedResources"
   >;
-  crypto: FunctionHandlerDeps["services"]["crypto"];
+  services: Pick<FunctionHandlerDeps["services"], "crypto" | "backendSentry">;
   sendSharedResourceInvites: (params: {
     sharedResourceId: string;
     invitedByUserId: string;
@@ -149,7 +150,12 @@ export function createSharedSearchScope({
       );
       yield* shareWithGrantees(created.id).pipe(
         Effect.tapError(() =>
-          write(() => sharing.deleteSharedResource(created.id)),
+          removeFailedShare({
+            sharing,
+            backendSentry,
+            sharedResourceId: created.id,
+            context: "sharing.create-shared-search-scope.remove-share",
+          }),
         ),
       );
       return created;

@@ -40,6 +40,7 @@ function parseText(
     parsed: parseKindleClippingsText(text),
     fromTimestamp: ctx.getState().dateFilterFromTimestamp,
     toTimestamp: ctx.getState().dateFilterToTimestamp,
+    wholeBookKeys: ctx.inputs.wholeBookKeys,
   });
   if (parsed.highlights.length === 0) {
     throw new Error("No Kindle clippings were found for this date filter.");
@@ -69,8 +70,6 @@ function enrichBooksEffect(
             parsed.books[0]?.clientBookKey ??
             null,
           query: ctx.getState().query,
-          imageSupport: inputs.imageSupport ?? null,
-          uiCapabilities: inputs.uiCapabilities,
         }),
       catch: (error) => error,
     });
@@ -93,7 +92,7 @@ export function processKindleClippingsTextEffect(
   ctx: ProcessContext,
   options: {
     text: string;
-    save: (processed: ProcessedImport) => Effect.Effect<void>;
+    save: (processed: ProcessedImport) => Effect.Effect<void, unknown>;
   },
 ): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
@@ -116,8 +115,6 @@ export function processKindleClippingsTextEffect(
         books: getPlainBookMetadata(parsed),
         selectedBookKey: parsed.books[0]?.clientBookKey ?? null,
         query: ctx.getState().query,
-        imageSupport: inputs.imageSupport ?? null,
-        uiCapabilities: inputs.uiCapabilities,
       }),
       enrichmentStatus: "not-requested",
       notice: null,
@@ -149,22 +146,22 @@ export function processKindleClippingsTextEffect(
       status: "success",
       bookMetadataEnrichmentStatus: result.enrichmentStatus,
     });
-    yield* save({
+    return {
       sourceText: text,
       parsed,
       ...result.books,
       lastSuccessfulParseAt: successfulParseAt,
       bookMetadataEnrichmentStatus: result.enrichmentStatus,
       dateFilterFromPresetOptions,
-      status: "success",
+      status: "success" as const,
       notice: result.notice,
-    });
+    };
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() =>
         ctx.setState({
           parsed: null,
-          ...getEmptyCompiledResultState(inputs.uiCapabilities),
+          ...getEmptyCompiledResultState(),
           error:
             error instanceof Error
               ? error.message
@@ -173,6 +170,8 @@ export function processKindleClippingsTextEffect(
         }),
       ),
     ),
+    // A failed save keeps the import on the page.
+    Effect.flatMap((processed) => (processed ? save(processed) : Effect.void)),
   );
   return Effect.suspend(() => {
     if (text.trim()) return importEffect;

@@ -64,7 +64,14 @@ export interface NamedEntitiesStorageInterface {
   insertSkippedMentions(
     records: NamedEntitySkippedMentionRecord[],
   ): Promise<void>;
-  clearContentAssociations(contentEntityId: string): Promise<string[]>;
+  getContentEntityRollups(
+    contentEntityId: string,
+  ): Effect.Effect<ContentEntityNamedEntityRecord[], unknown>;
+  deleteContentEntityRollups(params: {
+    contentEntityId: string;
+    namedEntityIds: string[];
+  }): Effect.Effect<void, unknown>;
+  clearEvidence(contentEntityId: string): Effect.Effect<void, unknown>;
   upsertContentEntityRollups(
     records: ContentEntityNamedEntityRecord[],
   ): Promise<void>;
@@ -130,34 +137,39 @@ export interface NamedEntityIndexingStorageInterface {
     indexingGenerationId: string;
     metadata: Record<string, unknown>;
   }): Promise<void>;
-  loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]>;
+  loadSearchChunks(
+    entityId: string,
+  ): Effect.Effect<SearchChunkRecord[], unknown>;
   hasExtractionBatchJobs(parentJobId: string): Promise<boolean>;
   insertExtractionBatchJobs(records: ExtractionBatchJobRecord[]): Promise<void>;
-  updateIndexingJob(
+  /** Null when the job does not exist or already ended. */
+  loadUnfinishedIndexingJob(
+    jobId: string,
+  ): Effect.Effect<NamedEntityIndexingJob | null, unknown>;
+  listUnfinishedIndexingJobIds(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown>;
+  /**
+   * False when the job already ended, so work of an older generation cannot
+   * reopen a job that a newer one cancelled.
+   */
+  updateUnfinishedIndexingJob(
     jobId: string,
     update: NamedEntityIndexingJobUpdate,
-  ): Promise<void>;
+  ): Effect.Effect<boolean, unknown>;
   updateExtractionBatchJob(
     batchJobId: string,
     update: ExtractionBatchJobUpdate,
   ): Promise<void>;
   clearStagedMentions(batchJobId: string): Promise<void>;
   insertStagedMentions(records: StagedMentionWrite[]): Promise<void>;
-  loadPendingExtractionBatches(
+  loadUnfinishedExtractionBatches(
     parentJobId: string,
-  ): Promise<ExtractionBatchJob[]>;
-  loadNextPendingExtractionBatchRetryAt(
-    parentJobId: string,
-    params?: { nullsFirst?: boolean },
-  ): Promise<string | null>;
-  resetRunningExtractionBatches(parentJobId: string): Promise<void>;
-  loadExtractionBatchStatusCounts(
-    parentJobId: string,
-  ): Promise<Map<string, number>>;
-  claimExtractionJobs(limit: number): Promise<NamedEntityIndexingJob[]>;
-  claimResolutionJob(): Promise<NamedEntityIndexingJob | null>;
+  ): Effect.Effect<ExtractionBatchJob[], unknown>;
   loadStagedMentions(parentJobId: string): Promise<StagedMentionRecord[]>;
-  loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]>;
+  loadExtractionBatchUnits(
+    parentJobId: string,
+  ): Effect.Effect<unknown[], unknown>;
 }
 
 export type ContentEntityRecord = {
@@ -233,18 +245,25 @@ export type StagedMentionRecord = {
 
 export interface QdrantNamedEntitiesStorageInterface {
   getCollectionName(): string;
-  ensureCollection(options?: { force?: boolean }): Promise<void>;
-  upsertAliases(aliases: QdrantNamedEntityAliasRecord[]): Promise<void>;
-  deleteByAliasIds(aliasIds: string[]): Promise<void>;
-  deleteByNamedEntityIds(namedEntityIds: string[]): Promise<void>;
+  ensureCollection(options?: { force?: boolean }): Effect.Effect<void, unknown>;
+  upsertAliases(
+    aliases: QdrantNamedEntityAliasRecord[],
+  ): Effect.Effect<void, unknown>;
+  deleteByAliasIds(aliasIds: string[]): Effect.Effect<void, unknown>;
+  deleteByNamedEntityIds(
+    namedEntityIds: string[],
+  ): Effect.Effect<void, unknown>;
   retrieveAliasPayloads(
     aliasIds: string[],
-  ): Promise<Map<string, QdrantAliasPointPayload>>;
+  ): Effect.Effect<Map<string, QdrantAliasPointPayload>, unknown>;
   scrollAliasIds(params?: {
     offset?: string | number | null;
     limit?: number;
-  }): Promise<{ ids: string[]; nextOffset: string | number | null }>;
-  countPoints(): Promise<number>;
+  }): Effect.Effect<
+    { ids: string[]; nextOffset: string | number | null },
+    unknown
+  >;
+  countPoints(): Effect.Effect<number, unknown>;
   /**
    * Matches query mentions against scoped Qdrant aliases. Prefix matches
    * require a length of at least 3. Fuzzy matches require a length of at

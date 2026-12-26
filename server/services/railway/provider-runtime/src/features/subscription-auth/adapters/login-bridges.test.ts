@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { expect, it } from "vitest";
 import { sendRequest } from "../../core/utils/request-test-helpers";
 import { createLoginBridges } from "./login-bridges";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 const loginEnv = {
   origin: "https://runtime.test",
@@ -34,7 +35,7 @@ async function answering(
   for (const [index, bridge] of bridges.entries()) {
     let handled = Promise.resolve(false);
     const server = createServer((request, response) => {
-      handled = bridge.handle(request, response);
+      handled = runRuntimeEffect(bridge.handle(request, response));
     });
     sendRequest(server, "GET", path);
     if (await handled) answers.push(index);

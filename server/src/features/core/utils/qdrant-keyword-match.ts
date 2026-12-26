@@ -4,8 +4,6 @@ import type {
   QdrantGroupedSearchQuery,
   QdrantLexicalReader,
 } from "~/features/search/types";
-import { runBoundaryEffect } from "./boundary-effect";
-import { readEffect } from "./read-effect";
 
 const DEFAULT_KEYWORD_GROUP_LIMIT = 10_000;
 
@@ -15,7 +13,7 @@ const DEFAULT_KEYWORD_GROUP_LIMIT = 10_000;
  * intersection prevents stopwords like "of" or "the" inside multi-word
  * keywords (e.g. "state of the art") from yielding empty sparse queries.
  */
-const QDRANT_BM25_ENGLISH_STOPWORDS = new Set([
+export const QDRANT_BM25_ENGLISH_STOPWORDS: ReadonlySet<string> = new Set([
   "a",
   "about",
   "above",
@@ -297,9 +295,7 @@ function queryLexicalContentIdsByTerm(params: {
     groupBy: "content_id",
     groupSize: 1,
   }));
-  return readEffect((signal) =>
-    params.qdrant.queryGroupsBatch(queries, { signal }),
-  ).pipe(
+  return params.qdrant.queryGroupsBatch(queries).pipe(
     Effect.map((batchResults) => {
       const map = new Map<string, Set<string>>();
       for (let i = 0; i < uniqueTerms.length; i += 1) {
@@ -449,9 +445,3 @@ export const resolveViewExpressionQueriesEffect = Effect.fnUntraced(
     return enrich(params.expression);
   },
 );
-
-export function resolveViewExpressionQueries(
-  params: Parameters<typeof resolveViewExpressionQueriesEffect>[0],
-): Promise<unknown> {
-  return runBoundaryEffect(resolveViewExpressionQueriesEffect(params));
-}

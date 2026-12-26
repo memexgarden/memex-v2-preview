@@ -17,11 +17,11 @@ export type ProxyTarget = {
   followRedirects?: boolean;
   preserveAuthGatewayHeaders?: boolean;
   storageGatewaySecret?: string;
-  responseHeaders?: Record<string, string>;
+  responseHeaders?: (statusCode: number) => Record<string, string>;
   storedAsset?: boolean;
   /**
    * What a client that leaves stops at the upstream: a whole read, or only the
-   * answer, so that a write without an answer yet still finishes.
+   * answer (the default), so that a write without an answer yet still finishes.
    */
   disconnectStops?: "read" | "answer";
 };
@@ -36,6 +36,21 @@ const HOP_BY_HOP_HEADERS = [
   "transfer-encoding",
   "upgrade",
 ] as const;
+
+/** A copied `keep-alive` would tell a client to keep a connection that closes. */
+function withoutConnectionHeaders(
+  headers: IncomingHttpHeaders,
+): IncomingHttpHeaders {
+  const kept = { ...headers };
+  const named = (headers.connection ?? "")
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+  for (const name of [...HOP_BY_HOP_HEADERS, ...named]) {
+    delete kept[name];
+  }
+  return kept;
+}
 
 function forwardedValue(
   headers: IncomingHttpHeaders,
@@ -87,21 +102,9 @@ export function copyProxyHeaders(
     forwardedPath?: string;
   } = {},
 ): IncomingHttpHeaders {
-  const headers = { ...request.headers };
-  if (!options.preserveUpgrade) {
-    const connectionHeader = headers.connection;
-    const connectionTokens = (
-      Array.isArray(connectionHeader)
-        ? connectionHeader.join(",")
-        : (connectionHeader ?? "")
-    )
-      .split(",")
-      .map((token) => token.trim().toLowerCase())
-      .filter(Boolean);
-    for (const name of [...HOP_BY_HOP_HEADERS, ...connectionTokens]) {
-      delete headers[name];
-    }
-  }
+  const headers = options.preserveUpgrade
+    ? { ...request.headers }
+    : withoutConnectionHeaders(request.headers);
 
   // Strip incoming storage gateway and geo headers. Keep incoming Auth
   // gateway headers only when the target sets preserveAuthGatewayHeaders.
@@ -160,6 +163,7 @@ export function proxyHttpRequest(params: {
   target: ProxyTarget;
 }): Effect.Effect<void, unknown> {
   const { request, response, incomingUrl, target } = params;
+  const { disconnectStops = "answer" } = target;
 
   // A redirect goes back to the caller, so an interruption also stops the next hop.
   const sendOnce = (upstreamUrl: URL): Effect.Effect<string | void, unknown> =>
@@ -182,7 +186,7 @@ export function proxyHttpRequest(params: {
       let answered = false;
       upstreamRequest.once("response", (upstreamResponse) => {
         answered = true;
-        if (target.disconnectStops && response.destroyed) {
+        if (response.destroyed) {
           upstreamRequest.destroy();
           return;
         }
@@ -197,12 +201,14 @@ export function proxyHttpRequest(params: {
           resume(Effect.succeed(location));
           return;
         }
-        response.writeHead(upstreamResponse.statusCode ?? 502, {
+        const statusCode = upstreamResponse.statusCode ?? 502;
+        const headers = withoutConnectionHeaders(upstreamResponse.headers);
+        response.writeHead(statusCode, {
           ...(target.storedAsset &&
           (request.method === "GET" || request.method === "HEAD")
-            ? withStoredAssetHeaders(upstreamResponse.headers)
-            : upstreamResponse.headers),
-          ...target.responseHeaders,
+            ? withStoredAssetHeaders(headers)
+            : headers),
+          ...target.responseHeaders?.(statusCode),
         });
         if (request.method === "HEAD") {
           upstreamResponse.resume();
@@ -210,6 +216,9 @@ export function proxyHttpRequest(params: {
           resume(Effect.void);
           return;
         }
+        // Node holds the headers until the first part, which an event stream
+        // can send much later.
+        response.flushHeaders();
         upstreamResponse.pipe(response);
         upstreamResponse.once("end", () => resume(Effect.void));
         upstreamResponse.once("error", reject);
@@ -223,7 +232,7 @@ export function proxyHttpRequest(params: {
       }
       return Effect.sync(() => {
         // The upstream finishes a write that has no answer yet.
-        if (answered || target.disconnectStops !== "answer") {
+        if (answered || disconnectStops !== "answer") {
           upstreamRequest.destroy();
         }
       });
@@ -247,7 +256,5 @@ export function proxyHttpRequest(params: {
       });
     }
   });
-  return target.disconnectStops
-    ? Effect.raceFirst(proxied, waitForClientToLeave(response))
-    : proxied;
+  return Effect.raceFirst(proxied, waitForClientToLeave(response));
 }

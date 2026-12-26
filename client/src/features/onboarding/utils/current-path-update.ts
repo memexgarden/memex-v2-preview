@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber, type Semaphore } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
@@ -11,6 +11,7 @@ type PathChange<T> = {
 } | null;
 
 export interface CurrentPathUpdate<T> {
+  expectedUserId: string;
   update: (context: {
     userId: string;
     path: OnboardingPathDoc;
@@ -25,11 +26,66 @@ export interface CurrentPathUpdate<T> {
   onPathChanged: (path: OnboardingPathDoc, userId: string) => void;
 }
 
+type PathStorage = Pick<CurrentPathUpdate<unknown>, "auth" | "users">;
+
+function currentUserId(auth: PathStorage["auth"]) {
+  return Effect.gen(function* () {
+    const user = yield* Effect.tryPromise({
+      try: () => auth.getCurrentUser(),
+      catch: (error) => error,
+    });
+    if (!user?.uid) return yield* Effect.fail(new Error("User ID is required"));
+    return user.uid;
+  });
+}
+
+export function currentUserForUpdate({
+  auth,
+  users,
+  expectedUserId,
+}: PathStorage & { expectedUserId?: string }) {
+  return Effect.gen(function* () {
+    const userId = yield* currentUserId(auth);
+    if (expectedUserId !== undefined && userId !== expectedUserId)
+      return yield* Effect.fail(
+        new Error("The account changed before saving onboarding."),
+      );
+    const user = yield* Effect.promise(() => users.getUser(userId));
+    return { user, userId };
+  });
+}
+
+/** Start the account lookup before waiting, but keep writes in submission order. */
+export function queuePathUpdate<T>({
+  auth,
+  queue,
+  expectedUserId,
+  write,
+}: {
+  auth: CurrentPathUpdate<T>["auth"];
+  queue: Semaphore.Semaphore;
+  expectedUserId?: string;
+  write: (userId: string) => Effect.Effect<T, unknown>;
+}) {
+  return Effect.gen(function* () {
+    const owner = yield* Effect.forkChild(
+      expectedUserId === undefined
+        ? currentUserId(auth)
+        : Effect.succeed(expectedUserId),
+      { startImmediately: true },
+    );
+    return yield* queue.withPermit(
+      Fiber.join(owner).pipe(Effect.flatMap(write)),
+    );
+  });
+}
+
 /**
  * Reads the path of the current user, updates it and saves it. The caller runs
  * one update at a time.
  */
 export function updateCurrentOnboardingPath<T>({
+  expectedUserId,
   update,
   auth,
   users,
@@ -37,21 +93,18 @@ export function updateCurrentOnboardingPath<T>({
   onPathChanged,
 }: CurrentPathUpdate<T>) {
   return Effect.gen(function* () {
-    const authUser = yield* Effect.tryPromise({
-      try: () => auth.getCurrentUser(),
-      catch: (error) => error,
-    });
-    if (!authUser?.uid) {
-      return yield* Effect.fail(new Error("User ID is required"));
+    const userId = yield* currentUserId(auth);
+    if (userId !== expectedUserId) {
+      return null;
     }
 
-    const user = yield* Effect.promise(() => users.getUser(authUser.uid));
+    const user = yield* Effect.promise(() => users.getUser(userId));
     if (!user?.onboardingPath) {
       return null;
     }
 
     const change = update({
-      userId: authUser.uid,
+      userId,
       path: user.onboardingPath,
       entitlements: user.entitlements ?? null,
     });
@@ -66,11 +119,9 @@ export function updateCurrentOnboardingPath<T>({
     if (updateResult.entitlements !== undefined) {
       updates.entitlements = updateResult.entitlements ?? undefined;
     }
-    yield* Effect.promise(() => users.updateUser(authUser.uid, updates));
-    yield* Effect.promise(() =>
-      updateCachedPath(updateResult.path, authUser.uid),
-    );
-    onPathChanged(updateResult.path, authUser.uid);
+    yield* Effect.promise(() => users.updateUser(userId, updates));
+    yield* Effect.promise(() => updateCachedPath(updateResult.path, userId));
+    onPathChanged(updateResult.path, userId);
     return updateResult.result;
   });
 }

@@ -315,10 +315,10 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
         await import("../../auto-tagging/handlers/list-auto-tagging-backfill-queue.js");
       return module.listAutoTaggingBackfillQueue as never;
     }
-    case "sweep-auto-tagging-backfill": {
+    case "retry-connection-failed-auto-tagging": {
       const module =
-        await import("../../auto-tagging/handlers/sweep-auto-tagging-backfill.js");
-      return module.sweepAutoTaggingBackfill as never;
+        await import("../../auto-tagging/handlers/retry-connection-failed-auto-tagging.js");
+      return module.retryConnectionFailedAutoTaggingForUser as never;
     }
     case "process-pdf-embeddings": {
       const module =
@@ -357,10 +357,24 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
       const module = await import("../../ai-billing/handlers/model-billing.js");
       return module.getOpenRouterCredentialStatus as never;
     }
+    case "index-chat-thread": {
+      const module =
+        await import("../../ai-chat/handlers/index-chat-thread.js");
+      return module.indexChatThread as never;
+    }
+    case "save-chat-thread": {
+      const module = await import("../../ai-chat/handlers/save-chat-thread.js");
+      return module.saveChatThread as never;
+    }
     case "manage-openrouter-key": {
       const module =
         await import("../../ai-chat/handlers/manage-openrouter-key.js");
       return module.manageOpenRouterKey as never;
+    }
+    case "refresh-openrouter-models": {
+      const module =
+        await import("../../ai-model-catalog/handlers/refresh-openrouter-models.js");
+      return module.refreshOpenRouterModels as never;
     }
     case "manage-x-sync": {
       const module = await import("../../x-sync/handlers/index.js");

@@ -105,7 +105,7 @@ Better-Auth-based auth service + RPC-heavy SQL, reached through supabase-js.
    embeddings directly (`8f240f5e6`). Either a replayed OpenRouter embeddings
    capture or the test-composition fake (`TestOpenRouterService`) for
    business-logic cases; Qdrant itself stays real (launcher's qdrant).
-9. **Background-task draining.** Runners that LISTEN/NOTIFY need either the stack's `workers` service running with a
+9. **Background-task draining.** Runners need either the stack's `workers` service running with a
    chosen `ENABLED_BACKGROUND_RUNNERS`, or a direct call to the runner's
    feature-logic entry. Need a `waitForRow(sql, predicate, timeout)` helper.
 10. **Realtime client helper.** A subscribe-as-user helper on the stack's
@@ -195,7 +195,7 @@ Stability: stable (`9ec3daf2f` "Tighten database grants and access checks", base
 ### Workflow: private-functions-not-executable
 
 - Intent: `private.*` and `memex_*` billing RPCs cannot be called by `authenticated`/`anon`.
-- Steps: `rpc('memex_grant_model_credits')`, `rpc('memex_reserve_model_invocation')`, `private.queue_user_content_changes` as user B.
+- Steps: `rpc('memex_grant_model_credits')`, `private.queue_user_content_changes` as user B.
 - Acceptance: permission denied; `model_credit_funding_lots` unchanged.
 - Layer: backend entry. Priority: P0.
 
@@ -351,7 +351,7 @@ Stability: stable (credit rules from Oct/Nov 2026)
 ## content pipeline: save → enrich → index (page-interactions, content-processing, content-enrichment, search, content-bodies)
 
 Surfaces: started from web/extension/mobile/SDK (save flows covered by add-content plan)
-Stability: unstable — `8f240f5e6` (direct embedding in the indexing call), `73d0921e5` (indexing resume moved to workers), `server/src/features/search/logic/content-indexing-startup-resume.ts` and `server/src/features/background-workers/workers/runners/content-indexing-resume.ts` modified/untracked in the working tree today.
+Stability: unstable — `8f240f5e6` (direct embedding in the indexing call); recovery runs in the functions process (`content-processing/logic/content-processing-recovery-logic.ts`).
 
 ### Workflow: durable-processing-row
 
@@ -379,9 +379,9 @@ Stability: unstable — `8f240f5e6` (direct embedding in the indexing call), `73
 ### Workflow: indexing-startup-resume
 
 - Intent: after a restart, entities with pending chunks finish indexing.
-- Steps: leave an entity with pending chunks (stop mid-indexing via held provider replay, or a row condition no app operation produces — allowed by the boilerplate only for that condition), start the `content-indexing-resume` runner.
+- Steps: leave an entity with pending chunks (stop mid-indexing via held provider replay, or a row condition no app operation produces — allowed by the boilerplate only for that condition), restart the functions process, which calls `resume-content-processing`.
 - Acceptance: pending chunks embedded; startup marker not copied into the replayed request (`8317aeb49`, `497951606`); runs once (no duplicate points).
-- Layer: backend entry (worker). Priority: P1. Stability: unstable (uncommitted changes) — write after the change lands.
+- Layer: backend entry. Priority: P1.
 
 ### Workflow: qdrant-search-sync
 
@@ -438,20 +438,20 @@ Stability: stable runtime; runners vary (`742dabd36`, `585fbe03a`, `7f9ed5c6b`)
 ### Workflow: runner-selection-and-ping
 
 - Intent: only `ENABLED_BACKGROUND_RUNNERS` start; `/ping` answers.
-- Acceptance: started runners listed in logs; disabled runner's NOTIFY ignored. Layer: backend entry (process). Priority: P2.
+- Acceptance: started runners listed in logs; a call to a disabled runner gets 404. Layer: backend entry (process). Priority: P2.
 
 ### Workflow: pdf-ingestion
 
 - Intent: an uploaded PDF becomes pages, text and chunks.
-- Steps: `prepare-pdf-source-upload` + upload a real public PDF → NOTIFY `pdf_ingestion_pending`.
-- Acceptance: pdf pages rows, rendered page images in object storage, chunks, embeddings job swept (`sweep-pdf-embedding-jobs`).
+- Steps: `prepare-pdf-source-upload` + upload a real public PDF; the initialization starts the ingestion directly.
+- Acceptance: pdf pages rows, rendered page images in object storage, chunks with embeddings.
 - Cases: corrupt PDF → failed status visible, no infinite retry.
 - Layer: backend entry (worker). Real data: a real public PDF. Priority: P1.
 
 ### Workflow: auto-tagging-backfill
 
-- Intent: rules apply to existing content; a missed run retries when an AI connection connects (`ai_runtime_connection_connected`, `7f9ed5c6b`).
-- Acceptance: queue rows drain; tags attached; billing per action. Layer: backend entry (worker) + fake AI provider from test composition. Priority: P1.
+- Intent: rules apply to existing content; a missed run retries when an AI connection connects (`retry-connection-failed-auto-tagging`).
+- Acceptance: each item ends; tags attached; billing per action. Layer: backend entry (worker) + fake AI provider from test composition. Priority: P1.
 
 ### Workflow: media-transcription
 
@@ -469,10 +469,11 @@ Stability: stable runtime; runners vary (`742dabd36`, `585fbe03a`, `7f9ed5c6b`)
 
 ### Workflow: chat-thread-indexing
 
-- Acceptance: NOTIFY `memex_chat_thread_indexing` → thread chunks searchable. Layer: backend entry. Priority: P2.
+- Acceptance: `save-chat-thread` → thread chunks searchable; a failure shows on the chat. Layer: backend entry. Priority: P2.
 
 ### Workflow: model-catalog-refresh
 
+- Intent: Refresh in the model picker updates the list, only with an OpenRouter key; no schedule.
 - Layer: provider adapter replay (OpenRouter models list). Priority: P2.
 
 ### Workflow: user-data-migration (memex v1 → v2)
@@ -557,7 +558,7 @@ Stability: unstable — `72fec9f98` (core grouping, sleep when idle), `73d0921e5
 - Intent: with `MEMEX_IDLE_SLEEP_MINUTES`, idle services stop and the activator wakes them on the next request; Realtime sleeps fast with no clients (`MEMEX_REALTIME_IDLE_SLEEP_MINUTES`).
 - Steps: start with 1-minute idle; wait; send a function request; open a Realtime client.
 - Acceptance: services stopped while idle (status), first request succeeds after wake (no 5xx to the caller), Realtime wakes on subscribe.
-- Cases: NOTIFY on an idle-waker channel (`pdf_ingestion_pending`, …) wakes workers; daily schedules fire.
+- Cases: a direct call wakes the workers and gets its answer; work that a stopped process left wakes them when core starts.
 - Layer: backend entry (process, real clock — slow; mark long). Priority: P1.
 
 ### Workflow: extension-pairing

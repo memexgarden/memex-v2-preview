@@ -34,6 +34,11 @@ import {
 } from "./search-page-chunk-contexts";
 import { publishFreshSearchSession } from "./publish-fresh-search-session";
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
+import {
+  countJudgedMatches,
+  hasOnlyGoodMatches,
+  keepGoodMatches,
+} from "./rank-by-match-evidence";
 import type { MemorySearchSession, SearchFlowOutput } from "./types";
 
 /** Searches again for a page that no stored session answers. */
@@ -95,12 +100,13 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     compactCards,
     projection: prepared.projection,
     executedSearch,
-    rankedResults: search.rankedSearch.results,
+    rankedSearch: search.rankedSearch,
     listBuiltInRequest: searchSessionList.builtInRequest,
     extendingSession,
   });
   const { baseResults, basePagedResults, savedLibraryPage } = candidates;
   const pageOffsetInBlock = requestedOffset - candidateBlockStart;
+  const followsBlock = candidateBlockStart > 0;
   const page = yield* rankAndHydrateSearchPage({
     context,
     deps: effectiveDeps,
@@ -110,6 +116,13 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     projection: prepared.projection,
     executedSearch,
     candidates,
+    goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
+    followsLooseResults:
+      followsBlock && !hasOnlyGoodMatches(extendingSession?.payload),
+    earlierMatches: followsBlock
+      ? countJudgedMatches(extendingSession?.payload)
+      : { good: 0, loose: 0 },
+    shouldLimitLooseResults: options.limitLooseResults === true,
     pageOffsetInBlock,
   });
   const { hydratedPageSearch, rerankedPage } = page;
@@ -128,7 +141,10 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     writer &&
     writer.valid() &&
     !searchQualityWarning &&
-    !rerankedPage.qualityDegraded
+    !rerankedPage.qualityDegraded &&
+    // An empty first page has no later pages, and the index can still miss a
+    // new page.
+    (requestedOffset > 0 || basePagedResults.length > 0)
       ? publishRerankedBlock({
           context,
           searchSessionStore,
@@ -141,6 +157,7 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
           executedSearch,
           pageCandidates: candidates,
           rerankedPage,
+          goodMatchResultIds: page.goodMatchResultIds,
           searchQualityWarning,
         })
       : undefined;
@@ -235,6 +252,10 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
       baseResultIds: basePagedResults
         .slice(pageOffsetInBlock, pageOffsetInBlock + requestedLimit)
         .map((result) => result.id),
+      goodMatchResultIds: keepGoodMatches(
+        page.goodMatchResultIds,
+        pagedResults.map((result) => result.id),
+      ),
       searchRewriteStatus: executedSearch.searchRewriteStatus,
       searchRewriteWarning: executedSearch.searchRewriteWarning,
       searchQualityWarning,
@@ -319,12 +340,15 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
       ...(broadRerank
         ? {
             hasMore: consumedBlock
-              ? basePagedResults.length ===
-                candidateBlockEnd - candidateBlockStart
+              ? !rerankedPage.endsList &&
+                basePagedResults.length ===
+                  candidateBlockEnd - candidateBlockStart
               : true,
             nextOffset: nextCandidateOffset,
           }
-        : {}),
+        : rerankedPage.endsList
+          ? { hasMore: false }
+          : {}),
     },
   };
 });

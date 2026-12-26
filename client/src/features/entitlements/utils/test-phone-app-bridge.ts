@@ -10,14 +10,16 @@ export function openInPhoneApp(
 ) {
   const messages: Array<Record<string, unknown> & { requestId: string }> = [];
   if (hasBridge) {
-    vi.stubGlobal("ReactNativeWebView", {
-      postMessage: (message: string) => messages.push(JSON.parse(message)),
+    Object.assign(window, {
+      ReactNativeWebView: {
+        postMessage: (message: string) => messages.push(JSON.parse(message)),
+      },
     });
   }
   const added = vi.spyOn(window, "addEventListener");
   const removed = vi.spyOn(window, "removeEventListener");
   onTestFinished(() => {
-    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, "ReactNativeWebView");
     added.mockRestore();
     removed.mockRestore();
   });
@@ -42,5 +44,5 @@ export function answerFromPhoneApp(
   resultEventType: string,
   detail: Record<string, unknown> & { requestId: string },
 ): void {
-  window.dispatchEvent(new CustomEvent(resultEventType, { detail }));
+  window.dispatchEvent(new window.CustomEvent(resultEventType, { detail }));
 }

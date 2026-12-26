@@ -5,10 +5,15 @@ import type {
   SharedNoteSourceListItem,
   SharedResourceGrantRole,
 } from "@app/common/features/sharing/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
-import type { SharingStorageInterface } from "../storage/types";
+import type {
+  SharedContentType,
+  SharingStorageInterface,
+} from "../storage/types";
+
+const PAGE_COPY_TYPES: SharedContentType[] = ["web", "substack"];
 
 export function listSharedNoteSourcesForContent({
   input,
@@ -20,7 +25,7 @@ export function listSharedNoteSourcesForContent({
   currentUserId: string;
   sharing: Pick<
     SharingStorageInterface,
-    | "getContentEntityExternalId"
+    | "getContentEntityIdentity"
     | "listActiveGrantsForResources"
     | "listGrantedLibraryEntryResourcesForContent"
     | "listGrantedLibraryEntryResourcesForExternalId"
@@ -40,14 +45,18 @@ export function listSharedNoteSourcesForContent({
       return yield* Effect.fail(new Error("Content ID is required"));
     }
 
-    const externalId =
-      input?.externalId?.trim() ||
-      (yield* sharing.getContentEntityExternalId(contentId)) ||
-      undefined;
+    const content = isUuidString(contentId)
+      ? yield* sharing.getContentEntityIdentity(contentId)
+      : null;
+    const externalId = input.externalId?.trim() || content?.externalId;
+    // A share names stored content. For content that is not stored, only the
+    // copy of the same page in another account can have a share.
+    const contentTypes = content ? [content.type] : PAGE_COPY_TYPES;
     const grantedResources = externalId
       ? yield* sharing.listGrantedLibraryEntryResourcesForExternalId({
           granteeUserId: currentUserId,
           externalId,
+          contentTypes,
         })
       : yield* sharing.listGrantedLibraryEntryResourcesForContent({
           granteeUserId: currentUserId,
@@ -57,6 +66,7 @@ export function listSharedNoteSourcesForContent({
       ? yield* sharing.listOwnedLibraryEntryResourcesForExternalId({
           ownerUserId: currentUserId,
           externalId,
+          contentTypes,
         })
       : yield* sharing.listOwnedLibraryEntryResourcesForContent({
           ownerUserId: currentUserId,
@@ -139,9 +149,7 @@ export function listSharedNoteSourcesForContent({
         ...grants.map((grant) => grant.grantee_user_id),
       ]),
     ];
-    const profiles = yield* readEffect(() =>
-      user.getPublicUserProfilesByIds(userIds),
-    );
+    const profiles = yield* user.getPublicUserProfilesByIds(userIds);
     const profilesByUserId = new Map(
       profiles.map((profile) => [profile.userId, profile]),
     );

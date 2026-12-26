@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchInputSync } from "./search-input-sync";
@@ -14,7 +17,7 @@ import type { SearchFilterUpdates } from "./search-filter-updates";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   getDashboardLoadBenchmark,
-  timeDashboardLoad,
+  timeDashboardLoadEffect,
 } from "@/features/core/utils/dashboard-load-benchmark";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS } from "./search-logic-constants";
@@ -91,14 +94,42 @@ export interface SearchLogicInitializationContext extends Pick<
 export function createSearchLogicInitialization(
   ctx: SearchLogicInitializationContext,
 ) {
+  /**
+   * The list shows a failed search. The failure ends here, so that the user
+   * can try again and the views, domains and inbox still load.
+   */
+  const loadInitialContent = (signal: AbortSignal): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const viewId = ctx.views().getPendingDashboardViewDeepLinkId();
+      if (viewId != null) {
+        yield* cacheRead(() => ctx.views().resolveInitialDashboardView(viewId));
+      }
+      yield* cacheRead(() =>
+        ctx.load().loadContent({ performance: "page-load" }),
+      );
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          ctx.postInitial().markInitialSearchSettled();
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-initial-load-failed",
+              errorClass: "yellow",
+            },
+          });
+        }),
+      ),
+    );
+
   const onInitialize = async (): Promise<void> => {
     const signal = ctx.getSignal();
     if (ctx.runtime.summaryRequestOwner !== signal) {
       ctx.runtime.summaryRequestOwner = signal;
       ctx.runtime.summaryRequest = new LatestRequest(signal);
       ctx.setState({
-        savingVisitedSharedResourceId: null,
-        deletingVisitedSharedResourceId: null,
         selectSummaryState: "pristine",
         selectSummaryError: null,
         selectSummaryErrorEntityId: null,
@@ -110,23 +141,23 @@ export function createSearchLogicInitialization(
     const benchmark = getDashboardLoadBenchmark();
     benchmark?.mark("search-logic:initialize:start");
 
-    const composerConnection = ctx.executeTask(
-      "composerConnection",
-      async () => {
-        try {
-          const hasComposerHostConnection =
-            await ctx.deps.bgModules.chatgptComposer.hasHostConnection();
-          ctx.setState({ hasComposerHostConnection });
-        } catch (error) {
-          if (!signal.aborted) {
+    const composerConnection = ctx.executeTask("composerConnection", () =>
+      cacheRead(() =>
+        ctx.deps.bgModules.chatgptComposer.hasHostConnection(),
+      ).pipe(
+        Effect.map((hasComposerHostConnection) =>
+          ctx.setState({ hasComposerHostConnection }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             ctx.deps.services.logger.error(
               "Failed to load composer host connection",
               { error },
             );
-          }
-          throw error;
-        }
-      },
+          }),
+        ),
+      ),
     );
 
     ctx.runtime.pendingScopeRefresh = false;
@@ -162,10 +193,7 @@ export function createSearchLogicInitialization(
     });
     ctx.runtime.inputsReady = true;
 
-    const pendingDashboardViewId = ctx
-      .views()
-      .getPendingDashboardViewDeepLinkId();
-    if (pendingDashboardViewId != null) {
+    if (ctx.views().getPendingDashboardViewDeepLinkId() != null) {
       ctx.setState({ loadState: "running" });
     }
     // A browse can run entirely outside Qdrant. Start warming before
@@ -182,43 +210,22 @@ export function createSearchLogicInitialization(
         ),
       );
     }
-    const initialContentLoad = timeDashboardLoad(
-      "search-logic:load-content",
-      async () => {
-        if (pendingDashboardViewId != null) {
-          await ctx.views().resolveInitialDashboardView(pendingDashboardViewId);
-          if (signal.aborted) {
-            return;
-          }
-        }
-        await ctx.load().loadContent({ performance: "page-load" });
-      },
-    ).catch((error: unknown) => {
-      // loadContent already recorded loadState: 'error' and errorMessage.
-      // Keep onInitialize alive so the user can retry and secondary loads
-      // (views, domains, inbox) still run after an initial search failure.
-      if (!signal.aborted) {
-        ctx.postInitial().markInitialSearchSettled();
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-initial-load-failed",
-            errorClass: "yellow",
-          },
-        });
-      }
-    });
-    const initialUiStateLoad = timeDashboardLoad(
-      "search-logic:init-ui-state",
-      () => ctx.initialLoad().loadInitialUiState(),
+    const [, didInitializeUiState] = await runSearch(
+      Effect.all(
+        [
+          loadInitialContent(signal).pipe(
+            timeDashboardLoadEffect("search-logic:load-content"),
+          ),
+          cacheRead(() => ctx.initialLoad().loadInitialUiState()).pipe(
+            timeDashboardLoadEffect("search-logic:init-ui-state"),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      ),
+      signal,
+      [undefined, false],
     );
-
-    const [, didInitializeUiState] = await Promise.all([
-      initialContentLoad,
-      initialUiStateLoad,
-    ]);
-    if (!didInitializeUiState || signal.aborted) {
+    if (!didInitializeUiState) {
       return;
     }
     ctx.postInitial().schedulePostInitialSearchLoads({
@@ -470,6 +477,20 @@ export function createSearchLogicInitialization(
         nextResults[nextPendingIndex] = mergedEntity;
         ctx.setState({
           filteredResults: nextResults,
+        });
+      }
+      if (
+        event.type === "dashboardPdfImportCancelled" &&
+        inputs.displayContext === "dashboard"
+      ) {
+        ctx.setState({
+          filteredResults: ctx
+            .getState()
+            .filteredResults.filter(
+              (result) =>
+                result.fakeType !== "pending-pdf-import" ||
+                result.pendingPdfImport?.tempId !== event.tempId,
+            ),
         });
       }
       if (

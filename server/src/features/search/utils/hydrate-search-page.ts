@@ -267,11 +267,13 @@ export const hydrateRankedSearchPageEffect = Effect.fnUntraced(function* (
         limit: params.resultIds.length,
       },
     };
-    const hydrated = yield* readEffect(() =>
-      executeHybridSearchRpcDirect(prepared, params.deps, {
+    const hydrated = yield* executeHybridSearchRpcDirect(
+      prepared,
+      params.deps,
+      {
         includeNotes: params.includeNotes,
         noQuery: true,
-      }),
+      },
     );
     const hydratedById = new Map<string, SearchResultEntity>();
     for (const result of hydrated.results) {

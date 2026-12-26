@@ -1,12 +1,44 @@
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { DEFAULT_ACTION_RIBBON_ORDER } from "@app/common/features/users/types";
+import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  runOnTestServer,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { publishPdf } from "@/features/global-ui-state/ui/test-fixtures/test-pdf";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
 import { SidebarLogic } from "./sidebar-logic";
+
+runOnTestServer();
+
+type SharedApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
+
+const SAVE_PAGE = {
+  type: "shortcutTriggered",
+  shortcutId: "savePage",
+} as const;
+
+async function openUnsavedPdf(globalLogic: SharedApp["globalLogic"]) {
+  const id: string = crypto.randomUUID();
+  const pdf = {
+    id,
+    type: "pdf",
+    title: "Paper",
+    url: await publishPdf(id),
+    created_at: 1,
+    updated_at: 1,
+    unsaved: true,
+  } as PdfContentEntity & { unsaved: true };
+  globalLogic.addContentEntitiesToCache([pdf]);
+  globalLogic.setCurrentContentEntity(id);
+  globalLogic.setViewerStorageReady(true);
+  return pdf;
+}
 
 /** The real sidebar with the real app, Storage and database. */
 async function setup() {
@@ -133,6 +165,41 @@ describe("SidebarLogic writes that fail", () => {
     ]);
   }, 30_000);
 
+  it.each([
+    ["saves the second layout pick during the save of the first", false],
+    ["goes back to the saved layout when both layout picks fail", true],
+  ])(
+    "%s",
+    async (_, refused) => {
+      const app = await setup();
+      const { logic } = app;
+      await app.globalLogic.plugins.settings.loadSettings();
+      await logic.setMode("sidebar");
+      if (refused) await app.refuseSettingSaves();
+      app.storage.user.clearUserCache();
+      const save = app.holdNext("user_profiles");
+
+      logic.plugins.view.selectSidebarLayout("floating");
+      await save.reached;
+      logic.plugins.view.selectSidebarLayout("sideBySide");
+      expect(logic.state.isFloating).toBe(false);
+      save.release();
+      await vi.waitFor(async () => {
+        expect(app.globalLogic.plugins.settings.state).toMatchObject({
+          settingsMutationState: refused ? "error" : "success",
+        });
+        expect(app.errors).toHaveLength(refused ? 3 : 0);
+      });
+
+      expect(logic.state.isFloating).toBe(false);
+      const { inpageUi } = await app.storedSettings();
+      const { askAiDisplay } = inpageUi.find(({ id }) => id === "sidebarMode")!
+        .localConfig as { askAiDisplay?: string };
+      expect(askAiDisplay).toBe(refused ? undefined : "sidebar");
+    },
+    30_000,
+  );
+
   it("reports a failed request for the automatic update permission", async () => {
     const app = await setup();
     app.globalLogic.setPermissionRequestVisible(true);
@@ -148,5 +215,63 @@ describe("SidebarLogic writes that fail", () => {
     expect(app.capturedContexts()).toEqual([
       "sidebar-grant-auto-update-permission",
     ]);
+  }, 30_000);
+
+  it.each([false, true])(
+    "reports a page save that failed one time (sidebar closed during the save: %s)",
+    async (closeDuringSave) => {
+      const app = await setup();
+      const saves = watchCloudCalls(app).holdEach("save-content-entity");
+      const pdf = await openUnsavedPdf(app.globalLogic);
+
+      const handled = app.globalLogic.events.emit(SAVE_PAGE);
+      const { fail } = await saves.next();
+      if (closeDuringSave) await app.logic.cleanup();
+      fail(new Error("offline"));
+      await handled;
+
+      expect(app.capturedContexts()).toEqual([
+        "sidebar-event-shortcutTriggered",
+      ]);
+      expect(app.globalLogic.state.contentEntities[pdf.id]).toMatchObject({
+        unsaved: true,
+      });
+      if (!closeDuringSave) {
+        expect(app.logic.state).toMatchObject({
+          savePageState: "error",
+          savePageError: "offline",
+        });
+      }
+    },
+    30_000,
+  );
+
+  it("shows the saved page also when the sidebar closes during the save", async () => {
+    const app = await setup();
+    const server = watchCloudCalls(app);
+    const save = server.holdRequest("save-content-entity");
+    const pdf = await openUnsavedPdf(app.globalLogic);
+
+    const handled = app.globalLogic.events.emit(SAVE_PAGE);
+    await save.reached;
+    await app.logic.cleanup();
+    save.release();
+    await handled;
+
+    const [saved, ...others] = await server.saved(app.firstUser.id);
+    expect(others).toEqual([]);
+    expect(saved).toMatchObject({ type: "pdf", metadata: { url: pdf.url } });
+    expect(app.globalLogic.state.currentContentEntity).toBe(saved.id);
+    expect(app.capturedContexts()).toEqual([]);
+  }, 30_000);
+
+  it("runs each of two theme changes", async () => {
+    const app = await setup();
+    const before = app.globalLogic.state.colorTheme;
+
+    await Promise.all([app.logic.toggleTheme(), app.logic.toggleTheme()]);
+
+    expect(app.globalLogic.state.colorTheme).toBe(before);
+    expect(app.logic.state.toggleThemeState).toBe("success");
   }, 30_000);
 });

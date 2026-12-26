@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { fillMissingModelCatalogs } from "../../core/handlers/fill-missing-model-catalogs";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -33,17 +35,21 @@ export function getModelCreditActivity(
   );
 }
 
-export async function setOpenRouterCredential(
+export function setOpenRouterCredential(
   input: { apiKey?: string },
   deps: FunctionHandlerDeps,
 ) {
-  return deps.modelBillingWorkflow.setOpenRouterCredential({
-    userId: requireUserId(deps.userId),
-    apiKey: input.apiKey,
-  });
+  const userId = requireUserId(deps.userId);
+  return deps.modelBillingWorkflow
+    .setOpenRouterCredential({ userId, apiKey: input.apiKey })
+    .pipe(
+      Effect.tap(() =>
+        Effect.sync(() => fillMissingModelCatalogs(deps, userId)),
+      ),
+    );
 }
 
-export async function deleteOpenRouterCredential(
+export function deleteOpenRouterCredential(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
@@ -52,12 +58,11 @@ export async function deleteOpenRouterCredential(
   );
 }
 
-export async function getOpenRouterCredentialStatus(
+export function getOpenRouterCredentialStatus(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
-  return deps.modelBillingWorkflow.getOpenRouterCredentialStatus({
-    userId: requireUserId(deps.userId),
-    signal: deps.request.signal,
-  });
+  return deps.modelBillingWorkflow.getOpenRouterCredentialStatus(
+    requireUserId(deps.userId),
+  );
 }

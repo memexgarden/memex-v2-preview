@@ -10,7 +10,6 @@ export interface SearchLogicRuntime {
     entity: ContentEntity;
   }> | null;
   libraryBrowseCursor: string | undefined;
-  pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
   hasPendingLoadMoreRequest: boolean;
   inputsReady: boolean;
   pendingScopeRefresh: boolean;
@@ -26,6 +25,8 @@ export interface SearchLogicRuntime {
     actionLabel: string;
     userId: string | undefined;
     window: Window | null;
+    /** Does the same request in Memex's own AI chat, where there is one. */
+    openInMemexChat: (() => void) | null;
   } | null;
   /** The run signal that `summaryRequest` belongs to. */
   summaryRequestOwner: AbortSignal;
@@ -49,7 +50,6 @@ export function createSearchLogicRuntime(
   return {
     pendingEntityEvents: null,
     libraryBrowseCursor: undefined,
-    pendingTimeRangeSearchTimeout: null,
     hasPendingLoadMoreRequest: false,
     inputsReady: false,
     pendingScopeRefresh: false,

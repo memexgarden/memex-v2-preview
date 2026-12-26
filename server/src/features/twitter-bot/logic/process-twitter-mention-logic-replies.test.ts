@@ -1,5 +1,6 @@
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   BOT_HANDLE,
   createTestMentionWorld,
@@ -67,10 +68,12 @@ function addYoutubeReference(world: TestMentionWorld, tweetId: string) {
 
 async function processMention(world: TestMentionWorld, tweetId: string) {
   const logic = new ProcessTwitterMentionLogic(world.deps);
-  const result = await logic.execute({
-    payload: { tweetId },
-    context: {} as Parameters<typeof logic.execute>[0]["context"],
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      payload: { tweetId },
+      context: {} as Parameters<typeof logic.execute>[0]["context"],
+    }),
+  );
   await world.settleBackgroundTasks();
   return result;
 }
@@ -119,7 +122,9 @@ it("posts a transcript thread for a first mention and finishes the new user's li
     "mention:claim",
     "user:user-author-1",
     "save:twitter:400",
+    "mention:update",
     "post:9001",
+    "mention:update",
     "mention:replied",
     "mention:replied",
     "library:" + targetId,
@@ -201,7 +206,9 @@ it("posts a YouTube summary for a known user and stores the generated summary", 
     "library:" + targetId,
     "mention:update",
     "patch:yt-entity-1",
+    "mention:update",
     "post:9001",
+    "mention:update",
     "save:twitter:9001",
     "library:" + (await tweetContentId("9001")),
     "reference",

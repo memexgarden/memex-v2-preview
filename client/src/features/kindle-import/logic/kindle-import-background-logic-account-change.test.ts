@@ -1,6 +1,10 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   LIBRARY_ROUTES,
   createKindleImportBackgroundLogic,
@@ -8,25 +12,45 @@ import {
   userSettingsWithKindle,
 } from "./test-kindle-import-background-logic";
 
+runOnTestServer();
+
 const BOOK_DATA = "enrich-kindle-clippings-books";
 const SAVE = "save-content-entity";
 const BOOKS = ["audiobook", "book", "book", "book"];
 const HIGHLIGHTS = ["annotation", "annotation"];
+const SELECTORS = ["selector", "selector", "selector"];
+
+/** The same books and highlights under Amazon IDs that no other test uses. */
+function withOwnBooks<Data>(data: Data): Data {
+  const run = crypto.randomUUID().slice(0, 4).toUpperCase();
+  return JSON.parse(
+    JSON.stringify(data).replace(
+      /\bB0([0-9A-Z]{4})[0-9A-Z]{4}\b/g,
+      `B0$1${run}`,
+    ),
+  );
+}
 
 /** The first account has the Kindle import on. The second has no settings. */
 async function setup() {
   const app = await setupSharedReadApp();
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   app.cloud.setMockResponse(BOOK_DATA, { books: [] });
-  await app.storage.user.setUserSettings(
-    app.first.user.id,
-    userSettingsWithKindle({ enabled: true }),
+  await Effect.runPromise(
+    app.storage.user.setUserSettings(
+      app.first.user.id,
+      userSettingsWithKindle({ enabled: true }),
+    ),
   );
+  const source = withOwnBooks({
+    routes: LIBRARY_ROUTES,
+    notebook: notebookPayload(),
+  });
   const kindle = createKindleImportBackgroundLogic({
     app,
-    fetchRoutes: { ...LIBRARY_ROUTES },
+    fetchRoutes: source.routes,
   });
-  kindle.browser.notebookResponses.push(notebookPayload());
+  kindle.browser.notebookResponses.push(source.notebook);
   await kindle.logic.initialize();
   return {
     ...app,
@@ -44,7 +68,7 @@ async function setup() {
 it.each([
   ["the book data", BOOK_DATA, 1, []],
   ["the books", SAVE, 1, BOOKS],
-  ["the highlights", SAVE, 2, [...HIGHLIGHTS, ...BOOKS]],
+  ["the highlights", SAVE, 2, [...HIGHLIGHTS, ...BOOKS, ...SELECTORS]],
 ])(
   "stores nothing in an account that signs in during the request for %s",
   async (_name, request, index, savedByFirst) => {
@@ -84,9 +108,14 @@ it("stores the books, then their highlights, and the result of a sync", async ()
   expect(await app.savedTypes(first.user.id)).toEqual([
     ...HIGHLIGHTS,
     ...BOOKS,
+    ...SELECTORS,
   ]);
   expect(await app.savedTypes(second.user.id)).toEqual([]);
   expect(await app.storedSettings(first.user.id)).toMatchObject({
-    kindleImport: { status: "success", lastSyncAt: expect.any(String) },
+    kindleImport: {
+      status: "success",
+      lastSyncAt: null,
+      errorMessage: expect.stringContaining("no matching book"),
+    },
   });
 });

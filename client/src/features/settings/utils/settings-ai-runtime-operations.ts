@@ -4,6 +4,7 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
+  showConnectionError,
   showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -14,7 +15,10 @@ import type {
 } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import {
+  SETTINGS_CONFIG,
+  type UserSettings,
+} from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
   updateSettingConfigEffect,
@@ -183,17 +187,20 @@ function saveRefreshedModels(
       try: () => ctx.deps.bgModules.aiExecutions.listConnections(),
       catch: toError,
     });
-    const providerRuntime = yield* Effect.try({
-      try: () => withRefreshedModels(ctx, refreshed, activeConnections),
-      catch: toError,
-    });
-    if (!providerRuntime) return;
+    const current = refreshed.filter(({ connection }) =>
+      isUnchangedConnection(connection, activeConnections),
+    );
+    if (current.length === 0) return;
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
         const saved = yield* Effect.result(
-          updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
-            providerRuntime,
-          }),
+          updateSettingConfigEffect(
+            ctx,
+            SETTINGS_CONFIG.aiChat.id,
+            (settings) => ({
+              providerRuntime: withRefreshedModels(settings, current),
+            }),
+          ),
         );
         if (Result.isSuccess(saved)) return;
         // The caller reports a failure while the page is open.
@@ -217,35 +224,35 @@ function saveRefreshedModels(
   });
 }
 
-/** The settings with the new lists, or `undefined` when each connection changed. */
-function withRefreshedModels(
-  ctx: ModelRefreshContext,
-  refreshed: RefreshedModels[],
+function isUnchangedConnection(
+  connection: AiRuntimeConnection,
   activeConnections: AiRuntimeConnection[],
+): boolean {
+  const active = activeConnections.find((item) => item.id === connection.id);
+  return (
+    active?.status === "connected" &&
+    active.provider === connection.provider &&
+    active.authMode === connection.authMode &&
+    active.credential?.id === connection.credential?.id
+  );
+}
+
+function withRefreshedModels(
+  { aiChat }: UserSettings,
+  refreshed: RefreshedModels[],
 ) {
-  const { providerRuntime } = getCurrentRouteSettings(ctx).aiChat.config;
+  const { providerRuntime } = aiChat.config;
   const connections = { ...providerRuntime.connections };
   const modelsUpdatedAt = Date.now();
-  let changed = false;
   for (const { connection, models } of refreshed) {
-    const active = activeConnections.find((item) => item.id === connection.id);
-    if (
-      active?.status !== "connected" ||
-      active.provider !== connection.provider ||
-      active.authMode !== connection.authMode ||
-      active.credential?.id !== connection.credential?.id
-    ) {
-      continue;
-    }
     connections[connection.id] = {
       provider: connection.provider,
       selectedModelId: connections[connection.id]?.selectedModelId ?? null,
       availableModels: models,
       modelsUpdatedAt,
     };
-    changed = true;
   }
-  return changed ? { ...providerRuntime, connections } : undefined;
+  return { ...providerRuntime, connections };
 }
 
 export function openAiProviderConnection(
@@ -269,41 +276,69 @@ export function closeAiProviderConnection(
   });
 }
 
-export async function onAiProviderConnected(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-    | "runSettingsEffect"
-  >,
-): Promise<void> {
-  return ctx.runSettingsTask("aiProviderConnected", async () => {
-    await ctx.deps.bgModules.settings.refreshSettings({
-      afterPending: true,
-    });
-    await loadSettingsForSettingsRoute(ctx);
-    await refreshAiRuntimeSettings(ctx);
-    await refreshAiRuntimeModels(ctx, {
-      onlyMissing: true,
-    }).catch(() => undefined);
-    closeAiProviderConnection(ctx);
-  });
+/** The connection dialog shows a failure, so it also reaches the caller. */
+export function onAiProviderConnected(ctx: ModelRefreshContext): Promise<void> {
+  return ctx.runSettingsEffect("aiProviderConnected", () =>
+    showToSameAccount(
+      ctx,
+      Effect.gen(function* () {
+        yield* request(() =>
+          ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+        );
+        yield* request(() => loadSettingsForSettingsRoute(ctx));
+        yield* request(() => refreshAiRuntimeSettings(ctx));
+        // The model choices show this failure. The provider is connected.
+        yield* Effect.ignore(
+          request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
+        );
+      }),
+      () => {
+        ctx.setState({ aiConnectionErrors: {} });
+        closeAiProviderConnection(ctx);
+      },
+    ),
+  );
 }
 
-export async function removeAiRuntimeConnection(
+/** The row of the account shows and the error system gets a failed removal. */
+export function removeAiRuntimeConnection(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "setState" | "runSettingsTask" | "runSettingsEffect"
+    "deps" | "getState" | "setState" | "runSettingsEffect" | "runSettingsWrite"
   >,
   connectionId: string,
 ): Promise<void> {
-  return ctx.runSettingsTask("removeAiRuntimeConnection", async () => {
-    await ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId);
-    await refreshAiRuntimeSettings(ctx);
-  });
+  const { bgModules, globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx
+    .runSettingsWrite("removeAiRuntimeConnection", () =>
+      Effect.gen(function* () {
+        showConnectionError(ctx, connectionId, null);
+        yield* request(() =>
+          bgModules.aiExecutions.deleteConnection(connectionId),
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (globalLogic.state.user?.id !== userId) return;
+              showConnectionError(ctx, connectionId, getErrorMessage(error));
+            }),
+          ),
+        );
+        // The next account loads its own preferences. The model choices show
+        // a failure of this read.
+        if (globalLogic.state.user?.id !== userId) return;
+        yield* request(() => refreshAiRuntimeSettings(ctx));
+      }).pipe(
+        reportActionFailure(ctx, {
+          context: "settings-ai-runtime-connection-removal-failed",
+          userId,
+        }),
+        Effect.asVoid,
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
+    });
 }
 
 type ConnectionValidationContext = Pick<
@@ -322,6 +357,7 @@ export async function validateAiRuntimeConnection(
       (entry) => entry.id === connectionId,
     );
   ctx.setState({ aiRuntimeError: null });
+  showConnectionError(ctx, connectionId, null);
   if (
     connection?.authMode === "subscription" &&
     connection.status === "reauthentication_required" &&
@@ -478,26 +514,28 @@ export async function setAskButtonProvider(
     provider !== "" &&
     provider !== "codex" &&
     provider !== "claude" &&
-    provider !== "grok"
+    provider !== "grok" &&
+    provider !== "openrouter"
   )
     return;
   await ctx
     .runSettingsWrite("aiRuntime", () =>
       showToSameAccount(
         ctx,
-        Effect.suspend(() => {
-          const currentPreference =
-            getCurrentRouteSettings(ctx).aiChat.config
-              .externalAgentLaunchPreference;
-          return updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+        updateSettingConfigEffect(
+          ctx,
+          SETTINGS_CONFIG.aiChat.id,
+          ({ aiChat }) => ({
             externalAgentLaunchPreference: provider
               ? {
                   provider,
-                  destination: currentPreference?.destination ?? "web",
+                  destination:
+                    aiChat.config.externalAgentLaunchPreference?.destination ??
+                    "web",
                 }
               : null,
-          });
-        }),
+          }),
+        ),
         () => showSavedMessage(ctx),
       ),
     )

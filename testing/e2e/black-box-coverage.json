@@ -30,6 +30,24 @@
             "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
           ]
         },
+        "leave-chat-while-message-prepares": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
+          ]
+        },
+        "return-to-running-reply": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/return-to-running-reply.e2e.ts"
+          ]
+        },
+        "send-while-an-error-message-is-open": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/send-while-error-is-open.e2e.ts"
+          ]
+        },
         "queued-follow-ups-steer-and-stop": {
           "status": "covered",
           "scenarios": [
@@ -44,7 +62,7 @@
         "add-reference-from-search-result": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
-          "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop contract (Add to AI hands off to an outside agent); the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
+          "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop path into Memex Ask with OpenRouter connected; the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
         },
         "add-reference-from-composer-picker": {
           "status": "unstable",
@@ -285,7 +303,7 @@
         "extension-session-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes)"
+          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, an account deleted on another device by scenarios/extension/fresh-install/deleted-account.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes). The sign-in with a provider in a window, with a local page for the provider: scenarios/extension/fresh-install/provider-sign-in-window.e2e.ts, also the address of that window in a normal tab. A sign-in on the web app that reaches the extension, also when the sign-in link is slow: sign-in.e2e.ts"
         },
         "mcp-connector-oauth-consent": {
           "status": "covered",
@@ -488,6 +506,12 @@
             "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
           ]
         },
+        "retry-saved-link-after-failed-reads": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/open-link-after-failed-reads.e2e.ts"
+          ]
+        },
         "save-opened-link-for-its-account": {
           "status": "covered",
           "scenarios": [
@@ -607,6 +631,25 @@
             "testing/e2e/scenarios/dashboard/restore-dashboard-state.e2e.ts"
           ]
         },
+        "change-account-with-open-dashboard": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-with-open-reader.e2e.ts",
+            "testing/e2e/scenarios/auth/switch-account-with-open-dashboard.e2e.ts"
+          ]
+        },
+        "change-account-with-open-web-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/account-change-with-open-page.e2e.ts"
+          ]
+        },
+        "log-out-with-open-web-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
+          ]
+        },
         "open-view-deep-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
@@ -620,7 +663,7 @@
         "import-kindle-clippings-drop": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written: needs a real Kindle clippings export."
+          "note": "Not written: the e2e runner cannot drop OS files. The upload by file picker is in kindle-import/import-clippings-file.e2e.ts."
         },
         "save-anywhere-prompt": {
           "status": "unstable",
@@ -748,6 +791,12 @@
             "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
           ]
         },
+        "ask-with-openrouter-from-agent-setup": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
+          ]
+        },
         "set-up-agent-plugin": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
@@ -774,10 +823,6 @@
           "note": "Needs a Facebook login and social provider; no real capture yet."
         }
       }
-    },
-    "favicons": {
-      "status": "not-applicable",
-      "reason": "Internal favicon lookup."
     },
     "global-ui-state": {
       "status": "not-applicable",
@@ -820,6 +865,13 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "tab-key-skips-the-closed-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/closed-sidebar-keyboard.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
+          ]
+        },
         "reorder-ribbon-actions": {
           "status": "covered",
           "scenarios": [
@@ -836,6 +888,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/extension/signed-in/open-highlight-from-library.e2e.ts"
+          ]
+        },
+        "messages-over-open-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/twitter/failed-save-messages.e2e.ts"
           ]
         },
         "save-page-from-ribbon": {
@@ -1085,12 +1143,12 @@
         "import-clippings-file": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "not written: waiting for a real My Clippings.txt from Oliver (no synthetic file)"
+          "note": "kindle-import/import-clippings-file.e2e.ts covers the upload, the books and their highlights. The Import step is not covered: a book that another account on the server already imported fails to save (User library ID conflicts with another entry)"
         },
         "filter-and-export-clippings": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "not written: needs the real clippings file"
+          "note": "not written; files/walden-tom-sawyer-my-clippings.txt is a real clippings file"
         },
         "resume-unsaved-import": {
           "status": "unstable",
@@ -1103,7 +1161,7 @@
       "workflows": {
         "kindle-setup-without-extension": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "scenario kindle-import/kindle-on-the-web.e2e.ts written, marked fail: product bug, the web app's own extension mock id ('mock-extension-id') is not excluded by the installed-extension check ('memex-mock-extension-id'), so the install dialog never shows"
         },
         "kindle-entry-hidden-without-flag": {
@@ -1118,14 +1176,20 @@
             "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
           ]
         },
+        "kindle-sync-left-out-highlights": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
+          ]
+        },
         "kindle-first-sync": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Needs an Amazon sign-in; parser replay and background integration tests instead."
         },
         "kindle-sync-frequency-and-pause": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Runs on the Amazon Kindle Notebook page; background integration tests instead."
         }
       }
@@ -1292,6 +1356,12 @@
             "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts"
           ]
         },
+        "keep-note-edit-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/keep-note-edit-after-account-change.e2e.ts"
+          ]
+        },
         "shared-note-sources": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
@@ -1449,6 +1519,12 @@
             "testing/e2e/scenarios/save-outbox/failed-save-replays-later.e2e.ts"
           ]
         },
+        "failed-save-sends-after-reconnect": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/save-outbox/failed-save-sends-after-reconnect.e2e.ts"
+          ]
+        },
         "processing-failure-is-visible": {
           "status": "covered",
           "scenarios": [
@@ -1496,7 +1572,10 @@
       "workflows": {
         "keyword-search": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/search/keyword-search.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/search/keyword-search.e2e.ts",
+            "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts"
+          ]
         },
         "ai-search": {
           "status": "covered",
@@ -1546,10 +1625,20 @@
             "testing/e2e/scenarios/search/failed-delete.e2e.ts"
           ]
         },
+        "expand-card": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/search/expand-card.e2e.ts"]
+        },
         "bulk-select-and-act": {
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/search/bulk-select-and-act.e2e.ts"
+          ]
+        },
+        "search-open-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/phone-reader-search-scope.e2e.ts"
           ]
         },
         "search-in-scope": {
@@ -1631,13 +1720,16 @@
         "extension-pairing-link": {
           "status": "covered",
           "scenarios": [
-            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts",
+            "testing/e2e/scenarios/extension/signed-in/newest-server-sign-in.e2e.ts"
           ]
         },
         "extension-add-self-hosted-server": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "Server list, compatibility check and the refusal of unreachable or invalid addresses covered by scenarios/extension/fresh-install/memex-servers.e2e.ts. Adding a second reachable server is not black-box testable here: \"Add server\" calls chrome.runtime.reload(), which unloads the test browser's extension (verified with a second namespace and with CDP Extensions.loadUnpacked)."
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/memex-servers.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/second-server.e2e.ts"
+          ]
         },
         "performance-preset": {
           "status": "unstable",
@@ -1663,6 +1755,12 @@
     },
     "settings": {
       "workflows": {
+        "phone-app-settings": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/phone-app-settings.e2e.ts"
+          ]
+        },
         "open-and-search-settings": {
           "status": "covered",
           "scenarios": [
@@ -1699,6 +1797,10 @@
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
         },
+        "drop-deletion-confirmation-after-account-change": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
+        },
         "ai-openrouter-api-key": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
@@ -1713,6 +1815,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/settings/connect-x-failure.e2e.ts"
+          ]
+        },
+        "connect-x-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/connect-x-account-change.e2e.ts"
           ]
         },
         "x-sync-and-developer-credentials": {
@@ -1756,9 +1864,10 @@
           "scenarios": ["testing/e2e/scenarios/sharing/share-view-link.e2e.ts"]
         },
         "keyless-view-access": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
-          "note": "owner switch covered in sharing/keyless-view-access.e2e.ts; the signed-out visit fails on a product bug (stream-search 500 \"User not authenticated\"), case marked fail"
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts"
+          ]
         },
         "claim-invite-link": {
           "status": "covered",
@@ -1975,6 +2084,13 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
+          ]
+        },
+        "x-account-in-name-form": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/x-account-in-name-form.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
           ]
         }
       }

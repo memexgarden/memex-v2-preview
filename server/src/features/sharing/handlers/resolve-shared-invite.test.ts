@@ -115,9 +115,7 @@ it("gives a new account the access of the public link that it used to sign up", 
       { sharedInviteKey },
       initializeUserOptions,
     );
-  await expect(signUp(crypto.randomUUID())).rejects.toThrow(
-    "Invalid shared invite key",
-  );
+  await expect(signUp(crypto.randomUUID())).rejects.toMatchObject(NOT_FOUND);
   expect(await signUp(publicToken)).toEqual({ ok: true, sharedInvite: opened });
   expect(await readGrants()).toEqual([viewer(account.id)]);
 });

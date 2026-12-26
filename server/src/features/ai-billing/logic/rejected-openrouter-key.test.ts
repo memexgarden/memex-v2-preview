@@ -15,11 +15,6 @@ import {
   onTestFinished,
 } from "vitest";
 import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/types";
-import { OpenRouterCredentialStore } from "@app/common/features/entitlements/utils/open-router-credentials";
-import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
-import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
-import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";
-import { maskOpenRouterApiKey } from "@app/common/features/core/utils/settings/open-router-key-status";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -37,31 +32,18 @@ import {
   aiProviderGatewayOptions,
 } from "../handlers/ai-provider-gateway";
 import { createDirectOpenRouterBillingGateway } from "../utils/direct-open-router-billing";
+import {
+  createCredentials,
+  saveAcceptedKey,
+} from "../utils/test-open-router-credentials";
 import { AiProviderGatewayLogic } from "./ai-provider-gateway-logic";
 
 const MODEL_ID = "mistralai/mistral-nemo";
-const ENCRYPTION_KEY = randomUUID();
 const REJECTED_KEY_ANSWER =
   '{"error":{"message":"Missing Authentication header","code":401}}';
 
 let backend: TestBackend;
 let user: TestUser;
-
-function createCredentials(db: BackendDatabaseClient) {
-  const crypto = new ProviderCredentialCryptoService({
-    encryptionKey: ENCRYPTION_KEY,
-    encryptionKeyName: "ENCRYPTION_KEY",
-  });
-  return new OpenRouterCredentialStore({
-    db,
-    crypto,
-    credentials: new ProviderCredentialLogic({
-      storage: new ProviderCredentialStorage({ db, provider: "openrouter" }),
-      crypto,
-      createKeyHint: maskOpenRouterApiKey,
-    }),
-  });
-}
 
 beforeAll(async () => {
   backend = await createTestBackend();
@@ -71,24 +53,12 @@ afterAll(() => backend.close());
 
 beforeEach(async () => {
   user = await backend.createUser();
-  const billing = await createCredentials(
-    backend.serviceClient,
-  ).prepareCredential(`test-${randomUUID()}`);
-  // The provider runtime saves an accepted key with this function.
-  const { error } = await backend.serviceClient.rpc(
-    "save_openrouter_credential",
-    {
-      p_user_id: user.id,
-      p_billing_ciphertext: billing.ciphertext,
-      p_billing_iv: billing.iv,
-      p_key_hint: billing.keyHint,
-      p_runtime_ciphertext: billing.ciphertext,
-      p_runtime_iv: billing.iv,
-      p_runtime_hint: billing.keyHint,
-      p_capabilities: {},
-    },
+  const db = backend.serviceClient;
+  await saveAcceptedKey(
+    db,
+    user.id,
+    await createCredentials(db).prepareCredential(`test-${randomUUID()}`),
   );
-  if (error) throw error;
 });
 
 async function readKeyStatus() {
@@ -242,6 +212,40 @@ it.each([
     expect(await readKeyStatus()).toEqual([keyStatus]);
   },
 );
+
+it("closes the answer to a rejected key that it does not read", async () => {
+  const closed = Promise.withResolvers<void>();
+  const server = createServer((_request, response) => {
+    response.once("close", closed.resolve);
+    response.writeHead(401).write(REJECTED_KEY_ANSWER);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const { port } = server.address() as AddressInfo;
+  const db = backend.serviceClient;
+  const openRouter = new OpenRouterService({
+    apiKey: "server-key",
+    chatCompletionsUrl: `http://127.0.0.1:${port}/chat/completions`,
+  });
+
+  const response = await callGateway({
+    model: MODEL_ID,
+    logic: new AiProviderGatewayLogic({
+      storage: { openRouterCredentials: createCredentials(db) },
+      services: { openRouter: createChat(db, openRouter) as never },
+    }),
+  });
+
+  expect(response.status).toBe(402);
+  // Without the cancel, only garbage collection closes it, after many seconds.
+  const late = new Promise((resolve) => setTimeout(resolve, 3_000, "open"));
+  await expect(
+    Promise.race([closed.promise.then(() => "closed"), late]),
+  ).resolves.toBe("closed");
+});
 
 async function callGateway({
   model,

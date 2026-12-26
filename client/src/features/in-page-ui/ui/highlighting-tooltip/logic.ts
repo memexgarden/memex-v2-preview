@@ -77,7 +77,7 @@ export class HighlightingTooltipLogic extends Logic<
       this.visibility.clearClickedHighlightSelection,
     clearPendingPdfImageSelection:
       this.visibility.clearPendingPdfImageSelection,
-    createHighlight: (props) => this.createHighlight(props),
+    createHighlightEffect: (props) => this.createHighlightEffect(props),
   });
   private readonly shortcuts = createTooltipShortcuts({
     ...this.core,
@@ -167,6 +167,7 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
     this.isInitialized = true;
+    this.undo.forgetFlushedDeletes();
     this.connectionSignal = this.connectionRequest.start();
 
     registerHighlightingTooltipShortcutConsumer(
@@ -399,7 +400,10 @@ export class HighlightingTooltipLogic extends Logic<
 
   selectColor = (colorId: number) =>
     selectHighlightColor(
-      { ...this.core, createHighlight: this.createHighlight },
+      {
+        ...this.core,
+        createHighlightEffect: (props) => this.createHighlightEffect(props),
+      },
       colorId,
     );
 

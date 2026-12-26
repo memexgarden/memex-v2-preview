@@ -222,9 +222,8 @@ export const loadRankingEvidence = Effect.fnUntraced(function* (params: {
           .filter((searchChunkId) => !textByChunkId.has(searchChunkId)),
       ),
     ];
-    const rows = yield* readEffect(() =>
-      params.deps.storage.search.getSearchChunkTexts(unreadChunkIds),
-    );
+    const rows =
+      yield* params.deps.storage.search.getSearchChunkTexts(unreadChunkIds);
     for (const searchChunkId of unreadChunkIds)
       textByChunkId.set(searchChunkId, "");
     for (const row of rows) textByChunkId.set(row.id, row.text.trim());
@@ -247,6 +246,7 @@ type RerankPageInput = {
   deps: SearchPageRerankDeps;
   query?: string;
   shouldRerank: boolean;
+  shouldFindGoodMatches: boolean;
   rerankWindow: number;
   rerankProfile?: SearchRerankProfile;
   rerankModelSelection?: SearchPageRerankModelSelection;
@@ -266,6 +266,10 @@ export type RerankedSearchPage = {
   qualityDegraded: boolean;
   chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
   rerankModelSelection?: SearchPageRerankModelSelection;
+  /** The reranked results that are about what the query asks for. */
+  judgedGoodMatchIds?: string[];
+  /** The judge gave no answer, so no result can be named a good match. */
+  judgeFailed?: boolean;
 };
 
 export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
@@ -315,13 +319,32 @@ export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
           ),
         )
       : yield* summarizeCandidates(candidates, chunkMatchContextsByResultId);
-    const outcome = yield* readEffect((signal) =>
+    const billingContext =
+      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
+        request: params.deps.request,
+        userId,
+      });
+    const judgeCandidates = readEffect((signal) =>
+      params.deps.searchWorkflow.findGoodMatchesJev({
+        billingContext,
+        query,
+        candidates: candidateSummaries,
+        signal,
+      }),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          params.deps.services.backendSentry.captureException(error, {
+            context: "search:judge-matches-failed",
+            extras: { candidateCount: candidates.length },
+          });
+          return undefined;
+        }),
+      ),
+    );
+    const rerankCandidates = readEffect((signal) =>
       params.deps.searchWorkflow.rerankJev({
-        billingContext:
-          params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-            request: params.deps.request,
-            userId,
-          }),
+        billingContext,
         query,
         candidates: candidateSummaries,
         model:
@@ -339,6 +362,13 @@ export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
           });
         }),
       ),
+    );
+    const [outcome, judgedIds] = yield* Effect.all(
+      [
+        rerankCandidates,
+        params.shouldFindGoodMatches ? judgeCandidates : Effect.succeed([]),
+      ],
+      { concurrency: "unbounded" },
     );
     const { rankedIds } = outcome;
     const retrievalQuery = params.retrievalQuery;
@@ -374,6 +404,13 @@ export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
       qualityDegraded: false,
       chunkMatchContextsByResultId,
       rerankModelSelection: outcome.rerankModelSelection,
+      ...(judgedIds
+        ? {
+            judgedGoodMatchIds: [
+              ...new Set([...judgedIds, ...outcome.confidentIds]),
+            ],
+          }
+        : { judgeFailed: true }),
     };
   }
 

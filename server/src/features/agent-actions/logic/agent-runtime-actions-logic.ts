@@ -5,7 +5,7 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
+import { hydrateContentEntityBodiesEffect } from "../../core/utils/hydrate-content-entity-bodies";
 import type { AgentThreadListOptions } from "../types";
 import { invokeRead } from "../utils/action-input";
 
@@ -50,14 +50,10 @@ export class AgentRuntimeActionsLogic extends Logic<
 
       let referencingThreadIds: string[] | undefined;
       if (referenceContentEntityId) {
-        referencingThreadIds = yield* Effect.tryPromise({
-          try: async () =>
-            aiChat.getReferencingThreadIds(
-              this.userId,
-              referenceContentEntityId,
-            ),
-          catch: (error) => error,
-        });
+        referencingThreadIds = yield* aiChat.getReferencingThreadIds(
+          this.userId,
+          referenceContentEntityId,
+        );
         if (referencingThreadIds.length === 0) {
           return [];
         }
@@ -95,35 +91,26 @@ export class AgentRuntimeActionsLogic extends Logic<
   }
 
   getThread(threadId: string): Effect.Effect<ChatThreadEntity | null, unknown> {
-    return Effect.tryPromise({
-      try: async () =>
-        this.deps.storage.aiChat.getThreadEntityForUser(this.userId, threadId),
-      catch: (error) => error,
-    });
+    return Effect.suspend(() =>
+      this.deps.storage.aiChat.getThreadEntityForUser(this.userId, threadId),
+    );
   }
 
   listThreadReferences(
     threadId: string,
   ): Effect.Effect<ContentEntity[], unknown> {
     return Effect.gen({ self: this }, function* () {
-      const entities = yield* Effect.tryPromise({
-        try: async () =>
-          this.deps.storage.aiChat.getThreadReferencesForUser({
-            userId: this.userId,
-            threadId,
-          }),
-        catch: (error) => error,
-      });
+      const entities =
+        yield* this.deps.storage.aiChat.getThreadReferencesForUser({
+          userId: this.userId,
+          threadId,
+        });
       // References carry their transcripts and the page text derived from
       // the stored HTML.
-      return yield* Effect.tryPromise({
-        try: () =>
-          hydrateContentEntityBodies({
-            contentBodies: this.deps.storage.contentBodies,
-            entities,
-            bodies: { html: true, transcripts: true },
-          }),
-        catch: (error) => error,
+      return yield* hydrateContentEntityBodiesEffect({
+        contentBodies: this.deps.storage.contentBodies,
+        entities,
+        bodies: { html: true, transcripts: true },
       });
     });
   }

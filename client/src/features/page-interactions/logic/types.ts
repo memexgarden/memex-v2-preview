@@ -143,6 +143,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<void>;
   saveCurrentPage(options?: {
     waitForEnrichment?: boolean;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   getCurrentWindowTabImportPreview(): Promise<CurrentWindowTabImportPreview>;
   saveCurrentWindowTabs(params: {
@@ -152,18 +153,23 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   saveTweetFromFeed(params: {
     url: string;
     saveType: "like" | "retweet" | "bookmark";
+    /** The account that started the save. */
+    expectedUserId?: string;
   }): Promise<SaveContentReceiptOutput>;
   saveTikTokFromFeed(params: {
     url: string;
     saveType: TikTokSaveType;
+    expectedUserId?: string;
   }): Promise<SaveContentReceiptOutput>;
   saveYoutubeShortFromFeed(params: {
     url: string;
     saveType: YoutubeShortsSaveType;
+    expectedUserId?: string;
   }): Promise<SaveContentReceiptOutput>;
   saveFacebookReelFromFeed(params: {
     url: string;
     saveType: FacebookReelSaveType;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   setBadgeText(text: string, context?: { tabId?: number }): Promise<void>;
   getHtmlFromContentEntity(contentId: string): Promise<string | undefined>;
@@ -174,12 +180,18 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   createNewTag(params: {
     id?: string;
     tagName: string;
+    expectedUserId?: string;
   }): Promise<{ tagId: string }>;
-  renameTag(params: { tagId: string; name: string }): Promise<void>;
-  deleteTag(params: { tagId: string }): Promise<void>;
+  renameTag(params: {
+    tagId: string;
+    name: string;
+    expectedUserId?: string;
+  }): Promise<void>;
+  deleteTag(params: { tagId: string; expectedUserId?: string }): Promise<void>;
   updateTag(params: {
     tagId: string;
     data: Partial<Omit<TagEntity, "id" | "created_at">>;
+    expectedUserId?: string;
   }): Promise<void>;
   getAutoTaggingRules(): Promise<AutoTaggingRuleEntity[]>;
   getAutoTaggingRulesForTagIds(params: {
@@ -195,6 +207,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       content_types?: AutoTaggingRuleEntity["content_types"];
       condition_expression?: AutoTaggingRuleEntity["condition_expression"];
     };
+    expectedUserId?: string;
   }): Promise<{ ruleId: string }>;
   updateAutoTaggingRule(params: {
     ruleId: string;
@@ -210,17 +223,22 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
         | "condition_expression"
       >
     >;
+    expectedUserId?: string;
   }): Promise<void>;
-  deleteAutoTaggingRule(params: { ruleId: string }): Promise<void>;
+  deleteAutoTaggingRule(params: {
+    ruleId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   getAutoTaggingBackfillEstimate(
     params: GetAutoTaggingBackfillEstimateInput,
   ): Promise<GetAutoTaggingBackfillEstimateOutput>;
   enqueueAutoTaggingBackfill(
-    params: EnqueueAutoTaggingBackfillInput,
+    params: EnqueueAutoTaggingBackfillInput & { expectedUserId?: string },
   ): Promise<EnqueueAutoTaggingBackfillOutput>;
   listAutoTaggingBackfillQueue(
     params?: ListAutoTaggingBackfillQueueInput,
   ): Promise<ListAutoTaggingBackfillQueueOutput>;
+  /** Gives the stored tag. Its ID differs if the account has the name already. */
   addTagRelationship(params: {
     contentEntityId?: string;
     tagId?: string;
@@ -230,30 +248,44 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     savedId?: string;
     contentType?: ContentType;
     startSaveIfMissing?: boolean;
-  }): Promise<SaveContentOutput | void>;
+    expectedUserId?: string;
+  }): Promise<{ tagId: string } | void>;
   removeTagFromContentEntity(params: {
     contentId: string;
     tagId: string;
+    expectedUserId?: string;
   }): Promise<void>;
   saveContentEntityToUserLibrary(params: {
     contentId: string;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   uploadPdfSourceForIngestion(params: {
     sourceFileName?: string;
     bytes: Uint8Array;
+    /** The upload is refused for another account. */
+    expectedUserId?: string;
   }): Promise<PdfSourceStorageReference>;
   patchContentEntityMetadata(params: {
     contentEntityId: string;
     patch: Record<string, unknown>;
   }): Promise<void>;
-  deleteAnnotation(params: { annotationContentId: string }): Promise<void>;
-  deleteSelector(params: { selectorContentId: string }): Promise<void>;
+  deleteAnnotation(params: {
+    annotationContentId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
+  deleteSelector(params: {
+    selectorContentId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   updateAnnotation(params: {
     annotationContentId: string;
     updates: Partial<Omit<AnnotationEntity, "created_at" | "updated_at">>;
   }): Promise<void>;
   indexAnnotation(params: { annotationContentId: string }): Promise<void>;
-  deletePage(params: { pageId: string }): Promise<void>;
+  deletePage(params: {
+    pageId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   getPersonalPageStatus(
     params: {
       externalId: string;
@@ -285,12 +317,15 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   getAnnotationRepliesForContentId(params: {
     contentId: string;
   }): Promise<ContentReferences>;
-  getReferencedContentForContentId(params: {
-    contentId: string;
-    publicNoteId?: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<ContentReferences>;
+  getReferencedContentForContentId(
+    params: {
+      contentId: string;
+      publicNoteId?: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<ContentReferences>;
   getUserProfilesByIds(params: {
     userIds: string[];
   }): Promise<GetUserProfilesByIdsOutput>;
@@ -367,19 +402,25 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       }>
     >
   >;
-  getPdfDocumentData(params: {
-    contentId: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<{
+  getPdfDocumentData(
+    params: {
+      contentId: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<{
     entity: ContentEntity | null;
     pages: PdfDocumentPage[];
   }>;
-  getPdfViewerSourceUrl(params: {
-    contentId: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<{ sourceUrl: string | null }>;
+  getPdfViewerSourceUrl(
+    params: {
+      contentId: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<{ sourceUrl: string | null }>;
   fetchPdfBytesByUrl(params: { url: string }): Promise<{
     pdfBase64: string;
     sourceUrl: string;
@@ -419,7 +460,6 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     options?: RpcCallOptions,
   ): Promise<SearchChunkContext | null>;
   getTagEntities(params: { tag_ids: string[] }): Promise<TagEntity[]>;
-  getAllTagsSorted(): Promise<TagEntity[]>;
   generateTagId(): Promise<string>;
   getAllTagEntities(): Promise<TagEntity[]>;
   openHelpPage(): Promise<void>;
@@ -433,7 +473,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       sourceContentId?: string;
     }>;
   }): Promise<SaveContentBatchResult[]>;
-  updateSelector(params: { selector: SelectorEntity }): Promise<void>;
+  updateSelector(params: {
+    selector: SelectorEntity;
+    expectedUserId?: string;
+  }): Promise<void>;
   saveContentEntity(entity: ContentEntity): Promise<SavedContentEntityWithJob>;
   saveAnnotationWithRelationships(params: {
     expectedUserId?: string;
@@ -448,11 +491,11 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     sharedResourceId?: string;
     tag_ids: string[];
     isUpdate: boolean;
-    waitForPersistence?: boolean;
   }): Promise<SaveContentOutput | SaveContentReceiptOutput | void>;
   setAnnotationPrivate(params: {
     annotationId: string;
     isPrivate: boolean;
+    expectedUserId?: string;
   }): Promise<void>;
   getSelectorsByEntityIds(params: {
     entityIds: string[];
@@ -470,8 +513,15 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     failure_message: string;
     expectedUserId?: string;
   }): Promise<FailedUrlInboxEntry>;
-  deleteFailedUrlInboxEntry(params: { id: string }): Promise<void>;
+  deleteFailedUrlInboxEntry(params: {
+    id: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   deleteFailedUrlInboxEntryByNormalizedUrl(params: {
+    normalizedUrl: string;
+    expectedUserId?: string;
+  }): Promise<void>;
+  discardQueuedPageSaves(params: {
     normalizedUrl: string;
     expectedUserId?: string;
   }): Promise<void>;

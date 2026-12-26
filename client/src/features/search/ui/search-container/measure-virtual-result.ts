@@ -1,6 +1,7 @@
 import type { Virtualizer } from "@tanstack/react-virtual";
 import type {
   MeasuredGridItemHeight,
+  SearchResultsListItem,
   SearchResultsVirtualItem,
 } from "./search-result-types";
 import {
@@ -11,12 +12,8 @@ import {
 export function measureVirtualResult(
   element: HTMLDivElement,
   entry: ResizeObserverEntry | undefined,
-  {
-    paneLogic,
-    resultsViewMode,
-    layoutKey,
-    getGridItemHeightMeasurementKey,
-  }: SearchResultsVirtualLayoutParams,
+  { paneLogic, resultsViewMode, layoutKey }: SearchResultsVirtualLayoutParams,
+  getGridItemHeightMeasurementKey: (item: SearchResultsListItem) => string,
   virtualListItems: SearchResultsVirtualItem[],
   resultVirtualizerRef: {
     current: Virtualizer<HTMLDivElement, HTMLDivElement>;

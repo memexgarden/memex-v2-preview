@@ -183,7 +183,7 @@ export const MCP_SEARCH_CONTENT_INPUT_SCHEMA = {
     .number()
     .optional()
     .describe(
-      "Maximum current-page rerank window. Defaults to 15 for normal queries and 30 for memory-style queries. Capped at 30.",
+      "Maximum current-page rerank window. Defaults to 30. Capped at 100.",
     ),
   includeTags: z
     .boolean()

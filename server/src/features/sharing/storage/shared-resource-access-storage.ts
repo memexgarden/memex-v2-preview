@@ -1,12 +1,35 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type {
   SharedResourceGrantRole,
   SharedResourceType,
 } from "@app/common/features/sharing/types";
 import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
-import type { GrantedSharedResource } from "./types";
+import type { GrantedSharedResource, SharedContentType } from "./types";
+
+export function listGrantedChatsReferencing(
+  db: BackendDatabaseClient,
+  params: { granteeUserId: string; contentId: string },
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resources")
+      .select(
+        "*, shared_resource_grants!inner(), content_entities!inner(content_entities_relationships!source_id!inner())",
+      )
+      .eq("resource_type", "library_entry")
+      .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
+      .is("shared_resource_grants.revoked_at", null)
+      .eq("content_entities.type", "chatThread")
+      .eq(
+        "content_entities.content_entities_relationships.target_id",
+        params.contentId,
+      )
+      .abortSignal(signal),
+  );
+}
 
 export function listGrantedLibraryEntryResourcesForContent(
   db: BackendDatabaseClient,
@@ -53,15 +76,17 @@ export function listGrantedLibraryEntryResourcesForExternalId(
   params: {
     granteeUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   },
 ): Effect.Effect<GrantedSharedResource[], unknown> {
   return Effect.gen(function* () {
     const data = yield* readPostgrestEffect((signal) =>
       db
         .from("shared_resources")
-        .select("*, shared_resource_grants!inner(*)")
+        .select("*, content_entities!inner(), shared_resource_grants!inner(*)")
         .eq("resource_type", "library_entry")
         .eq("external_id", params.externalId)
+        .in("content_entities.type", params.contentTypes)
         .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
         .is("shared_resource_grants.revoked_at", null)
         .in("shared_resource_grants.role", ["viewer", "writer"])
@@ -124,15 +149,17 @@ export function listOwnedLibraryEntryResourcesForExternalId(
   params: {
     ownerUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   },
 ): Effect.Effect<SharedResourceRow[], unknown> {
   return readPostgrestEffect((signal) =>
     db
       .from("shared_resources")
-      .select("*")
+      .select("*, content_entities!inner()")
       .eq("owner_user_id", params.ownerUserId)
       .eq("resource_type", "library_entry")
       .eq("external_id", params.externalId)
+      .in("content_entities.type", params.contentTypes)
       .order("created_at", { ascending: false })
       .abortSignal(signal),
   ).pipe(Effect.map((rows) => rows ?? []));
@@ -322,8 +349,12 @@ export function listSharedResourcesByIds(
       return [];
     }
 
-    return yield* readPostgrestEffect((signal) =>
-      db.from("shared_resources").select("*").in("id", ids).abortSignal(signal),
+    return yield* readByIdsEffect(ids, (batch, signal) =>
+      db
+        .from("shared_resources")
+        .select("*")
+        .in("id", batch)
+        .abortSignal(signal),
     );
   });
 }

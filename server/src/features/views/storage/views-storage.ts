@@ -7,8 +7,13 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import {
+  readAllRowsEffect,
+  READ_PAGE_SIZE,
+  readPostgrestEffect,
+} from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
+import { writePostgrestEffect } from "~/features/core/utils/postgrest-write";
 import type {
   ViewRelevanceClassification,
   ViewRow,
@@ -21,44 +26,34 @@ import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/type
 // can name the types file.
 export type { ViewRow } from "./types";
 
-const VIEW_QUERY_CHUNK_SIZE = 500;
-
-function chunkArray<T>(items: readonly T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
-}
-
 export class ViewsStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async listCurrentRelevanceClassifications(params: {
+  listCurrentRelevanceClassifications(params: {
     userId: string;
     viewId: string;
     aiFilterId: string;
     revision: number;
     contentEntityIds: string[];
-  }): Promise<Map<string, ViewRelevanceClassification>> {
-    const result = new Map<string, ViewRelevanceClassification>();
-    for (const ids of chunkArray(
-      [...new Set(params.contentEntityIds)],
-      VIEW_QUERY_CHUNK_SIZE,
-    )) {
-      if (ids.length === 0) continue;
-      const { data, error } = await this.deps.db
-        .from("view_ai_filter_classifications")
-        .select(
-          "content_entity_id, relevance_score, explanation, classified_at",
-        )
-        .eq("user_id", params.userId)
-        .eq("view_id", params.viewId)
-        .eq("ai_filter_id", params.aiFilterId)
-        .eq("classification_revision", params.revision)
-        .in("content_entity_id", ids);
-      if (error) throw error;
-      for (const row of data ?? []) {
+  }): Effect.Effect<Map<string, ViewRelevanceClassification>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const result = new Map<string, ViewRelevanceClassification>();
+      const rows = yield* readByIdsEffect(
+        params.contentEntityIds,
+        (ids, signal) =>
+          this.deps.db
+            .from("view_ai_filter_classifications")
+            .select(
+              "content_entity_id, relevance_score, explanation, classified_at",
+            )
+            .eq("user_id", params.userId)
+            .eq("view_id", params.viewId)
+            .eq("ai_filter_id", params.aiFilterId)
+            .eq("classification_revision", params.revision)
+            .in("content_entity_id", ids)
+            .abortSignal(signal),
+      );
+      for (const row of rows) {
         const score = row.relevance_score;
         result.set(row.content_entity_id, {
           contentEntityId: row.content_entity_id,
@@ -74,8 +69,8 @@ export class ViewsStorage {
           classifiedAt: row.classified_at,
         });
       }
-    }
-    return result;
+      return result;
+    });
   }
 
   private async getUserLibraryIdForContentEntity(params: {
@@ -93,33 +88,34 @@ export class ViewsStorage {
     return data?.id ?? null;
   }
 
-  async createViewWithAi(params: {
+  createViewWithAi(params: {
     userId: string;
     title: string;
     description: string;
     favicon: string;
     editorScope: ViewScopeV1;
     aiFilters: ViewAiFilterDefinition[];
-  }): Promise<ViewRow> {
-    const { data: viewId, error } = await this.deps.db.rpc(
-      "create_view_with_ai",
-      {
+  }): Effect.Effect<ViewRow, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.rpc("create_view_with_ai", {
         p_user_id: params.userId,
         p_title: params.title,
         p_description: params.description,
         p_favicon: params.favicon,
         p_editor_scope: viewScopeToJson(params.editorScope),
         p_ai_filters: toJson(params.aiFilters),
-      },
+      }),
+    ).pipe(
+      Effect.flatMap((viewId) => this.getViewById(viewId)),
+      Effect.flatMap((view) =>
+        view
+          ? Effect.succeed(view)
+          : Effect.fail(new Error("Created view was not found")),
+      ),
     );
-
-    if (error) throw error;
-    const view = await runBoundaryEffect(this.getViewById(viewId));
-    if (!view) throw new Error("Created view was not found");
-    return view;
   }
 
-  async updateViewWithAi(params: {
+  updateViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
     expectedRevision: number;
@@ -128,42 +124,46 @@ export class ViewsStorage {
     favicon?: string;
     editorScope?: ViewScopeV1;
     aiFilters?: ViewAiFilterDefinition[];
-  }): Promise<ViewRow> {
-    const { error } = await this.deps.db.rpc("update_view_with_ai", {
-      p_user_id: params.ownerUserId,
-      p_view_id: params.viewId,
-      p_expected_revision: params.expectedRevision,
-      ...(params.title !== undefined ? { p_title: params.title } : {}),
-      ...(params.description !== undefined
-        ? { p_description: params.description }
-        : {}),
-      ...(params.favicon !== undefined ? { p_favicon: params.favicon } : {}),
-      ...(params.editorScope
-        ? { p_editor_scope: viewScopeToJson(params.editorScope) }
-        : {}),
-      ...(params.aiFilters ? { p_ai_filters: toJson(params.aiFilters) } : {}),
-    });
-
-    if (error) throw error;
-    const view = await runBoundaryEffect(this.getViewById(params.viewId));
-    if (!view) throw new Error("Updated view was not found");
-    return view;
+  }): Effect.Effect<ViewRow, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.rpc("update_view_with_ai", {
+        p_user_id: params.ownerUserId,
+        p_view_id: params.viewId,
+        p_expected_revision: params.expectedRevision,
+        ...(params.title !== undefined ? { p_title: params.title } : {}),
+        ...(params.description !== undefined
+          ? { p_description: params.description }
+          : {}),
+        ...(params.favicon !== undefined ? { p_favicon: params.favicon } : {}),
+        ...(params.editorScope
+          ? { p_editor_scope: viewScopeToJson(params.editorScope) }
+          : {}),
+        ...(params.aiFilters ? { p_ai_filters: toJson(params.aiFilters) } : {}),
+      }),
+    ).pipe(
+      Effect.andThen(this.getViewById(params.viewId)),
+      Effect.flatMap((view) =>
+        view
+          ? Effect.succeed(view)
+          : Effect.fail(new Error("Updated view was not found")),
+      ),
+    );
   }
 
-  async deleteViewWithAi(params: {
+  deleteViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
     expectedRevision?: number;
-  }): Promise<void> {
-    const { error } = await this.deps.db.rpc("delete_view_with_ai", {
-      p_user_id: params.ownerUserId,
-      p_view_id: params.viewId,
-      ...(params.expectedRevision !== undefined
-        ? { p_expected_revision: params.expectedRevision }
-        : {}),
-    });
-
-    if (error) throw error;
+  }): Effect.Effect<void, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.rpc("delete_view_with_ai", {
+        p_user_id: params.ownerUserId,
+        p_view_id: params.viewId,
+        ...(params.expectedRevision !== undefined
+          ? { p_expected_revision: params.expectedRevision }
+          : {}),
+      }),
+    ).pipe(Effect.asVoid);
   }
 
   getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown> {
@@ -175,6 +175,39 @@ export class ViewsStorage {
         .abortSignal(signal)
         .maybeSingle(),
     );
+  }
+
+  // The runtime cannot execute memex_user_can_read_tag. Page both sources
+  // of access and fetch only the fields needed for the note check.
+  listAccessibleViewScopes(
+    userId: string,
+  ): Effect.Effect<Pick<ViewRow, "id" | "user_id" | "scope">[], unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const owned = yield* readAllRowsEffect(({ afterId, signal }) =>
+        db
+          .from("views")
+          .select("id,user_id,scope")
+          .eq("user_id", userId)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      const granted = yield* readAllRowsEffect(({ afterId, signal }) =>
+        db
+          .from("shared_resource_grants")
+          .select("id,shared_resources!inner(views!inner(id,user_id,scope))")
+          .eq("grantee_user_id", userId)
+          .is("revoked_at", null)
+          .eq("shared_resources.resource_type", "view")
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return [...owned, ...granted.map((row) => row.shared_resources.views)];
+    });
   }
 
   listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown> {
@@ -202,24 +235,30 @@ export class ViewsStorage {
     return (data ?? []).map((row) => row.auto_tagging_rule_id);
   }
 
-  async listAiFilterRuleIds(userId: string): Promise<Set<string>> {
-    const { data, error } = await this.deps.db
-      .from("view_ai_filter_artifacts")
-      .select("auto_tagging_rule_id")
-      .eq("user_id", userId);
-
-    if (error) throw error;
-    return new Set((data ?? []).map((row) => row.auto_tagging_rule_id));
+  listAiFilterRuleIds(userId: string): Effect.Effect<Set<string>, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("view_ai_filter_artifacts")
+        .select("auto_tagging_rule_id")
+        .eq("user_id", userId)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map(
+        (rows) => new Set((rows ?? []).map((row) => row.auto_tagging_rule_id)),
+      ),
+    );
   }
 
-  async listAiFilterTagIds(userId: string): Promise<Set<string>> {
-    const { data, error } = await this.deps.db
-      .from("view_ai_filter_artifacts")
-      .select("tag_id")
-      .eq("user_id", userId);
-
-    if (error) throw error;
-    return new Set((data ?? []).map((row) => row.tag_id));
+  listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("view_ai_filter_artifacts")
+        .select("tag_id")
+        .eq("user_id", userId)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) => new Set((rows ?? []).map((row) => row.tag_id))),
+    );
   }
 
   listGrantedViewResources(userId: string): Effect.Effect<
@@ -272,27 +311,6 @@ export class ViewsStorage {
     });
   }
 
-  async getSharedResourceForView(params: {
-    viewId: string;
-    userId?: string;
-  }): Promise<SharedResourceRow | null> {
-    let query = this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("resource_type", "view")
-      .eq("view_id", params.viewId)
-      .limit(1);
-
-    if (params.userId) {
-      query = query.eq("owner_user_id", params.userId);
-    }
-
-    const { data, error } = await query.maybeSingle();
-
-    if (error) throw error;
-    return data;
-  }
-
   listSharedResourcesForViews(
     viewIds: string[],
   ): Effect.Effect<SharedResourceRow[], unknown> {
@@ -309,17 +327,16 @@ export class ViewsStorage {
         return [];
       }
 
-      const data = yield* readPostgrestEffect((signal) =>
+      // The order holds in a batch, and a batch has all links of its views.
+      return yield* readByIdsEffect(normalizedViewIds, (ids, signal) =>
         this.deps.db
           .from("shared_resources")
           .select("*")
           .eq("resource_type", "view")
-          .in("view_id", normalizedViewIds)
+          .in("view_id", ids)
           .order("created_at", { ascending: true })
           .abortSignal(signal),
       );
-
-      return data ?? [];
     });
   }
 
@@ -361,15 +378,15 @@ export class ViewsStorage {
     return Effect.gen({ self: this }, function* () {
       if (tagIds.length === 0) return [];
 
-      const data = yield* readPostgrestEffect((signal) =>
+      const rows = yield* readByIdsEffect(tagIds, (ids, signal) =>
         this.deps.db
           .from("user_tags")
           .select("*")
-          .in("id", [...new Set(tagIds)])
+          .in("id", ids)
           .abortSignal(signal),
       );
 
-      return (data ?? []).map((row) => ({
+      return rows.map((row) => ({
         id: row.id,
         name: row.name,
         user_id: row.user_id ?? undefined,
@@ -436,71 +453,6 @@ export class ViewsStorage {
     const { error } = await query;
 
     if (error) throw error;
-  }
-
-  async listUserLibraryContentEntityIds(userId: string): Promise<string[]> {
-    return this.listLibraryContentEntityIdsByUserIds([userId]);
-  }
-
-  async listLibraryContentEntityIdsByUserIds(
-    userIds: string[],
-  ): Promise<string[]> {
-    const normalizedUserIds = [
-      ...new Set(
-        userIds
-          .map((userId) => userId.trim())
-          .filter((userId) => userId.length > 0),
-      ),
-    ];
-    if (normalizedUserIds.length === 0) return [];
-
-    const { data, error } = await this.deps.db
-      .from("user_content_entities")
-      .select("content_id")
-      .in("user_id", normalizedUserIds);
-
-    if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.content_id))];
-  }
-
-  async listContentEntityIdsByTag(params: {
-    tagId: string;
-    userIds?: string[];
-  }): Promise<string[]> {
-    return this.listContentEntityIdsByTags({
-      tagIds: [params.tagId],
-      userIds: params.userIds,
-      matchStrategy: "OR",
-    });
-  }
-
-  async listContentEntityIdsByTags(params: {
-    tagIds: string[];
-    userIds?: string[];
-    matchStrategy?: "OR" | "AND";
-  }): Promise<string[]> {
-    const tagIds = [
-      ...new Set(
-        params.tagIds.map((id) => id.trim()).filter((id) => id.length > 0),
-      ),
-    ];
-    const userIds = [
-      ...new Set(
-        (params.userIds ?? [])
-          .map((id) => id.trim())
-          .filter((id) => id.length > 0),
-      ),
-    ];
-    if (tagIds.length === 0) return [];
-
-    const { data, error } = await this.deps.db.rpc("get_content_ids_by_tags", {
-      p_tag_ids: tagIds,
-      p_user_ids: userIds.length > 0 ? userIds : undefined,
-      p_match_strategy: params.matchStrategy ?? "OR",
-    });
-
-    if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.content_id))];
   }
 }
 

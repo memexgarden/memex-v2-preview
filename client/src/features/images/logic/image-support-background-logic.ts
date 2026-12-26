@@ -2,7 +2,7 @@ import { Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   AccountChangedError,
-  requireCurrentAccountAccessToken,
+  readAccountAccessToken,
 } from "@/features/core/utils/require-current-account";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
@@ -180,9 +180,7 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
         yield* uploadStep(() => uploadFile.arrayBuffer()),
       );
 
-      const prepareAuth = yield* this.getUploadAuthOptions(
-        params.expectedUserId,
-      );
+      const prepareAuth = yield* this.getUploadAuthOptions(user.uid);
       const upload = yield* uploadStep(() =>
         services.cloudFunctions.callFunction(
           "prepare-image-upload",
@@ -195,24 +193,22 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
         ),
       );
 
-      yield* this.getUploadAuthOptions(params.expectedUserId);
-      yield* uploadStep(() =>
-        storage.imageSupport.upload({
-          signedUploadUrl: upload.signedUploadUrl,
-          bytes: uploadBytes,
-          mimeType: uploadMimeType,
-          fileName: uploadFile.name || params.fileName,
-          onProgress: (progress) =>
-            this.emitUploadProgress(params.progressEventId, progress),
-        }),
-      );
+      yield* this.getUploadAuthOptions(user.uid);
+      yield* storage.imageSupport.upload({
+        signedUploadUrl: upload.signedUploadUrl,
+        bytes: uploadBytes,
+        mimeType: uploadMimeType,
+        fileName: uploadFile.name || params.fileName,
+        onProgress: (progress) =>
+          this.emitUploadProgress(params.progressEventId, progress),
+      });
       this.emitUploadProcessing(params.progressEventId);
 
       const description =
         params.description?.trim() ||
         params.fileName?.trim() ||
         "Uploaded image";
-      const saveAuth = yield* this.getUploadAuthOptions(params.expectedUserId);
+      const saveAuth = yield* this.getUploadAuthOptions(user.uid);
       const result = yield* uploadStep(() =>
         services.cloudFunctions.callFunction(
           "save-content-entity",
@@ -234,29 +230,33 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
           saveAuth,
         ),
       );
-      yield* this.getUploadAuthOptions(params.expectedUserId);
       const cachedEntity = yield* uploadCall(() =>
         this.toUploadImageEntity(result),
       );
-      this.events.emitDetached({
-        type: "entityCreated",
-        entity: cachedEntity,
-      });
+      yield* this.announceImage(cachedEntity, user.uid);
 
-      return { success: true, entity: cachedEntity };
+      return { success: true, entity: cachedEntity, userId: user.uid };
     });
   }
 
   /** Fails when the account of the upload is no longer the current one. */
-  private getUploadAuthOptions(expectedUserId?: string) {
-    if (expectedUserId === undefined) return Effect.succeed(undefined);
-    return uploadStep(async () => ({
-      accessToken: requireCurrentAccountAccessToken(
-        await this.deps.services.auth.getCurrentSession({
-          userId: expectedUserId,
-        }),
+  private getUploadAuthOptions(userId: string) {
+    return readAccountAccessToken(this.deps.services.auth, userId).pipe(
+      Effect.map((accessToken) => ({ accessToken })),
+    );
+  }
+
+  /** The next account does not hear of the image of an earlier one. */
+  private announceImage(
+    entity: UploadImageOutput["entity"],
+    userId: string,
+  ): Effect.Effect<void> {
+    return this.getUploadAuthOptions(userId).pipe(
+      Effect.map(() =>
+        this.events.emitDetached({ type: "entityCreated", entity }),
       ),
-    }));
+      Effect.ignore,
+    );
   }
 
   private toUploadImageEntity(
@@ -358,7 +358,7 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
         );
         return { staged: requestId != null };
       }
-      const auth = yield* this.getUploadAuthOptions(params.expectedUserId);
+      const auth = yield* this.getUploadAuthOptions(userId);
       const result = yield* uploadStep(() =>
         services.cloudFunctions.call<UploadImageOutput>(
           "upload-image",
@@ -366,19 +366,15 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
           auth,
         ),
       );
-      yield* this.getUploadAuthOptions(params.expectedUserId);
       this.emitUploadProgress(params.progressEventId, 1);
       const cachedEntity = yield* uploadCall(() => ({
         ...result.entity,
         id: result.entity.contentEntityId,
       }));
       if (params.skipContentEntitySave !== true) {
-        this.events.emitDetached({
-          type: "entityCreated",
-          entity: cachedEntity,
-        });
+        yield* this.announceImage(cachedEntity, userId);
       }
-      return { success: true, entity: cachedEntity };
+      return { success: true, entity: cachedEntity, userId };
     });
   }
 

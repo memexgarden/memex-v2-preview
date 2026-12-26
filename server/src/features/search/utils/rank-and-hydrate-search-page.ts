@@ -19,6 +19,11 @@ import {
   preloadChunkMatchContextsForResultIds,
 } from "./search-chunk-context-preload";
 import type { selectSearchPageCandidates } from "./select-search-page-candidates";
+import {
+  limitLooseResults,
+  type MatchCounts,
+  putGoodMatchesFirst,
+} from "./rank-by-match-evidence";
 import type { SearchExecutionResult } from "./types";
 
 /**
@@ -34,6 +39,10 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   projection,
   executedSearch,
   candidates,
+  goodMatchResultIds,
+  followsLooseResults,
+  earlierMatches,
+  shouldLimitLooseResults,
   pageOffsetInBlock,
 }: {
   context: Pick<
@@ -54,6 +63,12 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
   candidates: Effect.Success<ReturnType<typeof selectSearchPageCandidates>>;
+  goodMatchResultIds?: ReadonlySet<string>;
+  /** The list already left the good matches, so none can follow. */
+  followsLooseResults: boolean;
+  /** The counts of the earlier blocks, when the judge grouped them all. */
+  earlierMatches: MatchCounts | undefined;
+  shouldLimitLooseResults: boolean;
   pageOffsetInBlock: number;
 }) {
   const {
@@ -156,7 +171,7 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
     });
   }
   const rerankStartedAt = Date.now();
-  // Ranking read no text. The reranker reads each candidate's matched title
+  // Ranking returned no text. The reranker reads each candidate's matched title
   // and first matched text, fetched now for only the candidates it reads.
   const rerankEvidence = shouldDeferPageHydration
     ? yield* loadRankingEvidence({
@@ -168,10 +183,11 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
           executedSearch.rankingMatchedChunksByResultId ?? {},
       })
     : undefined;
-  const rerankedPage = yield* rerankSearchResultPageEffect({
+  const reranked = yield* rerankSearchResultPageEffect({
     deps,
     query: input.query,
     shouldRerank,
+    shouldFindGoodMatches: !followsLooseResults,
     rerankWindow,
     rerankProfile: input.rerankProfile,
     results: rerankEvidence
@@ -185,6 +201,34 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
     resultScores: executedSearch.retrievalDebug.resultScores,
     retrievalQuery: executedSearch.executedSearchParams,
   });
+  // The judge knows the subject of a result, so its answer replaces the words of
+  // the query. Without its answer, the page has no groups.
+  const pageGoodMatchIds = followsLooseResults
+    ? new Set<string>()
+    : reranked.judgeFailed
+      ? undefined
+      : reranked.judgedGoodMatchIds
+        ? new Set(reranked.judgedGoodMatchIds)
+        : goodMatchResultIds;
+  const orderedResults = putGoodMatchesFirst(
+    reranked.results,
+    pageGoodMatchIds,
+  );
+  // A block after a loose result is not judged, because it is loose as a whole.
+  const isJudged =
+    earlierMatches != null &&
+    (followsLooseResults || reranked.judgedGoodMatchIds != null);
+  const rerankedPage = {
+    ...reranked,
+    isJudged,
+    ...(shouldLimitLooseResults && isJudged && pageGoodMatchIds
+      ? limitLooseResults({
+          results: orderedResults,
+          goodMatchResultIds: pageGoodMatchIds,
+          earlier: earlierMatches,
+        })
+      : { results: orderedResults, endsList: false }),
+  };
   const rerankDurationMs = Date.now() - rerankStartedAt;
   const rerankMs =
     rerankedPage.rerankApplied || rerankedPage.qualityDegraded
@@ -219,6 +263,7 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   return {
     hydratedPageSearch,
     rerankedPage,
+    goodMatchResultIds: pageGoodMatchIds,
     pagedResults,
     pageHydrationMs,
     rerankMs,

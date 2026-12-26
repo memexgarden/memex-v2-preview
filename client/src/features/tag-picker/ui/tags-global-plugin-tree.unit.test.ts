@@ -30,7 +30,11 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       tagId: "a",
       name: "Renamed",
     });
-    expect(folders.renameFolder).toHaveBeenCalledExactlyOnceWith("f1", "Box");
+    expect(folders.renameFolder).toHaveBeenCalledExactlyOnceWith(
+      "f1",
+      "Box",
+      undefined,
+    );
 
     await plugin.renameTagOrFolder({ id: "a", name: "  ", type: "tag" });
     expect(pageInteractions.renameTag).toHaveBeenCalledOnce();
@@ -189,6 +193,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       "f1",
       "box",
       7000,
+      undefined,
     );
   });
 
@@ -212,7 +217,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     ]);
   });
 
-  it("deletes a tag from each folder, and frees the child folders of a deleted folder", async () => {
+  it("deletes a tag from each folder, and keeps the child folders of a deleted folder", async () => {
     const { plugin, folders, pageInteractions } = await setupLoaded();
     await plugin.deleteTagOrFolder({ id: "a", type: "tag" });
     expect(memberIds(plugin, ROOT)).toEqual(["b", "f1"]);
@@ -222,11 +227,14 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     });
 
     await plugin.deleteTagOrFolder({ id: "f1", type: "folder" });
-    expect(memberIds(plugin, ROOT)).toEqual(["b"]);
+    expect(memberIds(plugin, ROOT)).toEqual(["b", "f2"]);
     expect(plugin.state.tagFolders.f1).toBeUndefined();
-    expect(plugin.state.tagFolders.f2.parent_id).toBe("");
+    expect(plugin.state.tagFolders.f2.parent_id).toBe(ROOT);
     expect(plugin.state.tagEntities.c).toBeDefined();
-    expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith("f1");
+    expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith(
+      "f1",
+      undefined,
+    );
   });
 
   it("rejects a failed delete or member removal without a message, and reports only the tag", async () => {

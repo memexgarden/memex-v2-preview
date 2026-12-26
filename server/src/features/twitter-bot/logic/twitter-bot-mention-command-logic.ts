@@ -1,9 +1,12 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  OpenRouterBillingContext,
-  OpenRouterServiceInterface,
+import {
+  OpenRouterApiError,
+  type OpenRouterBillingContext,
+  type OpenRouterServiceInterface,
 } from "~/features/open-router/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
+import { chat } from "../utils/bot-effects";
 import {
   createFallbackCommand,
   parseCommandResponse,
@@ -20,18 +23,19 @@ export class TwitterBotMentionCommandLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(params: {
+  execute(params: {
     text: string;
     billingContext: OpenRouterBillingContext;
-  }): Promise<DetectedMentionCommand> {
+  }): Effect.Effect<DetectedMentionCommand, Error> {
     const { text, billingContext } = params;
     const fallbackCommand = createFallbackCommand(text);
     if (fallbackCommand.intent !== "ignored") {
-      return fallbackCommand;
+      return Effect.succeed(fallbackCommand);
     }
 
-    try {
-      const response = await this.deps.openRouter.chat({
+    return chat(
+      this.deps.openRouter,
+      {
         model: createOpenRouterChatModelConfig(COMMAND_PARSER_MODEL),
         messages: [
           {
@@ -60,11 +64,17 @@ Rules:
           },
         ],
         billingContext,
-      });
-
-      return parseCommandResponse(text, response.content);
-    } catch {
-      return fallbackCommand;
-    }
+      },
+      (content) => parseCommandResponse(text, content),
+    ).pipe(
+      Effect.mapError(
+        (error) =>
+          new Error(
+            error instanceof OpenRouterApiError
+              ? `The command model failed with status ${error.status}`
+              : "The command model failed",
+          ),
+      ),
+    );
   }
 }

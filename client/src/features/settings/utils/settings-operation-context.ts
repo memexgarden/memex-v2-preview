@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
+import type { UserSettings } from "@app/common/features/users/types";
 import type { SettingsLogicState } from "../ui/logic-state";
 import type { SettingsLogicDeps, SettingsLogicProps } from "../ui/logic-types";
 
@@ -17,14 +18,18 @@ export interface PurchaseRestore {
 
 /**
  * Per-Logic mutable values that are not render state: the saved message
- * timer, the profile edit load counter, the pending setting changes and the
- * newest purchase restore, which is the only one that the page shows.
+ * timer, the profile edit load counter, the account of the shown settings,
+ * the pending setting changes, the highlight colors before an unsaved choice
+ * and the newest purchase restore, which is the only one that the page shows.
  * `SettingsLogic` owns one instance and gives it to the operation functions.
  */
 export interface SettingsRuntime {
   savedMessageTimeout: ReturnType<typeof setTimeout> | null;
   profileEditLoadRequestId: number;
+  settingsUserId: string | undefined;
   pendingSettingConfigMutations: PendingSettingConfigMutation[];
+  colorsBeforeChoice:
+    UserSettings["highlightColors"]["config"]["colors"] | null;
   purchaseRestore: PurchaseRestore | null;
 }
 
@@ -41,10 +46,6 @@ export interface SettingsOperationContext {
   getState: () => SettingsLogicState;
   setState: (updates: Partial<SettingsLogicState>) => void;
   getInputs: () => SettingsLogicProps;
-  runSettingsTask: <Result>(
-    name: TaskName<SettingsLogicState>,
-    task: () => Promise<Result>,
-  ) => Promise<Result>;
   runSettingsEffect: (
     name: TaskName<SettingsLogicState>,
     task: () => Effect.Effect<void, unknown>,
@@ -141,6 +142,20 @@ export function reportActionFailure<Output>(
   );
 }
 
+/** The row of the linked account shows the error; `null` removes it. */
+export function showConnectionError(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  connectionId: string,
+  error: string | null,
+): void {
+  const { [connectionId]: _previous, ...others } =
+    ctx.getState().aiConnectionErrors;
+  ctx.setState({
+    aiConnectionErrors:
+      error === null ? others : { ...others, [connectionId]: error },
+  });
+}
+
 /** Fixes the context of an operation function, so that the Logic exposes it as a method. */
 export function bindOp<Args extends unknown[], Result>(
   ctx: SettingsOperationContext,
@@ -153,7 +168,9 @@ export function createSettingsRuntime(): SettingsRuntime {
   return {
     savedMessageTimeout: null,
     profileEditLoadRequestId: 0,
+    settingsUserId: undefined,
     pendingSettingConfigMutations: [],
+    colorsBeforeChoice: null,
     purchaseRestore: null,
   };
 }

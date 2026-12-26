@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/open-router-key-status";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import {
@@ -5,10 +7,11 @@ import {
   type AiRuntimeProvider,
 } from "@app/common/features/ai-runtime/types";
 import { parseModelSelectionValue } from "./model-selection";
+import { reportChatError } from "./ai-chat-error-report";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { setModelAccessSetupOpen } from "./ai-chat-model-preferences";
 import {
-  loadModelsForCurrentRuntime,
+  loadModelsForCurrentRuntimeEffect,
   refreshProviderRuntimeConnection,
 } from "./ai-chat-provider-models";
 
@@ -73,60 +76,52 @@ function resolveProviderForReauthentication(
   return undefined;
 }
 
-export async function refreshProviderConnectionsAfterAuthFailure(
+export function refreshProviderConnectionsAfterAuthFailure(
   ctx: AIChatProviderAccessContext,
 ): Promise<void> {
-  const signal = ctx.getSignal();
-  try {
-    await ctx.deps.bgModules.settings.refreshSettings({
-      afterPending: true,
-    });
-    if (signal.aborted) return;
-    await loadModelsForCurrentRuntime(ctx);
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "agent-chat-refresh-provider-connections-after-auth-failure",
-        errorClass: "yellow",
-      },
-    });
-    emitErrorToContentScript({
-      logger: ctx.deps.services.logger,
-      events: ctx.getInputs().events,
+  return runBoundaryEffect(
+    refreshProviderAccess(ctx, {
+      refresh: loadModelsForCurrentRuntimeEffect(ctx),
+      context: "agent-chat-refresh-provider-connections-after-auth-failure",
       message: "Could not refresh AI provider connection status.",
-    });
-  }
+    }),
+  );
 }
 
-async function handleProviderReconnected(
-  ctx: AIChatProviderAccessContext,
-): Promise<void> {
-  const signal = ctx.getSignal();
-  try {
-    await ctx.deps.bgModules.settings.refreshSettings({
-      afterPending: true,
-    });
-    if (signal.aborted) return;
-    await refreshProviderRuntimeConnection(ctx);
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "agent-chat-refresh-provider-after-reconnect",
-        errorClass: "yellow",
-      },
-    });
-    emitErrorToContentScript({
-      logger: ctx.deps.services.logger,
-      events: ctx.getInputs().events,
-      message: "Could not refresh AI provider after reconnecting.",
-    });
-  }
+function refreshProviderAccess(
+  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
+  {
+    refresh,
+    context,
+    message,
+  }: {
+    refresh: Effect.Effect<void, unknown>;
+    context: string;
+    message: string;
+  },
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const signal = ctx.getSignal();
+    yield* Effect.tryPromise({
+      try: () =>
+        ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap(() => (signal.aborted ? Effect.void : refresh)),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          reportChatError(ctx, error, { context, errorClass: "yellow" });
+          emitErrorToContentScript({
+            logger: ctx.deps.services.logger,
+            events: ctx.getInputs().events,
+            message,
+          });
+        }),
+      ),
+    );
+  });
 }
 
 export function requestProviderReconnect(
@@ -140,7 +135,13 @@ export function requestProviderReconnect(
       mode: provider ? "connection-failed" : "connection-required",
       onConnected: () => {
         ctx.fields.lastAuthFailureProvider = null;
-        void handleProviderReconnected(ctx);
+        void runBoundaryEffect(
+          refreshProviderAccess(ctx, {
+            refresh: refreshProviderRuntimeConnection(ctx),
+            context: "agent-chat-refresh-provider-after-reconnect",
+            message: "Could not refresh AI provider after reconnecting.",
+          }),
+        );
       },
     },
     "document-body",

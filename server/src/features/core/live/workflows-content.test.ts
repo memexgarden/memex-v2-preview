@@ -2,6 +2,8 @@ import { Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import type { ImagesStorageInterface } from "~/features/images/storage/types";
 import type { FunctionHandlerDeps } from "../handlers/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
+import { createTestWorkOwnership } from "../tests/test-work-ownership";
 import { createFakeBackend } from "./test-fake-backend";
 
 const contentId = "6f1f4a8e-3f55-4c0e-8f0a-2b7a5d1c9e11";
@@ -63,7 +65,10 @@ describe("content save workflow", () => {
   test("a receipt returns before the save and keeps the request of the save", async () => {
     const waitUntil = vi.fn();
     const backend = createFakeBackend({
-      services: { edgeRuntime: { getWaitUntil: () => waitUntil } },
+      services: {
+        edgeRuntime: { getWaitUntil: () => waitUntil },
+        workOwnership: createTestWorkOwnership(),
+      },
     });
     const createContentProcessingRequest = vi.fn(async () => ({
       id: "request-1",
@@ -118,12 +123,15 @@ describe("content save workflow", () => {
       },
     });
 
-    await workflows.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
-      input: { contentEntityId: contentId },
-      userId: "user-1",
-      syncSearchContentUserIds: async () => {},
-      syncSocialTargets: async () => {},
-    });
+    await runBoundaryEffect(
+      workflows.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
+        input: { contentEntityId: contentId },
+        userId: "user-1",
+        isOpenThroughShare: () => Effect.succeed(false),
+        syncSearchContentUserIds: () => Effect.void,
+        syncSocialTargets: async () => {},
+      }),
+    );
 
     const chargeMicros =
       await workflows.contentBillingWorkflow.resolveLibrarySaveChargeMicros({
@@ -221,9 +229,10 @@ describe("workflows that save through the request", () => {
         ...request,
         searchWorkflow: {
           ...request.searchWorkflow,
-          syncSearchContentUserIds: async (input) => {
-            steps.push(["search access", input.contentId]);
-          },
+          syncSearchContentUserIds: (input) =>
+            Effect.sync(() => {
+              steps.push(["search access", input.contentId]);
+            }),
         },
       },
     );
@@ -243,11 +252,9 @@ describe("workflows that save through the request", () => {
 
 describe("X workflows", () => {
   test("reads a profile with the X keys of the requesting user", async () => {
-    const fetchProfile = vi.fn(async () => ({
-      id: "42",
-      username: "memexgarden",
-      name: "Memex",
-    }));
+    const fetchProfile = vi.fn(() =>
+      Effect.succeed({ id: "42", username: "memexgarden", name: "Memex" }),
+    );
     const backend = createFakeBackend({
       services: {
         twitter: { fetchPublicXUserProfileByUsername: fetchProfile },
@@ -266,11 +273,15 @@ describe("X workflows", () => {
     });
     const { getTwitterProfileData } = backend.workflows.socialSaveWorkflow;
 
-    await getTwitterProfileData(
-      "memexgarden",
-      backend.request({ userId: "user-with-keys" }),
+    await runBoundaryEffect(
+      getTwitterProfileData(
+        "memexgarden",
+        backend.request({ userId: "user-with-keys" }),
+      ),
     );
-    await getTwitterProfileData("memexgarden", backend.request());
+    await runBoundaryEffect(
+      getTwitterProfileData("memexgarden", backend.request()),
+    );
 
     expect(fetchProfile.mock.calls).toEqual([
       ["memexgarden", { bearerToken: "own-token" }],
@@ -351,13 +362,15 @@ describe("view workflows", () => {
       },
     };
 
-    await backend.workflows.viewsWorkflow.shareView(
-      {
-        viewId: "view-1",
-        accessMode: "granted",
-        granteeEmails: [" Reader@Example.com "],
-      },
-      request,
+    await runBoundaryEffect(
+      backend.workflows.viewsWorkflow.shareView(
+        {
+          viewId: "view-1",
+          accessMode: "granted",
+          granteeEmails: [" Reader@Example.com "],
+        },
+        request,
+      ),
     );
 
     expect(sendSharedResourceInvites).toHaveBeenCalledExactlyOnceWith({
@@ -375,15 +388,18 @@ describe("YouTube workflows", () => {
     const request = createFakeBackend({
       services: {
         youtubeChannels: {
-          fetchChannelInfo: async (id: string) => ({ id, title: " Memex " }),
+          fetchChannelInfo: (id: string) =>
+            Effect.succeed({ id, title: " Memex " }),
         },
       },
     }).request();
 
     await expect(
-      backend.workflows.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
-        "channel-1",
-        request,
+      runBoundaryEffect(
+        backend.workflows.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
+          "channel-1",
+          request,
+        ),
       ),
     ).resolves.toMatchObject({
       type: "youtubeChannel",

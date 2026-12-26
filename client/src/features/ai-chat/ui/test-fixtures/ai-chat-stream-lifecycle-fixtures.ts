@@ -1,4 +1,3 @@
-import { createClient } from "@supabase/supabase-js";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -9,32 +8,20 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
-import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import {
   createChatThreadAgentState,
-  type AIChatRelationshipRow,
-  type AIChatThreadSaveInput,
   CHAT_THREAD_MESSAGE_SCHEMA_VERSION,
 } from "@app/common/features/ai-chat/types";
 import {
   LANDING_DEMO_ACCOUNT_EMAIL,
   LOCAL_LANDING_DEMO_OWNER_USER_ID,
 } from "@app/common/features/demo-mode/types";
-import type {
-  ChatThreadEntity,
-  ContentEntity,
-} from "@app/common/features/page-interactions/types";
+import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 import {
   SETTINGS_CONFIG,
   type UserDoc,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type {
-  CommonDatabase,
-  CommonDatabaseClient,
-} from "@app/common/features/core/database/database-client-types";
-import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
-import { ThreadPersistencePlugin } from "../../logic/thread-persistence-plugin";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
   steveJobsDConferenceLocalhostAssistantContent,
@@ -115,9 +102,6 @@ export const STEVE_JOBS_PARTIAL_BULLET =
 export const STEVE_JOBS_SECOND_BULLET =
   steveJobsDConferenceLocalhostAssistantContent.split("\n")[1] ?? "";
 
-const LOCAL_TEST_API_URL = "http://127.0.0.1:54321";
-let persistenceClientSeq = 0;
-
 export const DEMO_USER: UserDoc = {
   id: LOCAL_LANDING_DEMO_OWNER_USER_ID,
   created_at: 0,
@@ -174,6 +158,10 @@ export const PROVIDER_MODEL: AiRuntimeModel = {
 
 export function buildProviderRuntimeSettings(
   defaultSettings: UserSettings,
+  {
+    id,
+    authMode,
+  }: Pick<AiRuntimeConnection, "id" | "authMode"> = PROVIDER_CONNECTION,
 ): UserSettings {
   return {
     ...defaultSettings,
@@ -185,20 +173,20 @@ export function buildProviderRuntimeSettings(
         ...defaultSettings.aiChat.config,
         selectedModelSource: {
           type: "provider_runtime",
-          connectionId: PROVIDER_CONNECTION_ID,
+          connectionId: id,
         },
         aiProviderConnections: [
           {
-            id: PROVIDER_CONNECTION_ID,
+            id,
             provider: "codex",
-            authMode: "subscription",
+            authMode,
             status: "connected",
           },
         ],
         providerRuntime: {
-          connectionId: PROVIDER_CONNECTION_ID,
+          connectionId: id,
           connections: {
-            [PROVIDER_CONNECTION_ID]: {
+            [id]: {
               provider: "codex",
               selectedModelId: PROVIDER_MODEL_ID,
               availableModels: [PROVIDER_MODEL],
@@ -243,6 +231,8 @@ export function makeExecutionEvent(
     | Extract<AiExecutionEventPayload, { type: "reasoning_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_completed" }>
+    | Extract<AiExecutionEventPayload, { type: "approval_decided" }>
+    | Extract<AiExecutionEventPayload, { type: "status" }>
     | Extract<AiExecutionEventPayload, { type: "error" }>
     | Extract<AiExecutionEventPayload, { type: "completed" }>,
 ): AiExecutionEvent {
@@ -335,82 +325,5 @@ export function buildPersistedSteveJobsThread(): ChatThreadEntity {
     },
     created_at: 1776704595881,
     updated_at: 1776704595881,
-  };
-}
-
-class RecordingAIChatStorage extends AIChatStorage {
-  readonly operations: string[] = [];
-  readonly relationships: AIChatRelationshipRow[] = [];
-  readonly persistStateEntered = Promise.withResolvers<void>();
-  readonly persistStateGate = Promise.withResolvers<void>();
-
-  override async resolveContentEntityId(id: string): Promise<string | null> {
-    return id;
-  }
-  override async getContentEntitiesByAnyIds(): Promise<ContentEntity[]> {
-    return [steveJobsDConferenceLocalhostYoutubeEntity];
-  }
-  override async persistThreadState(): Promise<void> {
-    this.persistStateEntered.resolve();
-    await this.persistStateGate.promise;
-    this.operations.push("persistThreadState");
-  }
-  override async persistThreadMessages(): Promise<void> {
-    this.operations.push("persistThreadMessages");
-  }
-  override async clearThreadRelationships(): Promise<void> {
-    this.operations.push("clearThreadRelationships");
-  }
-  override async upsertSummarySelector(): Promise<void> {
-    this.operations.push("upsertSummarySelector");
-  }
-  override async upsertUserContentEntityLink(): Promise<void> {
-    this.operations.push("upsertUserContentEntityLink");
-  }
-  override async upsertRelationships(
-    rows: AIChatRelationshipRow[],
-  ): Promise<void> {
-    this.relationships.push(...rows);
-    this.operations.push("upsertRelationships");
-  }
-}
-
-export function createRecordingThreadPersistence() {
-  const db: CommonDatabaseClient = createClient<CommonDatabase>(
-    LOCAL_TEST_API_URL,
-    "local-anon-key",
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-        storageKey: `chat-persistence-${++persistenceClientSeq}`,
-      },
-      global: {
-        fetch: () => Promise.reject(new Error("Unexpected network request")),
-      },
-    },
-  );
-  const storage = new RecordingAIChatStorage({
-    storage: db,
-  });
-  const plugin = new ThreadPersistencePlugin({
-    storage,
-    getCurrentUserId: async () => LOCAL_LANDING_DEMO_OWNER_USER_ID,
-    cloudFunctions: new TestCloudFunctionsService(),
-    errorHandling: { captureError: () => {} },
-  });
-  const threadToSave: Omit<AIChatThreadSaveInput, "created_at" | "updated_at"> =
-    {
-      ...buildPersistedSteveJobsThread(),
-      referenceContentIds: [steveJobsDConferenceLocalhostYoutubeEntity.id],
-    };
-  return {
-    plugin,
-    threadToSave,
-    persistStateEntered: storage.persistStateEntered,
-    persistStateGate: storage.persistStateGate,
-    operations: storage.operations,
-    relationships: storage.relationships,
   };
 }

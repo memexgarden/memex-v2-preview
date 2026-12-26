@@ -1,6 +1,8 @@
+import type { Effect } from "effect";
+
 export interface FeaturebaseServiceInterface {
   /** Creates the contact, or updates the one with the same user id or email. */
-  upsertContact(contact: FeaturebaseContact): Promise<void>;
+  upsertContact(contact: FeaturebaseContact): Effect.Effect<void, unknown>;
 }
 
 export interface FeaturebaseContact {

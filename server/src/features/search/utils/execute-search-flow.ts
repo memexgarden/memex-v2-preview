@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Exit } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
 import type {
   SearchSessionRankedList,
@@ -15,11 +15,21 @@ import { sessionView } from "./search-session-view";
 import { rebuildSearchSessionPayload } from "./rebuild-search-session";
 import {
   SearchSessionBuildStoppedError,
-  startSearchSessionBuild,
+  rebuildSharedSearchSession,
   waitForSearchSession,
   wasStopped,
 } from "./search-session-build";
 import { executeFreshSearch } from "./execute-fresh-search";
+import {
+  applySharedSearch,
+  collectSearchEffects,
+} from "./shared-search-execution";
+import {
+  joinSharedWork,
+  startSharedWork,
+  waitForSharedWork,
+  withRequestSignal,
+} from "./shared-work";
 import type { MemorySearchSession, SearchFlowOutput } from "./types";
 
 /** Answers a request from its session, or searches again. */
@@ -128,7 +138,9 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
           localOffset,
           localOffset + requestedLimit,
         ),
-        hasMore: !consumed || block.candidateIds.length === blockWidth,
+        hasMore:
+          !consumed ||
+          (!block.endsList && block.candidateIds.length === blockWidth),
         nextOffset: consumed
           ? candidateBlockStart + block.candidateIds.length
           : requestedOffset + requestedLimit,
@@ -182,21 +194,8 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
       onBuild: options.onSearchSessionBuild,
     });
   });
-  const settleBuild = (
-    build: ReturnType<typeof startSearchSessionBuild>,
-    exit: Exit.Exit<unknown, unknown>,
-    reportContext: string,
-  ) => {
-    if (Exit.isSuccess(exit)) return;
-    if (wasStopped(exit)) {
-      build.stop();
-      return;
-    }
-    const error = Cause.squash(exit.cause);
-    build.fail(error);
-    effectiveDeps.services.backendSentry.captureException(error, {
-      context: reportContext,
-    });
+  const reportFailure = (context: string) => (error: unknown) => {
+    effectiveDeps.services.backendSentry.captureException(error, { context });
   };
   if (session && searchSessionBaseInput) {
     const version = session.entry.filteredViews;
@@ -217,25 +216,33 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
     input.searchSessionId &&
     writer?.valid()
   ) {
-    const build = startSearchSessionBuild({
+    const rebuilt = yield* rebuildSharedSearchSession({
       store: searchSessionStore,
       userId,
       key,
       id: input.searchSessionId,
+      execute: (build, signal) =>
+        rebuildSearchSessionPayload({
+          context,
+          deps: withRequestSignal(effectiveDeps, signal),
+          searchSessionBaseInput,
+          baseline,
+        }).pipe(
+          Effect.tap((payload) => Effect.sync(() => build.complete(payload))),
+        ),
+      onFailure: reportFailure("search:session-rebuild"),
     });
-    rebuiltEntry = build.session;
-    const output = yield* rebuildSearchSessionPayload({
-      context,
-      deps: effectiveDeps,
-      searchSessionBaseInput,
-      baseline,
+    rebuiltEntry = rebuilt.session;
+    const output = yield* outputFromList({
+      entry: rebuilt.session,
+      payload: rebuilt.result,
     }).pipe(
-      Effect.tap((payload) => Effect.sync(() => build.complete(payload))),
-      Effect.flatMap((payload) =>
-        outputFromList({ entry: build.session, payload }),
-      ),
       Effect.onExit((exit) =>
-        Effect.sync(() => settleBuild(build, exit, "search:session-rebuild")),
+        Effect.sync(() => {
+          if (Exit.isSuccess(exit) || wasStopped(exit)) return;
+          searchSessionStore.delete(rebuilt.session);
+          reportFailure("search:session-rebuild")(Cause.squash(exit.cause));
+        }),
       ),
     );
     if (output && writer.valid()) {
@@ -250,50 +257,67 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
       };
     }
   }
-  const fresh = (rebuildingBlock?: MemorySearchSession) =>
-    executeFreshSearch(context, options, effectiveDeps, {
-      rebuildingBlock,
-      extendingSession,
-      rebuilding,
-      writer,
-      baseline,
-      searchSessionListExists,
-      lookupMs: Date.now() - flowStartedAt,
-    });
+  const freshSession = {
+    extendingSession,
+    rebuilding,
+    writer,
+    baseline,
+    searchSessionListExists,
+    lookupMs: Date.now() - flowStartedAt,
+  };
+  const fresh = () =>
+    executeFreshSearch(context, options, effectiveDeps, freshSession);
+  /** Ranks a block for every request that waits for it. */
+  const executeSharedBlock = (
+    signal: AbortSignal,
+    rebuildingBlock?: MemorySearchSession,
+  ) => {
+    const shared = collectSearchEffects(options);
+    // The block can outlive this request, so it has its own writer.
+    const blockWriter = searchSessionStore.beginWrite(userId, signal);
+    return executeFreshSearch(
+      context,
+      shared.options,
+      withRequestSignal(effectiveDeps, signal),
+      { ...freshSession, writer: blockWriter, rebuildingBlock },
+    ).pipe(
+      Effect.map(shared.toShared),
+      Effect.ensuring(Effect.sync(blockWriter.finish)),
+    );
+  };
   if (
     rebuilding &&
     rerankSessionKey &&
     input.searchSessionId &&
     writer?.valid()
   ) {
+    const reportBlockFailure = reportFailure("search:session-block-rebuild");
     // Publish the requested handle before starting retrieval so concurrent
     // offsets within this block share its ranking and slice independently.
-    const build = startSearchSessionBuild({
+    const { result } = yield* rebuildSharedSearchSession({
       store: searchSessionStore,
       userId,
       key: rerankSessionKey,
       id: input.searchSessionId,
+      execute: (build, signal) =>
+        executeSharedBlock(signal, build.session).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              const { state } = build.session;
+              if (state.status === "ready") build.complete(state.payload);
+              else {
+                const error = new Error(
+                  "The rebuilt search block could not be retained",
+                );
+                build.fail(error);
+                reportBlockFailure(error);
+              }
+            }),
+          ),
+        ),
+      onFailure: reportBlockFailure,
     });
-    return yield* fresh(build.session).pipe(
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          const { state } = build.session;
-          if (Exit.isSuccess(exit) && state.status === "ready") {
-            build.complete(state.payload);
-            return;
-          }
-          settleBuild(
-            build,
-            Exit.isSuccess(exit)
-              ? Exit.fail(
-                  new Error("The rebuilt search block could not be retained"),
-                )
-              : exit,
-            "search:session-block-rebuild",
-          );
-        }),
-      ),
-    );
+    return applySharedSearch(result, options);
   }
   if (!extendingSession) {
     const output = yield* fresh();
@@ -315,31 +339,26 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
     return output;
   }
   const builds = extendingSession.entry.blockBuilds;
-  for (
-    let pending = builds.get(candidateBlockStart);
-    pending;
-    pending = builds.get(candidateBlockStart)
-  ) {
-    yield* Deferred.await(pending);
+  while (yield* joinSharedWork(() => builds.get(candidateBlockStart))) {
     const output = yield* outputFromRankedBlock(extendingSession);
     if (output && writer?.valid()) {
       reportSession("memory");
       return output;
     }
   }
-  const published = Deferred.makeUnsafe<void, unknown>();
-  builds.set(candidateBlockStart, published);
-  return yield* fresh().pipe(
-    Effect.onExit((exit) =>
-      Effect.sync(() => {
-        if (builds.get(candidateBlockStart) === published)
+  // A change that ended this write also ends the write of the block. A new
+  // writer would not know about it.
+  if (!writer?.valid()) return yield* fresh();
+  const result = yield* waitForSharedWork(() => {
+    const work = startSharedWork({
+      execute: (signal) => executeSharedBlock(signal),
+      onEnd: () => {
+        if (builds.get(candidateBlockStart) === work)
           builds.delete(candidateBlockStart);
-        // After a stop, a request that waits finds no block and builds it.
-        Deferred.doneUnsafe(
-          published,
-          wasStopped(exit) ? Effect.void : Exit.asVoid(exit),
-        );
-      }),
-    ),
-  );
+      },
+    });
+    builds.set(candidateBlockStart, work);
+    return work;
+  });
+  return applySharedSearch(result, options);
 });

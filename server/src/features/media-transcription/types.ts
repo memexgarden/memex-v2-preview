@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TranscriptionProvider,
   TranscriptionQuality,
@@ -86,7 +87,7 @@ export interface MediaTranscriptionServiceInterface {
   transcribeMediaUrl(
     url: string,
     options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse>;
+  ): Effect.Effect<MediaTranscriptionResponse, unknown>;
   transcribeMediaBytes(
     media: {
       bytes: Uint8Array;
@@ -94,7 +95,7 @@ export interface MediaTranscriptionServiceInterface {
       fileName?: string;
     },
     options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse>;
+  ): Effect.Effect<MediaTranscriptionResponse, unknown>;
 }
 
 export type MediaTranscriptionOperations = {
@@ -112,7 +113,7 @@ export type MediaTranscriptionOperations = {
       processingRequestId: string;
       mediaKey: string;
     };
-  }) => Promise<MediaTranscriptionResponse>;
+  }) => Effect.Effect<MediaTranscriptionResponse, unknown>;
 };
 
 export type MediaTranscriptionDeps = {
@@ -138,3 +139,10 @@ export type MediaTranscriptionBilling = {
   action: string;
   details?: Record<string, unknown>;
 };
+/** The provider already did its work, so only the store can be tried again. */
+export class TranscriptStoreError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "TranscriptStoreError";
+  }
+}

@@ -1,35 +1,263 @@
 name: Black box schedule
 
-# When the full E2E black box suite runs. The project owns this file: change
-# the schedule, or delete the file to stop the scheduled runs. The suite
-# itself is in `black-box-suite.yml`, which the template owns.
-# The template runs at 00:00 UTC on Mondays and Thursdays. A new project runs
-# each day at 00:00 UTC (07:00 UTC+7, 01:00-02:00 Central Europe).
+# The full E2E black box suite, each day on `main`. The project owns this file.
+# It replaces `black-box-suite.yml` of the template, which has no Memex
+# backend. Never add a pull_request or merge_group trigger: this suite needs
+# a Stripe test key and takes more than an hour of runner time. It calls no AI
+# provider: a fake OpenRouter answers. See
+# docs/agents/e2e-testing.md.
 on:
   schedule:
-    - cron: "0 0 * * 1,4"
+    - cron: "17 0 * * *"
   workflow_dispatch:
     inputs:
-      scenario:
-        description: Optional single scenario file under testing/e2e/scenarios/
+      group:
+        description: One group instead of the full suite
         required: false
-        default: ""
-        type: string
+        default: all
+        type: choice
+        options: [all, content, library, harness, ai, extension, backend]
 
 permissions:
   contents: read
 
+# Two runs on `main` would both write the failure issue and use one Stripe
+# test account.
+concurrency:
+  group: black-box-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BLACK_BOX_GROUPS: ${{ (inputs.group || 'all') == 'all' && 'content library harness ai extension backend' || inputs.group }}
+
 jobs:
   black-box:
-    # A called workflow gets at most these permissions. Only its notify job
-    # uses `issues: write`, and only its report job uses `actions: read`.
+    name: Black box (${{ matrix.group }})
+    # Not a runner variable: a job with keys stays on GitHub's own runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON((inputs.group || 'all') == 'all' && '["content","library","harness","ai","extension","backend"]' || format('["{0}"]', inputs.group)) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A push to `main` saved this build. The group builds what is missing.
+      - name: Make the key of the test build
+        id: build-key
+        run: |
+          key=$(node testing/e2e/scripts/backend-namespace.mjs build-key)
+          echo "key=e2e-build-$RUNNER_OS-$RUNNER_ARCH-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Get the test build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/e2e/_build
+          key: ${{ steps.build-key.outputs.key }}
+
+      - name: Get the backend programs
+        uses: ./.github/actions/backend-programs
+
+      - name: Install the browser
+        if: ${{ matrix.group != 'backend' }}
+        run: pnpm run test:e2e:install
+
+      # Ubuntu blocks the sandbox of a Chrome that no package installed.
+      - name: Let Chrome start with its sandbox
+        if: ${{ matrix.group == 'extension' }}
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # One test pays in Stripe's test mode and gets the events from this tool.
+      - name: Install the Stripe command line tool
+        if: ${{ matrix.group == 'backend' }}
+        env:
+          STRIPE_CLI_VERSION: 1.57.0
+          STRIPE_CLI_SHA256: 6928521fa1cdffa49948c4aafc56283642b0d8b822ce75db1023686dc6a22458
+        run: |
+          archive="stripe_${STRIPE_CLI_VERSION}_linux_x86_64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --remote-name \
+            "https://github.com/stripe/stripe-cli/releases/download/v${STRIPE_CLI_VERSION}/${archive}"
+          echo "${STRIPE_CLI_SHA256}  ${archive}" | sha256sum --check --strict
+          mkdir stripe-cli
+          tar --extract --gzip --file "$archive" --directory stripe-cli stripe
+          echo "$RUNNER_TEMP/stripe-cli" >> "$GITHUB_PATH"
+
+      # Only reviewed code gets the key. On another branch the group runs
+      # without it, and the scenarios that need it fail.
+      - name: Run the group
+        env:
+          GROUP: ${{ matrix.group }}
+          STRIPE_SECRET_KEY: ${{ github.ref == 'refs/heads/main' && secrets.E2E_STRIPE_SECRET_KEY || '' }}
+        run: node scripts/ci/run-black-box.mjs "$GROUP"
+
+      - name: Keep the reports, also after a failure
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: black-box-group-${{ matrix.group }}
+          path: testing/e2e/.artifacts/groups/${{ matrix.group }}
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 7
+
+  results:
+    name: Join the results
+    needs: black-box
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      # A group that did not run has no report, and the next step says so.
+      - name: Get the reports of the groups
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for group in $BLACK_BOX_GROUPS; do
+            gh run download "$GITHUB_RUN_ID" --name "black-box-group-$group" --dir "testing/e2e/.artifacts/groups/$group" || true
+          done
+
+      - name: Join the reports
+        run: |
+          # shellcheck disable=SC2086 # one argument for each group
+          node scripts/ci/black-box-results.mjs $BLACK_BOX_GROUPS
+
+      - name: Show the results of a run that is not reported
+        if: ${{ always() && (github.ref != 'refs/heads/main' || (inputs.group || 'all') != 'all') }}
+        run: cat testing/e2e/.artifacts/web/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the joined report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: black-box-results
+          path: testing/e2e/.artifacts/web
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 7
+
+  notify:
+    # Keeps one open issue while full runs on `main` fail, and closes it when
+    # they pass.
+    name: Update black box failure issue
+    needs: results
+    if: ${{ always() && github.ref == 'refs/heads/main' && (inputs.group || 'all') == 'all' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write
+    steps:
+      - name: Check out the notification script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download the joined report
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: black-box-results
+          path: testing/e2e/.artifacts/web
+
+      - name: Sync the failure tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLACK_BOX_OUTCOME: ${{ needs.results.result }}
+          BLACK_BOX_SHA: ${{ github.sha }}
+          BLACK_BOX_RUN_ID: ${{ github.run_id }}
+          BLACK_BOX_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLACK_BOX_REPORT_PATH: testing/e2e/.artifacts/web/summary.md
+        run: node scripts/black-box-failure-issue.ts
+
+  report:
+    name: Report black box results
+    needs: results
+    if: ${{ always() && github.ref == 'refs/heads/main' && (inputs.group || 'all') == 'all' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
       actions: read
-    uses: ./.github/workflows/black-box-suite.yml
-    with:
-      scenario: ${{ inputs.scenario || '' }}
-    # The suite sends this webhook only for scheduled full runs on main.
-    secrets:
-      BLACK_BOX_WEBHOOK_URL: ${{ secrets.BLACK_BOX_WEBHOOK_URL }}
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download the joined report
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: black-box-results
+          path: testing/e2e/.artifacts/web
+
+      # Without a previous report the summary has no comparison.
+      - name: Get the report of the previous full run on main
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .black-box-report
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=black-box-report&per_page=100" \
+            --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"main\") | select(.workflow_run.id < $GITHUB_RUN_ID)] | sort_by(.workflow_run.id) | last | .workflow_run.id // empty")
+          if [ -n "$previous" ]; then
+            gh run download "$previous" --name black-box-report --dir .black-box-report-previous
+            mv .black-box-report-previous/current.json .black-box-report/previous.json
+          fi
+
+      - name: Write the summary and send the scheduled notification
+        env:
+          BLACK_BOX_OUTCOME: ${{ needs.results.result }}
+          BLACK_BOX_SHA: ${{ github.sha }}
+          BLACK_BOX_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLACK_BOX_REPORT_PATH: testing/e2e/.artifacts/web/summary.md
+          BLACK_BOX_WEBHOOK_URL: ${{ github.event_name == 'schedule' && secrets.BLACK_BOX_WEBHOOK_URL || '' }}
+        run: node scripts/black-box-report.ts
+
+      - name: Keep this report for the next full run
+        if: ${{ !cancelled() && hashFiles('.black-box-report/current.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: black-box-report
+          path: .black-box-report/current.json
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 30

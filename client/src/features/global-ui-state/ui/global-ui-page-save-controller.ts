@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import {
   getCanonicalSaveContentEntityId,
   getUnsavedContentEntitySaveData,
@@ -7,6 +7,7 @@ import {
   type RuntimeSaveContentEntity,
 } from "../utils/content-entity-save";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { ExtGlobalUIState } from "../types";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -21,10 +22,11 @@ type GlobalUIPageSaveControllerDeps = Pick<
   GlobalUIPartDeps,
   | "addContentEntitiesToCache"
   | "bgModules"
+  | "closedViewUpdates"
   | "emitSharedEvent"
   | "getExternalCurrentPage"
-  | "getSignal"
   | "getState"
+  | "reportContentProcessingError"
   | "saveCurrentPage"
   | "setSharedState"
   | "showOutOfCreditsOverlay"
@@ -52,10 +54,6 @@ export class GlobalUIPageSaveController {
 
   private get state() {
     return this.deps.getState();
-  }
-
-  private get signal() {
-    return this.deps.getSignal();
   }
 
   setEntitySaving(entityId: string, saving: boolean): void {
@@ -202,6 +200,7 @@ export class GlobalUIPageSaveController {
       return undefined;
     }
 
+    const expectedUserId = this.state.user?.id;
     const saveData = getUnsavedContentEntitySaveData(entity);
     const optimisticEntity = {
       ...saveData,
@@ -217,50 +216,58 @@ export class GlobalUIPageSaveController {
         this.deps.bgModules.pageInteractions.saveContentEntity({
           data: saveData,
           ...(options.waitForFetch ? { waitForFetch: true } : {}),
+          expectedUserId,
         }),
     });
   };
 
-  savePage = async (): Promise<boolean> => {
-    if (this.state.pageReadyForStorageOps !== true) {
-      return false;
-    }
+  savePage = (): Promise<boolean> => Effect.runPromise(this.savePageEffect());
 
-    if (isSavedCurrentContentEntity(this.state)) {
-      return false;
-    }
-
-    const currentContentEntity = resolveCurrentContentEntity(this.state);
-    const currentContentEntityId = currentContentEntity?.id;
-
-    if (currentContentEntityId) {
-      this.deps.setSharedState({
-        optimisticSavedContentEntityIds: new Set([
-          ...this.state.optimisticSavedContentEntityIds,
-          currentContentEntityId,
-        ]),
-      });
-    }
-
-    try {
-      const externalCurrentPage = this.deps.getExternalCurrentPage();
-      if (externalCurrentPage) {
-        await externalCurrentPage.saveCurrentPage();
-      } else {
-        await this.deps.saveCurrentPage();
+  private savePageEffect(): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.state.pageReadyForStorageOps !== true) {
+        return false;
       }
-    } catch (error) {
+
+      if (isSavedCurrentContentEntity(this.state)) {
+        return false;
+      }
+
+      const isSameAccount = trackAccount(() => this.state);
+      const currentContentEntityId = resolveCurrentContentEntity(
+        this.state,
+      )?.id;
+
       if (currentContentEntityId) {
-        const optimisticSavedContentEntityIds = new Set(
-          this.state.optimisticSavedContentEntityIds,
-        );
-        optimisticSavedContentEntityIds.delete(currentContentEntityId);
-        this.deps.setSharedState({ optimisticSavedContentEntityIds });
+        this.deps.setSharedState({
+          optimisticSavedContentEntityIds: new Set([
+            ...this.state.optimisticSavedContentEntityIds,
+            currentContentEntityId,
+          ]),
+        });
       }
-      throw error;
-    }
-    return isSavedCurrentContentEntity(this.state);
-  };
+
+      yield* attempt(() => {
+        const externalCurrentPage = this.deps.getExternalCurrentPage();
+        return externalCurrentPage
+          ? externalCurrentPage.saveCurrentPage()
+          : this.deps.saveCurrentPage();
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (!currentContentEntityId) return;
+            this.deps.closedViewUpdates.apply(() =>
+              this.clearOptimisticSavedContentEntityIds([
+                currentContentEntityId,
+              ]),
+            );
+          }),
+        ),
+      );
+      // The page in the state can belong to the next account now.
+      return isSameAccount() && isSavedCurrentContentEntity(this.state);
+    });
+  }
 
   clearOptimisticSavedContentEntityIds = (ids: Iterable<string>): void => {
     const optimisticSavedContentEntityIds = new Set(
@@ -319,43 +326,67 @@ export class GlobalUIPageSaveController {
     });
   };
 
-  confirmPageDelete = async (): Promise<boolean> => {
-    const pageId = this.state.pendingDeleteContentEntityId;
-    if (!pageId || this.state.deletePageState === "running") {
-      return false;
-    }
+  confirmPageDelete = (): Promise<boolean> =>
+    Effect.runPromise(this.deletePendingPage());
 
-    this.deps.setSharedState({ deletePageState: "running" });
-    const pageIds = new Set([pageId]);
-    for (const [key, entity] of Object.entries(this.state.contentEntities)) {
-      if (entity.id === pageId) {
-        pageIds.add(key);
+  private deletePendingPage(): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const pageId = this.state.pendingDeleteContentEntityId;
+      if (!pageId || this.state.deletePageState === "running") {
+        return false;
       }
-    }
 
-    try {
-      await this.deps.bgModules.pageInteractions.deletePage({ pageId });
-      if (this.signal.aborted) return true;
-      this.removeDeletedPageFromCache(pageIds);
-      this.deps.setSharedState({
-        pendingDeleteContentEntityId: undefined,
-        showDeletePageConfirmation: false,
-        deletePageState: "pristine",
+      const accountIsSame = trackAccount(() => this.state);
+      const expectedUserId = this.state.user?.id;
+      this.deps.setSharedState({ deletePageState: "running" });
+      const pageIds = new Set([pageId]);
+      for (const [key, entity] of Object.entries(this.state.contentEntities)) {
+        if (entity.id === pageId) {
+          pageIds.add(key);
+        }
+      }
+
+      const result = yield* attempt(() =>
+        this.deps.bgModules.pageInteractions.deletePage({
+          pageId,
+          expectedUserId,
+        }),
+      ).pipe(Effect.result);
+      const isDeleted = Result.isSuccess(result);
+      if (Result.isFailure(result)) {
+        this.deps.reportContentProcessingError(result.failure, "delete-page");
+      }
+
+      const isSameAccount = accountIsSame();
+      this.deps.closedViewUpdates.apply(() => {
+        if (isDeleted && isSameAccount) {
+          this.removeDeletedPageFromCache(pageIds);
+        }
+        // The dialog can ask about another page now.
+        if (this.state.pendingDeleteContentEntityId !== pageId) return;
+        this.deps.setSharedState(
+          isDeleted || !isSameAccount
+            ? {
+                pendingDeleteContentEntityId: undefined,
+                showDeletePageConfirmation: false,
+                deletePageState: "pristine",
+              }
+            : { deletePageState: "error" },
+        );
       });
-      return true;
-    } catch (error) {
-      if (this.signal.aborted) return false;
-      this.deps.setSharedState({ deletePageState: "error" });
-      this.deps.emitSharedEvent({
-        type: "showError",
-        errorCategory: "red",
-        message:
-          "Error deleting page: " +
-          (error instanceof Error ? error.message : String(error)),
-      });
-      return false;
-    }
-  };
+      if (Result.isFailure(result) && isSameAccount) {
+        const { failure } = result;
+        this.deps.emitSharedEvent({
+          type: "showError",
+          errorCategory: "red",
+          message:
+            "Error deleting page: " +
+            (failure instanceof Error ? failure.message : String(failure)),
+        });
+      }
+      return isDeleted;
+    }).pipe(Effect.uninterruptible);
+  }
 
   private removeDeletedPageFromCache(pageIds: ReadonlySet<string>): void {
     const contentEntities = { ...this.state.contentEntities };

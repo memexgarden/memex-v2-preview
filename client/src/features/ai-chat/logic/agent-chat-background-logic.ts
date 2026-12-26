@@ -8,37 +8,50 @@ import type {
 import type {
   AgentChatBackgroundEvent,
   AgentChatBackgroundRemoteInterface,
+  ProviderRuntimeChatStart,
+  ProviderRuntimeChatStarted,
 } from "./types";
 import type { AgentChatPreferencesStorage } from "../storage/agent-chat-preferences-storage";
+import { ProviderRuntimeChatStartPlugin } from "./provider-runtime-chat-start-plugin";
 import { ThreadPersistencePlugin } from "./thread-persistence-plugin";
 import {
   type AIChatThreadSaveInput,
   type ProviderOwnedChatSourcePreparationInput,
-  type ProviderOwnedChatSourcePreparationOutput,
   getChatMessageText,
 } from "@app/common/features/ai-chat/types";
 import type {
   ChatThreadHistoryItem,
   ChatThreadQueryOptions,
 } from "@app/common/features/ai-chat/storage/types";
-import type { SaveContentOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   ChatThreadEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { extractStoredReferenceIds } from "@app/common/features/core/utils/ai/reference-tokens";
-import { getSelectedUnsavedReferences } from "../utils/unsaved-references";
 import {
-  hasSocialPostVideoAwaitingTranscript,
-  isSocialPostContentType,
-  needsRequiredMediaEnrichment,
-} from "@app/common/features/core/utils/content/required-media-ready";
-import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+  isAccountChangedError,
+  requireCurrentAccount,
+} from "@/features/core/utils/require-current-account";
+import { prepareReferences } from "../utils/provider-runtime-references";
 
 type AgentChatBackgroundDeps = BackgroundModuleDeps & {
   preferencesStorage: AgentChatPreferencesStorage;
 };
+
+function getCitationIds(
+  entities: ContentEntity[],
+  loadedEntityIds: ReadonlySet<string>,
+): string[] {
+  const thread = entities.find(
+    (entity): entity is ChatThreadEntity => entity.type === "chatThread",
+  );
+  const citedIds = (thread?.messages ?? [])
+    .filter((message) => message.role === "assistant")
+    .flatMap((message) =>
+      extractStoredReferenceIds(getChatMessageText(message)),
+    );
+  return [...new Set(citedIds)].filter((id) => !loadedEntityIds.has(id));
+}
 
 export class AgentChatBackgroundLogic extends LogicWithRPC<
   AgentChatBackgroundDeps,
@@ -46,7 +59,10 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
   AgentChatBackgroundEvent,
   AgentChatBackgroundRemoteInterface &
     BackgroundModuleRemoteInterface<AgentChatBackgroundEvent>,
-  { threadPersistence: ThreadPersistencePlugin }
+  {
+    threadPersistence: ThreadPersistencePlugin;
+    chatStart: ProviderRuntimeChatStartPlugin;
+  }
 > {
   constructor(deps: AgentChatBackgroundDeps) {
     super({
@@ -66,42 +82,59 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
             cloudFunctions: deps.services.cloudFunctions,
             errorHandling: deps.services.errorHandling,
           }),
+        chatStart: () =>
+          new ProviderRuntimeChatStartPlugin({
+            requireAccount: (userId) =>
+              requireCurrentAccount(deps.services.auth, userId),
+            startExecution: (request) => {
+              const { aiRuntime } = deps.services;
+              if (!aiRuntime) {
+                throw new Error("Provider runtime service is not configured");
+              }
+              return aiRuntime.startExecution(request);
+            },
+            onFailure: (error) => {
+              if (isAccountChangedError(error)) return;
+              deps.services.errorHandling.captureError(error, {
+                context: "AgentChatBackground.startProviderRuntimeChat",
+                errorClass: "red",
+              });
+            },
+          }),
       },
     });
   }
 
   remoteInterface = this.createRemoteInterface({
     saveThread: this.saveThread,
-    getThreadEntity: this.getThreadEntity,
     getThreadReferences: this.getThreadReferences,
     getThread: this.getThread,
     getThreads: this.getThreads,
     deleteThread: this.deleteThread,
     isDebugAskAIEnabled: this.isDebugAskAIEnabled,
-    prepareProviderRuntimeReferences: this.prepareProviderRuntimeReferences,
+    startProviderRuntimeChat: this.startProviderRuntimeChat,
+    stopProviderRuntimeChat: this.stopProviderRuntimeChat,
     events: this.events,
   });
 
-  private async requireCurrentUserId(): Promise<string> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-    return user.uid;
-  }
-
-  async getThreadEntity(threadId: string) {
-    const userId = await this.requireCurrentUserId();
-    return this.deps.storage.aiChat.getThreadEntity(userId, threadId);
+  private currentUserId(): Effect.Effect<string, unknown> {
+    return Effect.tryPromise({
+      try: () => this.deps.services.auth.getCurrentUser(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap((user) =>
+        user
+          ? Effect.succeed(user.uid)
+          : Effect.fail(new Error("User is not authenticated")),
+      ),
+    );
   }
 
   getThreadReferences(threadId: string): Promise<ContentEntity[] | null> {
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
         Effect.gen({ self: this }, function* () {
-          const userId = yield* Effect.tryPromise(() =>
-            this.requireCurrentUserId(),
-          );
+          const userId = yield* this.currentUserId();
           return yield* this.deps.storage.aiChat.getThreadReferences(
             userId,
             threadId,
@@ -112,36 +145,40 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async getThread(threadId: string) {
-    const userId = await this.requireCurrentUserId();
-    const entities = await this.deps.storage.aiChat.getThread(userId, threadId);
-    if (!entities) return entities;
-
-    const thread = entities.find(
-      (entity): entity is ChatThreadEntity => entity.type === "chatThread",
+  getThread(threadId: string): Promise<ContentEntity[] | null> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.readThread(threadId), signal),
     );
-    if (!thread) return entities;
+  }
 
-    const loadedEntityIds = new Set(entities.map((entity) => entity.id));
-    const citationIds = [
-      ...new Set(
-        thread.messages
-          .filter((message) => message.role === "assistant")
-          .flatMap((message) =>
-            extractStoredReferenceIds(getChatMessageText(message)),
-          ),
-      ),
-    ].filter((id) => !loadedEntityIds.has(id));
-    if (citationIds.length === 0) return entities;
+  private readThread(
+    threadId: string,
+  ): Effect.Effect<ContentEntity[] | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* this.currentUserId();
+      const entities = yield* this.deps.storage.aiChat.getThread(
+        userId,
+        threadId,
+      );
+      if (!entities) return entities;
 
-    const citations = await this.deps.storage.aiChat.getContentEntitiesByAnyIds(
-      userId,
-      citationIds,
-    );
-    return [
-      ...entities,
-      ...citations.filter((entity) => !loadedEntityIds.has(entity.id)),
-    ];
+      const loadedEntityIds = new Set(entities.map((entity) => entity.id));
+      const citationIds = yield* Effect.try({
+        try: () => getCitationIds(entities, loadedEntityIds),
+        catch: (error) => error,
+      });
+      if (citationIds.length === 0) return entities;
+
+      const citations =
+        yield* this.deps.storage.aiChat.getContentEntitiesByAnyIds(
+          userId,
+          citationIds,
+        );
+      return [
+        ...entities,
+        ...citations.filter((entity) => !loadedEntityIds.has(entity.id)),
+      ];
+    });
   }
 
   isDebugAskAIEnabled(): Promise<boolean> {
@@ -155,251 +192,41 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async prepareProviderRuntimeReferences(
-    input: ProviderOwnedChatSourcePreparationInput,
-  ): Promise<ProviderOwnedChatSourcePreparationOutput> {
-    const userId = await this.requireCurrentUserId();
-    const startedAt = performance.now();
-    const hydratedReferenceIdMap: Record<string, string> = {};
-    const contentProcessingRequestIds = new Set<string>();
-    const rootContentEntityIds = new Set(
-      input.selectedContentIds.map((id) => id.trim()).filter(Boolean),
+  // Runs without the signal of the caller, which can close.
+  startProviderRuntimeChat({
+    references,
+    execution,
+  }: ProviderRuntimeChatStart): Promise<ProviderRuntimeChatStarted | null> {
+    return runRpcRead(
+      this.plugins.chatStart.start({
+        execution,
+        prepareReferences: this.prepareReferences(references, execution.userId),
+      }),
+      this.signal,
     );
-    const resolvedSourcesByExternalId = new Map<string, ContentEntity>();
-    const selectorContentEntityIds = new Set<string>();
-    let hasEmittedTranscribingPostVideo = false;
-    const emitTranscribingPostVideo = () => {
-      if (hasEmittedTranscribingPostVideo) {
-        return;
-      }
-      hasEmittedTranscribingPostVideo = true;
+  }
+
+  async stopProviderRuntimeChat(executionId: string): Promise<boolean> {
+    return this.plugins.chatStart.stop(executionId);
+  }
+
+  private prepareReferences(
+    input: ProviderOwnedChatSourcePreparationInput,
+    userId: string,
+  ) {
+    let hasEmittedTranscribing = false;
+    const onTranscribingPostVideo = () => {
+      if (hasEmittedTranscribing) return;
+      hasEmittedTranscribing = true;
       this.events.emitDetached({
         type: "referencePreparationTranscribingPostVideo",
         preparationId: input.preparationId,
       });
     };
-
-    await Promise.all(
-      [...new Set(input.sourceUrls ?? [])].map(async (url) => {
-        const externalId = getContentIdForUrl(url);
-        let entity =
-          await this.deps.storage.pageInteractions.findContentInUserLibraryByExternalId(
-            externalId,
-            { user_id: userId, includeFullText: false },
-          );
-        if (!entity) {
-          const result = (await this.deps.services.cloudFunctions.callFunction(
-            "save-content-entity",
-            {
-              data: { url, external_id: externalId },
-              waitForFetch: true,
-              waitForRequiredMediaEnrichment: true,
-              waitForIndexing: false,
-            },
-          )) as SaveContentOutput;
-          entity = result.entity ?? result.entities?.[0];
-          if (result.jobId?.trim()) {
-            contentProcessingRequestIds.add(result.jobId.trim());
-          }
-        }
-        if (!entity) {
-          throw new Error(
-            `Failed to prepare referenced URL ${url} before starting the provider`,
-          );
-        }
-        resolvedSourcesByExternalId.set(externalId, entity);
-        rootContentEntityIds.add(entity.id);
-      }),
+    return prepareReferences(
+      { deps: this.deps, userId, onTranscribingPostVideo },
+      input,
     );
-
-    for (const reference of getSelectedUnsavedReferences({
-      references: input.unsavedReferences,
-      selectedClientReferenceIds: input.selectedUnsavedReferenceIds,
-    })) {
-      if (!reference.entity) continue;
-      const entity = JSON.parse(
-        JSON.stringify(reference.entity),
-      ) as typeof reference.entity & Record<string, unknown>;
-      const targetId = entity.target_id;
-      if (typeof targetId === "string" && hydratedReferenceIdMap[targetId]) {
-        entity.target_id = hydratedReferenceIdMap[targetId];
-      }
-      let resolvedSource =
-        entity.type !== "selector" && typeof entity.external_id === "string"
-          ? resolvedSourcesByExternalId.get(entity.external_id)
-          : undefined;
-      if (
-        !resolvedSource &&
-        entity.type === "twitter" &&
-        typeof entity.external_id === "string"
-      ) {
-        resolvedSource =
-          await this.deps.storage.pageInteractions.findContentInUserLibraryByExternalId(
-            entity.external_id,
-            { user_id: userId, includeFullText: false },
-          );
-      }
-      // Social post saves return after fetch so the sidebar can show
-      // the video transcription step while waiting on the save's job.
-      const isSocialPostSave =
-        !resolvedSource && isSocialPostContentType(entity.type);
-      const result: SaveContentOutput = resolvedSource
-        ? {
-            entity: resolvedSource,
-            entities: [resolvedSource],
-            isNew: false,
-          }
-        : ((await this.deps.services.cloudFunctions.callFunction(
-            "save-content-entity",
-            {
-              data: entity,
-              ...(reference.pdfSource
-                ? { pdfSource: reference.pdfSource }
-                : {}),
-              ...(reference.pdfSourceStorage
-                ? { pdfSourceStorage: reference.pdfSourceStorage }
-                : {}),
-              waitForFetch: true,
-              ...(isSocialPostSave
-                ? {}
-                : { waitForRequiredMediaEnrichment: true }),
-              waitForIndexing: false,
-            },
-          )) as SaveContentOutput);
-      const savedEntity = result.entity ?? result.entities?.[0];
-      if (!savedEntity) {
-        throw new Error(
-          `Failed to save referenced ${reference.entity.type} before starting the provider`,
-        );
-      }
-      const saveJobId = result.jobId?.trim();
-      if (
-        isSocialPostSave &&
-        saveJobId &&
-        needsRequiredMediaEnrichment(savedEntity, {
-          allowUnavailableTranscripts: false,
-        })
-      ) {
-        if (hasSocialPostVideoAwaitingTranscript(savedEntity)) {
-          emitTranscribingPostVideo();
-        }
-        await this.waitForContentProcessingEnrichment(saveJobId);
-      } else if (
-        resolvedSource &&
-        hasSocialPostVideoAwaitingTranscript(resolvedSource)
-      ) {
-        emitTranscribingPostVideo();
-      }
-      if (result.jobId?.trim()) {
-        contentProcessingRequestIds.add(result.jobId.trim());
-      }
-      const rootId =
-        reference.entity.type === "selector" &&
-        typeof targetId === "string" &&
-        hydratedReferenceIdMap[targetId]
-          ? hydratedReferenceIdMap[targetId]
-          : savedEntity.id;
-      if (reference.entity.type === "selector") {
-        selectorContentEntityIds.add(savedEntity.id);
-      }
-      hydratedReferenceIdMap[reference.clientReferenceId] = rootId;
-      if (typeof reference.entity.id === "string") {
-        hydratedReferenceIdMap[reference.entity.id] = rootId;
-      }
-      rootContentEntityIds.add(rootId);
-    }
-
-    const contentEntityIds = [...rootContentEntityIds];
-    const context = contentEntityIds.length
-      ? await this.deps.services.cloudFunctions.callFunction(
-          "get-agent-reference-context",
-          { contentIds: contentEntityIds },
-        )
-      : { sources: [], annotations: [], contentEntities: [] };
-    this.deps.services.logger.warn("[AskAI] reference_preparation_latency", {
-      elapsedMs: Math.round(performance.now() - startedAt),
-      sourceCount: contentEntityIds.length,
-      newProcessingRequestCount: contentProcessingRequestIds.size,
-    });
-    return {
-      contentEntityIds,
-      contentEntities: context.contentEntities,
-      contentProcessingRequestIds: [...contentProcessingRequestIds],
-      hydratedReferenceIdMap,
-      selectorContentEntityIds: [...selectorContentEntityIds],
-      sources: context.sources,
-      annotations: context.annotations,
-    };
-  }
-
-  private waitForContentProcessingEnrichment(jobId: string): Promise<void> {
-    const realtime = this.deps.services.contentProcessingRealtime;
-    const subscriptionId = generateUUID();
-
-    return new Promise<void>((resolve, reject) => {
-      let isSettled = false;
-      const settle = (error?: Error) => {
-        if (isSettled) {
-          return;
-        }
-        isSettled = true;
-        realtime.unsubscribe(subscriptionId);
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      };
-      // Reads the stored status so updates sent before the channel
-      // was ready are not missed.
-      const checkStatus = async () => {
-        const status =
-          await this.deps.storage.pageInteractions.getContentProcessingWaitStatus(
-            { requestId: jobId },
-          );
-        if (!status) {
-          throw new Error(`Content processing request ${jobId} was not found`);
-        }
-        if (
-          status.enrichment_status === "completed" ||
-          status.enrichment_status === "skipped"
-        ) {
-          settle();
-          return;
-        }
-        if (
-          status.enrichment_status === "failed" ||
-          status.overall_status === "failed"
-        ) {
-          settle(
-            new Error(
-              status.last_error_message ||
-                "Content processing enrichment stage failed",
-            ),
-          );
-        }
-      };
-      const refreshStatus = () => {
-        checkStatus().catch((error: unknown) =>
-          settle(error instanceof Error ? error : new Error(String(error))),
-        );
-      };
-
-      realtime.subscribe({
-        subscriptionId,
-        jobId,
-        onReady: refreshStatus,
-        onChange: refreshStatus,
-        // The realtime service resubscribes after errors and calls
-        // onReady again, which re-reads the stored status.
-        onError: ({ error }) => {
-          this.deps.services.logger.warn(
-            "[AskAI] content_processing_realtime_error",
-            { jobId, error },
-          );
-        },
-      });
-    });
   }
 
   getThreads(
@@ -408,76 +235,90 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
   ): Promise<ChatThreadHistoryItem[]> {
     // RPC turns omitted args into null, bypassing the default.
     return this.withRpcReadSignal((signal) =>
-      this.readThreads(query.trim(), options ?? {}, signal),
+      runRpcRead(this.readThreads(query.trim(), options ?? {}), signal),
     );
   }
 
-  private async readThreads(
+  private readThreads(
     trimmed: string,
     options: ChatThreadQueryOptions,
-    signal: AbortSignal,
-  ): Promise<ChatThreadHistoryItem[]> {
-    signal.throwIfAborted();
+  ): Effect.Effect<ChatThreadHistoryItem[], unknown> {
     const { aiChat } = this.deps.storage;
-    const { viewIds, referenceContentEntityId } = options;
     // Views may hold keyword rules, which only search-content resolves.
-    if (!trimmed && !viewIds?.length) {
-      return aiChat.getThreads("", options, { signal });
+    if (!trimmed && !options.viewIds?.length) {
+      return Effect.tryPromise({
+        try: (signal) => aiChat.getThreads("", options, { signal }),
+        catch: (error) => error,
+      });
     }
+    return this.searchThreads(trimmed, options).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          this.deps.services.errorHandling.captureError(error, {
+            context: "AgentChatBackground.getThreads",
+            errorClass: "red",
+          }),
+        ),
+      ),
+    );
+  }
 
-    try {
-      const userId = await this.requireCurrentUserId();
-      signal.throwIfAborted();
+  private searchThreads(
+    trimmed: string,
+    { viewIds, referenceContentEntityId }: ChatThreadQueryOptions,
+  ): Effect.Effect<ChatThreadHistoryItem[], unknown> {
+    const { aiChat } = this.deps.storage;
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* this.currentUserId();
+      const contentEntityIds = referenceContentEntityId
+        ? yield* aiChat.getReferencingThreadIds(
+            userId,
+            referenceContentEntityId,
+          )
+        : undefined;
+      if (contentEntityIds?.length === 0) return [];
 
-      let contentEntityIds: string[] | undefined;
-      if (referenceContentEntityId) {
-        contentEntityIds = await aiChat.getReferencingThreadIds(
-          userId,
-          referenceContentEntityId,
-          { signal },
-        );
-        signal.throwIfAborted();
-        if (contentEntityIds.length === 0) return [];
-      }
-
-      const response = await this.deps.services.cloudFunctions.callFunction(
-        "search-content",
-        {
-          query: trimmed || undefined,
-          parseQueryOperators: false,
-          searchMode: "lexical",
-          contentTypes: ["chatThread"],
-          ...(contentEntityIds ? { contentEntityIds } : {}),
-          ...(viewIds?.length ? { viewIds } : {}),
-          sortBy: "date-desc",
-          limit: 1000,
-          raw: true,
-          includeNotes: false,
-          includeChunkContext: false,
-        },
-      );
-      signal.throwIfAborted();
-
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.deps.services.cloudFunctions.callFunction(
+            "search-content",
+            {
+              query: trimmed || undefined,
+              parseQueryOperators: false,
+              searchMode: "lexical",
+              contentTypes: ["chatThread"],
+              ...(contentEntityIds ? { contentEntityIds } : {}),
+              ...(viewIds?.length ? { viewIds } : {}),
+              sortBy: "date-desc",
+              limit: 1000,
+              raw: true,
+              includeNotes: false,
+              includeChunkContext: false,
+            },
+            { signal },
+          ),
+        catch: (error) => error,
+      });
       if (
         "error" in response &&
         typeof response.error === "string" &&
         response.error
       ) {
-        throw new Error(response.error);
+        return yield* Effect.fail(new Error(response.error));
       }
 
-      const threads = aiChat.mapSearchResultsToThreadHistory(
-        Array.isArray(response.results) ? response.results : [],
-      );
-      return await aiChat.addFirstReferenceTitles(threads, { signal });
-    } catch (error) {
-      signal.throwIfAborted();
-      this.deps.services.errorHandling.captureError(error, {
-        context: "AgentChatBackground.getThreads",
-        errorClass: "red",
+      const threads = yield* Effect.try({
+        try: () =>
+          aiChat.mapSearchResultsToThreadHistory(
+            Array.isArray(response.results) ? response.results : [],
+          ),
+        catch: (error) => error,
       });
-      throw error;
-    }
+      return yield* Effect.tryPromise({
+        try: (signal) => aiChat.addFirstReferenceTitles(threads, { signal }),
+        catch: (error) => error,
+      });
+    });
   }
 
   async saveThread(

@@ -1,4 +1,9 @@
-import type { FacebookServiceInterface } from "~/features/facebook/types";
+import { Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
+import type {
+  DirectFacebookServiceInterface,
+  FacebookServiceInterface,
+} from "~/features/facebook/types";
 import { SocialContentProviderError } from "./provider-config";
 import {
   asRecord,
@@ -8,7 +13,7 @@ import {
   normalizeMediaEntries,
   normalizeEpochSeconds,
 } from "./payload-helpers";
-import type { AcquireSocialContent } from "../types";
+import type { AcquireSocialContentEffect } from "../types";
 
 function toFacebookPostPayload(payload: unknown, sourceUrl: string): unknown {
   const facebook = asRecord(firstValue(payload, ["facebook"]));
@@ -128,15 +133,18 @@ function toFacebookPostPayload(payload: unknown, sourceUrl: string): unknown {
 }
 
 export function wrapFacebookService(params: {
-  acquire: AcquireSocialContent;
-  legacy: FacebookServiceInterface;
+  acquire: AcquireSocialContentEffect;
+  direct: DirectFacebookServiceInterface;
 }): FacebookServiceInterface {
   return {
-    fetchPost: async (postUrl) =>
-      toFacebookPostPayload(
-        await params.acquire("facebook-post", { url: postUrl }),
-        postUrl,
-      ),
-    fetchRemoteAsset: (sourceUrl) => params.legacy.fetchRemoteAsset(sourceUrl),
+    fetchPost: (postUrl) =>
+      params
+        .acquire("facebook-post", { url: postUrl })
+        .pipe(
+          Effect.flatMap((payload) =>
+            attemptSync(() => toFacebookPostPayload(payload, postUrl)),
+          ),
+        ),
+    fetchRemoteAsset: (sourceUrl) => params.direct.fetchRemoteAsset(sourceUrl),
   };
 }

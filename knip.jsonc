@@ -44,15 +44,20 @@
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
+        // `scripts/build-tools/build-edge-functions.mjs` runs this file.
+        "scripts/edge-functions/check-functions-load.mjs",
         // `check-coss.ts` and `check-vendor.ts` tell the person to run these.
         "scripts/install-coss.ts",
         "scripts/install-vendor.ts",
         // `.agents/core/development/optional-feature.md` gives its commands.
         "scripts/optional-feature.ts",
+        // `scripts/weighted-sequencer.test.ts` runs this file.
+        "scripts/ci/record-test-weights.mjs",
         // `scripts/instructions.test.ts` copies this file and runs it.
         "scripts/instructions.mjs",
         // Other scripts start these by path.
         "scripts/build-tools/sign-self-hosted-document.mjs",
+        "scripts/checks/lint-changed.ts",
         "scripts/checks/tsc-watch-reporter.mjs",
         "scripts/dev/lint-on-save.mjs",
         "scripts/dev/local-functions-env.mjs",
@@ -152,6 +157,8 @@
         "src/features/agent-actions/handlers/discover-actions.ts",
         "src/features/ai-billing/handlers/ai-provider-gateway.ts",
         "src/features/ai-chat/handlers/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",
+        "src/features/ai-model-catalog/handlers/refresh-openrouter-models.ts",
+        "src/features/content-processing/handlers/resume-content-processing.ts",
         "src/features/emoji-data/handlers/proxy.ts",
         "src/features/facebook/handlers/enrich-facebook-content.ts",
         "src/features/page-interactions/handlers/{fetch-pdf-proxy,get-pdf-viewer-source}.ts",

@@ -5,7 +5,8 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { SidebarLogicDependencies } from "./logic-state";
 import { shouldBlockSidebarAgentChatEffect } from "./sidebar-ai-provider-gate";
 import {
-  emitSidebarDashboardEvents,
+  emitSidebarDashboardEventsEffect,
+  sidebarStep,
   type SidebarDashboardEventDeps,
 } from "./sidebar-dashboard-events";
 import {
@@ -36,16 +37,6 @@ function resolveDefaultInstantExecutePromptEffect(
   }).pipe(
     Effect.catch(() => Effect.succeed(ASK_INSTANT_EXECUTE_FALLBACK_PROMPT)),
   );
-}
-
-/** One step of a sidebar event. A throw and a rejection both become a failure. */
-export function sidebarStep<A>(
-  step: () => A | Promise<A>,
-): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({
-    try: async () => step(),
-    catch: (error) => error,
-  });
 }
 
 /**
@@ -84,18 +75,16 @@ export function openSidebarForRequestEffect(
       deps
         .getInputs()
         .uiCapabilities.dashboard.preloadSettings(deps.bgModules.errorHandling);
-      yield* sidebarStep(() =>
-        emitSidebarDashboardEvents(deps, {
-          dashboardEvents: [
-            {
-              type: "dashboardRouteRequested",
-              route: "settings",
-              settingsSearchQuery: event.settingsSearchQuery,
-            },
-          ],
-          openSidebar: false,
-        }),
-      );
+      yield* emitSidebarDashboardEventsEffect(deps, {
+        dashboardEvents: [
+          {
+            type: "dashboardRouteRequested",
+            route: "settings",
+            settingsSearchQuery: event.settingsSearchQuery,
+          },
+        ],
+        openSidebar: false,
+      });
       return;
     }
     if (
@@ -199,16 +188,19 @@ export function openSidebarForRequestEffect(
       } as ExtUIEvent);
     }
 
-    yield* sidebarStep(() => {
-      // setMode reads the flag before the first wait, so the flag ends before the
-      // wait too and never stays set for a later open.
-      deps.setFloatNextOpen(event.floating === true && deps.canFloat());
-      const opening = emitSidebarDashboardEvents(deps, {
-        dashboardEvents,
-        forceOpen: event.forceOpen,
-      });
-      deps.setFloatNextOpen(false);
-      return opening;
-    });
+    yield* emitSidebarDashboardEventsEffect(
+      {
+        ...deps,
+        // The flag is set only while setMode reads it, so it never stays for a
+        // later open.
+        setMode: (nextMode, options) => {
+          deps.setFloatNextOpen(event.floating === true && deps.canFloat());
+          const opening = deps.setMode(nextMode, options);
+          deps.setFloatNextOpen(false);
+          return opening;
+        },
+      },
+      { dashboardEvents, forceOpen: event.forceOpen },
+    );
   });
 }

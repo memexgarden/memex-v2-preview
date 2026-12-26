@@ -12,7 +12,7 @@ export class ExtensionSessionLinkPlugin extends LogicPlugin<
 > {
   /** One onboarding tab handoff at a time, for both directions of the link. */
   isOnboardingHandoffInProgress = false;
-  private currentRun: Promise<void> | null = null;
+  currentRun: Promise<void> | null = null;
   private isRunRequested = false;
   private pendingNavigation: ExtensionSessionLinkNavigation | null = null;
 
@@ -25,7 +25,7 @@ export class ExtensionSessionLinkPlugin extends LogicPlugin<
     navigation: ExtensionSessionLinkNavigation | null,
     runReconciliation: (
       navigation: ExtensionSessionLinkNavigation | null,
-    ) => Promise<void>,
+    ) => Effect.Effect<void, unknown>,
   ): Promise<void> {
     this.isRunRequested = true;
     this.pendingNavigation = navigation ?? this.pendingNavigation;
@@ -39,7 +39,7 @@ export class ExtensionSessionLinkPlugin extends LogicPlugin<
   private runWhileRequested(
     runReconciliation: (
       navigation: ExtensionSessionLinkNavigation | null,
-    ) => Promise<void>,
+    ) => Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       let lastRun: Exit.Exit<void, unknown> = Exit.void;
@@ -47,12 +47,7 @@ export class ExtensionSessionLinkPlugin extends LogicPlugin<
         this.isRunRequested = false;
         const navigation = this.pendingNavigation;
         this.pendingNavigation = null;
-        lastRun = yield* Effect.exit(
-          Effect.tryPromise({
-            try: () => runReconciliation(navigation),
-            catch: (error) => error,
-          }),
-        );
+        lastRun = yield* Effect.exit(runReconciliation(navigation));
       }
       this.currentRun = null;
       yield* lastRun;

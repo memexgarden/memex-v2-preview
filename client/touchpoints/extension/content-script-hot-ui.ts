@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type {
   ContentScriptHotReloadControls,
   ContentScriptUiMountContext,
@@ -23,7 +25,7 @@ interface HotUiVersionManifest {
 export async function mountHotReloadableInPageUi(
   context: ContentScriptUiMountContext,
 ): Promise<MountedInPageUi> {
-  const version = await getHotUiVersion();
+  const version = await runCacheRead(readHotUiVersion);
   const moduleUrl = chrome.runtime.getURL(CONTENT_SCRIPT_HOT_UI_BUNDLE_FILE);
   const hotUiModule = (await import(
     /* @vite-ignore */ `${moduleUrl}?memexHotUiVersion=${encodeURIComponent(version)}`
@@ -41,77 +43,74 @@ export async function mountHotReloadableInPageUi(
 export function setupHotUiReload(
   controls: ContentScriptHotReloadControls,
 ): () => void {
-  let isDisposed = false;
+  const closed = new AbortController();
   let isReloadPending = false;
   let lastInitialRecoveryFailedVersion: string | null = null;
 
   const dispose = () => {
-    isDisposed = true;
+    closed.abort();
     window.clearInterval(pollingHandle);
     window.removeEventListener("focus", visibilityListener);
     document.removeEventListener("visibilitychange", visibilityListener);
   };
 
-  const maybeReloadPage = async () => {
-    if (isDisposed || isReloadPending) {
+  const recoverInitialMount = (nextVersion: string) => {
+    const failedVersion =
+      controls.getFailedUiVersion() ?? lastInitialRecoveryFailedVersion;
+    if (failedVersion === nextVersion) return Effect.void;
+
+    isReloadPending = true;
+    return cacheRead(() => controls.reloadUi("initial-mount-recovery")).pipe(
+      Effect.map((outcome) => {
+        lastInitialRecoveryFailedVersion =
+          outcome.status === "failed" ? nextVersion : null;
+      }),
+      Effect.ensuring(
+        Effect.sync(() => {
+          isReloadPending = false;
+        }),
+      ),
+    );
+  };
+
+  const reloadForNewVersion = Effect.gen(function* () {
+    const nextVersion = yield* readHotUiVersion;
+    if (
+      isReloadPending ||
+      document.visibilityState !== "visible" ||
+      !document.hasFocus()
+    ) {
       return;
     }
-
-    try {
-      const nextVersion = await getHotUiVersion();
-      if (isDisposed || isReloadPending) {
-        return;
-      }
-      const currentVersion = controls.getCurrentUiVersion();
-
-      if (
-        nextVersion.length === 0 ||
-        document.visibilityState !== "visible" ||
-        !document.hasFocus()
-      ) {
-        return;
-      }
-
-      if (currentVersion == null) {
-        const failedVersion =
-          controls.getFailedUiVersion() ?? lastInitialRecoveryFailedVersion;
-        if (failedVersion === nextVersion) {
-          return;
-        }
-
-        isReloadPending = true;
-        try {
-          const outcome = await controls.reloadUi("initial-mount-recovery");
-          lastInitialRecoveryFailedVersion =
-            outcome.status === "failed" ? nextVersion : null;
-        } finally {
-          isReloadPending = false;
-        }
-        return;
-      }
-
-      if (nextVersion === currentVersion) {
-        return;
-      }
-
+    const currentVersion = controls.getCurrentUiVersion();
+    if (currentVersion == null) {
+      yield* recoverInitialMount(nextVersion);
+    } else if (nextVersion !== currentVersion) {
       isReloadPending = true;
       window.location.reload();
-    } catch (error) {
+    }
+  });
+
+  const maybeReloadPage = () => {
+    if (closed.signal.aborted || isReloadPending) return;
+    void runCacheRead(reloadForNewVersion, closed.signal).catch((error) => {
+      if (closed.signal.aborted) return;
       if (isExtensionContextInvalidatedError(error)) {
         dispose();
         return;
       }
       controls.handleReloadError(error);
-    }
+    });
   };
 
-  const pollingHandle = window.setInterval(() => {
-    void maybeReloadPage();
-  }, CONTENT_SCRIPT_HOT_UI_POLL_INTERVAL_MS);
+  const pollingHandle = window.setInterval(
+    maybeReloadPage,
+    CONTENT_SCRIPT_HOT_UI_POLL_INTERVAL_MS,
+  );
 
   const visibilityListener = () => {
     if (document.visibilityState === "visible") {
-      void maybeReloadPage();
+      maybeReloadPage();
     }
   };
 
@@ -128,26 +127,30 @@ function isExtensionContextInvalidatedError(error: unknown): boolean {
   );
 }
 
-async function getHotUiVersion(): Promise<string> {
-  const versionUrl = chrome.runtime.getURL(CONTENT_SCRIPT_HOT_UI_VERSION_FILE);
-  const response = await fetch(
-    `${versionUrl}?memexHotUiPoll=${Date.now().toString()}`,
-    {
+const readHotUiVersion = Effect.gen(function* () {
+  const response = yield* cacheRead(async (signal) => {
+    const versionUrl = chrome.runtime.getURL(
+      CONTENT_SCRIPT_HOT_UI_VERSION_FILE,
+    );
+    return fetch(`${versionUrl}?memexHotUiPoll=${Date.now().toString()}`, {
       cache: "no-store",
-    },
-  );
-
+      signal,
+    });
+  });
   if (!response.ok) {
-    throw new Error(`Hot UI version manifest unavailable (${response.status})`);
+    return yield* Effect.fail(
+      new Error(`Hot UI version manifest unavailable (${response.status})`),
+    );
   }
 
-  const manifest = (await response.json()) as Partial<HotUiVersionManifest>;
+  const manifest = yield* cacheRead(
+    (): Promise<Partial<HotUiVersionManifest>> => response.json(),
+  );
   if (typeof manifest.version !== "string" || manifest.version.length === 0) {
-    throw new Error("Hot UI version manifest is invalid");
+    return yield* Effect.fail(new Error("Hot UI version manifest is invalid"));
   }
-
   return manifest.version;
-}
+});
 
 function getHotUiMountFunction(
   hotUiModule: unknown,

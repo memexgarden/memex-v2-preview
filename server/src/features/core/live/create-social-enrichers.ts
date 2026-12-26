@@ -1,4 +1,3 @@
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
 import { InstagramEnrichmentLogic } from "~/features/instagram/logic/instagram-enrichment-logic";
 import type { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
@@ -9,12 +8,9 @@ import { LinkedInProfileEnrichmentLogic } from "~/features/linkedIn/logic/linked
 import { TwitterProfileEnrichmentLogic } from "~/features/twitter/logic/twitter-profile-enrichment-logic";
 import { SocialLogic } from "~/features/social/logic/social-logic";
 import { reportAsyncEnrichmentIssue } from "~/features/core/utils/async-enrichment-error-reporting";
-import { createDeferredEnrichContentResult } from "../utils/deferred-enrichment";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
-import {
-  enrichVideoMediaSummaries,
-  hasMissingVideoMediaSummaries,
-} from "~/features/content-enrichment/utils/enrich-video-media-summaries";
+import { enrichVideoMediaSummaries } from "~/features/content-enrichment/handlers/video-enrichment-operations";
+import { hasMissingVideoMediaSummaries } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 import {
   hasUsageBalanceToStartStep,
   resolveBillingUserIdForEntity,
@@ -60,9 +56,7 @@ export function createTwitterProfileEnrichmentLogic({
     },
     pageInteractions: contentEntityPersistence,
     analyzeRemoteImageForIndexing: (sourceUrl) =>
-      runBoundaryEffect(
-        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-      ),
+      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
     hasStoredImageAssetPath: social.hasStoredImageAssetPath.bind(social),
     buildUnavatarUrl: (handle) =>
       buildUnavatarUrl({ network: "twitter", handle }),
@@ -71,7 +65,6 @@ export function createTwitterProfileEnrichmentLogic({
     uploadTwitterProfileImageAsset:
       twitter.uploadTwitterProfileImageAsset.bind(twitter),
     reportAsyncEnrichmentIssue,
-    createDeferredEnrichContentResult,
   });
 }
 
@@ -110,9 +103,7 @@ export function createInstagramEnrichmentLogic({
     persistInstagramImages: (params) =>
       instagramAssets.persistInstagramImages(params),
     analyzeRemoteImage: (sourceUrl) =>
-      runBoundaryEffect(
-        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-      ),
+      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
     hasUsageBalanceToStartStep: (userId, requiredUsageMicros) =>
       hasUsageBalanceToStartStep(storage, userId, requiredUsageMicros),
     insufficientCreditsMessage: PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
@@ -166,12 +157,10 @@ export function createLinkedInEnrichmentLogics({
       ...appDeps,
       ...linkedInProfileImageOperations,
       analyzeStoredImage: (path) =>
-        runBoundaryEffect(
-          imageAnalysis.analyzeTransformedStorageImage({
-            path,
-            profile: "analysis",
-          }),
-        ),
+        imageAnalysis.analyzeTransformedStorageImage({
+          path,
+          profile: "analysis",
+        }),
     }),
   };
 }

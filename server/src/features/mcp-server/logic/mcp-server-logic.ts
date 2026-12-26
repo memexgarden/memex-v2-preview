@@ -11,7 +11,10 @@ import {
 } from "@app/common/features/ai-runtime/types";
 import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/types";
 import { BILLING_PLAN_CATALOG } from "@app/common/features/core/utils/billing/billing-plan-catalog";
-import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
+import {
+  isCreditPackPlanId,
+  SaveInsufficientCreditsError,
+} from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { attempt } from "../../core/utils/attempt";
 import {
@@ -55,6 +58,8 @@ import type { McpServerLogicInterface } from "../types";
 
 const MCP_INSUFFICIENT_CREDITS_ERROR =
   "Insufficient Usage balance for API request. Please top up.";
+const MCP_CHARGE_UNAVAILABLE_ERROR =
+  "Memex could not check your Usage balance. Try again in a moment.";
 
 const SMALLEST_CREDIT_PACK = BILLING_PLAN_CATALOG.filter((plan) =>
   isCreditPackPlanId(plan.id),
@@ -165,8 +170,20 @@ function chargeMcpApiRequestEffect(params: {
       catch: (error) => error,
     }).pipe(
       Effect.as<Response | null>(null),
-      Effect.catch(() =>
-        createInsufficientCreditsPaymentLinkEffect(
+      Effect.catch((error) => {
+        if (!(error instanceof SaveInsufficientCreditsError)) {
+          return Effect.sync(() => {
+            params.deps.services.backendSentry.captureException(error, {
+              context: "mcp-server:charge",
+              extras: { userId: params.userId },
+            });
+            return Response.json(
+              { error: MCP_CHARGE_UNAVAILABLE_ERROR },
+              { status: 503 },
+            );
+          });
+        }
+        return createInsufficientCreditsPaymentLinkEffect(
           params.deps,
           params.userId,
         ).pipe(
@@ -190,8 +207,8 @@ function chargeMcpApiRequestEffect(params: {
                 },
               ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   });
 }

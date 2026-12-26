@@ -74,8 +74,14 @@ export interface SettingsGlobalPluginInterface
     user: ExtGlobalUIState["user"] | null,
     fetchedSettings?: UserSettings | null,
   ): Promise<void>;
-  /** The settings on the page, when they belong to this account. */
-  getSettingsOf(userId: string | undefined): UserSettings | undefined;
+  /**
+   * The settings on the page, when they belong to this account. A component
+   * passes the state it shows, or the React Compiler keeps the first answer.
+   */
+  getSettingsOf(
+    userId: string | undefined,
+    state?: SettingsGlobalLogicPluginState,
+  ): UserSettings | undefined;
   updateSettingConfig(
     settingId: string,
     config: Partial<Record<string, unknown>>,

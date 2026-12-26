@@ -1,3 +1,5 @@
+import { Cause, Deferred, Effect, Exit } from "effect";
+
 // A section request that runs much longer than the other sections of the same
 // transcription is sent a second time and the first answer wins. A section
 // whose request failed after its own retries also gets a second copy, so one
@@ -11,7 +13,11 @@ const HEDGE_FALLBACK_DELAY_MS = 6_000;
 const HEDGE_PAUSE_AFTER_BACKPRESSURE_MS = 15_000;
 const HEDGE_CHECK_INTERVAL_MS = 250;
 
-export function createHedgedGroqSections(transcribeSectionAudio) {
+/**
+ * `scope` owns both copies of a section. The slower copy keeps its request
+ * after the first answer, and ends with the transcription at the latest.
+ */
+export function createHedgedGroqSections({ scope, transcribeSectionAudio }) {
   const durations = [];
   let lastBackpressureAt = Number.NEGATIVE_INFINITY;
   const stats = {
@@ -30,63 +36,60 @@ export function createHedgedGroqSections(transcribeSectionAudio) {
   };
 
   const transcribe = (args) =>
-    new Promise((resolve, reject) => {
+    Effect.gen(function* () {
       const startedAt = Date.now();
-      let settled = false;
+      const answer = yield* Deferred.make();
       let copied = false;
       let running = 0;
-      let timer = null;
 
       const onBackpressure = () => {
         lastBackpressureAt = Date.now();
         args.onBackpressure?.();
       };
-      const finish = () => {
-        settled = true;
-        clearInterval(timer);
-      };
-      const launch = (isCopy) => {
-        running += 1;
-        const attemptStartedAt = Date.now();
-        Promise.resolve()
-          .then(() => transcribeSectionAudio({ ...args, onBackpressure }))
-          .then(
-            (value) => {
-              running -= 1;
-              durations.push(Date.now() - attemptStartedAt);
-              if (settled) return;
-              finish();
-              if (isCopy) stats.groqHedgeWinCount += 1;
-              resolve(value);
-            },
-            (error) => {
-              running -= 1;
-              if (settled) return;
-              if (!copied) {
-                copied = true;
-                stats.groqFailoverCount += 1;
-                launch(true);
-                return;
-              }
-              if (running > 0) return;
-              finish();
-              reject(error);
-            },
+      const run = (isCopy) =>
+        Effect.gen(function* () {
+          running += 1;
+          const attemptStartedAt = Date.now();
+          const exit = yield* Effect.exit(
+            transcribeSectionAudio({ ...args, onBackpressure }),
           );
-      };
-
-      timer = setInterval(() => {
-        if (settled || copied) return;
-        const now = Date.now();
-        if (now - lastBackpressureAt < HEDGE_PAUSE_AFTER_BACKPRESSURE_MS) {
-          return;
+          running -= 1;
+          if (Exit.isSuccess(exit)) {
+            durations.push(Date.now() - attemptStartedAt);
+            const isFirst = yield* Deferred.succeed(answer, exit.value);
+            if (isFirst && isCopy) stats.groqHedgeWinCount += 1;
+            return;
+          }
+          if (Deferred.isDoneUnsafe(answer)) return;
+          if (!copied && !Cause.hasInterrupts(exit.cause)) {
+            copied = true;
+            stats.groqFailoverCount += 1;
+            yield* run(true);
+            return;
+          }
+          if (running > 0) return;
+          yield* Deferred.failCause(answer, exit.cause);
+        });
+      const copyWhenSlow = Effect.gen(function* () {
+        while (!copied) {
+          yield* Effect.sleep(HEDGE_CHECK_INTERVAL_MS);
+          const now = Date.now();
+          if (
+            copied ||
+            now - lastBackpressureAt < HEDGE_PAUSE_AFTER_BACKPRESSURE_MS ||
+            now - startedAt < hedgeDelayMs()
+          ) {
+            continue;
+          }
+          copied = true;
+          stats.groqHedgeCount += 1;
+          yield* Effect.forkIn(run(true), scope);
         }
-        if (now - startedAt < hedgeDelayMs()) return;
-        copied = true;
-        stats.groqHedgeCount += 1;
-        launch(true);
-      }, HEDGE_CHECK_INTERVAL_MS);
-      launch(false);
+        return yield* Effect.never;
+      });
+
+      yield* Effect.forkIn(run(false), scope);
+      return yield* Effect.raceFirst(Deferred.await(answer), copyWhenSlow);
     });
 
   return {

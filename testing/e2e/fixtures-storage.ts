@@ -13,8 +13,8 @@ import {
 } from "./fixtures-backend.ts";
 
 /**
- * Absolute path of a real upload file downloaded from its public source into
- * `.cache/e2e-round/files/` (provenance in that folder's README.md). Throws
+ * Absolute path of a real upload file in `.cache/e2e-round/files/`, where
+ * `scripts/upload-files.mjs` puts them (sources in `files/README.md`). Throws
  * when the file is missing, so a missing source fails as a fixture failure.
  */
 export function realFile(name: string): string {

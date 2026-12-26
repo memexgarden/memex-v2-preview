@@ -46,7 +46,6 @@ import {
   openSync,
   readFileSync,
   readdirSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -58,6 +57,17 @@ import {
   shellClosure,
 } from "../../../scripts/deploy/release/mobile-closure.mjs";
 import { mobileNative } from "./run-full-helpers.mjs";
+import {
+  clearReports,
+  e2eReport,
+  nodeTestReport,
+  readJson,
+  sumReports,
+  vitestReport,
+} from "./run-full-reports.mjs";
+import { prepareUploadFiles } from "./upload-files.mjs";
+import { addedLines, unansweredRequests } from "./unanswered-requests.mjs";
+import { foldersWithoutGroup, webGroups } from "./web-groups.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -115,74 +125,32 @@ const androidAvd = process.env.E2E_FULL_ANDROID_AVD ?? "memex_android_36_e2e2";
 // keys: what a newly created namespace gets in provider-keys.env (copied from
 // the repo's env files, never printed). Existing files are left alone.
 const namespaces = {
-  harness: { offset: 1000, keys: ["stripe", "openrouter", "e2eOpenrouter"] },
-  library: { offset: 1100, keys: ["stripe", "openrouter"] },
-  backend: { offset: 1300, keys: ["stripe", "openrouter"] },
-  content: { offset: 1400, keys: ["stripe", "openrouter", "e2eOpenrouter"] },
-  ai: { offset: 1500, keys: ["stripe", "openrouter", "e2eOpenrouter"] },
+  harness: { offset: 1000, keys: ["stripe"] },
+  library: { offset: 1100, keys: ["stripe"] },
+  backend: { offset: 1300, keys: ["stripe"] },
+  content: { offset: 1400, keys: ["stripe"] },
+  ai: { offset: 1500, keys: ["stripe"] },
   idle: { offset: 1800, keys: ["stripe"], idleSleep: true },
-  extension: {
-    offset: 1900,
-    keys: ["stripe", "openrouter", "e2eOpenrouter"],
-  },
+  extension: { offset: 1900, keys: ["stripe"] },
   // The Stripe-free account deletion test needs a stack without any key.
   nostripe: { offset: 3600, keys: [] },
-  mobile: { offset: 1200, keys: ["stripe", "openrouter"], mobile: true },
-  mobile2: { offset: 4300, keys: ["stripe", "openrouter"], mobile: true },
+  mobile: { offset: 1200, keys: ["stripe"], mobile: true },
+  mobile2: { offset: 4300, keys: ["stripe"], mobile: true },
 };
 const keySources = {
   stripe: ["server/.env.local", "STRIPE_SECRET_KEY", "STRIPE_SECRET_KEY"],
-  openrouter: [
-    "server/.env.external-apis.local",
-    "OPENROUTER_API_KEY",
-    "OPENROUTER_API_KEY",
-  ],
-  e2eOpenrouter: [
-    "server/.env.external-apis.local",
-    "OPENROUTER_API_KEY",
-    "E2E_OPENROUTER_API_KEY",
-  ],
 };
 
 // --------------------------------------------------------------- web groups
 
-const webGroups = [
-  {
-    ns: "content",
-    workers: 2,
-    folders:
-      "save-outbox facebook instagram kindle-import mobile-bottom-sheet obsidian twitter",
-  },
-  {
-    ns: "library",
-    workers: 2,
-    folders: "content-viewer dashboard search views",
-  },
-  {
-    ns: "harness",
-    workers: 2,
-    folders:
-      "auth entitlements help onboarding self-hosting ui-theme user-data-migration user-profile annotations editor settings sharing tag-picker",
-  },
-  {
-    ns: "ai",
-    workers: 1,
-    folders: "agent-chat ai-runtime auto-tagging prompt-templates",
-  },
-];
-{
-  // Every scenario folder must belong to one group (extension has its own job).
-  const assigned = new Set(webGroups.flatMap((g) => g.folders.split(" ")));
-  const missing = readdirSync(
-    path.join(repoRoot, "testing/e2e/scenarios"),
-  ).filter((name) => name !== "extension" && !assigned.has(name));
-  if (missing.length) {
-    console.error(
-      `Scenario folders without a group in run-full.mjs: ${missing.join(", ")}`,
-    );
-    process.exit(2);
-  }
+const missing = foldersWithoutGroup();
+if (missing.length) {
+  console.error(
+    `Scenario folders without a group in web-groups.mjs: ${missing.join(", ")}`,
+  );
+  process.exit(2);
 }
+await prepareUploadFiles();
 
 // ------------------------------------------------------------------ helpers
 
@@ -190,13 +158,6 @@ const sha = (...parts) => {
   const hash = createHash("sha256");
   for (const part of parts) hash.update(part ?? "\0none\0").update("\0");
   return hash.digest("hex").slice(0, 16);
-};
-const readJson = (file) => {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
 };
 const writeJson = (file, value) =>
   writeFileSync(file, `${JSON.stringify(value, null, 4)}\n`);
@@ -237,6 +198,7 @@ const filesUnder = (dir) => {
 function launcherStamp(ns) {
   const files = [
     ...filesUnder(path.join(repoRoot, "server/launcher")),
+    ...filesUnder(path.join(repoRoot, "testing/e2e/fake-openrouter")),
     ...[
       "scripts/dev/local-functions-env.mjs",
       "server/services/railway/auth/credential.mjs",
@@ -582,71 +544,36 @@ async function ensureNamespace(name) {
       if (code === 0) code = await ns(step, up, { phase: "setup" });
     }
   }
-  if (code === 0)
+  if (code === 0) {
     writeJson(recordFile, {
       launcherStamp: launcherStamp(name),
       at: new Date().toISOString(),
     });
+    unansweredBefore.set(name, unansweredRequests(nsInfo(name).logsDir));
+  }
   return code === 0;
 }
 
-// ---------------------------------------------------------------- reports
-
-function e2eReport(dir) {
-  const run = readJson(path.join(repoRoot, dir, "report.json"))?.run;
-  if (!run?.summary) return undefined;
-  const s = run.summary;
-  return {
-    passed: s.passed + (s.flaky ?? 0),
-    failed: s.failed + (s.interrupted ?? 0),
-    skipped: s.skipped,
-    summary: `${dir}/summary.md`,
-  };
-}
-function vitestReport(file) {
-  const r = readJson(file);
-  if (!r) return undefined;
-  return {
-    passed: r.numPassedTests,
-    failed: r.numFailedTests,
-    skipped: r.numPendingTests + (r.numTodoTests ?? 0),
-    summary: rel(file),
-  };
-}
-function nodeTestReport(log) {
-  const text = existsSync(log) ? readFileSync(log, "utf8") : "";
-  const n = (k) =>
-    Number(
-      new RegExp(`^ℹ ${k} (\\d+)`, "m").exec(text)?.[1] ??
-        new RegExp(`^# ${k} (\\d+)`, "m").exec(text)?.[1] ??
-        NaN,
-    );
-  if (Number.isNaN(n("pass"))) return undefined;
-  return {
-    passed: n("pass"),
-    failed: n("fail"),
-    skipped: n("skipped") + (n("todo") || 0),
-    summary: rel(log),
-  };
-}
-function sumReports(dirs) {
-  const parts = dirs.map(e2eReport);
-  if (parts.some((p) => !p)) return undefined;
-  return {
-    passed: parts.reduce((a, p) => a + p.passed, 0),
-    failed: parts.reduce((a, p) => a + p.failed, 0),
-    skipped: parts.reduce((a, p) => a + p.skipped, 0),
-    summary:
-      dirs.length === 1
-        ? parts[0].summary
-        : `${dirs[0].replace(/-[^-/]+$/, "")}-*/summary.md (${dirs.length})`,
-  };
-}
-// A stale report from an earlier run must not count for this one.
-const clearReports = (dirs) =>
-  dirs.forEach((dir) =>
-    rmSync(path.join(repoRoot, dir, "report.json"), { force: true }),
+// The logs of a namespace also have the lines of earlier runs.
+const unansweredBefore = new Map();
+function checkAnswers() {
+  const lines = [...unansweredBefore].flatMap(([name, before]) =>
+    addedLines(before, unansweredRequests(nsInfo(name).logsDir)).map(
+      (line) => `${name}/${line}`,
+    ),
   );
+  const log = path.join(logDir, "openrouter-answers.log");
+  writeFileSync(log, `${[...new Set(lines)].join("\n")}\n`);
+  const now = Date.now();
+  results.push({
+    name: "openrouter-answers",
+    phase: "main",
+    start: now,
+    end: now,
+    code: lines.length === 0 ? 0 : 1,
+    log,
+  });
+}
 
 // ------------------------------------------------------------------- jobs
 
@@ -1104,6 +1031,7 @@ if (built !== 0) {
     mobileStarted = true;
     await mobilePhase(decision);
   }
+  checkAnswers();
 }
 if (!aborting) {
   say(

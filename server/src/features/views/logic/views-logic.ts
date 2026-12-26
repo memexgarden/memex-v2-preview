@@ -32,10 +32,11 @@ import {
   generateSecretToken,
   hashSecretToken,
 } from "@app/common/features/core/utils/secret-token";
-import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { attempt, attemptSync } from "~/features/core/utils/attempt";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
+import { removeFailedShare } from "~/features/core/utils/remove-failed-share";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";
 import type { ViewAccess } from "../utils/view-read-access-cache";
@@ -57,7 +58,7 @@ type ViewsLogicDeps = {
     FunctionHandlerDeps["storage"],
     "views" | "sharing" | "user" | "searchQdrant"
   >;
-  services: Pick<FunctionHandlerDeps["services"], "crypto">;
+  services: Pick<FunctionHandlerDeps["services"], "crypto" | "backendSentry">;
   resolveViewAccessById: (
     userId: string | null,
     viewId?: string,
@@ -197,115 +198,115 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     return matchingContentEntityIds.includes(input.contentEntityId);
   }
 
-  async createView(
+  createView(
     input: CreateViewInput,
     actorId: string | null,
-  ): Promise<CreateViewOutput> {
-    const userId = requireUserId(actorId);
-    const title = input.title.trim();
-    if (!title) {
-      throw new Error("View title is required");
-    }
-
-    const configuration = normalizeViewConfiguration({
-      scope: input.scope,
-      aiFilters: input.aiFilters,
+  ): Effect.Effect<CreateViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const params = yield* attemptSync(() => {
+        const userId = requireUserId(actorId);
+        const title = input.title.trim();
+        if (!title) {
+          throw new Error("View title is required");
+        }
+        const configuration = normalizeViewConfiguration({
+          scope: input.scope,
+          aiFilters: input.aiFilters,
+        });
+        return {
+          userId,
+          title,
+          description: input.description?.trim() ?? "",
+          favicon: normalizeFavicon(input.favicon),
+          editorScope: configuration.scope,
+          aiFilters: configuration.aiFilters,
+        };
+      });
+      const views = yield* attemptSync(() => this.viewsStorage());
+      return { view: viewRowToEntity(yield* views.createViewWithAi(params)) };
     });
-
-    const view = await this.viewsStorage().createViewWithAi({
-      userId,
-      title,
-      description: input.description?.trim() ?? "",
-      favicon: normalizeFavicon(input.favicon),
-      editorScope: configuration.scope,
-      aiFilters: configuration.aiFilters,
-    });
-
-    return {
-      view: viewRowToEntity(view),
-    };
   }
 
-  async updateView(
+  updateView(
     input: UpdateViewInput,
     actorId: string | null,
-  ): Promise<UpdateViewOutput> {
-    const userId = requireUserId(actorId);
-    const current = await runBoundaryEffect(this.getViewById(input.viewId));
-    if (!current || current.user_id !== userId) {
-      throw new Error("View not found");
-    }
-
-    let title: string | undefined;
-    if (input.title != null) {
-      title = input.title.trim();
-      if (!title) {
-        throw new Error("View title is required");
+  ): Effect.Effect<UpdateViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* attemptSync(() => requireUserId(actorId));
+      const current = yield* this.getViewById(input.viewId);
+      if (!current || current.user_id !== userId) {
+        return yield* Effect.fail(new Error("View not found"));
       }
-    }
 
-    const configuration = normalizeViewConfiguration({
-      scope: input.scope ?? (current.editor_scope as unknown as ViewScopeV1),
-      aiFilters:
-        input.aiFilters ??
-        (current.ai_filters as unknown as NonNullable<
-          UpdateViewInput["aiFilters"]
-        >),
+      const params = yield* attemptSync(() => {
+        const title = input.title?.trim();
+        if (title === "") {
+          throw new Error("View title is required");
+        }
+        const configuration = normalizeViewConfiguration({
+          scope:
+            input.scope ?? (current.editor_scope as unknown as ViewScopeV1),
+          aiFilters:
+            input.aiFilters ??
+            (current.ai_filters as unknown as NonNullable<
+              UpdateViewInput["aiFilters"]
+            >),
+        });
+        return {
+          viewId: input.viewId,
+          ownerUserId: userId,
+          expectedRevision: input.expectedRevision ?? current.revision,
+          title,
+          description: input.description?.trim(),
+          favicon:
+            input.favicon != null ? normalizeFavicon(input.favicon) : undefined,
+          editorScope: configuration.scope,
+          aiFilters: configuration.aiFilters,
+        };
+      });
+      const views = yield* attemptSync(() => this.viewsStorage());
+      return { view: viewRowToEntity(yield* views.updateViewWithAi(params)) };
     });
-
-    const view = await this.viewsStorage().updateViewWithAi({
-      viewId: input.viewId,
-      ownerUserId: userId,
-      expectedRevision: input.expectedRevision ?? current.revision,
-      title,
-      description: input.description?.trim(),
-      favicon:
-        input.favicon != null ? normalizeFavicon(input.favicon) : undefined,
-      editorScope: configuration.scope,
-      aiFilters: configuration.aiFilters,
-    });
-
-    return {
-      view: viewRowToEntity(view),
-    };
   }
 
-  async deleteView(
+  deleteView(
     input: DeleteViewInput,
     actorId: string | null,
-  ): Promise<DeleteViewOutput> {
-    const userId = requireUserId(actorId);
-    await this.viewsStorage().deleteViewWithAi({
-      viewId: input.viewId,
-      ownerUserId: userId,
-      expectedRevision: input.expectedRevision,
+  ): Effect.Effect<DeleteViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* attemptSync(() => requireUserId(actorId));
+      const views = yield* attemptSync(() => this.viewsStorage());
+      yield* views.deleteViewWithAi({
+        viewId: input.viewId,
+        ownerUserId: userId,
+        expectedRevision: input.expectedRevision,
+      });
+      return { success: true };
     });
-    return { success: true };
   }
 
-  private async getViewCreatorDisplayFields(userId: string) {
-    const [creator] = await this.deps.storage.user.getPublicUserProfilesByIds([
-      userId,
-    ]);
-
-    return (
-      creator ?? {
-        userId,
-        name: null,
-        bio: null,
-        socials: {
-          memex: null,
-          x_com: null,
-          website: null,
-          facebook: null,
-          reddit: null,
-          tiktok: null,
-          instagram: null,
-          substack: null,
-          youtube: null,
-          other: [],
-        },
-      }
+  private getViewCreatorDisplayFields(userId: string) {
+    return this.deps.storage.user.getPublicUserProfilesByIds([userId]).pipe(
+      Effect.map(
+        ([creator]) =>
+          creator ?? {
+            userId,
+            name: null,
+            bio: null,
+            socials: {
+              memex: null,
+              x_com: null,
+              website: null,
+              facebook: null,
+              reddit: null,
+              tiktok: null,
+              instagram: null,
+              substack: null,
+              youtube: null,
+              other: [],
+            },
+          },
+      ),
     );
   }
 
@@ -321,9 +322,7 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
       const [tagEntities, creator] = yield* Effect.all(
         [
           views.listTagEntities(tagIds),
-          readEffect(() =>
-            this.getViewCreatorDisplayFields(access.view.userId),
-          ),
+          this.getViewCreatorDisplayFields(access.view.userId),
         ],
         { concurrency: "unbounded" },
       );
@@ -376,7 +375,7 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     }).pipe(Effect.flatMap(listViews));
   }
 
-  async shareView(
+  shareView(
     input: ShareViewInput,
     actorId: string | null,
     sendInvites: (input: {
@@ -384,74 +383,99 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
       invitedByUserId: string;
       granteeEmails: string[];
     }) => Promise<void>,
-  ): Promise<ShareViewOutput> {
-    const userId = requireUserId(actorId);
-    const view = await runBoundaryEffect(this.getViewById(input.viewId));
-    if (!view || view.user_id !== userId) {
-      throw new Error("Only the view owner can share a view");
-    }
-
-    const normalizedInviteEmails =
-      this.deps.sharingRuntimeWorkflow.normalizeInviteEmails(
-        input.granteeEmails,
-      );
-    if (
-      input.accessMode === "granted" &&
-      !input.granteeUserIds?.length &&
-      normalizedInviteEmails.length === 0
-    ) {
-      throw new Error("Granted views require at least one grantee");
-    }
-
-    const publicToken = isPublicLinkAccessMode(input.accessMode)
-      ? generateSecretToken(this.deps.services.crypto)
-      : undefined;
-    const publicTokenHash = publicToken
-      ? await hashSecretToken(this.deps.services.crypto, publicToken)
-      : null;
-    const sharedResource = await this.deps.storage.sharing.createSharedResource(
-      {
-        owner_user_id: userId,
-        resource_type: "view",
-        access_mode: input.accessMode,
-        title: input.title?.trim() || null,
-        description: input.description?.trim() || null,
-        public_token: publicToken ?? null,
-        public_token_hash: publicTokenHash,
-        view_id: view.id,
-        metadata: {},
-      },
-    );
-
-    try {
-      if (input.accessMode === "granted" && input.granteeUserIds?.length) {
-        const grantRows: TablesInsert<"shared_resource_grants">[] = [
-          ...new Set(input.granteeUserIds),
-        ].map((granteeUserId) => ({
-          shared_resource_id: sharedResource.id,
-          grantee_user_id: granteeUserId,
-          role: "viewer",
-        }));
-        await this.deps.storage.sharing.createSharedResourceGrants(grantRows);
+  ): Effect.Effect<ShareViewOutput, unknown> {
+    const { sharing } = this.deps.storage;
+    const { crypto, backendSentry } = this.deps.services;
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* attemptSync(() => requireUserId(actorId));
+      const view = yield* this.getViewById(input.viewId);
+      if (!view || view.user_id !== userId) {
+        return yield* Effect.fail(
+          new Error("Only the view owner can share a view"),
+        );
       }
 
-      if (input.accessMode === "granted" && normalizedInviteEmails.length) {
-        await sendInvites({
-          sharedResourceId: sharedResource.id,
-          invitedByUserId: userId,
-          granteeEmails: normalizedInviteEmails,
+      const inviteEmails =
+        this.deps.sharingRuntimeWorkflow.normalizeInviteEmails(
+          input.granteeEmails,
+        );
+      if (
+        input.accessMode === "granted" &&
+        !input.granteeUserIds?.length &&
+        inviteEmails.length === 0
+      ) {
+        return yield* Effect.fail(
+          new Error("Granted views require at least one grantee"),
+        );
+      }
+
+      const publicToken = isPublicLinkAccessMode(input.accessMode)
+        ? yield* attemptSync(() => generateSecretToken(crypto))
+        : undefined;
+      const publicTokenHash = publicToken
+        ? yield* attempt(() => hashSecretToken(crypto, publicToken))
+        : null;
+
+      const shareWithGrantees = (sharedResourceId: string) =>
+        Effect.gen(function* () {
+          if (input.accessMode !== "granted") return;
+          const granteeUserIds = [...new Set(input.granteeUserIds)];
+          if (granteeUserIds.length > 0) {
+            yield* attempt(() =>
+              sharing.createSharedResourceGrants(
+                granteeUserIds.map((granteeUserId) => ({
+                  shared_resource_id: sharedResourceId,
+                  grantee_user_id: granteeUserId,
+                  role: "viewer",
+                })),
+              ),
+            );
+          }
+          if (inviteEmails.length > 0) {
+            yield* attempt(() =>
+              sendInvites({
+                sharedResourceId,
+                invitedByUserId: userId,
+                granteeEmails: inviteEmails,
+              }),
+            );
+          }
         });
-      }
-    } catch (error) {
-      await this.deps.storage.sharing.deleteSharedResource(sharedResource.id);
-      throw error;
-    }
 
-    return {
-      sharedResourceId: sharedResource.id,
-      accessMode: sharedResource.access_mode,
-      publicToken,
-    };
+      // A started share finishes, or removes what it stored.
+      const sharedResource = yield* Effect.gen(function* () {
+        const created = yield* attempt(() =>
+          sharing.createSharedResource({
+            owner_user_id: userId,
+            resource_type: "view",
+            access_mode: input.accessMode,
+            title: input.title?.trim() || null,
+            description: input.description?.trim() || null,
+            public_token: publicToken ?? null,
+            public_token_hash: publicTokenHash,
+            view_id: view.id,
+            metadata: {},
+          }),
+        );
+        yield* shareWithGrantees(created.id).pipe(
+          Effect.tapError(() =>
+            removeFailedShare({
+              sharing,
+              backendSentry,
+              sharedResourceId: created.id,
+              context: "views.share-view.remove-share",
+            }),
+          ),
+        );
+        return created;
+      }).pipe(Effect.uninterruptible);
+
+      return {
+        sharedResourceId: sharedResource.id,
+        accessMode: sharedResource.access_mode,
+        publicToken,
+      };
+    });
   }
 
   async deleteSharedViewLink(
@@ -473,24 +497,24 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     return { success: true };
   }
 
-  async executeViewSearch(
+  executeViewSearch(
     input: ExecuteViewSearchInput,
     context: ViewSearchContext,
-  ): Promise<ExecuteViewSearchOutput> {
-    const access = await runBoundaryEffect(
-      this.resolveViewAccess({
-        ...input,
-        userId: context.userId,
-      }),
+  ): Effect.Effect<ExecuteViewSearchOutput, unknown> {
+    return this.resolveViewAccess({ ...input, userId: context.userId }).pipe(
+      Effect.flatMap((access) =>
+        searchWithinView({
+          input,
+          access,
+          context,
+          viewsStorage: this.deps.storage.views,
+          resolveViewExpressionContentEntityIds: (params) =>
+            this.deps.searchWorkflow.resolveViewExpressionContentEntityIds(
+              params,
+            ),
+        }),
+      ),
     );
-    return searchWithinView({
-      input,
-      access,
-      context,
-      viewsStorage: this.deps.storage.views,
-      resolveViewExpressionContentEntityIds: (params) =>
-        this.deps.searchWorkflow.resolveViewExpressionContentEntityIds(params),
-    });
   }
 
   async addContentToView(

@@ -1,408 +1,253 @@
-import { readFileSync } from "node:fs";
-import { Effect, type Scope } from "effect";
-import type {
-  AiExecution,
-  AiExecutionEvent,
-  AiExecutionEventPayload,
-  AiExecutionRequest,
-  AiExecutionSessionBinding,
-  AiRuntimeConnection,
-} from "../../core/types";
+import { chmodSync } from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Scope } from "effect";
+import { onTestFinished, vi } from "vitest";
+import type { AiExecutionEvent, AiExecutionRequest } from "../../core/types";
+import {
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "../../core/utils/runtime-scope";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
+import { CodexAppServerAdapter } from "../../provider-adapters/adapters/codex-app-server-adapter";
+import type { ProviderProcessAdapter } from "../../provider-adapters/types";
+import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
+import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import { ExecutionCapacity } from "./execution-capacity";
+import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
+import { SubscriptionCredentialLogic } from "../../subscription-auth/logic/subscription-credential-logic";
+import { SubscriptionTokenRefreshService } from "../../subscription-auth/services/subscription-token-refresh-service";
+import { ChatIndexingService } from "../services/chat-indexing-service";
+import type { ExecutionCapacity } from "./execution-capacity";
 import { ExecutionCoordinator } from "./execution-coordinator";
-import type { ProviderProcessRunner } from "./provider-process-runner";
-import type { ExecutionWorkspaceManager } from "./workspace-manager";
-import type {
-  RuntimeOutputLine,
-  RuntimeProcessExit,
-  RuntimeProcessHandle,
-} from "../types";
-import type {
-  ProviderFrameResult,
-  ProviderLaunchContext,
-  ProviderProtocolSession,
-} from "../../provider-adapters/types";
+import { RailwayProviderProcessRunner } from "./provider-process-runner";
+import {
+  CodexProcessExecutor,
+  type CodexTurn,
+  type Frame,
+} from "./test-codex-process";
+import { openHomes } from "./test-native-homes";
+import {
+  createStoredRequest,
+  type IsolatedDatabase,
+  type StoredRequestOptions,
+} from "./test-stored-execution";
+import { ExecutionWorkspaceManager } from "./workspace-manager";
 
-type Params = Record<string, unknown>;
-type CoordinatorParameters = ConstructorParameters<typeof ExecutionCoordinator>;
-type StorageOperations = CoordinatorParameters[0] &
-  ConstructorParameters<typeof DurableEventPublisher>[0];
-type StorageAnswers = Partial<
-  Record<keyof StorageOperations, (...args: never[]) => unknown>
->;
-
-/** A real chat request with its sources, and valid and rejected answers to it. */
-export const chatCapture = JSON.parse(
-  readFileSync(
-    new URL("./__fixtures__/citation-repair-capture.json", import.meta.url),
-    "utf8",
-  ),
-) as {
-  request: AiExecutionRequest;
-  rejectedAnswer: string;
-  validAnswer: string;
-};
+type StoredRequest = Awaited<ReturnType<typeof createStoredRequest>>;
 
 /**
- * The captured request before admission: without Memex tools, so no MCP
- * proxy starts, and without the session that admission adds.
+ * One line for a write. Reads and the renewals of a lease return nothing,
+ * because the runtime repeats them.
  */
-export function toolFreeRequest(
-  overrides: Partial<AiExecutionRequest> = {},
-): AiExecutionRequest {
-  return {
-    ...chatCapture.request,
-    sessionBindingId: undefined,
-    mcpPolicy: { servers: [], memexGatewayEnabled: false },
-    ...overrides,
-  };
+async function describeWrite(request: Request): Promise<string | undefined> {
+  if (request.method === "GET") return undefined;
+  const name = new URL(request.url).pathname.split("/").at(-1)!;
+  const body = JSON.parse((await request.text()) || "{}");
+  switch (name) {
+    case "append_ai_runtime_event": {
+      const { status } = body.p_payload;
+      return `event ${body.p_event_type}${status ? ` ${status}` : ""}`;
+    }
+    case "ai_runtime_executions":
+      return `execution ${body.status}`;
+    case "persist_ai_runtime_chat_state":
+      return `chat ${body.p_idempotency_key.split(":").at(-1)}`;
+    case "ai_runtime_sessions":
+      if (request.method === "POST") return "session created";
+      return body.lease_token === null ? "session released" : "session claim";
+    case "acquire_ai_runtime_session_lease":
+      return undefined;
+    default:
+      return name;
+  }
 }
 
-/** Plays one provider process. Each frame is already a parsed frame result. */
-export class ScriptedProcess implements RuntimeProcessHandle {
-  readonly written: unknown[] = [];
-  private readonly queue: RuntimeOutputLine[] = [];
-  private notify?: () => void;
-  private exit?: RuntimeProcessExit;
-  private resolveExit!: (exit: RuntimeProcessExit) => void;
-  private readonly exited = new Promise<RuntimeProcessExit>((resolve) => {
-    this.resolveExit = resolve;
+/** A folder for the homes, workspaces and logins of the runs of one test. */
+async function openRunFiles(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "memex-run-"));
+  vi.stubEnv("TMPDIR", root);
+  onTestFinished(async () => {
+    vi.unstubAllEnvs();
+    chmodSync(root, 0o700);
+    await rm(root, { recursive: true, force: true });
   });
-
-  constructor(
-    readonly context: ProviderLaunchContext,
-    private readonly log: string[],
-  ) {}
-
-  readonly output: AsyncIterable<RuntimeOutputLine> = {
-    [Symbol.asyncIterator]: () => ({
-      next: async () => {
-        while (this.queue.length === 0 && !this.exit) {
-          await new Promise<void>((resolve) => {
-            this.notify = resolve;
-          });
-        }
-        const value = this.queue.shift();
-        return value
-          ? { value, done: false }
-          : { value: undefined, done: true };
-      },
-    }),
-  };
-
-  frame(frame: Partial<ProviderFrameResult>): void {
-    this.line("stdout", JSON.stringify({ events: [], ...frame }));
-  }
-
-  events(...events: AiExecutionEventPayload[]): void {
-    this.frame({ events });
-  }
-
-  answer(text: string): void {
-    this.frame({
-      events: [
-        { type: "message_delta", messageId: "answer", text },
-        { type: "message_completed", messageId: "answer", text },
-      ],
-      nativeSessionId: "native-2",
-      terminalStatus: "completed",
-    });
-  }
-
-  line(channel: RuntimeOutputLine["channel"], line: string): void {
-    this.queue.push({ channel, line });
-    this.notify?.();
-  }
-
-  end(code: number | null, timedOut = false): void {
-    if (this.exit) return;
-    this.exit = { code, signal: null, timedOut };
-    this.notify?.();
-    this.resolveExit(this.exit);
-  }
-
-  write(message: unknown): void {
-    this.written.push(message);
-    this.log.push(`process.write ${JSON.stringify(message)}`);
-  }
-
-  writeInput(): void {}
-
-  cancel(): void {
-    if (!this.exit) this.log.push("process.cancel");
-    this.end(143);
-  }
-
-  wait(): Promise<RuntimeProcessExit> {
-    return this.exited;
-  }
+  return root;
 }
 
-type Turn = (process: ScriptedProcess) => void | Promise<void>;
+/** The HTTP side of the object storage. It keeps the saved states. */
+function createObjectStorage(
+  objects: Map<string, string>,
+  log: string[],
+): typeof fetch {
+  return async (url, init) => {
+    const key = String(url);
+    if (init?.method === "POST") {
+      objects.set(key, String(init.body));
+      log.push("state saved");
+      return Response.json({});
+    }
+    const object = objects.get(key);
+    return object === undefined
+      ? Response.json({ message: "Object not found" }, { status: 404 })
+      : new Response(object);
+  };
+}
 
-/** What an operation did, in one line, for the calls whose values matter. */
-function describeCall(name: string, params: Params): string {
-  if (name === "appendEvent") {
-    const payload = params.payload as AiExecutionEventPayload;
-    return payload.type === "status"
-      ? `event status ${payload.status}`
-      : `event ${payload.type}`;
-  }
-  if (name === "updateExecution") return `storage.${name} ${params.status}`;
-  if (name === "persistChatExecution") {
-    return `storage.${name} ${params.persistencePhase}`;
-  }
-  return `storage.${name}`;
+/** The server of the Memex tools. It gives each request the same answer. */
+export async function serveMemexTools(status: number, body: object) {
+  const authorizations: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    authorizations.push(request.headers.authorization);
+    request.resume();
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const { port } = server.address() as AddressInfo;
+  return { memexMcpUrl: `http://127.0.0.1:${port}/mcp-server`, authorizations };
+}
+
+export interface CoordinatorOptions extends StoredRequestOptions {
+  /** One script for each Codex process, from the start of its turn. */
+  turns?: (CodexTurn | undefined)[];
+  /** The recorded output of a run, for the adapter of its provider. */
+  replay?: Frame[];
+  adapter?: ProviderProcessAdapter;
+  onProcessStart?: () => Promise<void>;
+  capacity?: ExecutionCapacity;
+  processScope?: Scope.Scope;
+  /** Answers the requests for saved states. */
+  objectStorage?: typeof fetch;
+  memexMcpUrl?: string;
+  /** The rows of another replica, which this one shares. */
+  stored?: StoredRequest;
 }
 
 /**
- * The coordinator with the real event publisher, capacity and MCP proxy.
- * Storage, homes, workspaces, credentials and processes only record calls.
+ * The coordinator of a runtime with its real parts and a real database. Only
+ * outside services are scripted: Codex, the object storage and the server that
+ * indexes chats. `log` has what reached them and the database, in order, and
+ * what clients received.
  */
-export function setupCoordinator(
-  options: {
-    request?: AiExecutionRequest;
-    authMode?: AiRuntimeConnection["authMode"];
-    session?: Partial<AiExecutionSessionBinding>;
-    connection?: Partial<AiRuntimeConnection>;
-    turns?: Turn[];
-    storage?: StorageAnswers;
-    protocol?: Partial<ProviderProtocolSession>;
-    capacity?: ExecutionCapacity;
-    /** Runs while the provider process starts, before the run is active. */
-    onProcessStart?: () => Promise<void>;
-    onWorkspaceAcquire?: () => Promise<void>;
-    closeCredential?: () => Promise<void>;
-    processScope?: Scope.Scope;
-  } = {},
+export async function setupCoordinator(
+  database: IsolatedDatabase,
+  options: CoordinatorOptions = {},
 ) {
-  const request = options.request ?? toolFreeRequest();
   const log: string[] = [];
-  const calls: { name: string; params: Params }[] = [];
-  const processes: ScriptedProcess[] = [];
-  const signals: AbortSignal[] = [];
-  const now = "2026-12-08T09:00:00.000Z";
-  const capabilities = {
-    provider: "codex",
-    supportsSessionResume: true,
-    supportsShell: false,
-    supportsFilesystem: false,
-    sessionStateMode: "encrypted_bundle",
-    runtimeVersion: "runtime-1",
-    adapterVersion: "adapter-1",
-  } as AiExecution["capabilities"];
-  const connection = {
-    id: request.connectionId,
-    userId: request.userId,
-    provider: "codex",
-    authMode: options.authMode ?? "api_key",
-    status: "connected",
-    capabilities,
-    ...options.connection,
-  } as AiRuntimeConnection;
-  const session = {
-    id: "session-1",
-    userId: request.userId,
-    connectionId: request.connectionId,
-    memexThreadId: request.metadata?.memexThreadId,
-    provider: "codex",
-    nativeSessionId: "native-1",
-    stateMode: "encrypted_bundle",
-    stateGeneration: 2,
-    conversationRevision: 1,
-    workspaceId: "workspace-1",
-    capabilities,
-    ...options.session,
-  } as unknown as AiExecutionSessionBinding;
-  const toExecution = (executionRequest: AiExecutionRequest): AiExecution => ({
-    id: executionRequest.executionId,
-    userId: executionRequest.userId,
-    connectionId: executionRequest.connectionId,
-    provider: "codex",
-    taskKind: executionRequest.taskKind,
-    status: "queued",
-    request: executionRequest,
-    capabilities,
-    lastEventSequence: 0,
-    createdAt: now,
-    updatedAt: now,
-  });
-  const credential = { connection, credential: "test-key" };
-  const eventCounts = new Map<string, number>();
-  const answers: Record<string, (...args: never[]) => unknown> = {
-    getConnection: () => connection,
-    resolveSession: () => session,
-    listConversationTurns: () => [],
-    createExecution: (params: { request: AiExecutionRequest }) =>
-      toExecution(params.request),
-    restartConversation: (params: { request: AiExecutionRequest }) => ({
-      session,
-      execution: toExecution(params.request),
-      created: true,
+  const send = options.send ?? database.answer;
+  const stored =
+    options.stored ?? (await createStoredRequest(database, options));
+  const { request, userId, encryption } = stored;
+  const storage = new AiRuntimeStorage({
+    encryption,
+    db: database.connect(async (sent) => {
+      const written = describeWrite(sent.clone());
+      const answer = await send(sent);
+      const line = await written;
+      if (answer.ok && line) log.push(line);
+      return answer;
     }),
-    getAuthorizedConnectionOwners: () =>
-      new Map([[connection.id, connection.userId]]),
-    issueMcpToken: () => "run-token",
-    appendEvent: (params: {
-      execution: AiExecution;
-      payload: AiExecutionEventPayload;
-    }) => {
-      const executionId = params.execution.id;
-      const sequence = (eventCounts.get(executionId) ?? 0) + 1;
-      eventCounts.set(executionId, sequence);
-      return { sequence, executionId, ...params.payload };
-    },
-    ...options.storage,
-  };
-  const storage = new Proxy({} as StorageOperations, {
-    get: (_target, property) => {
-      const name = String(property);
-      // The credential is decrypted in process: the one synchronous call.
-      if (name === "decryptConnectionCredential") return () => credential;
-      const call = async (...args: never[]) => {
-        const params = (
-          args[0] && typeof args[0] === "object" ? args[0] : { args }
-        ) as Params;
-        calls.push({ name, params });
-        log.push(describeCall(name, params));
-        return answers[name]?.(...args);
-      };
-      return name === "getExecution" || name === "listEvents"
-        ? (...args: never[]) =>
-            Effect.tryPromise({
-              try: () => call(...args),
-              catch: (error) => error,
-            })
-        : call;
-    },
   });
-  const events = new DurableEventPublisher(storage);
+  const files = await openRunFiles();
+  const executor = new CodexProcessExecutor({
+    log,
+    turns: options.turns,
+    replay: options.replay,
+    onStart: options.onProcessStart,
+  });
+  const savedStates = new Map<string, string>();
+  const events = new DurableEventPublisher(
+    storage,
+    createRuntimeScope({ parent: options.processScope }),
+  );
   const live: AiExecutionEvent[] = [];
-  events.subscribe(request.executionId, (event) => live.push(event));
-
-  const home = {
-    path: "/homes/run",
-    capture: async (generation: number, excluded?: readonly string[]) => {
-      log.push(`home.capture ${generation} without ${excluded?.join() ?? "-"}`);
-      return { objectPath: "bundles/3", checksum: "checksum-3", generation };
-    },
-    dispose: async () => void log.push("home.dispose"),
-  };
-  const leaseController = new AbortController();
-  const credentials = {
-    acquire: async (params: {
-      prepare?: (path: string) => Promise<void>;
-      forValidation?: boolean;
-    }) => {
-      log.push(
-        `credential.acquire${params.forValidation ? " to validate" : ""}`,
-      );
-      await params.prepare?.("/homes/subscription");
-      const record = (name: string) => async () =>
-        void log.push(`credential.${name}`);
-      return {
-        ...credential,
-        path: "/homes/subscription",
-        signal: leaseController.signal,
-        flush: record("flush"),
-        confirmValidation: record("confirmValidation"),
-        requireReauthentication: record("requireReauthentication"),
-        close: async () => {
-          log.push("credential.close");
-          await options.closeCredential?.();
-        },
-      };
-    },
-    shutdown: () => void log.push("credential.shutdown"),
-  } as unknown as CoordinatorParameters[7];
-
-  let context!: ProviderLaunchContext;
-  const adapters = new ProviderAdapterRegistry([
-    {
-      provider: "codex",
-      capabilities,
-      createSession: (launchContext) => {
-        context = launchContext;
-        return {
-          launchSpec: { command: "codex", args: [], cwd: "/", env: {} },
-          handleFrame: (frame) => frame as ProviderFrameResult,
-          encodeApproval: (decision) => ({ approval: decision.decision }),
-          prepareSteer: async (text) => ({ command: { steer: text } }),
-          encodeCancel: () => ({ cancel: true }),
-          ...options.protocol,
-        };
-      },
-    },
-  ]);
-  const processRunner = {
-    start: async (spec) => {
-      log.push("process.start");
-      if (spec.process.signal) signals.push(spec.process.signal);
-      await options.onProcessStart?.();
-      const process = new ScriptedProcess(context, log);
-      processes.push(process);
-      // As the process executor does, an aborted run ends its process.
-      spec.process.signal?.addEventListener("abort", () => process.cancel());
-      const turn = options.turns?.[processes.length - 1];
-      void Promise.resolve().then(() => turn?.(process));
-      return process;
-    },
-  } as ProviderProcessRunner;
+  events.subscribe(request.executionId, (event) => {
+    live.push(event);
+    log.push(`client ${event.type}`);
+  });
+  const indexedChats: unknown[] = [];
   const coordinator = new ExecutionCoordinator(
     storage,
-    adapters,
-    processRunner,
-    {
-      acquire: async () => {
-        log.push("home.acquire");
-        return home;
-      },
-    } as unknown as CoordinatorParameters[3],
-    {
-      acquire: async () => {
-        if (options.onWorkspaceAcquire) await options.onWorkspaceAcquire();
-        log.push("workspace.acquire");
-        return {
-          path: "/workspaces/run",
-          dispose: async () => void log.push("workspace.dispose"),
-        };
-      },
-    } as unknown as ExecutionWorkspaceManager,
+    new ProviderAdapterRegistry([
+      options.adapter ??
+        new CodexAppServerAdapter("codex", new CodexSessionStateStorage()),
+    ]),
+    new RailwayProviderProcessRunner(executor),
+    openHomes(options.objectStorage ?? createObjectStorage(savedStates, log)),
+    new ExecutionWorkspaceManager(files),
     events,
-    "http://127.0.0.1:9/mcp-server",
-    credentials,
+    options.memexMcpUrl ?? "http://127.0.0.1:9/mcp-server",
+    new SubscriptionCredentialLogic({
+      storage,
+      files: new SubscriptionCredentialFiles(files, encryption),
+      refresher: new SubscriptionTokenRefreshService({
+        processes: executor,
+        codexCommand: "codex",
+      }),
+    }),
+    new ChatIndexingService({
+      fetch: async (_url, init) => {
+        indexedChats.push({
+          userId: new Headers(init?.headers).get("x-memex-user-id"),
+          ...JSON.parse(String(init?.body)),
+        });
+        return Response.json({});
+      },
+      apiUrl: "http://functions.test",
+      internalServiceToken: "test-token",
+    }),
     options.capacity,
     options.processScope,
   );
-  const lastCall = (name: keyof StorageOperations) =>
-    calls.findLast((call) => call.name === name)?.params;
   /** Waits until no run, session or admission is left. */
   const settle = async () => {
     while (coordinator.hasActiveExecutions()) {
       await new Promise((resolve) => setImmediate(resolve));
     }
   };
+  const create = (executionRequest: AiExecutionRequest = request) =>
+    coordinator.create(userId, executionRequest);
   return {
+    ...stored,
+    storage,
     coordinator,
     events,
-    request,
-    connection,
-    session,
     log,
-    calls,
     live,
-    processes,
-    signals,
-    lastCall,
+    indexedChats,
+    launches: executor.launches,
+    processes: executor.processes,
+    files,
+    /** The address and the encrypted content of each saved state. */
+    savedStates,
+    /** The homes and workspaces that are on the disk. */
+    openFiles: () => readdir(files),
     settle,
-    create: (executionRequest: AiExecutionRequest = request) =>
-      coordinator.create(request.userId, executionRequest),
-    run: async () => {
-      const execution = await coordinator.create(request.userId, request);
+    create,
+    /** Starts the run, and gives its process when the turn runs. */
+    start: async (executionRequest?: AiExecutionRequest) => {
+      const before = executor.processes.length;
+      await create(executionRequest);
+      await vi.waitUntil(() => executor.processes.length > before, {
+        timeout: 10_000,
+      });
+      return executor.processes[before];
+    },
+    run: async (executionRequest?: AiExecutionRequest) => {
+      const execution = await create(executionRequest);
       await settle();
       return execution;
     },
+    stop: (owner = userId, executionId = request.executionId) =>
+      runRuntimeEffect(coordinator.cancel(owner, executionId)),
   };
 }

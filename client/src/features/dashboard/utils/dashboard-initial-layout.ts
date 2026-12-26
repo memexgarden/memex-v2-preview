@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import { type DashboardViewType } from "./get-dashboard-view-state";
 import { type DashboardRouteStateCache } from "./state-cache";
@@ -185,35 +186,35 @@ export type LegacyDashboardInitialState = {
   activeSidebarState: DashboardInitialActiveSidebarState | null;
   surfaceLayoutState: PersistedDashboardSurfaceLayoutState | null;
 };
-export async function getOptionalLocalStorageItem(
+/** A value that cannot be read counts as absent. */
+export function getOptionalLocalStorageItem(
   localStorage: LocalStorageServiceInterface,
   key: string,
-): Promise<unknown> {
-  return localStorage.getItem<unknown>(key).catch(() => null);
+): Effect.Effect<unknown> {
+  return Effect.tryPromise(() => localStorage.getItem<unknown>(key)).pipe(
+    Effect.orElseSucceed(() => null),
+  );
 }
-export async function readLegacyDashboardInitialState(
+export function readLegacyDashboardInitialState(
   localStorage: LocalStorageServiceInterface,
-): Promise<LegacyDashboardInitialState> {
-  const [activeSidebarValue, activeSidebarModeValue, surfaceLayoutValue] =
-    await Promise.all([
-      getOptionalLocalStorageItem(
+): Effect.Effect<LegacyDashboardInitialState> {
+  return Effect.all(
+    {
+      activeSidebarValue: getOptionalLocalStorageItem(
         localStorage,
         DASHBOARD_ACTIVE_SIDEBAR_STORAGE_KEY,
       ),
-      getOptionalLocalStorageItem(
+      activeSidebarModeValue: getOptionalLocalStorageItem(
         localStorage,
         DASHBOARD_ACTIVE_SIDEBAR_MODE_STORAGE_KEY,
       ),
-      getOptionalLocalStorageItem(
+      surfaceLayoutValue: getOptionalLocalStorageItem(
         localStorage,
         DASHBOARD_SURFACE_LAYOUT_STORAGE_KEY,
       ),
-    ]);
-  return resolveLegacyDashboardInitialState({
-    activeSidebarValue,
-    activeSidebarModeValue,
-    surfaceLayoutValue,
-  });
+    },
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map(resolveLegacyDashboardInitialState));
 }
 /** Reads the same legacy values synchronously from the page's localStorage. */
 export function readLegacyDashboardInitialStateSync(

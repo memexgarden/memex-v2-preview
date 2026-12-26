@@ -15,6 +15,7 @@ import type {
   ClaimTwitterBotAccountResult,
   TwitterBotBackendDeps,
 } from "../types";
+import { call } from "../utils/bot-effects";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 
 type TwitterBotClaimDeps = {
@@ -40,7 +41,7 @@ type TwitterBotClaimDeps = {
       Parameters<SearchWorkflow["syncDeletedUserSearchIndex"]>[0],
       "deps"
     >,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
 };
 
 type TwitterIdentity = {
@@ -161,10 +162,6 @@ function getTwitterEmailUserUpdate(params: {
 }
 
 type AccountPair = { placeholderUserId: string; userId: string };
-
-function call<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
-}
 
 function getContentTagKey(link: TwitterBotContentTagRow): string {
   return `${link.content_entity_id}:${link.tag_id}`;
@@ -361,7 +358,7 @@ export class TwitterBotAccountClaimLogic extends Logic<
       const tagIdMap = yield* this.copyData(accounts);
 
       const searchTargets = storage.searchQdrant
-        ? yield* call(() => collectUserSearchIndexTargets(placeholderUserId))
+        ? yield* collectUserSearchIndexTargets(placeholderUserId)
         : null;
       if (searchTargets) {
         yield* this.syncSearchIndex(accounts, {
@@ -590,7 +587,7 @@ export class TwitterBotAccountClaimLogic extends Logic<
     targets: { ownedContentIds: string[]; libraryContentIds: string[] },
   ): Effect.Effect<void, unknown> {
     const { services, syncDeletedUserSearchIndex } = this.deps;
-    return call(() => syncDeletedUserSearchIndex(targets)).pipe(
+    return syncDeletedUserSearchIndex(targets).pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
           services.backendSentry.captureException(error, {

@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import {
@@ -35,9 +36,10 @@ export function startAuthSession(
     },
 ): Effect.Effect<void> {
   const { logger, authSession, currentUser, events, signal } = context;
-  const clearProfile = Effect.promise(() =>
-    currentUser.clear().catch(() => undefined),
-  );
+  const clearProfile = Effect.tryPromise({
+    try: () => currentUser.clear(),
+    catch: (error) => error,
+  }).pipe(Effect.catch((error) => reportFailedStore(logger, error)));
   return Effect.gen(function* () {
     if (context.disableExtensionAuthSync) {
       context.setSyncState("success");
@@ -98,7 +100,20 @@ export function startAuthSession(
   });
 }
 
-/** Loads the profile again for each other user; returns the unsubscribe. */
+/** The session is good, but the next start can read an old profile. */
+function reportFailedStore(
+  logger: AuthOperationContext["logger"],
+  error: unknown,
+): Effect.Effect<void> {
+  return Effect.sync(() =>
+    logger.error("Failed to store the current user on this device", { error }),
+  );
+}
+
+/**
+ * Announces the end of a session, and loads the profile of each other user.
+ * Returns the unsubscribe.
+ */
 function listenForAuthChanges(
   context: HydrationContext &
     ExtensionSessionLinkSideDeps & { signal: AbortSignal },
@@ -108,15 +123,14 @@ function listenForAuthChanges(
     if (signal.aborted) {
       return;
     }
-    // The initial empty web notification precedes the browser link restore.
-    if (
-      !authUser &&
-      authSession.authUser === undefined &&
-      getExtensionSessionLinkSide(context) === "web"
-    )
-      return;
+    // The session client starts with an empty notification, also when its read
+    // failed. The first read below knows whether nobody is signed in.
+    if (!authUser && authSession.authUser === undefined) return;
     const nextAuthUserId = authUser?.uid ?? null;
-    const previousAuthUserId = authSession.authUser?.uid ?? null;
+    // After a failed first read, only the profile tells whose page is open.
+    const previousAuthUserId =
+      authSession.authUser?.uid ??
+      (authUser ? null : (currentUser.user?.id ?? null));
     authSession.setAuthUser(authUser);
     if (
       !authSession.hasCompletedInitialRead ||
@@ -128,7 +142,20 @@ function listenForAuthChanges(
     currentUser.setUser(
       currentUser.user?.id === nextAuthUserId ? currentUser.user : null,
     );
-    void currentUser.persist().catch(() => undefined);
+    void runBoundaryEffect(
+      Effect.tryPromise({
+        try: () => currentUser.persist(),
+        catch: (error) => error,
+      }).pipe(Effect.catch((error) => reportFailedStore(logger, error))),
+    );
+    if (!authUser) {
+      events.emitDetached({
+        type: "authStateChanged",
+        user: null,
+        hasAuthSession: false,
+      });
+      return;
+    }
     const hydration = Effect.tryPromise({
       try: () => hydrateCurrentUser(context, authUser),
       catch: (error) => error,
@@ -140,7 +167,7 @@ function listenForAuthChanges(
           events.emitDetached({
             type: "authStateChanged",
             user: null,
-            hasAuthSession: authUser != null,
+            hasAuthSession: true,
           });
         }),
       ),

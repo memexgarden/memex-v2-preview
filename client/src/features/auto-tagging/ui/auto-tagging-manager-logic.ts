@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
@@ -171,14 +172,6 @@ export class AutoTaggingManagerLogic extends Logic<
     rulesById: AutoTaggingPluginState["rulesById"],
   ): AutoTaggingRuleEntity[] {
     return getAutoTaggingRules({ rulesById });
-  }
-
-  getSaveMenuReference(
-    referenceRect: DOMRect | null,
-  ): { getBoundingClientRect: () => DOMRect } | null {
-    return referenceRect
-      ? { getBoundingClientRect: () => referenceRect }
-      : null;
   }
 
   get currentAiPromptCharacterCount(): number {
@@ -377,8 +370,11 @@ export class AutoTaggingManagerLogic extends Logic<
     this.setState({ rulesExpression });
   };
 
-  setRulesTextError = (rulesTextError: string | null) =>
+  setRulesTextError = (rulesTextError: string | null) => {
+    // The text that cannot be read is an edit too, but gives no expression.
+    if (rulesTextError != null) this.invalidateDraft();
     this.setState({ rulesTextError });
+  };
 
   /** Blocks AI prompts when provider connections load successfully and none is connected. */
   canUseRuleKind = (kind: RuleConditionKind): boolean => {
@@ -481,6 +477,7 @@ export class AutoTaggingManagerLogic extends Logic<
 
   private async saveAndEnqueueFullLibraryBackfill(): Promise<void> {
     const signal = this.signal;
+    const expectedUserId = this.deps.globalLogic.state.user?.id;
     await this.executeTask("fullLibraryApply", () =>
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
@@ -496,6 +493,7 @@ export class AutoTaggingManagerLogic extends Logic<
           }
           yield* enqueueFullLibraryBackfill(this.deps, {
             ruleId,
+            expectedUserId,
             applyPatch: (patch) => {
               if (!signal.aborted) this.setState(patch);
             },
@@ -584,22 +582,18 @@ export class AutoTaggingManagerLogic extends Logic<
     if (!ruleId) return;
     const { editorId: editor, signal } = this;
     const isSameAccount = trackAccount(() => this.deps.globalLogic.state);
-    await Effect.runPromise(
-      Effect.gen({ self: this }, function* () {
-        const confirmed = yield* Effect.promise(() =>
-          this.plugins.confirmation.request(DELETE_RULE_QUESTION),
-        );
-        if (!confirmed || signal.aborted || !isSameAccount()) return;
-        const deletion = deleteRule(this.deps, {
-          ruleId,
-          onError: (errorMessage) => {
-            if (!signal.aborted) this.setState({ errorMessage });
-          },
-          onDeleted: () => {
-            if (!signal.aborted && editor === this.editorId) this.showList();
-          },
-        });
-        yield* Effect.promise(() => this.executeTask("save", () => deletion));
+    const confirmed =
+      await this.plugins.confirmation.request(DELETE_RULE_QUESTION);
+    if (!confirmed || signal.aborted || !isSameAccount()) return;
+    await this.executeTask("save", () =>
+      deleteRule(this.deps, {
+        ruleId,
+        onError: (errorMessage) => {
+          if (!signal.aborted) this.setState({ errorMessage });
+        },
+        onDeleted: () => {
+          if (!signal.aborted && editor === this.editorId) this.showList();
+        },
       }),
     );
   };
@@ -622,14 +616,12 @@ export class AutoTaggingManagerLogic extends Logic<
   }
 
   saveCurrentRule = (): Promise<string | null> =>
-    Effect.runPromise(this.saveCurrentRuleEffect());
+    runBoundaryEffect(this.saveCurrentRuleEffect());
 
   private saveCurrentRuleEffect(): Effect.Effect<string | null> {
     return Effect.gen({ self: this }, function* () {
       let savedRuleId: string | null = null;
-      const editor = this.editorId;
-      const saved = this.state;
-      const signal = this.signal;
+      const { editorId: editor, state: saved, signal } = this;
       const save = saveRuleDraft(this.deps, {
         state: saved,
         onError: (errorMessage) => {

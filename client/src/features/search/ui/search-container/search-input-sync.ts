@@ -1,6 +1,10 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchLoadTriggers } from "./search-load-triggers";
+import type { SearchFailedUrlInbox } from "./search-failed-url-inbox";
 import type { SearchFilterOptions } from "./search-filter-options";
 import type { SearchDashboardViews } from "./search-dashboard-views";
 import type { SearchQuerySubmission } from "./search-query-submission";
@@ -50,6 +54,10 @@ export interface SearchInputSyncContext extends Pick<
   readonly filterOptions: () => Pick<
     SearchFilterOptions,
     "loadNamedEntityFilterOptionsWhenVisible" | "reloadFilterOptionsForAccount"
+  >;
+  readonly inbox: () => Pick<
+    SearchFailedUrlInbox,
+    "reloadFailedUrlInboxForAccount"
   >;
   readonly views: () => Pick<SearchDashboardViews, "syncAvailableViews">;
   readonly query: () => Pick<
@@ -147,12 +155,14 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
           (previousHasAuthSession === false &&
             (nextHasAuthSession === true ||
               (previousUserId === null && nextUserId !== null)));
+        const isOtherUser = nextUserId !== previousUserId;
         previousUserId = nextUserId;
         previousHasAuthSession = nextHasAuthSession;
         if (userChanged) {
           ctx.clearSummarySelection();
           ctx.filterOptions().reloadFilterOptionsForAccount();
         }
+        if (isOtherUser) ctx.inbox().reloadFailedUrlInboxForAccount();
         // The notes view title comes from the cached entity, so a cache
         // write that replaces that entity notifies the observers again.
         const contentEntityId = ctx.getState().notesContentViewId;
@@ -185,38 +195,41 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
   };
 
   const triggerDashboardSearchWarmUp = async (): Promise<void> => {
-    const signal = ctx.getSignal();
     if (
-      signal.aborted ||
       ctx.runtime.warmUpSearchInFlight ||
-      ctx.getInputs().displayContext !== "dashboard"
+      ctx.getInputs().displayContext !== "dashboard" ||
+      typeof ctx.deps.bgModules.search.warmUpSearch !== "function"
     ) {
       return;
     }
-    if (typeof ctx.deps.bgModules.search.warmUpSearch !== "function") {
-      return;
-    }
-    ctx.runtime.warmUpSearchInFlight = true;
-    try {
-      await ctx.deps.bgModules.search.warmUpSearch();
-      if (signal.aborted) {
-        return;
-      }
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-dashboard-warm-up-failed",
-          errorClass: "yellow",
-        },
-      });
-    } finally {
-      ctx.runtime.warmUpSearchInFlight = false;
-    }
+    const signal = ctx.getSignal();
+    await runSearch(
+      Effect.suspend(() => {
+        ctx.runtime.warmUpSearchInFlight = true;
+        return cacheRead(() => ctx.deps.bgModules.search.warmUpSearch());
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            ctx.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search-dashboard-warm-up-failed",
+                errorClass: "yellow",
+              },
+            });
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            ctx.runtime.warmUpSearchInFlight = false;
+          }),
+        ),
+      ),
+      signal,
+      undefined,
+    );
   };
 
   const reactToChangedInputs = (previous: Readonly<SearchLogicProps>): void => {

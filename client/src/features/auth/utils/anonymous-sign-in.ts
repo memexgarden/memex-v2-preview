@@ -9,7 +9,7 @@ import {
 } from "./hydrate-current-user";
 import { readUserDocEffect, waitForUserDocEffect } from "./read-user-doc";
 import { watchSignIn } from "./require-sign-in-account";
-import { withUserHydrationTimeout } from "./user-hydration-timeout";
+import { withUserHydrationTimeoutEffect } from "./user-hydration-timeout";
 
 const call = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
@@ -29,7 +29,7 @@ export function ensureAnonymousUser(
       existingAuthUser ?? (yield* call(() => auth.signInAnonymously()));
     const requireSameAccount = requireAccountOf(authUser.uid);
     const existingUser = existingAuthUser
-      ? yield* call(() => getCurrentUser(context, false))
+      ? yield* getCurrentUser(context, false)
       : null;
     // The read follows the session, also to an account that signed in later.
     if (
@@ -103,12 +103,20 @@ export function ensureAnonymousUserForSharedInvite(
       user,
       hasAuthSession: true,
     });
-    void withUserHydrationTimeout(
-      hydrateCurrentUser(context, authUser),
+    // The invite opens at once; its page takes the profile from the event.
+    yield* withUserHydrationTimeoutEffect(
+      call(() => hydrateCurrentUser(context, authUser)),
       "Shared invite anonymous user hydration",
-    ).catch((error) => {
-      logger.error("Failed to hydrate anonymous shared invite user", { error });
-    });
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.error("Failed to hydrate anonymous shared invite user", {
+            error,
+          }),
+        ),
+      ),
+      Effect.forkDetach({ startImmediately: true }),
+    );
     return { user, sharedInvite };
   });
 }

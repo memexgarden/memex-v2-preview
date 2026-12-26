@@ -119,6 +119,10 @@ export async function* readChatStreamResponse(
       }
     }
   } finally {
+    // Ends the paid answer when the caller leaves or a frame reports an error.
+    // A cancel after the end does nothing, and one after a broken connection
+    // only repeats its error.
+    void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 

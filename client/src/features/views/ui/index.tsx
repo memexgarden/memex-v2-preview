@@ -367,7 +367,7 @@ export function ViewsRoute({
         <>
           <MobileBottomSheetPortal
             portalContainer={mobileSheetPortalContainer}
-            ariaLabel="Add View"
+            ariaLabel={state.editingViewId ? "Edit View" : "Add View"}
             panelHeight="90vh"
             contentVariant="content"
             bodyPadding="none"

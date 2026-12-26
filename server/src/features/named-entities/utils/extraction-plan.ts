@@ -104,7 +104,7 @@ function classifyExtractionUnits(params: {
   return "huge";
 }
 
-export function buildExtractionUnits(params: {
+function buildExtractionUnits(params: {
   contentRow: Record<string, unknown>;
   chunks: NamedEntityExtractionChunk[];
 }): ExtractionUnit[] {
@@ -498,7 +498,7 @@ function scoreHugeExtractionUnit(unit: ExtractionUnit, index: number): number {
   return score;
 }
 
-export function buildExtractionBatches(params: {
+function buildExtractionBatches(params: {
   units: ExtractionUnit[];
   limits: NamedEntityBatchLimits;
 }): ExtractionUnit[][] {

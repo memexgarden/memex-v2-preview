@@ -3,7 +3,9 @@ import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import type { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import type { NotesListOperationCore } from "./notes-list-operation-core";
 
@@ -130,11 +132,13 @@ export function saveNotesListNote(
       if (globalLogic.state.user?.id !== userId) {
         // The text stays in the editor. It must not go to the next account.
         const error = new AccountChangedError();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: report an account change during submitted note ID generation even after the list closes.
         bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
           options: { context: "notes-list:save-note", errorClass: "yellow" },
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface the account-change save error even after the list closes.
         events.emitDetached({
           type: "showError",
           errorCategory: "red",
@@ -146,6 +150,7 @@ export function saveNotesListNote(
     }
     const isEditorOpen =
       activeEditor != null &&
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: check whether the editor is still open before committing the submitted note save.
       globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor;
     if (isEditorOpen) {
       // The reader can add text during the wait.
@@ -223,10 +228,9 @@ export function saveNotesListNote(
         readerChoice?.contentEntityId === submittedContentId
       ) {
         // The load shows its own error, and the saved note does not wait for it.
-        yield* Effect.forkDetach(
-          Effect.promise(() => core.selectSource(readerChoice.source)),
-          { startImmediately: true },
-        );
+        yield* Effect.forkDetach(core.selectSource(readerChoice.source), {
+          startImmediately: true,
+        });
         if (signal.aborted) return noteId;
       } else if (
         sharedResourceIdForSave != null &&
@@ -268,23 +272,62 @@ export async function retryNotesListUnsavedNotes(
     return;
   }
 
+  const { globalLogic } = core.deps;
+  const isSameAccount = trackAccount(() => globalLogic.state);
   let failure: { error: unknown } | undefined;
-  await core.executeTask("unsavedNotesRetry", async () => {
-    const result = await core.deps.globalLogic
-      .retryUnsavedAnnotationSaves(noteIds)
-      .catch((error) => {
-        failure = { error };
-        throw error;
+  await core.executeTask("unsavedNotesRetry", () =>
+    Effect.gen(function* () {
+      const result = yield* submit(() =>
+        globalLogic.retryUnsavedAnnotationSaves(noteIds),
+      ).pipe(
+        Effect.catch((error) => {
+          // The global Logic reported it. The next account does not see it.
+          if (!isSameAccount()) return Effect.succeed(null);
+          failure = { error };
+          return Effect.fail(error);
+        }),
+      );
+      if (!result || !isSameAccount()) return;
+      core.setState({
+        succeededUnsavedNoteRetryIds: {
+          ...core.getState().succeededUnsavedNoteRetryIds,
+          ...Object.fromEntries(
+            result.succeeded.map((noteId) => [noteId, true]),
+          ),
+        },
       });
-    core.setState({
-      succeededUnsavedNoteRetryIds: {
-        ...core.getState().succeededUnsavedNoteRetryIds,
-        ...Object.fromEntries(result.succeeded.map((noteId) => [noteId, true])),
-      },
-    });
-    if (result.failed.length > 0) {
-      throw new Error("Some notes could not be saved.");
-    }
-  });
+      if (result.failed.length > 0) {
+        return yield* Effect.fail(new Error("Some notes could not be saved."));
+      }
+    }).pipe(Effect.uninterruptible),
+  );
   if (failure) throw failure.error;
+}
+
+/**
+ * Deletes a note after the user confirms. The global Logic reports a failed
+ * delete, and the delete finishes also after the list closes.
+ */
+export function deleteNotesListNote({
+  globalLogic,
+  confirmation,
+  id,
+}: {
+  globalLogic: NotesListOperationCore["deps"]["globalLogic"];
+  confirmation: Pick<ConfirmationDialogPlugin, "request">;
+  id: AnnotationEntity["id"];
+}): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const isSameAccount = trackAccount(() => globalLogic.state);
+    const isConfirmed = yield* Effect.promise(() =>
+      confirmation.request({
+        title: "Delete note",
+        description: "Are you sure you want to delete this note?",
+        confirmLabel: "Delete",
+      }),
+    );
+    // Only the account that saw the question can confirm it.
+    if (!isConfirmed || !isSameAccount()) return;
+    yield* Effect.promise(() => globalLogic.deleteAnnotation(id));
+  }).pipe(Effect.uninterruptible);
 }

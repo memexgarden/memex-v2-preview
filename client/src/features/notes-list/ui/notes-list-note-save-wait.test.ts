@@ -1,27 +1,20 @@
 import { expect, it } from "vitest";
-import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import { setupNotesList } from "./test-notes-list-app";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const textOf = (content: unknown) =>
   JSON.stringify(content).match(/"text":"([^"]*)"/)?.[1];
 
-/** The reader has a new note open. The server double stores what it gets. */
+/** The reader has a new note open. */
 async function setup() {
   const app = await setupNotesList();
-  const { cloud, sql, note, globalLogic, newNoteEditor } = app;
-  cloud.setMockResponse(
-    "save-content-entity",
-    async ({ data }: { data: { id: string; content: JSONContent } }) => {
-      const session = await app.services.auth.getCurrentUser();
-      await sql.query(
-        "insert into public.content_entities(id,user_id,type,metadata) values ($1,$2,'annotation',$3)",
-        [data.id, session?.uid, JSON.stringify({ content: data.content })],
-      );
-      return { entities: [] };
-    },
-  );
+  const { note, globalLogic, newNoteEditor } = app;
+  const { saved } = watchCloudCalls(app);
   const messages: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {
     if (event.type === "showError") messages.push(event);
@@ -39,20 +32,18 @@ async function setup() {
     ...app,
     messages,
     type,
+    /** The new notes of both accounts, as the database has them. */
     storedNotes: async () => {
-      const { rows } = await sql.query<{
-        id: string;
-        user_id: string;
-        metadata: { content: unknown };
-      }>(
-        "select id, user_id, metadata from public.content_entities where type = 'annotation' and id <> $1 and user_id = any($2)",
-        [note, [app.first.user.id, app.second.user.id]],
-      );
-      return rows.map(({ id, user_id, metadata }) => ({
-        id,
-        user_id,
-        text: textOf(metadata.content),
-      }));
+      const notes = [];
+      for (const { user } of [app.first, app.second])
+        for (const { id, type, metadata } of await saved(user.id))
+          if (type === "annotation" && id !== note)
+            notes.push({
+              id,
+              user_id: user.id,
+              text: textOf(metadata.content),
+            });
+      return notes;
     },
   };
 }
@@ -106,7 +97,8 @@ it("stores no note in an account that signs in while the save starts", async () 
     {
       type: "showError",
       errorCategory: "red",
-      message: "Error saving note: Your account changed.",
+      message:
+        "Error saving note: Your account changed. Check which account is signed in, then try again.",
     },
   ]);
   expect(app.capturedErrors).toHaveLength(1);

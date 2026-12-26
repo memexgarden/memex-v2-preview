@@ -23,7 +23,6 @@ import type { SaveContentUnsavedReference } from "@app/common/features/page-inte
 import { mapImageContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { UIThemeTarget } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { type PageNoteLoad } from "./page-note-load";
-import { formatSavePageErrorMessage } from "./content-script-save-helpers";
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/ui/page-helper/types";
 import { createContentScriptParts } from "./content-script-parts";
 
@@ -66,7 +65,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     checkExtensionValidity: () => this.checkExtensionValidity(),
     runContentEntitySaveProcess: (...args) =>
       this.runContentEntitySaveProcess(...args),
-    withTabBlocking: (process) => this.withTabBlocking(process),
     refreshEntitlementsOnce: () => this.refreshEntitlementsOnce(),
     hasInFlightSourceContentSave: (...args) =>
       this.hasInFlightSourceContentSave(...args),
@@ -147,6 +145,9 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
         });
         if (signal.aborted || this.initialPageInfoLoadSkipped) return;
         this.contentScriptParts.pageLoad.setupURLChangeListener();
+        this.registerCleanup(
+          this.contentScriptParts.pageLoad.followSignedInAccount(),
+        );
         this.setupSaveCurrentPageListener();
         const page = this.contentScriptParts.pageLoad.beginPageLoad();
         if (page)
@@ -280,39 +281,11 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
 
   protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    return runBoundaryEffect(
-      this.contentScriptParts.pageSave.buildSourceContentUnsavedReferenceForNoteSave(
-        targetContentId,
-      ),
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return this.contentScriptParts.pageSave.buildSourceContentUnsavedReferenceForNoteSave(
+      targetContentId,
     );
   }
-
-  saveCurrentPageAndWait = async () => {
-    if (this.checkExtensionValidity()) {
-      return;
-    }
-    if (!this.isPageReadyForStorageOps()) {
-      return;
-    }
-    try {
-      return await runBoundaryEffect(
-        this.contentScriptParts.pageSave.runCurrentPageSave({
-          awaitResult: true,
-          blockTab: true,
-          responseMode: "content",
-        }),
-      );
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the page save runs to the end after cleanup, so its failure is still reported.
-      this.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: formatSavePageErrorMessage(error),
-      });
-      throw error;
-    }
-  };
 
   saveCurrentPage = async () => {
     if (this.checkExtensionValidity()) {
@@ -325,8 +298,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       await runBoundaryEffect(
         this.contentScriptParts.pageSave.runCurrentPageSave({
           awaitResult: this.resolveCurrentContentEntity()?.type !== "youtube",
-          blockTab: false,
-          responseMode: "receipt",
         }),
       );
     } catch {

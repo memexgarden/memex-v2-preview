@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { mergeContentReferences } from "./merge-content-references";
 import type { OperationContext } from "./operation-context";
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
@@ -128,7 +131,7 @@ export async function getAnnotationRepliesForContentId(
   );
 }
 
-export async function getReferencedContentForContentId(
+export function getReferencedContentForContentId(
   ctx: OperationContext,
   {
     contentId,
@@ -142,31 +145,42 @@ export async function getReferencedContentForContentId(
     sharedResourceId?: string;
   },
 ) {
-  if (publicToken?.trim() || publicNoteId?.trim() || sharedResourceId?.trim()) {
-    return normalizeContentReferencesForClient(
-      await ctx.deps.services.cloudFunctions.callFunction(
-        "get-referenced-content-for-content-id",
-        {
-          contentId,
-          publicNoteId,
-          publicToken,
-          sharedResourceId,
-        },
-        publicNoteId?.trim()
+  const isShared = Boolean(
+    publicToken?.trim() || publicNoteId?.trim() || sharedResourceId?.trim(),
+  );
+  const readShared = cacheRead((signal) =>
+    ctx.deps.services.cloudFunctions.callFunction(
+      "get-referenced-content-for-content-id",
+      { contentId, publicNoteId, publicToken, sharedResourceId },
+      {
+        ...(publicNoteId?.trim()
           ? { skipJwtCheck: true }
-          : getPublicTokenReadCallOptions(publicToken),
+          : getPublicTokenReadCallOptions(publicToken)),
+        signal,
+      },
+    ),
+  );
+  const readOwn = cacheRead(() => requireCurrentUserId(ctx.deps)).pipe(
+    Effect.flatMap((userId) =>
+      cacheRead(() =>
+        ctx.deps.storage.pageInteractions.getReferencedContentForUserLibraryEntry(
+          userId,
+          contentId,
+        ),
       ),
-    );
-  }
-
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-  return normalizeContentReferencesForClient(
-    await ctx.deps.storage.pageInteractions.getReferencedContentForUserLibraryEntry(
-      userId,
-      contentId,
+    ),
+  );
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      (isShared ? readShared : readOwn).pipe(
+        Effect.flatMap((references) =>
+          Effect.try({
+            try: () => normalizeContentReferencesForClient(references),
+            catch: (error) => error,
+          }),
+        ),
+      ),
+      signal,
     ),
   );
 }

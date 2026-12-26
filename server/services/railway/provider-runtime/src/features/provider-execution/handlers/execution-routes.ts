@@ -24,7 +24,10 @@ interface ExecutionRouteDeps {
   ): Effect.Effect<void, unknown>;
 }
 
-/** Answers the `/executions…` routes. Returns false for another path. */
+/**
+ * Answers the `/executions…` routes. Returns false for another path. A client
+ * that leaves ends the reads. An accepted command is uninterruptible.
+ */
 export function handleExecutionRequest(
   deps: ExecutionRouteDeps,
   { request, response, url, auth }: AuthenticatedRequest,
@@ -38,14 +41,10 @@ export function handleExecutionRequest(
       if (!body.taskKind || !isTaskKind(body.taskKind)) {
         return yield* Effect.fail(new Error("A valid taskKind is required"));
       }
-      const execution = yield* Effect.tryPromise({
-        try: () =>
-          deps.executionRequests.create({
-            userId: auth.userId,
-            taskKind: body.taskKind!,
-            body,
-          }),
-        catch: (error) => error,
+      const execution = yield* deps.executionRequests.create({
+        userId: auth.userId,
+        taskKind: body.taskKind,
+        body,
       });
       writeJson(response, 202, { execution }, corsHeaders());
       return true;
@@ -79,29 +78,29 @@ export function handleExecutionRequest(
           new Error("A valid approval decision is required"),
         );
       }
-      yield* Effect.tryPromise({
-        try: () =>
-          deps.executionCoordinator.approve(
-            auth.userId,
-            decodeURIComponent(approvalMatch[1]),
-            {
-              approvalId: decodeURIComponent(approvalMatch[2]),
-              decision: body.decision!,
-              decidedByUserId: auth.userId,
-              decidedAt: new Date().toISOString(),
-            },
-          ),
-        catch: (error) => error,
-      });
+      yield* Effect.uninterruptible(
+        deps.executionCoordinator.approve(
+          auth.userId,
+          decodeURIComponent(approvalMatch[1]),
+          {
+            approvalId: decodeURIComponent(approvalMatch[2]),
+            decision: body.decision,
+            decidedByUserId: auth.userId,
+            decidedAt: new Date().toISOString(),
+          },
+        ),
+      );
       writeJson(response, 202, { accepted: true }, corsHeaders());
       return true;
     }
 
     const cancelMatch = url.pathname.match(/^\/executions\/([^/]+)\/cancel$/);
     if (request.method === "POST" && cancelMatch) {
-      yield* deps.executionCoordinator.cancel(
-        auth.userId,
-        decodeURIComponent(cancelMatch[1]),
+      yield* Effect.uninterruptible(
+        deps.executionCoordinator.cancel(
+          auth.userId,
+          decodeURIComponent(cancelMatch[1]),
+        ),
       );
       writeJson(response, 202, { accepted: true }, corsHeaders());
       return true;
@@ -117,15 +116,13 @@ export function handleExecutionRequest(
       if (!text) {
         return yield* Effect.fail(new Error("Steering text is required"));
       }
-      yield* Effect.tryPromise({
-        try: () =>
-          deps.executionCoordinator.steer(
-            auth.userId,
-            decodeURIComponent(steerMatch[1]),
-            text,
-          ),
-        catch: (error) => error,
-      });
+      yield* Effect.uninterruptible(
+        deps.executionCoordinator.steer(
+          auth.userId,
+          decodeURIComponent(steerMatch[1]),
+          text,
+        ),
+      );
       writeJson(response, 202, { accepted: true }, corsHeaders());
       return true;
     }

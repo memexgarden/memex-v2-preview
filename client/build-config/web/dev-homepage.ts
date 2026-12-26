@@ -104,7 +104,10 @@ export function devHomepage(): Plugin {
           const { bundledDev } = server.environments.client;
           if (!bundledDev) throw new Error("Expected bundled dev");
           if (!template || dirty)
-            await bundledDev.devEngine.ensureLatestBuildOutput();
+            // Vite has no public method that waits for a current build. The
+            // brackets reach its private engine and still fail the type
+            // check when a Vite update removes it.
+            await bundledDev["devEngine"].ensureLatestBuildOutput();
           if (dirty) refresh();
           const { html: content } = await rendered;
           if (!template || styles.size !== 2)

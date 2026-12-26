@@ -6,6 +6,7 @@ import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getSiteButtonSite, isSameSiteUrl } from "./page-scope";
+import { createPageCalls, readPageAccount } from "./scoped-page-write";
 import { getPageVisibleSettings } from "./state-sync";
 import {
   isPlainObject,
@@ -22,26 +23,26 @@ export function createScopedSettingsModule(deps: {
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: GlobalLogic;
   requireScope(): Promise<ResolvedMobileSidebarPageScope>;
-  /** The account that the page confirmed; null is signed out. */
+  /** The account that the page has; undefined is unknown, null is signed out. */
   getPageUserId(): string | null | undefined;
   answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
 }): RegisteredModule {
   const { bgModules, globalLogic, requireScope, getPageUserId, answer } = deps;
+  const { pageCall } = createPageCalls({
+    globalLogic,
+    getPageUserId,
+    scopeAccess: { requireScope },
+  });
 
   return toModule({
     updateSettings: (params: unknown) => {
-      // The request does not say which account it is for.
-      const pageUserId = getPageUserId();
+      const account = readPageAccount({ globalLogic, getPageUserId });
       return runCacheRead(
         Effect.gen(function* () {
           const scope = yield* cacheRead(() => requireScope());
           yield* applyPageSettingsChangesEffect({
             globalLogic,
-            requirePageAccount: () => {
-              if ((globalLogic.state.user?.id ?? null) !== pageUserId) {
-                reject("the account changed");
-              }
-            },
+            requirePageAccount: () => account.require(),
             pageUrl: scope.pageUrl,
             params,
           });
@@ -58,87 +59,72 @@ export function createScopedSettingsModule(deps: {
         }),
       );
     },
-    getLocalSetting: async (key: unknown) => {
-      const scope = await requireScope();
-      if (
-        getSiteButtonSite(scope.pageUrl) !== "youtube" ||
-        (key !== YOUTUBE_STORAGE_KEYS.isInterfaceVisible &&
-          key !== YOUTUBE_STORAGE_KEYS.playbackSpeed)
-      ) {
-        reject("this local setting");
-      }
-      return answer(scope, await bgModules.settings.getLocalSetting(key));
-    },
-    setLocalSetting: async (key: unknown, value: unknown) => {
-      const scope = await requireScope();
-      if (
-        getSiteButtonSite(scope.pageUrl) !== "youtube" ||
-        !(
-          (key === YOUTUBE_STORAGE_KEYS.isInterfaceVisible &&
-            typeof value === "boolean") ||
-          (key === YOUTUBE_STORAGE_KEYS.playbackSpeed &&
-            typeof value === "number" &&
-            Number.isFinite(value) &&
-            value > 0 &&
-            value <= 16)
-        )
-      ) {
-        reject("this local setting");
-      }
-      await bgModules.settings.setLocalSetting(key, value);
-      return answer(scope, undefined);
-    },
-    getSettingsForSettingsRoute: () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const scope = yield* Effect.tryPromise({
-            try: () => requireScope(),
-            catch: (error) => error,
-          });
-          const answerScope = <T>(value: T) =>
-            Effect.try({
-              try: () => answer(scope, value),
-              catch: (error) => error,
-            });
-          const site = getSiteButtonSite(scope.pageUrl);
-          if (
-            site !== "instagram" &&
-            site !== "tiktok" &&
-            site !== "facebook" &&
-            site !== "youtube"
-          ) {
-            return yield* answerScope(null);
-          }
-          const settings = yield* Effect.tryPromise({
-            try: () => bgModules.settings.getSettingsForSettingsRoute(),
-            catch: (error) => error,
-          });
-          if (!settings) {
-            return yield* answerScope(null);
-          }
-          // Only the save button settings of the site the page is on.
-          return yield* answerScope(
-            site === "instagram"
-              ? {
-                  instagramIntegration: settings.instagramIntegration,
-                }
-              : site === "tiktok"
-                ? {
-                    tiktokIntegration: settings.tiktokIntegration,
-                  }
-                : site === "facebook"
-                  ? {
-                      facebookReelsIntegration:
-                        settings.facebookReelsIntegration,
-                    }
-                  : {
-                      youtubeShortsIntegration:
-                        settings.youtubeShortsIntegration,
-                    },
-          );
-        }),
-      ),
+    // The two player settings are of this device, not of an account.
+    getLocalSetting: pageCall({
+      check: (scope, key) => {
+        if (
+          getSiteButtonSite(scope.pageUrl) !== "youtube" ||
+          (key !== YOUTUBE_STORAGE_KEYS.isInterfaceVisible &&
+            key !== YOUTUBE_STORAGE_KEYS.playbackSpeed)
+        ) {
+          reject("this local setting");
+        }
+        return () => cacheRead(() => bgModules.settings.getLocalSetting(key));
+      },
+      finish: (scope, sent) => answer(scope, sent),
+    }),
+    setLocalSetting: pageCall({
+      check: (scope, key, value) => {
+        if (
+          getSiteButtonSite(scope.pageUrl) !== "youtube" ||
+          !(
+            (key === YOUTUBE_STORAGE_KEYS.isInterfaceVisible &&
+              typeof value === "boolean") ||
+            (key === YOUTUBE_STORAGE_KEYS.playbackSpeed &&
+              typeof value === "number" &&
+              Number.isFinite(value) &&
+              value > 0 &&
+              value <= 16)
+          )
+        ) {
+          reject("this local setting");
+        }
+        return () =>
+          cacheRead(() => bgModules.settings.setLocalSetting(key, value));
+      },
+      finish: (scope) => answer(scope, undefined),
+    }),
+    getSettingsForSettingsRoute: pageCall({
+      check: (scope) =>
+        getSaveButtonSetting(scope.pageUrl)
+          ? () =>
+              cacheRead(() => bgModules.settings.getSettingsForSettingsRoute())
+          : () => Effect.succeed(null),
+      finish: (scope, settings) => {
+        // Only the save button settings of the site the page is on.
+        const setting = getSaveButtonSetting(scope.pageUrl);
+        return answer(
+          scope,
+          settings && setting ? { [setting]: settings[setting] } : null,
+        );
+      },
+    }),
   });
+}
+
+function getSaveButtonSetting(pageUrl: string) {
+  switch (getSiteButtonSite(pageUrl)) {
+    case "instagram":
+      return "instagramIntegration";
+    case "tiktok":
+      return "tiktokIntegration";
+    case "facebook":
+      return "facebookReelsIntegration";
+    case "youtube":
+      return "youtubeShortsIntegration";
+    default:
+      return null;
+  }
 }
 
 /**

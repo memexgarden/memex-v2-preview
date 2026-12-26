@@ -255,7 +255,7 @@ describe("KindleImportBackgroundLogic startup and alarm", () => {
     expect(disabled.deps.storage.user.getUserSettings).not.toHaveBeenCalled();
   });
 
-  it("refreshForCurrentUser ignores a settings failure during the alarm check", async () => {
+  it("refreshForCurrentUser leaves a signed-out user without a schedule", async () => {
     const { logic, events } = createKindleImportBackgroundLogic({
       featureEnabled: true,
       userId: null,
@@ -300,14 +300,14 @@ describe("KindleImportBackgroundLogic startup and alarm", () => {
   });
 
   it("the alarm records a settings failure as the last error", async () => {
-    const { logic, browser, events } = createKindleImportBackgroundLogic({
-      userId: null,
-    });
+    const { logic, browser, captureError, events } =
+      createKindleImportBackgroundLogic({ userId: null });
     await logic.initialize();
 
     browser.fireAlarm(ALARM_NAME);
     await settled();
 
+    expect(captureError).not.toHaveBeenCalled();
     expect(logic.state.lastError).toBe("No current user");
     expect(events.at(-1)?.state.lastError).toBe("No current user");
   });

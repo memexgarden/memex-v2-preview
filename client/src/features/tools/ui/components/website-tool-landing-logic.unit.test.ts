@@ -39,6 +39,44 @@ describe("WebsiteToolLandingLogic", () => {
     expect(page.window.location.pathname).toBe(`/read/${library[0].id}`);
   }, 30000);
 
+  it("saves no link for an account that signs in after the session starts", async () => {
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    const page = await openToolPage(OPEN_LINK_PATH);
+    const logic = new WebsiteToolLandingLogic({
+      initialInputs: {
+        ...page,
+        loadWebPlatform: async () => {
+          const { bgModules } = await page.loadWebPlatform();
+          return {
+            bgModules: {
+              errorHandling: bgModules.errorHandling,
+              pageInteractions: bgModules.pageInteractions,
+              auth: {
+                ensureAnonymousUser: async () => {
+                  const user = await bgModules.auth.ensureAnonymousUser();
+                  await page.signInOtherAccount();
+                  return user;
+                },
+              },
+            },
+          };
+        },
+      },
+    });
+
+    await logic.initialize();
+
+    expect(page.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        options: { context: "Failed to open a link in the website tool" },
+      },
+    ]);
+    expect(await page.library()).toEqual([]);
+    expect(page.window.location.pathname).toBe(TOOL_PATH);
+    expect(logic.state.isAutoOpening).toBe(false);
+  }, 30000);
+
   it("shows the form with an error when the session does not start", async () => {
     vi.spyOn(console, "warn").mockReturnValue(undefined);
     const page = await openToolPage(OPEN_LINK_PATH);

@@ -50,7 +50,9 @@ export class UserInitializationPlugin extends LogicPlugin<
         const result = yield* call(() => running);
         if (!params.sharedInviteKey || result.sharedInvite) return result;
       }
-      const initialization = initializeUser(this.deps.services, params);
+      const initialization = runBoundaryEffect(
+        initializeUser(this.deps.services, params),
+      );
       pendingByUserId.set(params.userId, initialization);
       return yield* call(() => initialization).pipe(
         Effect.ensuring(

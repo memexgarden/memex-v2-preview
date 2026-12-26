@@ -40,14 +40,6 @@ export class SearchStorage {
     return query("SELECT 1");
   }
 
-  getBrowseTags(...args: Args<typeof resultPages.getBrowseTags>) {
-    return resultPages.getBrowseTags(this.deps.db, ...args);
-  }
-
-  getBrowseReferences(...args: Args<typeof resultPages.getBrowseReferences>) {
-    return resultPages.getBrowseReferences(this.deps.db, ...args);
-  }
-
   async getSavedSocialTargetIds(sourceLibraryId: string): Promise<string[]> {
     const { data, error } = await this.deps.db
       .from("user_content_entity_references")
@@ -72,6 +64,10 @@ export class SearchStorage {
       ids,
       compact,
     );
+  }
+
+  listLibraryCopies(...args: Args<typeof resultPages.listLibraryCopies>) {
+    return resultPages.listLibraryCopies(this.deps.db, ...args);
   }
 
   async warmConnection(options?: {
@@ -178,12 +174,6 @@ export class SearchStorage {
     if (error) throw error;
   }
 
-  updateContentEntityMetadata(
-    ...args: Args<typeof entities.updateContentEntityMetadata>
-  ) {
-    return entities.updateContentEntityMetadata(this.deps.db, ...args);
-  }
-
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {
     return chunks.getSearchChunks(this.deps.db, ...args);
   }
@@ -234,6 +224,12 @@ export class SearchStorage {
     return indexingWork.updatePdfEmbeddingJob(this.deps.db, ...args);
   }
 
+  listPdfProcessingRequestIds(
+    ...args: Args<typeof indexingWork.listPdfProcessingRequestIds>
+  ) {
+    return indexingWork.listPdfProcessingRequestIds(this.deps.db, ...args);
+  }
+
   getContentEntityIdentity(
     ...args: Args<typeof entities.getContentEntityIdentity>
   ) {
@@ -248,12 +244,6 @@ export class SearchStorage {
 
   getPdfDocumentPages(...args: Args<typeof indexingWork.getPdfDocumentPages>) {
     return indexingWork.getPdfDocumentPages(this.deps.db, ...args);
-  }
-
-  countPdfDocumentPages(
-    ...args: Args<typeof indexingWork.countPdfDocumentPages>
-  ) {
-    return indexingWork.countPdfDocumentPages(this.deps.db, ...args);
   }
 
   enqueueNamedEntityIndexingJob(
@@ -283,12 +273,6 @@ export class SearchStorage {
     return entities.getContentEntitiesForSourceContext(this.deps.db, ...args);
   }
 
-  getContentEntitiesForAnnotation(
-    ...args: Args<typeof entities.getContentEntitiesForAnnotation>
-  ) {
-    return entities.getContentEntitiesForAnnotation(this.deps.db, ...args);
-  }
-
   getSelectorRows(...args: Args<typeof entities.getSelectorRows>) {
     return entities.getSelectorRows(this.deps.db, ...args);
   }
@@ -297,12 +281,6 @@ export class SearchStorage {
     ...args: Args<typeof entities.getSelectorMetadataRows>
   ) {
     return entities.getSelectorMetadataRows(this.deps.db, ...args);
-  }
-
-  getExistingContentEntityIds(
-    ...args: Args<typeof entities.getExistingContentEntityIds>
-  ) {
-    return entities.getExistingContentEntityIds(this.deps.db, ...args);
   }
 
   getContentEntityId(...args: Args<typeof entities.getContentEntityId>) {
@@ -367,15 +345,6 @@ export class SearchStorage {
     ...args: Args<typeof indexingWork.getContentEmbeddingQueueSummary>
   ) {
     return indexingWork.getContentEmbeddingQueueSummary(this.deps.db, ...args);
-  }
-
-  listUnfinishedContentIndexingRequests(
-    ...args: Args<typeof indexingWork.listUnfinishedContentIndexingRequests>
-  ) {
-    return indexingWork.listUnfinishedContentIndexingRequests(
-      this.deps.db,
-      ...args,
-    );
   }
 
   listRunningContentIndexingEntityIds(

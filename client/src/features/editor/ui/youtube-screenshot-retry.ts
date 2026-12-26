@@ -21,6 +21,7 @@ export interface YoutubeScreenshotRetryDeps {
     };
   };
   events: Pick<ReferenceMediaNavigation["events"], "emitDetached">;
+  getUserId: () => string | undefined;
 }
 
 type ScreenshotImage = Pick<
@@ -63,6 +64,7 @@ export function retryYoutubeScreenshotEffect({
   fileName: string | undefined;
   screenshotTime: number | undefined;
 }): Effect.Effect<void, unknown> {
+  const userId = deps.getUserId();
   return Effect.uninterruptible(
     Effect.gen(function* () {
       image.setImageLoadFailed(false);
@@ -75,16 +77,11 @@ export function retryYoutubeScreenshotEffect({
         return yield* Effect.fail(new Error("No active YouTube player found"));
       }
       if (screenshotTime != null && !Number.isNaN(screenshotTime)) {
-        yield* Effect.tryPromise({
-          try: async () => {
-            player.setCurrentTime(screenshotTime);
-            await waitForVideoFrameAtTime({
-              player,
-              targetTime: screenshotTime,
-            });
-          },
+        yield* Effect.try({
+          try: () => player.setCurrentTime(screenshotTime),
           catch: (error) => error,
         });
+        yield* waitForVideoFrameAtTime({ player, targetTime: screenshotTime });
       }
       const screenshot = yield* Effect.tryPromise({
         try: async () => player.getScreenshot(),
@@ -110,6 +107,7 @@ export function retryYoutubeScreenshotEffect({
             isReference: true,
             sourceUrl: window.location.href,
             sourceTitle: document.title,
+            ...(userId !== undefined && { expectedUserId: userId }),
           }),
         catch: (error) => error,
       });

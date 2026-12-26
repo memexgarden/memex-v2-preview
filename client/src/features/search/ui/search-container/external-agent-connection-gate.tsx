@@ -16,6 +16,7 @@ export const ExternalAgentConnectionGate = (props: {
     agentPlugin: AgentPluginId,
     launchContext?: AgentPluginLaunchContext,
   ) => void;
+  onUseOpenRouter?: () => void;
   onClose: () => void;
 }) => {
   const { AgentPluginSetup } = useUICapabilities().externalAgents;
@@ -39,7 +40,7 @@ export const ExternalAgentConnectionGate = (props: {
       >
         <AgentPluginSetup
           source="dashboard-ask"
-          initialTitle="Set up an MCP connector to use Ask"
+          initialTitle="Connect your AI to use Ask"
           initialSubtitle="Connect Memex to your AI so it can answer from your library."
           initialAgentPlugin={props.initialAgentPlugin}
           initialAgentConnectionEstablished={
@@ -47,6 +48,7 @@ export const ExternalAgentConnectionGate = (props: {
           }
           useExternalAppSetupForGrok
           isMobile
+          onUseOpenRouter={props.onUseOpenRouter}
           onConnected={props.onConnected}
           onClose={props.onClose}
         />
@@ -64,13 +66,14 @@ export const ExternalAgentConnectionGate = (props: {
       >
         <AgentPluginSetup
           source="dashboard-ask"
-          initialTitle="Set up an MCP connector to use Ask"
+          initialTitle="Connect your AI to use Ask"
           initialSubtitle="Connect Memex to your AI so it can answer from your library."
           initialAgentPlugin={props.initialAgentPlugin}
           initialAgentConnectionEstablished={
             props.initialAgentConnectionEstablished
           }
           useExternalAppSetupForGrok
+          onUseOpenRouter={props.onUseOpenRouter}
           onConnected={props.onConnected}
           onClose={props.onClose}
         />

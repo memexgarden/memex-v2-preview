@@ -33,6 +33,7 @@ import {
   hasQueryDerivedSearchFilters,
 } from "./search-session-view";
 import { startSearchSessionBuild, wasStopped } from "./search-session-build";
+import { withRequestSignal } from "./shared-work";
 import type { retrieveFreshSearchCandidates } from "./retrieve-fresh-search-candidates";
 import type { SearchFlowInput } from "../logic/types";
 import type {
@@ -134,14 +135,7 @@ function startSearchSessionListBuild({
   const { signal } = listBuild;
   // Another query can cancel this build before the stream starts it.
   signal.addEventListener("abort", list.stop, { once: true });
-  const listDeps: FunctionHandlerDeps = {
-    ...deps,
-    request: new Request(deps.request.url, {
-      method: deps.request.method,
-      headers: deps.request.headers,
-      signal,
-    }),
-  };
+  const listDeps = withRequestSignal(deps, signal);
   const completeList = Effect.gen(function* () {
     const filters = deferDeepList
       ? executedSearch.executedSearchParams.filters
@@ -173,7 +167,11 @@ function startSearchSessionListBuild({
       retrievalTiming: deep.timing,
       libraryChangeMarker: publication.baseline,
       signature,
-      firstPage: { executedSearch, results: pagedResults },
+      firstPage: {
+        executedSearch,
+        goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
+        results: pagedResults,
+      },
     });
     list.complete(payload);
     const view = yield* sessionView({
@@ -355,9 +353,18 @@ export const publishFreshSearchSession = Effect.fnUntraced(function* (
         // Skipped candidates stay in the list: later pages continue
         // after the shown page.
         ...(hasSavedLibraryPage
-          ? { firstPage: { executedSearch, results: pagedResults } }
+          ? {
+              firstPage: {
+                executedSearch,
+                goodMatchResultIds: rankedSearch.goodMatchResultIds,
+                results: pagedResults,
+              },
+            }
           : {}),
       });
+      // An empty list has no later pages. The index can still miss a new page,
+      // so the next search must read it again.
+      if (payload.listComplete && !payload.baseResultIds.length) return;
       listSession = searchSessionStore.put(userId, key, {
         status: "ready",
         payload,

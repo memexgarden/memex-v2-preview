@@ -7,6 +7,7 @@ import type {
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "../../core/types";
+import { databaseStep } from "../../core/utils/attempt";
 
 function buildOutput(params: {
   rowId: string;
@@ -125,7 +126,7 @@ export class AnnotationEnrichmentLogic extends Logic<
         updated,
         ...(params.waitForEnrichment ? { includeEntity: true } : {}),
       });
-    }).pipe(Effect.uninterruptible);
+    });
   }
 
   private addScreenshotText(params: {
@@ -137,14 +138,12 @@ export class AnnotationEnrichmentLogic extends Logic<
       if (!text) {
         return false;
       }
-      yield* Effect.tryPromise({
-        try: () =>
-          this.deps.storage.pageInteractions.patchContentEntityMetadata({
-            contentEntityId: params.selectorId,
-            patch: { text },
-          }),
-        catch: (error) => error,
-      });
+      yield* databaseStep(async () =>
+        this.deps.storage.pageInteractions.patchContentEntityMetadata({
+          contentEntityId: params.selectorId,
+          patch: { text },
+        }),
+      );
       return true;
     });
   }

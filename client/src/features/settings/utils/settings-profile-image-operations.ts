@@ -1,6 +1,9 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  reportActionFailure,
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import type { ProcessedUserAvatarImage } from "@/features/user-profile/types";
 import {
   getMemexUserAvatarUrl,
@@ -24,7 +27,7 @@ type ProfileImageContext = Pick<
   | "getState"
   | "setState"
   | "getInputs"
-  | "runSettingsTask"
+  | "runSettingsWrite"
 >;
 
 interface ProfileImageKind {
@@ -70,8 +73,8 @@ export async function uploadUserAvatarFile(
   file: File,
 ): Promise<void> {
   await ctx
-    .runSettingsTask("uploadUserAvatar", () =>
-      runBoundaryEffect(uploadProfileImageEffect(ctx, file, AVATAR)),
+    .runSettingsWrite("uploadUserAvatar", () =>
+      uploadProfileImageEffect(ctx, file, AVATAR),
     )
     .catch((error) => {
       ctx.setState({
@@ -88,8 +91,8 @@ export async function uploadUserBannerFile(
   file: File,
 ): Promise<void> {
   await ctx
-    .runSettingsTask("uploadUserBanner", () =>
-      runBoundaryEffect(uploadProfileImageEffect(ctx, file, BANNER)),
+    .runSettingsWrite("uploadUserBanner", () =>
+      uploadProfileImageEffect(ctx, file, BANNER),
     )
     .catch((error) => {
       ctx.setState({
@@ -117,19 +120,32 @@ function uploadProfileImageEffect(
         catch: (error) => error,
       });
       if (userId) {
-        yield* Effect.tryPromise({
-          try: () =>
-            ctx.deps.bgModules.imageSupport.invalidateImage(
-              kind.getUrl(userId, ctx.deps.services.runtimeConfig),
-            ),
-          catch: (error) => error,
-        });
+        yield* resetCachedProfileImage(ctx, { getUrl: kind.getUrl, userId });
       }
       ctx.setState({
         [kind.refreshKey]: ctx.getState()[kind.refreshKey] + 1,
       });
       showSavedMessage(ctx);
     }),
+  );
+}
+
+/** The image is saved by then, so a failed reset is only reported. */
+export function resetCachedProfileImage(
+  ctx: Pick<SettingsOperationContext, "deps">,
+  { getUrl, userId }: Pick<ProfileImageKind, "getUrl"> & { userId: string },
+): Effect.Effect<void> {
+  const { bgModules, services } = ctx.deps;
+  return request(() =>
+    bgModules.imageSupport.invalidateImage(
+      getUrl(userId, services.runtimeConfig),
+    ),
+  ).pipe(
+    reportActionFailure(ctx, {
+      context: "settings-reset-cached-image",
+      userId,
+    }),
+    Effect.ignore,
   );
 }
 

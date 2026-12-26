@@ -176,54 +176,64 @@ export function createResultCardActionHandlers(
     errorHandling?: ExtUIContextType["bgModules"]["errorHandling"];
   }) => {
     ctx.overlays.closeMobileActionSheet();
-    void ctx.executeTask("share", async () => {
-      try {
-        const { requestShareFlow } = await lazyMobileShareFlow.load();
-        if (ctx.getSignal().aborted) {
-          return;
-        }
-        const result = await requestShareFlow({
+    const signal = ctx.getSignal();
+    const { clipboardService } = ctx.getInputs();
+    void ctx.executeTask("share", () =>
+      Effect.gen(function* () {
+        const { requestShareFlow } = yield* Effect.tryPromise({
+          try: () => lazyMobileShareFlow.load(),
+          catch: (error) => error,
+        });
+        if (signal.aborted) return;
+        const result = yield* requestShareFlow({
           source: "mobile-search-result-menu",
+          signal,
           title: params.shareTitle,
           url: params.shareUrl,
         });
-        if (result.status === "unsupported") {
-          const { clipboardService } = ctx.getInputs();
-          if (!clipboardService) {
-            throw new Error("Clipboard service is not configured");
-          }
-          await copyTextToClipboard(clipboardService, params.shareUrl);
-          if (ctx.getSignal().aborted) {
-            return;
-          }
+        if (result.status === "error") {
+          return yield* Effect.fail(
+            new Error(result.error ?? "Failed to open share sheet"),
+          );
+        }
+        if (result.status !== "unsupported") return;
+        if (!clipboardService) {
+          return yield* Effect.fail(
+            new Error("Clipboard service is not configured"),
+          );
+        }
+        yield* Effect.tryPromise({
+          try: () => copyTextToClipboard(clipboardService, params.shareUrl),
+          catch: (error) => error,
+        });
+        if (!signal.aborted) {
           toastManager.add({
             title: "Link copied to clipboard",
             type: "success",
           });
-          return;
         }
-        if (result.status === "error") {
-          throw new Error(result.error ?? "Failed to open share sheet");
-        }
-      } catch (error) {
-        console.error("Failed to open share sheet", error);
-        params.errorHandling?.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "result-card-share-failed",
-            errorClass: "yellow",
-          },
-        });
-        if (!ctx.getSignal().aborted) {
-          toastManager.add({
-            title: "Could not share link",
-            type: "error",
-          });
-        }
-        throw error;
-      }
-    });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            params.errorHandling?.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "result-card-share-failed",
+                errorClass: "yellow",
+              },
+            });
+            if (!signal.aborted) {
+              toastManager.add({
+                title: "Could not share link",
+                type: "error",
+              });
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   const saveResultTemplate = async (

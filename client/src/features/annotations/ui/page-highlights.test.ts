@@ -16,6 +16,7 @@ import { WebExtensionService } from "@/features/web-extension-api/services/web-e
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { AnnotationBrowserService } from "../services/annotation-browser-service";
 import { AnnotationHighlightingService } from "../services/annotation-highlighting-service";
 import { HighlightDom } from "../utils/highlight-dom";
@@ -82,6 +83,10 @@ async function setupPage() {
         annotations,
         browser: new AnnotationBrowserService(),
         pageInteractions: background.pageInteractions,
+        writeApp: {
+          state: globalState,
+          plugins: { highlightSaves: new KeyedSavesPlugin() },
+        },
         webExtension,
         errorHandling: background.errorHandling,
         runtimeConfig: createRuntimeConfig({
@@ -100,6 +105,7 @@ async function setupPage() {
         },
         isExtensionContextInvalid: () =>
           webExtension.isRuntimeContextInvalidated(),
+        hasReaderDocument: () => false,
       }),
   );
   const select = async (index: number) => {

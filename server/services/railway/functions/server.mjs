@@ -1,9 +1,12 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { once } from "node:events";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { Effect } from "effect";
+import { attempt } from "../../../src/features/core/utils/attempt.ts";
+import { runBoundaryEffect } from "../../../src/features/core/utils/boundary-effect.ts";
 import {
   RequestBodyTooLargeError,
   toWebRequest,
@@ -19,12 +22,23 @@ import {
 } from "../../../../common/src/features/core/utils/instance/public-gateway-routes.ts";
 import { setSafeOutboundTransport } from "../../../src/features/core/services/safe-outbound-request-service.ts";
 import { nodePinnedOutboundTransport } from "../../../src/features/core/utils/safe-outbound-node-transport.ts";
+import {
+  CURRENT_FUNCTION_SYMBOL,
+  getCurrentFunction,
+} from "../../../src/features/core/utils/current-function.ts";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
 import { readProjectJwtConfig, verifyProjectRequest } from "./project-jwt.mjs";
+import { createServerClose } from "./server-close.mjs";
 
 const FETCH_ROUTED_SYMBOL = Symbol.for("memex.functions.fetchRouted");
 const DIRECT_FETCH_SYMBOL = Symbol.for("memex.functions.directFetch");
+// Functions share their code, so a stack does not say which one failed.
+const currentFunction = (globalThis[CURRENT_FUNCTION_SYMBOL] ??=
+  new AsyncLocalStorage());
 const TIER_FORWARDED_HEADER = "x-memex-functions-tier-forwarded";
+const RESUME_SAVES_FUNCTION = "resume-content-processing";
+// A deploy starts this process while the old one still works and then drains.
+const RESUME_AFTER_OVERLAP_MS = 150_000;
 
 function readRequestedTier(argv = process.argv, env = process.env) {
   const tierFlagIndex = argv.indexOf("--tier");
@@ -147,9 +161,17 @@ export function createFunctionsRuntime({
   globalThis.EdgeRuntime = {
     waitUntil(promise) {
       const task = Promise.resolve(promise);
+      const name = getCurrentFunction();
       backgroundTasks.add(task);
       void task
-        .catch((error) => console.error("Background function failed", error))
+        .catch((error) =>
+          console.error(
+            name
+              ? `Background work of function ${name} failed`
+              : "Background function failed",
+            error,
+          ),
+        )
         .finally(() => backgroundTasks.delete(task));
     },
   };
@@ -167,23 +189,23 @@ export function createFunctionsRuntime({
     env.MEMEX_REGION = env.RAILWAY_REPLICA_REGION;
   }
 
+  function loadFunctionModule(slug) {
+    if (!handlers.has(slug)) {
+      const loadPromise = import(
+        new URL(`./functions/${slug}/index.mjs`, baseUrl).href
+      );
+      loadPromise.catch(() => {
+        if (handlers.get(slug) === loadPromise) {
+          handlers.delete(slug);
+        }
+      });
+      handlers.set(slug, loadPromise);
+    }
+    return handlers.get(slug);
+  }
+
   function createTierHandler(manifest) {
     const functions = new Set(manifest.functions.map(({ slug }) => slug));
-
-    function loadFunctionModule(slug) {
-      if (!handlers.has(slug)) {
-        const loadPromise = import(
-          new URL(`./functions/${slug}/index.mjs`, baseUrl).href
-        );
-        loadPromise.catch(() => {
-          if (handlers.get(slug) === loadPromise) {
-            handlers.delete(slug);
-          }
-        });
-        handlers.set(slug, loadPromise);
-      }
-      return handlers.get(slug);
-    }
 
     // The API gateway sends every /api/v1/functions request to one functions entry
     // point. When both tier origins are configured, a slug that belongs to the
@@ -363,9 +385,11 @@ export function createFunctionsRuntime({
         }
         webRequest.headers.set("host", publicOrigin.host);
         webRequest.headers.delete("sb-api-key");
-        const result = handleProtectedRequest
-          ? await handleProtectedRequest(webRequest, projectJwt.verifyRequest)
-          : await handler(webRequest);
+        const result = await currentFunction.run(slug, () =>
+          handleProtectedRequest
+            ? handleProtectedRequest(webRequest, projectJwt.verifyRequest)
+            : handler(webRequest),
+        );
         if (sizeError) throw sizeError;
         if (
           disconnected.signal.aborted ||
@@ -424,6 +448,39 @@ export function createFunctionsRuntime({
     };
   }
 
+  // Continues saves that a stopped process left unfinished. Only the tier that
+  // serves saves and indexing has the function.
+  function resumeInterruptedSaves(manifest, { signal }) {
+    if (!manifest.functions.some(({ slug }) => slug === RESUME_SAVES_FUNCTION))
+      return;
+    const start = async () => {
+      const { default: handler } = await loadFunctionModule(
+        RESUME_SAVES_FUNCTION,
+      );
+      const response = await handler(
+        new Request(new URL(`/${RESUME_SAVES_FUNCTION}`, publicOrigin), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-background-worker-token":
+              env.BACKGROUND_WORKER_SERVICE_TOKEN ?? "",
+          },
+          body: "{}",
+          signal,
+        }),
+      );
+      const body = await response.text();
+      if (!response.ok) {
+        throw new Error(
+          `Interrupted saves could not resume (status ${response.status}): ${body}`,
+        );
+      }
+    };
+    currentFunction.run(RESUME_SAVES_FUNCTION, () =>
+      globalThis.EdgeRuntime.waitUntil(start()),
+    );
+  }
+
   async function waitForBackgroundTasks() {
     while (backgroundTasks.size) {
       await Promise.allSettled(backgroundTasks);
@@ -432,6 +489,7 @@ export function createFunctionsRuntime({
 
   return {
     createTierHandler,
+    resumeInterruptedSaves,
     waitForBackgroundTasks,
     backgroundTasks,
     handlers,
@@ -464,6 +522,7 @@ if (isEntrypoint) {
     manifest,
     runtime.createTierHandler(manifest),
   );
+  const closeServer = createServerClose(server);
 
   const PROCESS_ERROR_HANDLERS_INSTALLED = Symbol.for(
     "memex.functions.processErrorHandlersInstalled",
@@ -473,7 +532,10 @@ if (isEntrypoint) {
       value: true,
     });
     process.on("unhandledRejection", (reason) => {
-      console.error("[functions] unhandled promise rejection:", reason);
+      console.error(
+        `[functions] unhandled promise rejection in ${getCurrentFunction() ?? "the server"}:`,
+        reason,
+      );
     });
     process.on("uncaughtExceptionMonitor", (error, origin) => {
       console.error(
@@ -483,15 +545,27 @@ if (isEntrypoint) {
     });
   }
 
+  const lifetime = new AbortController();
+  const resumeSaves = () =>
+    runtime.resumeInterruptedSaves(manifest, { signal: lifetime.signal });
+  let overlapTimer;
+  server.once("listening", () => {
+    resumeSaves();
+    overlapTimer = setTimeout(resumeSaves, RESUME_AFTER_OVERLAP_MS);
+  });
+
+  const stop = Effect.gen(function* () {
+    clearTimeout(overlapTimer);
+    lifetime.abort();
+    yield* closeServer;
+    yield* attempt(() => runtime.waitForBackgroundTasks());
+    process.exit(0);
+  });
   let stopping = false;
-  async function shutdown() {
+  function shutdown() {
     if (stopping) return;
     stopping = true;
-    const closed = once(server, "close");
-    server.close();
-    await closed;
-    await runtime.waitForBackgroundTasks();
-    process.exit(0);
+    void runBoundaryEffect(stop);
   }
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

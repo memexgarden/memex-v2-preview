@@ -1,16 +1,25 @@
 import { expect, it, vi } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
   buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
+  runOnTestServer,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import { setupNotesList, SOURCES } from "./test-notes-list-app";
 import { buildSharedSource } from "./test-notes-list-logic";
 
+runOnTestServer();
+
 const OWN_NOTES = "get_current_user_page_annotations_grouped";
 const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
+
+const savedIds = async (
+  { saved }: ReturnType<typeof watchCloudCalls>,
+  { first }: Awaited<ReturnType<typeof setupNotesList>>,
+) => (await saved(first.user.id)).map(({ id }) => id);
 
 it("releases initialization while the shared restore is still pending", async () => {
   const { logic, webExtAPIs } = await setupNotesList();
@@ -70,22 +79,20 @@ it("discards an old account's failure after the content changes", async () => {
 });
 
 it("finishes a submitted note after reload and cleanup", async () => {
-  const { logic, cloud, openNewNote, changeInputs, globalLogic } =
-    await setupNotesList();
+  const app = await setupNotesList();
+  const { logic, openNewNote, changeInputs, globalLogic } = app;
+  const server = watchCloudCalls(app);
   await logic.initialize();
   openNewNote();
-  const saves = holdCloudCalls<{ data: { id: string } }>(
-    cloud,
-    "save-content-entity",
-  );
+  const save = server.holdRequest("save-content-entity");
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });
-  const { input, reply } = await saves.next();
+  await save.reached;
   logic.receiveInputs(changeInputs({ forceLoadRequestKey: 1 }));
   await logic.cleanup();
-  reply.resolve({ entities: [] });
+  save.release();
   expect(await submitted).toBe(id);
-  expect(input.data.id).toBe(id);
+  expect(await savedIds(server, app)).toContain(id);
   expect(globalLogic.state.contentEntities[id]).toMatchObject({
     unsaved: false,
   });
@@ -125,14 +132,15 @@ it("stops waiting for source discovery after cleanup", async () => {
 it.each(["finishes", "fails"])(
   "shows a submitted note while a forced reload runs and after it %s",
   async (outcome) => {
-    const { logic, cloud, openNewNote, changeInputs, noteIds, note, ...app } =
-      await setupNotesList();
+    const app = await setupNotesList();
+    const { logic, openNewNote, changeInputs, noteIds, note } = app;
+    const server = watchCloudCalls(app);
     await logic.initialize();
     openNewNote();
-    const saves = holdCloudCalls(cloud, "save-content-entity");
+    const save = server.holdRequest("save-content-entity");
     const id = crypto.randomUUID();
     const submitted = logic.saveNote({ id });
-    const { reply } = await saves.next();
+    await save.reached;
     const read = app.holdNext(OWN_NOTES);
     logic.receiveInputs(changeInputs({ forceLoadRequestKey: 1 }));
     await read.reached;
@@ -145,8 +153,9 @@ it.each(["finishes", "fails"])(
       .toBe(outcome === "fails" ? "error" : "success");
     expect(logic.state.loadedAccess).not.toBeNull();
     expect(noteIds()?.toSorted()).toEqual([id, note].toSorted());
-    reply.resolve({ entities: [] });
+    save.release();
     await submitted;
+    expect(await savedIds(server, app)).toContain(id);
   },
 );
 
@@ -192,24 +201,34 @@ async function setupPendingSharedSave() {
     openNewNote,
     newNoteEditor,
   } = setup;
-  const shared = crypto.randomUUID();
+  // The second account shares the page with the reader.
+  const { rows } = await setup.sql.query<{ id: string }>(
+    `with resource as (
+       insert into public.shared_resources
+         (owner_user_id, resource_type, resource_id, external_id, access_mode)
+       values ($1, 'library_entry', $2, $3, 'granted') returning id
+     )
+     insert into public.shared_resource_grants(shared_resource_id, grantee_user_id, role)
+     select id, $4, 'writer' from resource returning shared_resource_id as id`,
+    [setup.secondUser.id, setup.page, setup.externalId, setup.firstUser.id],
+  );
+  const shared = rows[0].id;
   cloud.setMockResponse(SOURCES, { sources: [buildSharedSource(shared)] });
   await logic.initialize();
   await logic.refreshSharedNoteSourcesForCurrentContent();
   await logic.selectSharedNoteSource(shared);
   openNewNote();
-  const saves = holdCloudCalls<{ sharedResourceId?: string }>(
-    cloud,
-    "save-content-entity",
-  );
+  const server = watchCloudCalls(setup);
+  const save = server.holdRequest("save-content-entity");
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });
-  const { input, reply } = await saves.next();
-  expect(input.sharedResourceId).toBe(shared);
+  expect(await save.reached).toMatchObject({ sharedResourceId: shared });
   newNoteEditor.calls.length = 0;
-  const finishSave = () => {
-    reply.resolve({ entities: [] });
-    return submitted;
+  const finishSave = async () => {
+    save.release();
+    const savedId = await submitted;
+    expect(await savedIds(server, setup)).toContain(id);
+    return savedId;
   };
   const openPage = (externalId: string) => {
     const next = buildSavedPage(crypto.randomUUID(), externalId);

@@ -1,4 +1,6 @@
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { Effect } from "effect";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { attempt } from "../../core/utils/attempt";
 import { persistContent } from "./content-import";
 import { earliestContentItems } from "./memex-v1-migration-worker-helpers";
 import { loadProgress, persistProgress } from "./migration-progress";
@@ -8,6 +10,7 @@ import type {
 } from "./migration-worker-context";
 import { projectMemexV1Snapshot } from "./projection";
 import { persistContentTagRelationships, persistTags } from "./tag-import";
+import { loadUserOwnedContentIds } from "./user-owned-content-ids";
 
 export type MemexV1FailedContentRetryResult = {
   runId: string;
@@ -35,7 +38,7 @@ export type MemexV1FailedContentRetryOptions = {
   contentTypes?: string[];
 };
 
-export async function retryFailedContentItems(
+export function retryFailedContentItems(
   context: Pick<
     MigrationWorkerContext,
     | "db"
@@ -46,97 +49,100 @@ export async function retryFailedContentItems(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   options: MemexV1FailedContentRetryOptions = {},
-): Promise<MemexV1FailedContentRetryResult> {
-  const { data: runData, error: runError } = await context.db
-    .from("user_data_migration_runs")
-    .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at, failure_metadata",
-    )
-    .eq("id", runId)
-    .single();
-  if (runError) throw runError;
-  if (runData.stage !== "paused") {
-    throw new Error(
-      `Failed-content retry requires a paused migration; ${runId} is at ${runData.stage}`,
+): Effect.Effect<MemexV1FailedContentRetryResult, unknown> {
+  return Effect.gen(function* () {
+    const runData = yield* readPostgrestEffect((signal) =>
+      context.db
+        .from("user_data_migration_runs")
+        .select(
+          "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, failure_metadata",
+        )
+        .eq("id", runId)
+        .abortSignal(signal)
+        .single(),
     );
-  }
-  if (
-    runData.lease_owner &&
-    runData.lease_expires_at &&
-    Date.parse(runData.lease_expires_at) > Date.now()
-  ) {
-    throw new Error("Failed-content retry requires an unleased migration run");
-  }
+    if (runData.stage !== "paused") {
+      return yield* Effect.fail(
+        new Error(
+          `Failed-content retry requires a paused migration; ${runId} is at ${runData.stage}`,
+        ),
+      );
+    }
 
-  const run = runData as MigrationRun;
-  await loadProgress(context, runId);
-  const recordedFailureIds = new Set(context.progress.itemFailures.keys());
-  const snapshot = await context.source.readSnapshot(run.legacy_firebase_uid);
-  const projection = await projectMemexV1Snapshot({
-    snapshot,
-    destinationUserId: run.destination_user_id,
-  });
-  const allRetryContent = earliestContentItems(projection.content).filter(
-    (item) => recordedFailureIds.has(item.contentId),
-  );
-  const requestedContentTypes = new Set(
-    (options.contentTypes ?? [])
-      .map((contentType) => contentType.trim())
-      .filter(Boolean),
-  );
-  const retryContent = allRetryContent.filter(
-    (item) =>
-      requestedContentTypes.size === 0 ||
-      requestedContentTypes.has(item.contentType),
-  );
-  const allRetryContentIds = new Set(
-    allRetryContent.map((item) => item.contentId),
-  );
-  const retryContentIds = new Set(retryContent.map((item) => item.contentId));
-  const contentTypes = retryContent.reduce<Record<string, number>>(
-    (counts, item) => {
-      counts[item.contentType] = (counts[item.contentType] ?? 0) + 1;
-      return counts;
-    },
-    {},
-  );
-  const baseResult = {
-    runId,
-    dryRun: options.dryRun ?? false,
-    recordedFailures: recordedFailureIds.size,
-    retryableContent: retryContent.length,
-    skippedNonContentFailures:
-      recordedFailureIds.size - allRetryContentIds.size,
-    contentTypes,
-    ...(options.includeItems
-      ? {
-          items: retryContent.map((item) => ({
-            contentId: item.contentId,
-            sourceContentType: item.sourceContentType,
-            contentType: item.contentType,
-            url: item.url,
-            previousFailure:
-              context.progress.itemFailures.get(item.contentId) ?? "",
-          })),
-        }
-      : {}),
-  };
-  if (options.dryRun) {
-    return {
-      ...baseResult,
-      succeeded: 0,
-      failed: 0,
-      verifiedLibraryRows: 0,
-      remainingFailureMessages: {},
+    const run = runData as MigrationRun;
+    yield* loadProgress(context, runId);
+    const recordedFailureIds = new Set(context.progress.itemFailures.keys());
+    const snapshot = yield* attempt(() =>
+      context.source.readSnapshot(run.legacy_firebase_uid),
+    );
+    const projection = yield* attempt(() =>
+      projectMemexV1Snapshot({
+        snapshot,
+        destinationUserId: run.destination_user_id,
+      }),
+    );
+    const allRetryContent = earliestContentItems(projection.content).filter(
+      (item) => recordedFailureIds.has(item.contentId),
+    );
+    const requestedContentTypes = new Set(
+      (options.contentTypes ?? [])
+        .map((contentType) => contentType.trim())
+        .filter(Boolean),
+    );
+    const retryContent = allRetryContent.filter(
+      (item) =>
+        requestedContentTypes.size === 0 ||
+        requestedContentTypes.has(item.contentType),
+    );
+    const allRetryContentIds = new Set(
+      allRetryContent.map((item) => item.contentId),
+    );
+    const retryContentIds = new Set(retryContent.map((item) => item.contentId));
+    const contentTypes = retryContent.reduce<Record<string, number>>(
+      (counts, item) => {
+        counts[item.contentType] = (counts[item.contentType] ?? 0) + 1;
+        return counts;
+      },
+      {},
+    );
+    const baseResult = {
+      runId,
+      dryRun: options.dryRun ?? false,
+      recordedFailures: recordedFailureIds.size,
+      retryableContent: retryContent.length,
+      skippedNonContentFailures:
+        recordedFailureIds.size - allRetryContentIds.size,
+      contentTypes,
+      ...(options.includeItems
+        ? {
+            items: retryContent.map((item) => ({
+              contentId: item.contentId,
+              sourceContentType: item.sourceContentType,
+              contentType: item.contentType,
+              url: item.url,
+              previousFailure:
+                context.progress.itemFailures.get(item.contentId) ?? "",
+            })),
+          }
+        : {}),
     };
-  }
+    if (options.dryRun) {
+      return {
+        ...baseResult,
+        succeeded: 0,
+        failed: 0,
+        verifiedLibraryRows: 0,
+        remainingFailureMessages: {},
+      };
+    }
 
-  await runBoundaryEffect(
-    persistContent(context, {
+    // The import leaves out the pages with a recorded error.
+    for (const id of retryContentIds) context.progress.itemFailures.delete(id);
+    yield* persistContent(context, {
       run,
       projection: {
         ...projection,
@@ -147,62 +153,56 @@ export async function retryFailedContentItems(
         annotations: [],
         annotationTagRelationships: [],
       },
-      workerId: null,
       options: {
         continueOnError: true,
         concurrency: 2,
         persistProgress: true,
       },
-    }),
-  );
-  const resolvedTagIds = await persistTags(context, {
-    run,
-    projection,
-    workerId: null,
-  });
-  await persistContentTagRelationships(context, {
-    run,
-    projection: {
-      ...projection,
-      content: retryContent,
-      contentTagRelationships: projection.contentTagRelationships.filter(
-        (relationship) => retryContentIds.has(relationship.contentId),
+    });
+    const resolvedTagIds = yield* persistTags(context, {
+      run,
+      projection,
+    });
+    yield* persistContentTagRelationships(context, {
+      run,
+      projection: {
+        ...projection,
+        content: retryContent,
+        contentTagRelationships: projection.contentTagRelationships.filter(
+          (relationship) => retryContentIds.has(relationship.contentId),
+        ),
+      },
+      resolvedTagIds,
+      resolvedContentIds: context.progress.completedContent,
+    });
+
+    const succeededIds = new Set(
+      [...retryContentIds].filter(
+        (id) => !context.progress.itemFailures.has(id),
       ),
-    },
-    resolvedTagIds,
-    resolvedContentIds: context.progress.completedContent,
-    workerId: null,
+    );
+    const canonicalIds = [...succeededIds]
+      .map((id) => context.progress.completedContent.get(id))
+      .filter((id): id is string => Boolean(id));
+    const libraryIds = yield* loadUserOwnedContentIds(context, {
+      userId: run.destination_user_id,
+      contentIds: canonicalIds,
+    });
+
+    yield* persistProgress(context, runId);
+
+    const remainingFailureMessages = [
+      ...context.progress.itemFailures.values(),
+    ].reduce<Record<string, number>>((counts, message) => {
+      counts[message] = (counts[message] ?? 0) + 1;
+      return counts;
+    }, {});
+    return {
+      ...baseResult,
+      succeeded: succeededIds.size,
+      failed: retryContent.length - succeededIds.size,
+      verifiedLibraryRows: libraryIds.size,
+      remainingFailureMessages,
+    };
   });
-
-  const succeededIds = new Set(
-    [...retryContentIds].filter((id) => !context.progress.itemFailures.has(id)),
-  );
-  const canonicalIds = [...succeededIds]
-    .map((id) => context.progress.completedContent.get(id))
-    .filter((id): id is string => Boolean(id));
-  const libraryResult =
-    canonicalIds.length === 0
-      ? { data: [], error: null }
-      : await context.db
-          .from("user_content_entities")
-          .select("content_id")
-          .eq("user_id", run.destination_user_id)
-          .in("content_id", canonicalIds);
-  if (libraryResult.error) throw libraryResult.error;
-
-  await persistProgress(context, runId);
-
-  const remainingFailureMessages = [
-    ...context.progress.itemFailures.values(),
-  ].reduce<Record<string, number>>((counts, message) => {
-    counts[message] = (counts[message] ?? 0) + 1;
-    return counts;
-  }, {});
-  return {
-    ...baseResult,
-    succeeded: succeededIds.size,
-    failed: retryContent.length - succeededIds.size,
-    verifiedLibraryRows: libraryResult.data.length,
-    remainingFailureMessages,
-  };
 }

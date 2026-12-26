@@ -75,18 +75,15 @@ function storeRemoteSignupAvatar(params: {
   }
 
   return Effect.gen(function* () {
-    const { bytes, contentType } = yield* attempt(() =>
-      params.service.fetchSignupAvatar(remoteAvatarUrl),
-    );
+    const { bytes, contentType } =
+      yield* params.service.fetchSignupAvatar(remoteAvatarUrl);
 
     const assetPath = `${AVATAR_ASSET_BASE_PATH}/${params.userId}/avatar`;
-    yield* attempt(() =>
-      params.storage.uploadSignupAvatar({
-        assetPath,
-        bytes,
-        contentType,
-      }),
-    );
+    yield* params.storage.uploadSignupAvatar({
+      assetPath,
+      bytes,
+      contentType,
+    });
 
     return yield* Effect.try({
       try: () =>
@@ -126,17 +123,25 @@ const isEmailAlreadyRegisteredError = (error: unknown): boolean => {
   );
 };
 
+/** The text of a database error can hold the email address. The code cannot. */
+const databaseErrorCode = (error: unknown): string => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string" && /^[A-Z0-9]{5,8}$/.test(code)) return code;
+  return cause ? databaseErrorCode(cause) : "unknown";
+};
+
 const hasEmailAlreadyRegisteredProfile = (
   storage: InitializeUserInput["storage"],
   email: string,
   currentUserId: string,
-): Effect.Effect<boolean> =>
-  attempt(() => storage.user.getUserByEmail(email)).pipe(
-    Effect.map(
-      (existingUser) => !!existingUser && existingUser.id !== currentUserId,
-    ),
-    Effect.orElseSucceed(() => false),
-  );
+): Effect.Effect<boolean, unknown> =>
+  storage.user
+    .getUserByEmail(email)
+    .pipe(
+      Effect.map(
+        (existingUser) => !!existingUser && existingUser.id !== currentUserId,
+      ),
+    );
 
 const wrapError = (err: unknown, context: string): Error => {
   if (err instanceof Error) return err;
@@ -147,11 +152,11 @@ const wrapError = (err: unknown, context: string): Error => {
   return new Error(`${context}: ${String(err)}`);
 };
 
-async function createDefaultTagPickerStructure(
+function createDefaultTagPickerStructure(
   authStorage: BackendStorageModules["auth"],
   userId: string,
   now: number,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const nowIso = new Date(now).toISOString();
   const rootFolderId = generateUUID();
   const specialTagRows = SPECIAL_TAG_TYPES.map((specialType) => ({
@@ -163,7 +168,7 @@ async function createDefaultTagPickerStructure(
     updated_at: nowIso,
   }));
 
-  await authStorage.createDefaultTagPickerStructure({
+  return authStorage.createDefaultTagPickerStructure({
     tags: specialTagRows,
     folders: [
       {
@@ -341,9 +346,7 @@ function createProfile({
       }),
     ).pipe(
       Effect.andThen(
-        attempt(() =>
-          createDefaultTagPickerStructure(storage.auth, userId, now),
-        ),
+        createDefaultTagPickerStructure(storage.auth, userId, now),
       ),
       Effect.as(true),
       Effect.catch((createUserError) =>
@@ -359,14 +362,16 @@ function createProfile({
         backgroundTaskTracker: input.backgroundTaskTracker,
         contextLabel: "Register the new user with Featurebase",
         payload: { userId },
-        promise: registerFeaturebaseContact({
-          services,
-          storage,
-          userId,
-          email,
-          name,
-          picture,
-        }),
+        promise: runBoundaryEffect(
+          registerFeaturebaseContact({
+            services,
+            storage,
+            userId,
+            email,
+            name,
+            picture,
+          }),
+        ),
       });
     }
 
@@ -400,8 +405,25 @@ function recoverProfileCreation({
   userId: string;
   createUserError: unknown;
 }): Effect.Effect<boolean, unknown> {
+  const fail = (lookupError?: unknown) => {
+    console.error("Failed during new-user initialization storage setup:", {
+      profileErrorCode: databaseErrorCode(createUserError),
+      ...(lookupError
+        ? { lookupErrorCode: databaseErrorCode(lookupError) }
+        : {}),
+    });
+    return Effect.fail(
+      new Error("Memex could not set up the account. Try again."),
+    );
+  };
+
   return Effect.gen(function* () {
-    if (yield* hasEmailAlreadyRegisteredProfile(storage, email, userId)) {
+    const isEmailTaken = yield* hasEmailAlreadyRegisteredProfile(
+      storage,
+      email,
+      userId,
+    ).pipe(Effect.catch(fail));
+    if (isEmailTaken) {
       return yield* Effect.fail(
         new Error("This email address has already been registered."),
       );
@@ -410,15 +432,10 @@ function recoverProfileCreation({
     if (isEmailAlreadyRegisteredError(createUserError)) {
       const initializedUser = yield* storage.user
         .getUserEffect(userId)
-        .pipe(Effect.orElseSucceed(() => null));
+        .pipe(Effect.catch(fail));
       if (initializedUser) return false;
     }
-
-    console.error(
-      "Failed during new-user initialization storage setup:",
-      createUserError,
-    );
-    return yield* Effect.fail(createUserError);
+    return yield* fail();
   });
 }
 
@@ -435,13 +452,13 @@ function updateExistingProfile({
 }): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const { storage, email, now, isClaimablePlaceholder } = input;
-    const profileRow = yield* attempt(() =>
-      storage.auth.getUserInitializationProfile(finalUserId),
-    ).pipe(
-      Effect.mapError((error) =>
-        wrapError(error, "Failed to inspect user entitlements"),
-      ),
-    );
+    const profileRow = yield* storage.auth
+      .getUserInitializationProfile(finalUserId)
+      .pipe(
+        Effect.mapError((error) =>
+          wrapError(error, "Failed to inspect user entitlements"),
+        ),
+      );
     const hydratedProfile = yield* storage.user.getUserEffect(finalUserId);
 
     const updates: Partial<UserDoc> = {};

@@ -1,4 +1,7 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { nextFrame } from "@/features/core/utils/next-frame";
+import { sleep } from "@/features/core/utils/sleep";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
@@ -123,77 +126,55 @@ export class DashboardBootLogic extends Logic<
   }
 
   private markFirstFrame(): void {
+    const { signal } = this;
     const benchmark = this.currentInputs.benchmark;
     benchmark?.mark("dashboard:component-mounted");
     const initialColumns = this.currentInputs.initialColumns;
-    const surfacePreloads: Promise<unknown>[] = [];
-    if (initialColumns.includes("search")) {
-      surfacePreloads.push(preloadSearchComponent().catch(() => {}));
-    }
-    if (initialColumns.includes("agent-chat")) {
-      surfacePreloads.push(
-        import(".")
-          .then((m) => m.preloadDashboardAIChatRouteSurface())
-          .catch(() => {}),
-        preloadAgentChatView().catch(() => {}),
-      );
-    }
-    let isCancelled = false;
-    let frameId: number | null = null;
-    let readyTimer: ReturnType<typeof setTimeout> | null = null;
-    let readyFrameId: number | null = null;
-    let didMarkFirstFrame = false;
-    const scheduleReadyPost = () => {
-      if (isCancelled) return;
-      readyFrameId = window.requestAnimationFrame(() => {
-        readyFrameId = null;
-        readyTimer = setTimeout(() => {
-          readyTimer = null;
-          if (!isCancelled) {
-            this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
-          }
-        }, 0);
-      });
-    };
-    frameId = window.requestAnimationFrame(() => {
-      frameId = null;
-      didMarkFirstFrame = true;
-      benchmark?.mark("dashboard:first-frame");
-      benchmark?.flush("dashboard-first-frame");
-      this.setState({ hasCompletedFirstFrame: true });
-      this.scheduleSettingsPreloadIfReady();
-      this.scheduleResultCardPreloadIfNoSearch();
-    });
-    void Promise.all(surfacePreloads).then(() => {
-      if (isCancelled) return;
-      if (didMarkFirstFrame) {
-        scheduleReadyPost();
-      } else {
-        readyFrameId = window.requestAnimationFrame(() => {
-          readyFrameId = null;
-          readyTimer = setTimeout(() => {
-            readyTimer = null;
-            if (!isCancelled) {
-              this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
-            }
-          }, 0);
-        });
-      }
-    });
-    this.registerCleanup(() => {
-      isCancelled = true;
-      if (frameId != null) {
-        window.cancelAnimationFrame(frameId);
-        frameId = null;
-      }
-      if (readyFrameId != null) {
-        window.cancelAnimationFrame(readyFrameId);
-        readyFrameId = null;
-      }
-      if (readyTimer != null) {
-        clearTimeout(readyTimer);
-        readyTimer = null;
-      }
+    // A surface that cannot load shows its own error, so the page is still ready.
+    const preload = (load: () => Promise<unknown>) =>
+      Effect.tryPromise(load).pipe(Effect.ignore);
+    const surfacePreloads = [
+      ...(initialColumns.includes("search")
+        ? [preload(preloadSearchComponent)]
+        : []),
+      ...(initialColumns.includes("agent-chat")
+        ? [
+            preload(() =>
+              import(".").then((m) => m.preloadDashboardAIChatRouteSurface()),
+            ),
+            preload(preloadAgentChatView),
+          ]
+        : []),
+    ];
+    const firstFrame = nextFrame().pipe(
+      Effect.map(() => {
+        if (signal.aborted) return;
+        benchmark?.mark("dashboard:first-frame");
+        benchmark?.flush("dashboard-first-frame");
+        this.setState({ hasCompletedFirstFrame: true });
+        this.scheduleSettingsPreloadIfReady();
+        this.scheduleResultCardPreloadIfNoSearch();
+      }),
+    );
+    const postReady = Effect.all(surfacePreloads, {
+      concurrency: "unbounded",
+      discard: true,
+    }).pipe(
+      Effect.andThen(nextFrame()),
+      Effect.andThen(Effect.promise((signal) => sleep(0, signal))),
+      Effect.map(() => {
+        if (signal.aborted) return;
+        this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
+      }),
+    );
+    void runBoundaryEffect(
+      Effect.all([firstFrame, postReady], {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+      { signal },
+    ).catch((error) => {
+      if (!signal.aborted) throw error;
     });
   }
 
@@ -306,13 +287,22 @@ export class DashboardBootLogic extends Logic<
       const storedImport = yield* request(() =>
         importStateStorage.getLastImportState(),
       ).pipe(reportFailure("Failed to read the stored Kindle import"));
-      if (!storedImport || signal.aborted || !isSameAccount()) return;
+      if (!storedImport || !userId || signal.aborted || !isSameAccount())
+        return;
       const dashboardImport = yield* request(() =>
         kindleImport.loadDashboardImport(),
       ).pipe(reportFailure("Failed to load the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
+      const previousManualImport = yield* request(() =>
+        importStateStorage.getLastManualImport(userId),
+      ).pipe(reportFailure("Failed to prepare the Kindle import"));
+      if (signal.aborted || !isSameAccount()) return;
       const preparedImport = yield* request(() =>
-        dashboardImport.prepareDashboardImport(storedImport),
+        dashboardImport.prepareDashboardImport({
+          userId,
+          state: { ...storedImport, previousManualImport },
+          contentLookup: bgModules.pageInteractions,
+        }),
       ).pipe(reportFailure("Failed to prepare the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
 
@@ -357,18 +347,17 @@ export class DashboardBootLogic extends Logic<
                     expectedUserId: userId,
                   }),
               },
-              contentLookup: {
-                getContentEntities: ({ contentIds }) =>
-                  bgModules.pageInteractions.getContentEntities({ contentIds }),
-              },
             }),
           ),
         );
         yield* attempt(() => markImportEntities());
         yield* request(() =>
-          importStateStorage.saveLastManualImportStartedAt(
-            storedImport.manualImportStartedAt ?? storedImport.savedAt,
-          ),
+          importStateStorage.saveLastManualImport({
+            userId,
+            startedAt:
+              storedImport.manualImportStartedAt ?? storedImport.savedAt,
+            skippedBookKeys: preparedImport.skippedBookKeys,
+          }),
         );
       }).pipe(
         reportFailure("Failed to save the Kindle import"),

@@ -1,25 +1,13 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { AuthOperationContext } from "./operation-context";
 
 type CommitContext = Pick<AuthOperationContext, "currentUser" | "events">;
 
-/** Takes, stores and announces the record of a session that is there. */
-export function commitCurrentUser(
-  context: CommitContext & Pick<AuthOperationContext, "authSession">,
-  {
-    user,
-    authUserId = user?.id ?? null,
-  }: { user: UserDoc | null; authUserId?: string | null },
-): Promise<void> {
-  const signal = context.authSession.profileSignal(authUserId);
-  return runBoundaryEffect(
-    commitCurrentUserEffect(context, { user, authUserId, signal }),
-  );
-}
-
-/** The signal aborts when another account takes the session and its record. */
+/**
+ * Takes, stores and announces the record of a session that is there. The
+ * signal aborts when another account takes the session and its record.
+ */
 export function commitCurrentUserEffect(
   { currentUser, events }: CommitContext,
   {
@@ -35,7 +23,8 @@ export function commitCurrentUserEffect(
   return Effect.gen(function* () {
     if (signal.aborted) return;
     currentUser.setUser(user);
-    currentUser.setHydratedAuthUserId(authUserId);
+    // Without a profile, the next read must ask the server again.
+    currentUser.setHydratedAuthUserId(user ? authUserId : undefined);
     yield* Effect.tryPromise({
       try: () => currentUser.persist(),
       catch: (error) => error,

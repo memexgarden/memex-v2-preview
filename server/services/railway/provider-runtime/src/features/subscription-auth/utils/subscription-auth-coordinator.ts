@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
@@ -13,7 +13,8 @@ import {
   captureMuseCredential,
   serializeNativeHome,
 } from "../../core/utils/native-home-bundle";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { attempt, cleanUp } from "../../core/utils/attempt";
+import { readProcessOutput } from "../../core/utils/process-output";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { MuseHost } from "../../core/utils/muse-host";
 import type {
@@ -40,6 +41,12 @@ export interface SubscriptionAuthCeremony {
   expiresAt: string;
   connection?: AiRuntimeConnection;
   error?: string;
+}
+
+interface LoginParams {
+  displayName: string;
+  /** With this, the login creates no connection. */
+  onCredentials?: (credential: string) => Effect.Effect<void, unknown>;
 }
 
 type CeremonyListener = (ceremony: SubscriptionAuthCeremony) => void;
@@ -81,6 +88,7 @@ export class SubscriptionAuthCoordinator {
   private readonly ceremonies = new Map<string, SubscriptionAuthCeremony>();
   private readonly processes = new Map<string, RuntimeProcessHandle>();
   private readonly savingCredentials = new Set<string>();
+  private readonly running = new Set<string>();
   private readonly listeners = new Map<string, Set<CeremonyListener>>();
   private readonly expirationTimers = new Map<string, NodeJS.Timeout>();
 
@@ -95,14 +103,12 @@ export class SubscriptionAuthCoordinator {
       AiRuntimeProvider,
       AiRuntimeCapabilitySnapshot
     >,
+    private readonly onConnected: (connection: AiRuntimeConnection) => void,
   ) {}
 
+  /** Counts an ended login until its home is removed, so a shutdown waits for that. */
   hasActiveCeremonies(): boolean {
-    if (this.processes.size > 0) return true;
-    for (const ceremony of this.ceremonies.values()) {
-      if (!isTerminalCeremony(ceremony)) return true;
-    }
-    return false;
+    return this.running.size > 0;
   }
 
   shutdown(): void {
@@ -115,39 +121,39 @@ export class SubscriptionAuthCoordinator {
     }
   }
 
-  async start(params: {
-    userId: string;
-    provider: AiRuntimeProvider;
-    displayName: string;
-    onCredentials?: (credential: string) => Promise<void>;
-  }): Promise<SubscriptionAuthCeremony> {
-    if (!aiRuntimeProviderSupportsSubscription(params.provider)) {
-      throw new Error(`${params.provider} does not support subscription login`);
-    }
-    const nativeHome = await mkdtemp(join(tmpdir(), "memex-provider-auth-"));
-    this.cancelActiveCeremonies(params.userId, params.provider);
-    const id = randomUUID();
-    const expiresAt = new Date(
-      Date.now() + SUBSCRIPTION_AUTH_TTL_MS,
-    ).toISOString();
-    const ceremony: SubscriptionAuthCeremony = {
-      id,
-      userId: params.userId,
-      provider: params.provider,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      expiresAt,
-    };
-    this.ceremonies.set(id, ceremony);
-    this.scheduleExpiration(ceremony);
-    void this.run({
-      ceremony,
-      nativeHome,
-      displayName: params.displayName,
-      onCredentials: params.onCredentials,
-    });
-    return ceremony;
+  start(
+    params: LoginParams & { userId: string; provider: AiRuntimeProvider },
+  ): Effect.Effect<SubscriptionAuthCeremony, unknown> {
+    const { userId, provider } = params;
+    return Effect.gen({ self: this }, function* () {
+      if (!aiRuntimeProviderSupportsSubscription(provider)) {
+        return yield* Effect.fail(
+          new Error(`${provider} does not support subscription login`),
+        );
+      }
+      const nativeHome = yield* attempt(() =>
+        mkdtemp(join(tmpdir(), "memex-provider-auth-")),
+      );
+      this.cancelActiveCeremonies(userId, provider);
+      const now = new Date();
+      const ceremony: SubscriptionAuthCeremony = {
+        id: randomUUID(),
+        userId,
+        provider,
+        status: "pending",
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        expiresAt: new Date(
+          now.getTime() + SUBSCRIPTION_AUTH_TTL_MS,
+        ).toISOString(),
+      };
+      this.ceremonies.set(ceremony.id, ceremony);
+      this.running.add(ceremony.id);
+      this.scheduleExpiration(ceremony);
+      // Detached, because the login goes on after the answer to its request.
+      yield* Effect.forkDetach(this.run(ceremony, nativeHome, params));
+      return ceremony;
+    }).pipe(Effect.uninterruptible);
   }
 
   get(userId: string, ceremonyId: string): SubscriptionAuthCeremony {
@@ -216,8 +222,8 @@ export class SubscriptionAuthCoordinator {
 
   private scheduleExpiration(ceremony: SubscriptionAuthCeremony): void {
     const timer = setTimeout(() => {
-      const current = this.ceremonies.get(ceremony.id);
-      if (!current || isTerminalCeremony(current)) return;
+      const current = this.findOpen(ceremony.id);
+      if (!current) return;
       this.processes.get(ceremony.id)?.cancel();
       this.update(ceremony.id, {
         ...current,
@@ -238,133 +244,148 @@ export class SubscriptionAuthCoordinator {
   private beginCredentialSave(
     id: string,
   ): SubscriptionAuthCeremony | undefined {
-    const ceremony = this.ceremonies.get(id);
-    if (!ceremony || isTerminalCeremony(ceremony)) return;
+    const ceremony = this.findOpen(id);
+    if (!ceremony) return;
     this.savingCredentials.add(id);
     this.clearExpiration(id);
     return ceremony;
   }
 
-  private async run({
-    ceremony,
-    nativeHome,
-    displayName,
-    onCredentials,
-  }: {
-    ceremony: SubscriptionAuthCeremony;
-    nativeHome: string;
-    displayName: string;
-    onCredentials?: (credential: string) => Promise<void>;
-  }): Promise<void> {
-    try {
-      if (ceremony.provider === "muse") {
-        await runRuntimeEffect(this.loginMuse(ceremony.id, nativeHome));
-        const credential = await serializeNativeHome(nativeHome);
-        await runRuntimeEffect(captureMuseCredential(credential, nativeHome));
-        const current = this.beginCredentialSave(ceremony.id);
-        if (!current) return;
-        const connection = await this.storage.createConnection({
-          userId: ceremony.userId,
-          provider: "muse",
-          authMode: "subscription",
-          displayName,
-          credential,
-          capabilities: this.capabilities.muse,
-        });
-        this.update(ceremony.id, {
-          ...current,
-          status: "completed",
-          connection,
-        });
-        return;
-      }
-      const handle = await this.processExecutor.start({
-        command: this.commands[ceremony.provider],
-        args: this.authArgs(ceremony.provider),
-        cwd: nativeHome,
-        env: this.authEnv(ceremony.provider, nativeHome),
-      });
-      const currentBeforeWait = this.ceremonies.get(ceremony.id);
-      if (!currentBeforeWait || isTerminalCeremony(currentBeforeWait)) {
-        handle.cancel();
-        await handle.wait();
-        return;
-      }
-      this.processes.set(ceremony.id, handle);
-      this.update(ceremony.id, {
-        ...currentBeforeWait,
-        status: "waiting_for_user",
-      });
+  private findOpen(id: string): SubscriptionAuthCeremony | undefined {
+    const ceremony = this.ceremonies.get(id);
+    return ceremony && !isTerminalCeremony(ceremony) ? ceremony : undefined;
+  }
 
-      const consumeOutput = (async () => {
-        for await (const output of handle.output) {
-          const current = this.ceremonies.get(ceremony.id);
-          if (!current || isTerminalCeremony(current)) continue;
-          const line = stripAnsiEscapeSequences(output.line);
-          const uri = line.match(/https?:\/\/\S+/)?.[0];
-          const code =
-            ceremony.provider === "claude"
-              ? undefined
-              : extractDeviceUserCode(line);
-          if (uri || code) {
-            this.update(ceremony.id, {
-              ...current,
-              verificationUrl: uri ?? current.verificationUrl,
-              userCode: code ?? current.userCode,
-            });
-          }
-        }
-      })();
-      const result = await handle.wait();
-      await consumeOutput;
-      const current = this.ceremonies.get(ceremony.id);
-      if (!current || isTerminalCeremony(current)) return;
-      if (result.code !== 0) {
-        this.update(ceremony.id, {
-          ...current,
-          status: "failed",
-          error: `Provider login exited with code ${String(result.code)}`,
-        });
+  private run(
+    ceremony: SubscriptionAuthCeremony,
+    nativeHome: string,
+    params: LoginParams,
+  ): Effect.Effect<void> {
+    const { id, provider } = ceremony;
+    return this.logIn(ceremony, nativeHome, params).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const current = this.findOpen(id);
+          if (!current) return;
+          const error = Cause.squash(cause);
+          this.update(id, {
+            ...current,
+            status: "failed",
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.savingCredentials.delete(id);
+          this.processes.delete(id);
+        }),
+      ),
+      Effect.ensuring(
+        cleanUp(
+          attempt(() => rm(nativeHome, { recursive: true, force: true })),
+          { provider, resource: "login home" },
+        ),
+      ),
+      Effect.ensuring(Effect.sync(() => this.running.delete(id))),
+    );
+  }
+
+  private logIn(
+    { id, userId, provider }: SubscriptionAuthCeremony,
+    nativeHome: string,
+    { displayName, onCredentials }: LoginParams,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (provider === "muse") yield* this.loginMuse(id, nativeHome);
+      else if (!(yield* this.runLoginCommand(id, provider, nativeHome))) return;
+      const credential = yield* attempt(() => serializeNativeHome(nativeHome));
+      if (provider === "muse")
+        yield* captureMuseCredential(credential, nativeHome);
+      const saving = this.beginCredentialSave(id);
+      if (!saving) return;
+      if (onCredentials) {
+        yield* onCredentials(credential);
+        this.update(id, { ...saving, status: "completed" });
         return;
       }
-      const credential = await serializeNativeHome(nativeHome);
-      const saving = this.beginCredentialSave(ceremony.id);
-      if (!saving) return;
-      const connection = onCredentials
-        ? await onCredentials(credential).then(() => undefined)
-        : ceremony.provider === "codex"
-          ? await this.storage.connectCodexSubscription({
-              userId: ceremony.userId,
-              displayName,
-              credential,
-              capabilities: this.capabilities.codex,
-            })
-          : await this.storage.createConnection({
-              userId: ceremony.userId,
-              provider: ceremony.provider,
-              authMode: "subscription",
-              displayName,
-              credential,
-              capabilities: this.capabilities[ceremony.provider],
-            });
-      this.update(ceremony.id, {
-        ...saving,
-        status: "completed",
-        connection,
-      });
-    } catch (error) {
-      const current = this.ceremonies.get(ceremony.id);
-      if (!current || isTerminalCeremony(current)) return;
-      this.update(ceremony.id, {
+      const account = {
+        userId,
+        displayName,
+        credential,
+        capabilities: this.capabilities[provider],
+      };
+      const connection = yield* provider === "codex"
+        ? this.storage.connectCodexSubscription(account)
+        : this.storage.createConnection({
+            ...account,
+            provider,
+            authMode: "subscription",
+          });
+      this.update(id, { ...saving, status: "completed", connection });
+      this.onConnected(connection);
+    });
+  }
+
+  /** After `false` nothing may be saved: the login has already ended. */
+  private runLoginCommand(
+    id: string,
+    provider: AiRuntimeProvider,
+    nativeHome: string,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const handle = yield* attempt(() =>
+        this.processExecutor.start({
+          command: this.commands[provider],
+          args: this.authArgs(provider),
+          cwd: nativeHome,
+          env: this.authEnv(provider, nativeHome),
+        }),
+      );
+      const started = this.findOpen(id);
+      if (!started) {
+        handle.cancel();
+        yield* attempt(() => handle.wait());
+        return false;
+      }
+      this.processes.set(id, handle);
+      this.update(id, { ...started, status: "waiting_for_user" });
+
+      const [exit] = yield* Effect.all(
+        [
+          attempt(() => handle.wait()),
+          readProcessOutput(handle, (output) => {
+            this.showInstructions(id, output.line);
+            return undefined;
+          }),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const current = this.findOpen(id);
+      if (!current) return false;
+      if (exit.code === 0) return true;
+      this.update(id, {
         ...current,
         status: "failed",
-        error: error instanceof Error ? error.message : String(error),
+        error: `Provider login exited with code ${String(exit.code)}`,
       });
-    } finally {
-      this.savingCredentials.delete(ceremony.id);
-      this.processes.delete(ceremony.id);
-      await rm(nativeHome, { recursive: true, force: true });
-    }
+      return false;
+    });
+  }
+
+  private showInstructions(id: string, output: string): void {
+    const current = this.findOpen(id);
+    if (!current) return;
+    const line = stripAnsiEscapeSequences(output);
+    const uri = line.match(/https?:\/\/\S+/)?.[0];
+    const code =
+      current.provider === "claude" ? undefined : extractDeviceUserCode(line);
+    if (!uri && !code) return;
+    this.update(id, {
+      ...current,
+      verificationUrl: uri ?? current.verificationUrl,
+      userCode: code ?? current.userCode,
+    });
   }
 
   private loginMuse(
@@ -378,14 +399,14 @@ export class SubscriptionAuthCoordinator {
           command: this.commands.muse,
           nativeHome,
           onProcess: (handle) => {
-            const current = this.ceremonies.get(ceremonyId);
-            if (!current || isTerminalCeremony(current)) handle.cancel();
-            else this.processes.set(ceremonyId, handle);
+            if (this.findOpen(ceremonyId))
+              this.processes.set(ceremonyId, handle);
+            else handle.cancel();
           },
         });
         yield* host.loginDevice((details) => {
-          const current = this.ceremonies.get(ceremonyId);
-          if (!current || isTerminalCeremony(current)) return;
+          const current = this.findOpen(ceremonyId);
+          if (!current) return;
           this.update(ceremonyId, {
             ...current,
             ...details,

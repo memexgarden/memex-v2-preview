@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { fillMissingModelCatalogs } from "../../core/handlers/fill-missing-model-catalogs";
 import type { UserSettings } from "@app/common/features/users/types";
 import type {
   FunctionHandlerDeps,
@@ -14,45 +16,39 @@ export const manageOpenRouterKeyOptions: FunctionHandlerOptions = {
   requireServerVerifiedAuth: true,
 };
 
-export async function manageOpenRouterKey(
+const errorResponse = (
+  status: number,
+  body: { error: string; message: string; errorCode?: string },
+) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+export function manageOpenRouterKey(
   input: OpenRouterKeyAction,
   deps: FunctionHandlerDeps,
-): Promise<ManageOpenRouterKeyOutput | Response> {
+): Effect.Effect<ManageOpenRouterKeyOutput | Response, unknown> {
   const userId = deps.userId;
   if (!userId) {
-    throw new Error("Authentication is required");
+    return Effect.fail(new Error("Authentication is required"));
   }
 
   if (input.action !== "save" && input.action !== "remove") {
-    return new Response(
-      JSON.stringify({
-        error: "Unsupported OpenRouter key action",
-        message: "Unsupported OpenRouter key action",
-      }),
-      {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    const message = "Unsupported OpenRouter key action";
+    return Effect.succeed(errorResponse(400, { error: message, message }));
   }
 
-  const result = await deps.modelBillingWorkflow.manageOpenRouterKey({
-    ...input,
-    userId,
-  });
-  if ("error" in result) {
-    return new Response(
-      JSON.stringify({
-        error: result.error.message,
-        message: result.error.message,
-        errorCode: result.error.errorCode,
+  return deps.modelBillingWorkflow
+    .manageOpenRouterKey({ ...input, userId })
+    .pipe(
+      Effect.map((result) => {
+        if ("error" in result) {
+          const { message, errorCode, status } = result.error;
+          return errorResponse(status, { error: message, message, errorCode });
+        }
+        if (input.action === "save") fillMissingModelCatalogs(deps, userId);
+        return result;
       }),
-      {
-        status: result.error.status,
-        headers: { "Content-Type": "application/json" },
-      },
     );
-  }
-
-  return result;
 }

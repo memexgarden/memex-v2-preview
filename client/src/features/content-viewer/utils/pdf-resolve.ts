@@ -41,7 +41,7 @@ const PDF_CONTENT_FILE_TYPE = "application/pdf";
 /** A local PDF is not in the cache, so the person must choose the file. */
 class LocalFileRequiredError extends Error {}
 
-const pdfStep = <A>(run: () => Promise<A>) =>
+const pdfStep = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
 export type PdfViewerDocument = {
@@ -292,11 +292,14 @@ function readPdfContentFileBytes(params: {
 }): Effect.Effect<Uint8Array, unknown> {
   const { url, localFile, cacheKeys, storage, pdfSourceService } = params;
   const keepBytes = (bytes: Uint8Array) =>
-    pdfStep(() =>
-      cachePdfContentFileBytes({ cacheKeys, sourceUrl: url, bytes, storage }),
-    ).pipe(Effect.as(bytes));
+    cachePdfContentFileBytes({
+      cacheKeys,
+      sourceUrl: url,
+      bytes,
+      storage,
+    }).pipe(Effect.as(bytes));
   const read = Effect.gen(function* () {
-    const cachedFile = yield* pdfStep(() => storage.getFile(cacheKeys));
+    const cachedFile = yield* storage.getFile(cacheKeys);
     if (cachedFile) {
       return cachedFile.bytes;
     }
@@ -319,19 +322,19 @@ function readPdfContentFileBytes(params: {
     : read;
 }
 
-async function cachePdfContentFileBytes(params: {
+function cachePdfContentFileBytes(params: {
   cacheKeys: string[];
   sourceUrl: string;
   bytes: Uint8Array;
   storage: ContentViewerFilesStorageInterface;
-}): Promise<void> {
+}): Effect.Effect<void> {
   const now = Date.now();
   const primaryCacheKey = params.cacheKeys[0];
   if (!primaryCacheKey) {
-    return;
+    return Effect.void;
   }
 
-  await params.storage.saveFile({
+  return params.storage.saveFile({
     cacheKey: primaryCacheKey,
     sourceUrl: params.sourceUrl,
     contentType: PDF_CONTENT_FILE_TYPE,
@@ -357,22 +360,20 @@ function cachePdfContentFileMetadataTitle(params: {
       return;
     }
 
-    const existingFile = yield* pdfStep(() => storage.getFile(cacheKeys));
+    const existingFile = yield* storage.getFile(cacheKeys);
     const bytes =
       existingFile?.bytes ?? (yield* pdfStep(() => document.getBytes()));
     const now = Date.now();
-    yield* pdfStep(() =>
-      storage.saveFile({
-        cacheKey: existingFile?.cacheKey ?? primaryCacheKey,
-        sourceUrl: existingFile?.sourceUrl ?? sourceUrl,
-        contentType: existingFile?.contentType ?? PDF_CONTENT_FILE_TYPE,
-        bytes,
-        byteLength: existingFile?.byteLength ?? bytes.byteLength,
-        metadataTitle,
-        createdAt: existingFile?.createdAt ?? now,
-        lastAccessed: now,
-      }),
-    );
+    yield* storage.saveFile({
+      cacheKey: existingFile?.cacheKey ?? primaryCacheKey,
+      sourceUrl: existingFile?.sourceUrl ?? sourceUrl,
+      contentType: existingFile?.contentType ?? PDF_CONTENT_FILE_TYPE,
+      bytes,
+      byteLength: existingFile?.byteLength ?? bytes.byteLength,
+      metadataTitle,
+      createdAt: existingFile?.createdAt ?? now,
+      lastAccessed: now,
+    });
   });
 }
 
@@ -396,7 +397,7 @@ function resolveLocalPdfEntityTitle(params: {
   }
 
   return Effect.gen(function* () {
-    const cachedFile = yield* pdfStep(() => storage.getFile(cacheKeys));
+    const cachedFile = yield* storage.getFile(cacheKeys);
     const cachedTitle = getCachedPdfFileMetadataTitle(cachedFile);
     if (cachedTitle) {
       return applyPdfEntityTitle(entity, cachedTitle);
@@ -466,12 +467,15 @@ function resolveSavedPdfSourceUrl(
     return Effect.succeed(null);
   }
 
-  return pdfStep(() =>
-    params.bgModules.pageInteractions.getPdfViewerSourceUrl({
-      contentId,
-      publicToken: params.publicToken,
-      sharedResourceId: params.sharedResourceId,
-    }),
+  return pdfStep((signal) =>
+    params.bgModules.pageInteractions.getPdfViewerSourceUrl(
+      {
+        contentId,
+        publicToken: params.publicToken,
+        sharedResourceId: params.sharedResourceId,
+      },
+      { signal },
+    ),
   ).pipe(
     Effect.map(({ sourceUrl }) => sourceUrl?.trim() || null),
     Effect.catch((error) => {
@@ -611,12 +615,15 @@ export function resolvePdfViewerDocument(
 
     const { contentId } = params;
     if (contentId) {
-      const { entity } = yield* pdfStep(() =>
-        params.bgModules.pageInteractions.getPdfDocumentData({
-          contentId,
-          publicToken: params.publicToken,
-          sharedResourceId: params.sharedResourceId,
-        }),
+      const { entity } = yield* pdfStep((signal) =>
+        params.bgModules.pageInteractions.getPdfDocumentData(
+          {
+            contentId,
+            publicToken: params.publicToken,
+            sharedResourceId: params.sharedResourceId,
+          },
+          { signal },
+        ),
       );
 
       if (!entity || entity.type !== "pdf") {

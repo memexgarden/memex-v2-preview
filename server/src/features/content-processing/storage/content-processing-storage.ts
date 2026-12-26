@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingLockedUpdate,
@@ -11,7 +13,10 @@ import type {
   ContentProcessingWaitStatusRow,
   ContentProcessingIndexingWaitStatusRow,
   ContentProcessingStorageInterface,
+  InterruptedContentProcessingRequestRow,
 } from "./types";
+
+const INTERRUPTED_REQUEST_PAGE_SIZE = 500;
 
 export class ContentProcessingStorage implements ContentProcessingStorageInterface {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
@@ -139,6 +144,97 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     }
   }
 
+  private selectOpenSaves(excludedSources: string[]) {
+    return (
+      this.deps.db
+        .from("content_processing_requests")
+        .select("id, updated_at")
+        .eq("overall_status", "running")
+        .not("source", "in", `(${excludedSources.join(",")})`)
+        .not("source", "like", "memex-v1-%")
+        // The bulk import runner fetches its own unfinished items again.
+        .or(
+          "source.neq.save-content-bulk-import-item,fetch_status.not.in.(pending,running)",
+        )
+    );
+  }
+
+  listOldRequests(params: {
+    updatedBefore: string;
+    excludedSources: string[];
+    limit: number;
+  }): Effect.Effect<string[], unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.selectOpenSaves(params.excludedSources)
+        .lt("updated_at", params.updatedBefore)
+        .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(params.limit)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data.map(({ id }) => id);
+    });
+  }
+
+  hasNewerSave({
+    request,
+    identity,
+    excludedSources,
+  }: Parameters<ContentProcessingStorageInterface["hasNewerSave"]>[0]) {
+    const quote = (value: string) => `"${value.replace(/["\\]/g, "\\$&")}"`;
+    const sameItem = [
+      ...(request.content_entity_id
+        ? [`content_entity_id.eq.${request.content_entity_id}`]
+        : []),
+      ...(identity
+        ? [
+            `and(original_payload->data->>${identity.field}.eq.${quote(identity.value)},original_payload->data->>type.${identity.type === null ? "is.null" : `eq.${quote(identity.type)}`})`,
+          ]
+        : []),
+    ];
+    const { user_id: userId } = request;
+    if (!userId || sameItem.length === 0) return Effect.succeed(false);
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("content_processing_requests")
+        .select("id")
+        .eq("user_id", userId)
+        .gt("created_at", request.created_at)
+        .in("overall_status", ["queued", "running", "completed"])
+        .not("source", "in", `(${excludedSources.join(",")})`)
+        .or(sameItem.join(","))
+        .limit(1)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data.length > 0;
+    });
+  }
+
+  listInterruptedRequests(params: {
+    updatedSince: string;
+    excludedSources: string[];
+  }): Effect.Effect<InterruptedContentProcessingRequestRow[], unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const requests: InterruptedContentProcessingRequestRow[] = [];
+        for (let from = 0; ; from += INTERRUPTED_REQUEST_PAGE_SIZE) {
+          const { data, error } = await this.selectOpenSaves(
+            params.excludedSources,
+          )
+            .gte("updated_at", params.updatedSince)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, from + INTERRUPTED_REQUEST_PAGE_SIZE - 1)
+            .abortSignal(signal);
+          if (error) throw error;
+          requests.push(...data);
+          if (data.length < INTERRUPTED_REQUEST_PAGE_SIZE) return requests;
+        }
+      },
+      catch: (error) => error,
+    });
+  }
+
   async updateRequestIfUnchanged(params: {
     requestId: string;
     updatedAt: string;
@@ -196,87 +292,6 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     return data;
   }
 
-  async findActiveRequest(params: {
-    source: string;
-    contentEntityId?: string | null;
-    userId?: string | null;
-    parentRequestId?: string | null;
-  }): Promise<ContentProcessingRequestRow | null> {
-    let query = this.deps.db
-      .from("content_processing_requests")
-      .select("*")
-      .eq("source", params.source)
-      .in("overall_status", ["queued", "running"])
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (params.contentEntityId !== undefined) {
-      query =
-        params.contentEntityId == null
-          ? query.is("content_entity_id", null)
-          : query.eq("content_entity_id", params.contentEntityId);
-    }
-    if (params.userId !== undefined) {
-      query =
-        params.userId == null
-          ? query.is("user_id", null)
-          : query.eq("user_id", params.userId);
-    }
-    if (params.parentRequestId !== undefined) {
-      query =
-        params.parentRequestId == null
-          ? query.is("parent_request_id", null)
-          : query.eq("parent_request_id", params.parentRequestId);
-    }
-
-    const { data, error } = await query.maybeSingle();
-    if (error) {
-      throw error;
-    }
-
-    return data;
-  }
-
-  async listChildren(params: {
-    parentRequestId: string;
-    source?: string;
-  }): Promise<ContentProcessingRequestRow[]> {
-    let query = this.deps.db
-      .from("content_processing_requests")
-      .select("*")
-      .eq("parent_request_id", params.parentRequestId)
-      .order("created_at", { ascending: true });
-
-    if (params.source) {
-      query = query.eq("source", params.source);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      throw error;
-    }
-
-    return data ?? [];
-  }
-
-  async updateRequestAndReturn(
-    requestId: string,
-    patch: ContentProcessingRequestUpdate,
-  ): Promise<ContentProcessingRequestRow> {
-    const { data, error } = await this.deps.db
-      .from("content_processing_requests")
-      .update(patch)
-      .eq("id", requestId)
-      .select("*")
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
-  }
-
   async findActiveRequestForContentEntity(params: {
     contentEntityId: string;
     excludeRequestId?: string;
@@ -304,21 +319,43 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     return data;
   }
 
-  async loadStageAttempts(
+  loadStageAttempts(
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
-  ): Promise<number> {
-    const { data, error } = await this.deps.db
-      .from("content_processing_requests")
-      .select(column)
-      .eq("id", requestId)
-      .maybeSingle();
+  ): Effect.Effect<number | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attempt((signal) =>
+        this.deps.db
+          .from("content_processing_requests")
+          .select(column)
+          .eq("id", requestId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return data && (data as Record<typeof column, number>)[column];
+    });
+  }
 
-    if (error) {
-      throw error;
-    }
-
-    return Number((data as Record<string, unknown> | null)?.[column]) || 0;
+  updateRequestIfAttemptsUnchanged(params: {
+    requestId: string;
+    column: ContentProcessingStageAttemptsColumn;
+    attempts: number;
+    patch: ContentProcessingRequestUpdate;
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attemptWrite(() =>
+        this.deps.db
+          .from("content_processing_requests")
+          .update(params.patch)
+          .eq("id", params.requestId)
+          .eq(params.column, params.attempts)
+          .select("id")
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return Boolean(data);
+    });
   }
 
   async loadWaitStatus(

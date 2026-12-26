@@ -12,6 +12,7 @@ import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
 import type { ClientBuildFlags } from "@/features/core/live/services/shared/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type { SelectorWriteApp } from "@/features/core/utils/selector-write-order";
 import type { HighlightElement } from "../utils/highlighter";
 import type {
   AnnotationBrowserServiceInterface,
@@ -83,6 +84,8 @@ export interface HighlightAnchoringGlobalLogicPluginDependencies {
   annotations: HighlightAnchoringAnnotations;
   browser: AnnotationBrowserServiceInterface;
   pageInteractions: HighlightAnchoringPageInteractions;
+  /** The app that orders the writes of a selector. */
+  writeApp: SelectorWriteApp;
   webExtension: Pick<
     WebExtensionServiceInterface,
     "isCommandBridgeReady" | "sendCommandBridgeMessage"
@@ -98,4 +101,6 @@ export interface HighlightAnchoringGlobalLogicPluginDependencies {
   };
   updateContentEntity(entity: ContentEntity): void;
   isExtensionContextInvalid(): boolean;
+  /** An open reader document gets each jump too, and answers it. */
+  hasReaderDocument(): boolean;
 }

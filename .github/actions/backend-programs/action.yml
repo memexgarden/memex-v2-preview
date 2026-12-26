@@ -1,0 +1,29 @@
+name: Backend programs
+description: Restores the database and the other programs of the test backend, or downloads and saves them.
+runs:
+  using: composite
+  steps:
+    # A pull request restores the entry of `main`. The build job makes that
+    # entry on a push. The plan job looks for the same path and key.
+    - name: Keep the downloaded backend programs
+      id: programs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/native-backend/programs
+        key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+
+    # A server sometimes drops a download ("Premature close"). The installer
+    # keeps the finished programs and checks the SHA-256 of each download, so
+    # another attempt downloads only the missing ones. The third failure fails
+    # the job.
+    - name: Download the backend programs
+      if: ${{ steps.programs.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if node server/launcher/cli.mjs install all --no-optional --skip-node-deps --cache-dir "$PWD/.cache/native-backend/programs"; then
+            exit 0
+          fi
+          echo "::warning::Attempt $attempt to download the backend programs failed."
+        done
+        exit 1

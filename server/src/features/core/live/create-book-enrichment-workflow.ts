@@ -3,7 +3,7 @@ import type { BookEnrichmentWorkflow } from "../handlers/content-enrichment-work
 
 export function createBookEnrichmentWorkflow(): BookEnrichmentWorkflow {
   return {
-    enrichBook: ({ entity, services }) =>
-      new BooksLogic({ books: services.books }).enrichBook(entity),
+    enrichBook: ({ entity, services }, options) =>
+      new BooksLogic({ books: services.books }).enrichBook(entity, options),
   };
 }

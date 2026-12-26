@@ -2,6 +2,7 @@ import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { signIn, test } from "../../fixtures.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
+import { BottomSheetPageObject } from "../../page-objects/bottom-sheet-page-object.ts";
 import {
   SettingsPageObject,
   type SettingsPageName,
@@ -110,7 +111,8 @@ describe("settings navigation", () => {
 
     await expect(settings.section("Search speed")).toBeVisible();
     await expect(settings.section("Highlight colors")).toBeHidden();
-    await settings.close();
+    // Phones show the settings in a sheet, which has no close button.
+    await new BottomSheetPageObject(screen).dismissWithEscape("Settings");
     await expect(settings.dialog).toBeHidden();
     await expect(appShell.addContentButton.first()).toBeVisible();
   });

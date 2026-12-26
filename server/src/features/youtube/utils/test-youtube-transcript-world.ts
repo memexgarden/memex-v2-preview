@@ -38,15 +38,20 @@ export function createYoutubeTranscriptWorld(
       "storage.youtube.uploadImageAsset": undefined,
       "services.logger.error": undefined,
       "services.backendSentry.captureException": undefined,
-      "services.youtube.fetchChannelAvatar": {
+      "services.youtube.fetchChannelAvatar": Effect.succeed({
         bytes: "avatar",
         contentType: "image/jpeg",
-      },
-      "services.youtubeChannels.fetchChannelInfo": async () =>
-        loadYoutubeChannelAboutFixture().channelInfo,
-      "services.youtubeTranscripts.fetchVideoInfo": async () => videoInfo,
-      "services.youtubeTranscripts.fetchTranscript": async () => captions,
-      "services.youtubeTranscripts.fetchAudio": async () => ({
+      }),
+      "services.youtubeChannels.fetchChannelInfo": Effect.promise(
+        async () => loadYoutubeChannelAboutFixture().channelInfo,
+      ),
+      "services.youtubeTranscripts.fetchVideoInfo": Effect.promise(
+        async () => videoInfo,
+      ),
+      "services.youtubeTranscripts.fetchTranscript": Effect.promise(
+        async () => captions,
+      ),
+      "services.youtubeTranscripts.fetchAudio": Effect.succeed({
         url: "https://audio.example/stream",
         durationSeconds: 60,
       }),

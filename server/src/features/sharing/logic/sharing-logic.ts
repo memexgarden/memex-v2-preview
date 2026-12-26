@@ -46,7 +46,6 @@ import type {
   UpdateVisitedSharedSearchLinkAliasOutput,
 } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import {
   ensureSharedLibraryEntryLink,
   listSharedLibraryEntryLinks,
@@ -63,7 +62,7 @@ import {
 import type { SharedResourceInviteSender } from "../types";
 import { sendSharedResourceInvites } from "../utils/send-shared-resource-invites";
 import { resolvePublicSharedInvite } from "../utils/sharing-utils";
-import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
+import { SharedInviteError } from "../utils/shared-invite-error";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -126,7 +125,7 @@ export class SharingLogic extends Logic<
           input,
           userId,
           sharing: this.deps.storage.sharing,
-          crypto: this.deps.services.crypto,
+          services: this.deps.services,
           sendSharedResourceInvites: (params) =>
             this.sendSharedResourceInvites(params),
         }),
@@ -306,17 +305,24 @@ export class SharingLogic extends Logic<
     return { success: true };
   }
 
-  async ensureSharedLibraryEntryLink(
+  ensureSharedLibraryEntryLink(
     input: EnsureSharedLibraryEntryLinkInput,
-  ): Promise<EnsureSharedLibraryEntryLinkOutput> {
-    return ensureSharedLibraryEntryLink({
-      input,
-      userId: this.requireUserId(),
-      sharing: this.deps.storage.sharing,
-      crypto: this.deps.services.crypto,
-      saveContentEntity: (entity) =>
-        this.deps.sharingRuntimeWorkflow.saveContentEntity(entity, this.deps),
-    });
+  ): Effect.Effect<EnsureSharedLibraryEntryLinkOutput, unknown> {
+    return this.currentUserId().pipe(
+      Effect.flatMap((userId) =>
+        ensureSharedLibraryEntryLink({
+          input,
+          userId,
+          sharing: this.deps.storage.sharing,
+          crypto: this.deps.services.crypto,
+          saveContentEntity: (entity) =>
+            this.deps.sharingRuntimeWorkflow.saveContentEntity(
+              entity,
+              this.deps,
+            ),
+        }),
+      ),
+    );
   }
 
   sendSharedResourceInvites(
@@ -406,12 +412,10 @@ export class SharingLogic extends Logic<
         });
       }
 
-      const tagEntities = yield* readEffect(() =>
-        sharing.getOwnerTagEntitiesByIds({
-          ownerUserId: sharedResource.owner_user_id,
-          tagIds: sharedResource.metadata.tag_ids ?? [],
-        }),
-      );
+      const tagEntities = yield* sharing.getOwnerTagEntitiesByIds({
+        ownerUserId: sharedResource.owner_user_id,
+        tagIds: sharedResource.metadata.tag_ids ?? [],
+      });
 
       return {
         resourceType: "search_scope" as const,
@@ -483,10 +487,8 @@ export class SharingLogic extends Logic<
         yield* this.deps.storage.sharing.listActiveGrantsForResource(
           sharedResourceId,
         );
-      const profiles = yield* readEffect(() =>
-        this.deps.storage.user.getPublicUserProfilesByIds(
-          grants.map((grant) => grant.grantee_user_id),
-        ),
+      const profiles = yield* this.deps.storage.user.getPublicUserProfilesByIds(
+        grants.map((grant) => grant.grantee_user_id),
       );
       const profilesByUserId = new Map(
         profiles.map((profile) => [profile.userId, profile]),
@@ -564,10 +566,7 @@ export class SharingLogic extends Logic<
       });
       if (!key) {
         return yield* Effect.fail(
-          new SharedInviteLookupError(
-            "Shared invite key is required",
-            "SHARED_INVITE_KEY_REQUIRED",
-          ),
+          new SharedInviteError("SHARED_INVITE_KEY_REQUIRED"),
         );
       }
 
@@ -594,10 +593,7 @@ export class SharingLogic extends Logic<
       }
 
       return yield* Effect.fail(
-        new SharedInviteLookupError(
-          "Shared invite not found",
-          "SHARED_INVITE_NOT_FOUND",
-        ),
+        new SharedInviteError("SHARED_INVITE_NOT_FOUND"),
       );
     });
   }

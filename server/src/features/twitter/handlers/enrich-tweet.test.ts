@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import {
   createRecordedDeps,
@@ -69,12 +70,15 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "services.logger.error": undefined,
       "services.backendSentry.captureException": undefined,
       "services.twitter.fetchTweet": () =>
-        JSON.parse(readFileSync(RAW_TWEET_FIXTURE_PATH, "utf8")),
+        Effect.sync(() =>
+          JSON.parse(readFileSync(RAW_TWEET_FIXTURE_PATH, "utf8")),
+        ),
       "contentBillingWorkflow.resolveBillingUserIdForEntity": "payer",
       "contentBillingWorkflow.hasUsageBalanceToStartStep": true,
       "contentProcessingWorkflow.recordSummaryAiConnectionUnavailable":
         undefined,
-      "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": undefined,
+      "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": () =>
+        Effect.void,
       "pageInteractionsRuntimeWorkflow.saveContentEntity": ({
         data,
       }: {
@@ -90,41 +94,45 @@ function createWorld(answers: Record<string, unknown> = {}) {
               }
             : { contentEntityId: "article-row" },
       }),
-      "twitterWorkflow.resolveBroadcastReplay": (entry: unknown) => entry,
-      "twitterWorkflow.enrichTweetVideosWithTranscripts": async ({
+      "twitterWorkflow.resolveBroadcastReplay": (entry: unknown) =>
+        Effect.succeed(entry),
+      "twitterWorkflow.enrichTweetVideosWithTranscripts": ({
         videos,
         speakerContext,
       }: {
         videos: Array<Record<string, unknown>>;
-        speakerContext: Promise<unknown>;
-      }) => {
-        events.push({ path: "speakerContext", args: [await speakerContext] });
-        return {
-          updated: true,
-          videos: videos.map((entry) =>
-            entry.type === "video"
-              ? { ...entry, transcript_status: "empty" }
-              : { ...entry, asset_id: "youtube-row" },
-          ),
-        };
-      },
+        speakerContext: Effect.Effect<unknown>;
+      }) =>
+        Effect.map(speakerContext, (context) => {
+          events.push({ path: "speakerContext", args: [context] });
+          return {
+            updated: true,
+            videos: videos.map((entry) =>
+              entry.type === "video"
+                ? { ...entry, transcript_status: "empty" }
+                : { ...entry, asset_id: "youtube-row" },
+            ),
+          };
+        }),
       "twitterWorkflow.hasTwitterImageAsset": ({
         assetId,
       }: {
         assetId: string;
       }) => assetId === "image-1",
-      "twitterWorkflow.uploadTwitterImageAsset": undefined,
-      "twitterWorkflow.getTwitterProfileData": {
+      "twitterWorkflow.uploadTwitterImageAsset": Effect.void,
+      "twitterWorkflow.getTwitterProfileData": Effect.promise(async () => ({
         media: [
           { type: "banner", original_url: "https://pbs.twimg.com/banner.jpg" },
           { type: "avatar", original_url: "https://pbs.twimg.com/avatar.jpg" },
         ],
-      },
-      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": false,
+      })),
+      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": Effect.promise(
+        async () => false,
+      ),
       "socialProfileAssetsWorkflow.buildUnavatarUrl":
         "https://unavatar.io/x/Author",
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        undefined,
+        Effect.void,
       ...answers,
     },
   });
@@ -173,10 +181,12 @@ it("describes, transcribes and stores the media of a tweet", async () => {
   });
 
   const { inputs } = world.world;
-  const [awaitedPatch, finalPatch] = inputs(
+  const patches = inputs(
     "storage.pageInteractions.patchContentEntityMetadata",
   ) as Array<{ patch: { media: unknown } }>;
-  expect(finalPatch).toMatchInlineSnapshot(`
+  expect(patches).toHaveLength(1);
+  const [awaitedPatch] = patches;
+  expect(awaitedPatch).toMatchInlineSnapshot(`
     {
       "contentEntityId": "tweet-row",
       "patch": {
@@ -208,7 +218,6 @@ it("describes, transcribes and stores the media of a tweet", async () => {
       },
     }
   `);
-  expect(awaitedPatch).toEqual(finalPatch);
   const background = { success: true, updated: true, message: undefined };
   expect(result).toEqual({
     background,
@@ -431,7 +440,7 @@ it("reports each failed step and still finishes the tweet", async () => {
       },
     },
     analyzeRemoteImageForIndexing: refuse("description"),
-    "services.twitter.fetchTweet": refuse("fetch"),
+    "services.twitter.fetchTweet": Effect.fail(new Error("fetch failed")),
     "pageInteractionsRuntimeWorkflow.saveContentEntity": ({
       data,
       waitForFetch,
@@ -444,22 +453,25 @@ it("reports each failed step and still finishes the tweet", async () => {
       }
       return { isNew: false };
     },
-    "twitterWorkflow.enrichTweetVideosWithTranscripts": async ({
+    "twitterWorkflow.enrichTweetVideosWithTranscripts": ({
       videos,
       speakerContext,
     }: {
       videos: unknown[];
-      speakerContext: Promise<unknown>;
-    }) => {
-      expect(await speakerContext).toMatchObject({
-        mentionedProfiles: [{ handle: "@author" }, { handle: "@nasa" }],
-      });
-      return { videos, updated: false };
-    },
+      speakerContext: Effect.Effect<unknown>;
+    }) =>
+      Effect.map(speakerContext, (context) => {
+        expect(context).toMatchObject({
+          mentionedProfiles: [{ handle: "@author" }, { handle: "@nasa" }],
+        });
+        return { videos, updated: false };
+      }),
     "twitterWorkflow.hasTwitterImageAsset": refuse("asset"),
-    "twitterWorkflow.getTwitterProfileData": refuse("profile"),
+    "twitterWorkflow.getTwitterProfileData": Effect.fail(
+      new Error("profile failed"),
+    ),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-      refuse("avatar"),
+      Effect.fail(new Error("avatar failed")),
     enrichVideoMediaSummaries: async ({
       media,
       onError,
@@ -487,6 +499,7 @@ it("reports each failed step and still finishes the tweet", async () => {
       "refresh-transcript-sources",
       "save-mentioned-twitter-profile",
       "save-mentioned-twitter-profile",
+      "upload-avatar",
     ]
   `);
   expect(
@@ -526,10 +539,10 @@ it("reports each failed step and still finishes the tweet", async () => {
       .map(({ args }) => args[0]),
   ).toMatchInlineSnapshot(`
     [
-      "Failed to save mentioned Twitter profile",
-      "Failed to save mentioned Twitter profile",
       "Failed to enrich Twitter image asset",
       "Failed to enrich Twitter image asset",
+      "Failed to save mentioned Twitter profile",
+      "Failed to save mentioned Twitter profile",
       "[enrich-content:twitter] Failed to refresh transient Twitter transcript sources",
       "Failed to cache Twitter image asset",
       "Failed to cache Twitter image asset",
@@ -541,9 +554,9 @@ it("reports each failed step and still finishes the tweet", async () => {
 
 it("fails when a broadcast replay cannot be resolved", async () => {
   const world = createWorld({
-    "twitterWorkflow.resolveBroadcastReplay": () => {
-      throw new Error("no replay");
-    },
+    "twitterWorkflow.resolveBroadcastReplay": Effect.fail(
+      new Error("no replay"),
+    ),
   });
 
   await expect(enrich(world)).rejects.toThrow("no replay");
@@ -555,7 +568,7 @@ it("does nothing for a tweet that is complete", async () => {
     "storage.twitter.getTweetContentEntity": settledRow,
     "storage.twitter.getTweetMetadata": settledRow.metadata,
     "pageInteractionsRuntimeWorkflow.saveContentEntity": { isNew: false },
-    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": true,
+    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": Effect.succeed(true),
   });
 
   expect(await enrich(world)).toEqual({

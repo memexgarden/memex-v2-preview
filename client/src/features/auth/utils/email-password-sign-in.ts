@@ -3,7 +3,6 @@ import type {
   AuthSecondFactorVerification,
   AuthUser,
 } from "@app/common/features/auth/services/types";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import {
   getClientTimeZone,
@@ -16,7 +15,10 @@ import type { AuthOperationContext } from "./operation-context";
 import { finishProviderSignIn } from "./provider-sign-in";
 import { readUserDocEffect, waitForUserDocEffect } from "./read-user-doc";
 import { redirectNewUser } from "./redirect-new-user";
-import { watchSignIn } from "./require-sign-in-account";
+import {
+  watchSignIn,
+  type SignInAccountCheck,
+} from "./require-sign-in-account";
 
 type FinishSignInContext = Pick<
   AuthOperationContext,
@@ -80,9 +82,7 @@ export function signInWithPasswordOrChallenge(
     });
     return { user };
   });
-  return authenticationAction(context, "Email sign-in", () =>
-    runBoundaryEffect(signIn),
-  );
+  return authenticationAction(context, "Email sign-in", signIn);
 }
 
 export function signInWithSecondFactor(
@@ -90,7 +90,7 @@ export function signInWithSecondFactor(
     HydrationContext &
     Pick<AuthOperationContext, "cloudFunctions" | "errorHandling">,
   verification: AuthSecondFactorVerification,
-): Promise<SignedInUser> {
+): Effect.Effect<SignedInUser, unknown> {
   const signIn = Effect.gen(function* () {
     const requireAccountOf = watchSignIn(context.authSession);
     const { user: authUser, session } = yield* call(() =>
@@ -104,20 +104,14 @@ export function signInWithSecondFactor(
         requireSameAccount,
       });
     }
-    const profile = yield* call(() =>
-      finishProviderSignIn(context, session, authUser),
-    );
-    yield* requireSameAccount;
-    if (!profile.user) {
-      return yield* Effect.fail(
-        new Error("The signed-in profile could not be loaded."),
-      );
-    }
+    const profile = yield* finishProviderSignIn(context, {
+      session,
+      authUser,
+      requireSameAccount,
+    });
     return { ...profile.user, isNewUser: profile.isNewUser };
   });
-  return authenticationAction(context, "Two-factor sign-in", () =>
-    runBoundaryEffect(signIn),
-  );
+  return authenticationAction(context, "Two-factor sign-in", signIn);
 }
 
 export function convertAnonymousUserWithEmailAndPassword(
@@ -207,7 +201,7 @@ function finishEmailPasswordSignIn(
   }: {
     authUser: AuthUser & { accessToken?: string };
     method: "login" | "signup";
-    requireSameAccount: ReturnType<ReturnType<typeof watchSignIn>>;
+    requireSameAccount: SignInAccountCheck;
     clientTimeZone?: string | null;
   },
 ): Effect.Effect<SignedInUser, unknown> {

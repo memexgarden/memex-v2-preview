@@ -8,7 +8,7 @@ import {
   CardFrameDescription,
   CardFrameAction,
 } from "@/features/core/ui/coss/card";
-import { Field } from "@/features/core/ui/coss/field";
+import { Field, FieldError } from "@/features/core/ui/coss/field";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
@@ -66,6 +66,7 @@ export function AiProviderAccountsSection({
           {aiProviderConnections.map((connection, index) => {
             const isValidating =
               state.aiRuntimeValidatingConnections[connection.id] === true;
+            const error = state.aiConnectionErrors[connection.id];
             return (
               <Fragment key={connection.id}>
                 {index > 0 && <Separator />}
@@ -142,6 +143,11 @@ export function AiProviderAccountsSection({
                       }
                     </div>
                   </div>
+                  {error && (
+                    <FieldError match role="alert">
+                      {error}
+                    </FieldError>
+                  )}
                 </Field>
               </Fragment>
             );

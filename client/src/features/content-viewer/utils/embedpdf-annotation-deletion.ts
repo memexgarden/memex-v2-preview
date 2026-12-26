@@ -1,10 +1,11 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import {
   type ContentEntity,
   type ContentEntityReference,
   filterContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   PdfRendererContext,
@@ -13,7 +14,10 @@ import type {
 } from "./pdf-renderer-types";
 import { getMemexPdfSelectorTarget } from "./embedpdf-selector-ids";
 import { isEmbedPdfReferenceableSelector } from "./embedpdf-selector-save";
-import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+import {
+  isLoggedDefect,
+  submitSelectorWrite,
+} from "@/features/core/utils/selector-write-order";
 import { reportPdfViewerError } from "./pdf-viewer-error-report";
 
 type PdfSelectorDeletionContext = {
@@ -136,6 +140,7 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
     type: "rerenderHighlights",
   });
   const userId = context.globalLogic.state.user?.id;
+  const isSameAccount = trackAccount(() => context.globalLogic.state);
   void runBoundaryEffect(
     submitSelectorWrite({
       globalLogic: context.globalLogic,
@@ -168,20 +173,25 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
           try: () =>
             context.bgModules.pageInteractions.deleteSelector({
               selectorContentId: selectorId,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         }),
     }).pipe(
-      Effect.catch((error) =>
+      Effect.catchCause((cause) =>
         Effect.sync(() => {
-          context.services.logger.error("Failed to delete PDF selector", {
-            error,
-          });
+          const error = Cause.squash(cause);
+          if (!isLoggedDefect(error)) {
+            context.services.logger.error("Failed to delete PDF selector", {
+              error,
+            });
+          }
           reportPdfViewerError({
             context,
             error,
             operation: "pdf-viewer:delete-selector",
             message: "Failed to delete PDF highlight",
+            isSameAccount,
           });
         }),
       ),

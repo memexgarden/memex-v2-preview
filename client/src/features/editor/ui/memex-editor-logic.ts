@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { Content, Editor } from "@tiptap/react";
 import { hasFocusElsewhere } from "@/features/core/utils/has-focus-elsewhere";
@@ -72,7 +73,6 @@ export class MemexEditorLogic extends Logic<
     isSoftwareKeyboardOpen: () => this.softwareKeyboard?.isOpen() === true,
     confirmEdit: (options) => this.confirmEdit(options),
   });
-  hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
   private softwareKeyboard: ReturnType<
     typeof observeComposerSoftwareKeyboard
@@ -131,8 +131,7 @@ export class MemexEditorLogic extends Logic<
         },
       }),
     );
-    if (!this.hasInitialized && this.currentInputs.events) {
-      this.hasInitialized = true;
+    if (this.currentInputs.events) {
       this.listen(this.currentInputs.events, this.popups.handleSuggestionEvent);
     }
   }
@@ -345,6 +344,9 @@ export class MemexEditorLogic extends Logic<
   }
 
   executeEditorCommand = (request: EditorCommandRequest): Promise<boolean> =>
+    runBoundaryEffect(this.commandEffect(request));
+
+  private readonly commandEffect = (request: EditorCommandRequest) =>
     runEditorCommand(this.editorContext, {
       request,
       actions: this.actions,
@@ -455,7 +457,7 @@ export class MemexEditorLogic extends Logic<
       signal,
       initialCommand: this.initialDocumentCommand,
       getEditorWrapper: () => this.editorWrapper,
-      executeCommand: this.executeEditorCommand,
+      executeCommand: this.commandEffect,
       onDisplayReady: () => this.notifyInitialDisplayReady(),
     });
   }
@@ -519,6 +521,5 @@ export class MemexEditorLogic extends Logic<
   getEditorId = this.actions.getEditorId;
   updateReferenceNodeAttrs = this.actions.updateReferenceNodeAttrs;
   insertAndUploadImage = this.actions.insertAndUploadImage;
-  insertImageFromBase64 = this.actions.insertImageFromBase64;
   trimEditorContent = trimEditorContent;
 }

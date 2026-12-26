@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
 import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
@@ -18,6 +19,8 @@ import {
 
 export interface TwitterContentScriptInteractionEvent {
   type: "interaction";
+  /** A retweet button can open a menu instead of submitting the repost. */
+  isOneClickRepost?: Promise<boolean>;
   interaction: {
     url: string;
     saveType: TwitterSaveType;
@@ -29,7 +32,6 @@ const RETWEET_CONFIRMATION_SELECTOR = [
   '[data-testid="retweetConfirmConfirmButton"]',
   '[data-testid="repostDropdownRepostBtn"]',
 ].join(", ");
-const RETWEET_CONFIRMATION_WAIT_MS = 0;
 
 const INTERACTION_TEST_IDS = [
   "like",
@@ -112,17 +114,21 @@ export class TwitterContentScriptLogic extends Logic<
   TwitterContentScriptInteractionEvent
 > {
   readonly metadataEvents = new EventEmitter<TwitterPageTweetMetadata>();
-  private pendingRetweetUrl: string | null = null;
+  private pendingRetweet: {
+    tweetUrl: string | null;
+    confirmed: boolean;
+  } | null = null;
   private tweetMetadataById = new Map<string, TwitterPageTweetMetadata>();
 
   constructor(deps: ContentScriptServicesDeps) {
     super({ deps, initialState: {} });
   }
 
-  private async resolveInteractionFromTarget(target: HTMLElement): Promise<{
+  private resolveInteractionFromTarget(target: HTMLElement): {
     saveType: TwitterSaveType;
     tweetUrl: string | null;
-  } | null> {
+    checkMenu?: boolean;
+  } | null {
     const repostTrigger = getRepostConfirmTrigger(target);
     if (repostTrigger) {
       return {
@@ -157,27 +163,19 @@ export class TwitterContentScriptLogic extends Logic<
       };
     }
     if (testId === "retweet") {
-      const tweetUrl = getTweetUrlFromElement(interactionElement);
-      this.pendingRetweetUrl = tweetUrl;
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, RETWEET_CONFIRMATION_WAIT_MS),
-      );
-
-      if (this.hasRetweetConfirmationStep()) {
-        return null;
-      }
-
       return {
         saveType: "retweet",
-        tweetUrl,
+        tweetUrl: getTweetUrlFromElement(interactionElement),
+        checkMenu: true,
       };
     }
     if (testId === "retweetConfirm") {
       return {
         saveType: "retweet",
         tweetUrl:
-          getTweetUrlFromElement(interactionElement) ?? this.pendingRetweetUrl,
+          getTweetUrlFromElement(interactionElement) ??
+          this.pendingRetweet?.tweetUrl ??
+          null,
       };
     }
     if (
@@ -186,7 +184,7 @@ export class TwitterContentScriptLogic extends Logic<
     ) {
       return {
         saveType: "retweet",
-        tweetUrl: this.pendingRetweetUrl ?? window.location.href,
+        tweetUrl: this.pendingRetweet?.tweetUrl ?? window.location.href,
       };
     }
 
@@ -196,16 +194,36 @@ export class TwitterContentScriptLogic extends Logic<
       testId === "unretweet" ||
       testId === "unretweetConfirm"
     ) {
-      this.pendingRetweetUrl = null;
+      this.pendingRetweet = null;
     }
 
     return null;
   }
 
-  private hasRetweetConfirmationStep(): boolean {
-    return (
-      this.deps.document.querySelector(RETWEET_CONFIRMATION_SELECTOR) != null
-    );
+  private checkRetweetMenu(tweetUrl: string | null): Effect.Effect<boolean> {
+    return Effect.callback<boolean>((resume) => {
+      const { signal } = this;
+      const pending = { tweetUrl, confirmed: false };
+      this.pendingRetweet = pending;
+      const stop = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", decide);
+      };
+      const decide = () => {
+        stop();
+        const submitted =
+          !pending.confirmed &&
+          !this.deps.document.querySelector(RETWEET_CONFIRMATION_SELECTOR);
+        if (submitted && this.pendingRetweet === pending)
+          this.pendingRetweet = null;
+        resume(Effect.succeed(submitted));
+      };
+      // X opens the menu after capture. On teardown this is the last chance
+      // to check the original page before another run replaces it.
+      const timer = setTimeout(decide, 0);
+      signal.addEventListener("abort", decide, { once: true });
+      return Effect.sync(stop);
+    });
   }
 
   protected override async onInitialize(): Promise<void> {
@@ -221,32 +239,45 @@ export class TwitterContentScriptLogic extends Logic<
       this.setupTweetMetadataBridge();
     }
 
+    const { signal } = this;
+    this.registerCleanup(() => {
+      this.pendingRetweet = null;
+    });
     this.deps.document.addEventListener(
       "click",
       async (event) => {
         const target = event.target as HTMLElement;
-        const interaction = await this.resolveInteractionFromTarget(target);
+        const interaction = this.resolveInteractionFromTarget(target);
         if (!interaction) {
           return;
         }
 
         const tweetUrl = interaction.tweetUrl;
-        this.pendingRetweetUrl = null;
+        const isOneClickRepost = interaction.checkMenu
+          ? runBoundaryEffect(this.checkRetweetMenu(tweetUrl))
+          : undefined;
+        if (!isOneClickRepost) {
+          if (interaction.saveType === "retweet" && this.pendingRetweet) {
+            this.pendingRetweet.confirmed = true;
+          }
+          this.pendingRetweet = null;
+        }
 
         if (!tweetUrl) {
+          if (isOneClickRepost && !(await isOneClickRepost)) return;
           throw new Error("Could not find tweet url");
         }
 
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this click saves a post for the user, so it goes to each listener that is still there after a stop.
         this.events.emitDetached({
           type: "interaction",
+          isOneClickRepost,
           interaction: {
             url: tweetUrl,
             saveType: interaction.saveType,
           },
         });
       },
-      { capture: true, signal: this.signal },
+      { capture: true, signal },
     );
   }
 

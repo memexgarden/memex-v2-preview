@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { getGlobalImageAssetPath } from "@app/common/features/image-support/utils/image-url";
 import { patchContentEntityMetadata } from "./pdf-content-entity-operations";
 import type { PdfSavedCover } from "./pdf-ingestion-helpers";
@@ -14,105 +16,92 @@ type PdfCoverSavingDeps = Pick<
   "storage" | "logger"
 >;
 
-export async function uploadPdfCoverImage(
+export function uploadPdfCoverImage(
   deps: PdfCoverSavingDeps,
   {
     contentEntityId,
     renderedCover,
     patchMetadata = true,
   }: PdfUploadCoverOptions,
-): Promise<PdfSavedCover> {
+): Effect.Effect<PdfSavedCover, unknown> {
   const storagePath = getGlobalImageAssetPath(contentEntityId);
-  await deps.storage.uploadObject({
-    bucket: DEFAULT_PDF_COVER_STORAGE_BUCKET,
-    path: storagePath,
-    bytes: renderedCover.png,
-    contentType: "image/png",
-    context: "Failed to upload PDF cover image",
+  return Effect.gen(function* () {
+    yield* attemptWrite(() =>
+      deps.storage.uploadObject({
+        bucket: DEFAULT_PDF_COVER_STORAGE_BUCKET,
+        path: storagePath,
+        bytes: renderedCover.png,
+        contentType: "image/png",
+        context: "Failed to upload PDF cover image",
+      }),
+    );
+
+    if (patchMetadata) {
+      yield* patchContentEntityMetadata(deps, {
+        contentEntityId,
+        metadataPatch: { image_url: storagePath },
+      });
+    }
+
+    return {
+      storageBucket: DEFAULT_PDF_COVER_STORAGE_BUCKET,
+      storagePath,
+      width: renderedCover.width,
+      height: renderedCover.height,
+      crop: renderedCover.crop,
+    };
   });
-
-  if (patchMetadata) {
-    await patchContentEntityMetadata(deps, {
-      contentEntityId,
-      metadataPatch: {
-        image_url: getGlobalImageAssetPath(contentEntityId),
-      },
-    });
-  }
-
-  return {
-    storageBucket: DEFAULT_PDF_COVER_STORAGE_BUCKET,
-    storagePath,
-    width: renderedCover.width,
-    height: renderedCover.height,
-    crop: renderedCover.crop,
-  };
 }
 
-export async function savePdfCoverImage(
+export function savePdfCoverImage(
   deps: PdfCoverSavingDeps,
   {
     contentEntityId,
     renderCoverImage,
     patchMetadata = true,
   }: PdfSaveCoverOptions,
-): Promise<PdfSavedCover> {
-  const renderedCover = await renderCoverImage();
-  return uploadPdfCoverImage(deps, {
-    contentEntityId,
-    renderedCover,
-    patchMetadata,
-  });
+): Effect.Effect<PdfSavedCover, unknown> {
+  return attempt(async () => renderCoverImage()).pipe(
+    Effect.flatMap((renderedCover) =>
+      uploadPdfCoverImage(deps, {
+        contentEntityId,
+        renderedCover,
+        patchMetadata,
+      }),
+    ),
+  );
 }
 
-export async function savePdfCoverImageBestEffort(
+export function savePdfCoverImageBestEffort(
   deps: PdfCoverSavingDeps,
-  {
-    contentEntityId,
-    renderCoverImage,
-    jobId,
-    saveCoverImage = (input) => savePdfCoverImage(deps, input),
-    patchMetadata = true,
-  }: PdfSaveCoverOptions & {
-    jobId?: string;
-    saveCoverImage?: (input: PdfSaveCoverOptions) => Promise<PdfSavedCover>;
-  },
-): Promise<PdfSavedCover | null> {
-  try {
-    return await saveCoverImage({
-      contentEntityId,
-      renderCoverImage,
-      patchMetadata,
-    });
-  } catch (error) {
-    deps.logger.warn(
-      "[pdf-ingestion-runner] PDF cover image generation failed",
-      { jobId, contentEntityId, error },
-    );
-    return null;
-  }
+  { jobId, ...input }: PdfSaveCoverOptions & { jobId?: string },
+): Effect.Effect<PdfSavedCover | null> {
+  return savePdfCoverImage(deps, input).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.logger.warn(
+          "[pdf-ingestion-runner] PDF cover image generation failed",
+          { jobId, contentEntityId: input.contentEntityId, error },
+        );
+        return null;
+      }),
+    ),
+  );
 }
 
-export async function saveRenderedPdfCoverImageBestEffort(
+export function saveRenderedPdfCoverImageBestEffort(
   deps: PdfCoverSavingDeps,
-  {
-    contentEntityId,
-    renderedCover,
-    jobId,
-    uploadCoverImage = (input) => uploadPdfCoverImage(deps, input),
-  }: PdfSaveRenderedCoverOptions,
-): Promise<PdfSavedCover | null> {
-  try {
-    return await uploadCoverImage({
-      contentEntityId,
-      renderedCover,
-    });
-  } catch (error) {
-    deps.logger.warn("[pdf-ingestion-runner] PDF cover image upload failed", {
-      jobId,
-      contentEntityId,
-      error,
-    });
-    return null;
-  }
+  { contentEntityId, renderedCover, jobId }: PdfSaveRenderedCoverOptions,
+): Effect.Effect<PdfSavedCover | null> {
+  return uploadPdfCoverImage(deps, { contentEntityId, renderedCover }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.logger.warn(
+          "[pdf-ingestion-runner] PDF cover image upload failed",
+          { jobId, contentEntityId, error },
+        );
+        return null;
+      }),
+    ),
+  );
 }

@@ -10,6 +10,7 @@ import {
 import type { SearchExternalAgent } from "./search-external-agent";
 import type { SearchFailedUrlInbox } from "./search-failed-url-inbox";
 import type { SearchViewSettings } from "./search-view-settings";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { NamedEntityFeedbackType } from "@app/common/features/named-entities/types";
 import { getAnnotationTitle } from "../utils/safe-content";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -17,6 +18,7 @@ import { getSearchResultContentEntityId } from "../../utils/search-result-entiti
 import type { SearchResultEntity } from "../../types";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import { Effect, Result } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runSearch } from "./run-search";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import type { SearchResultDeletion } from "./search-result-deletion";
@@ -100,68 +102,117 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     ctx.setState({ filteredResults: nextFilteredResults });
   };
 
-  const addTag = async (entityId: string, tagId: string, tagName: string) => {
-    await ctx.deps.globalLogic.plugins.tags.addTagForContentEntity({
-      tagId,
-      name: tagName,
-      contentId: entityId,
-    });
+  /** The tags plugin saves each tag, and it shows and reports a failure. */
+  const saveTags = (
+    entityId: string,
+    tags: Array<{ tagId: string; name?: string }>,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const signal = ctx.getSignal();
+      const userId = globalLogic.state.user?.id;
+      const tagIds = tags.map(({ tagId }) => tagId);
+      yield* Effect.forEach(
+        tags,
+        (tag) =>
+          Effect.tryPromise({
+            try: () =>
+              globalLogic.plugins.tags.addTagForContentEntity({
+                ...tag,
+                contentId: entityId,
+              }),
+            catch: (error) => error,
+          }),
+        { concurrency: "unbounded", discard: true },
+      );
+      if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+      updateFilteredResultTags({
+        entityId,
+        updateTagIds: (existingTagIds) => [
+          ...tagIds.filter((tagId) => !existingTagIds.includes(tagId)),
+          ...existingTagIds,
+        ],
+      });
+    }).pipe(Effect.uninterruptible);
 
-    updateFilteredResultTags({
-      entityId,
-      updateTagIds: (tagIds) =>
-        tagIds.includes(tagId) ? tagIds : [tagId, ...tagIds],
-    });
-  };
-
-  const addTags = async (entityId: string, tagIds: string[]) => {
-    const uniqueTagIds = [...new Set(tagIds)];
-    if (uniqueTagIds.length === 0) {
-      return;
-    }
-
-    await Promise.all(
-      uniqueTagIds.map((tagId) =>
-        ctx.deps.globalLogic.plugins.tags.addTagForContentEntity({
-          tagId,
-          contentId: entityId,
-        }),
-      ),
+  const addTag = (
+    entityId: string,
+    tagId: string,
+    name: string,
+  ): Promise<void> =>
+    runSearch(
+      saveTags(entityId, [{ tagId, name }]),
+      ctx.getSignal(),
+      undefined,
     );
 
-    updateFilteredResultTags({
-      entityId,
-      updateTagIds: (existingTagIds) => [
-        ...uniqueTagIds.filter((tagId) => !existingTagIds.includes(tagId)),
-        ...existingTagIds,
-      ],
-    });
+  const addTags = (entityId: string, tagIds: string[]): Promise<void> =>
+    runSearch(
+      saveTags(
+        entityId,
+        [...new Set(tagIds)].map((tagId) => ({ tagId })),
+      ),
+      ctx.getSignal(),
+      undefined,
+    );
+
+  const showSaveFailure = <A>(
+    save: Effect.Effect<A, unknown>,
+    onShown?: (error: unknown) => void,
+  ): Effect.Effect<A | undefined> => {
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return save.pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (
+            globalLogic.state.user?.id === userId &&
+            !(error instanceof SaveInsufficientCreditsError)
+          ) {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a submitted save failure to the same account after the search closes.
+            globalLogic.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message: `Could not save content: ${normalizeErrorMessage(error, "Unknown error")}`,
+            });
+            onShown?.(error);
+          }
+          return undefined;
+        }),
+      ),
+      Effect.uninterruptible,
+    );
   };
 
-  /** The save finishes after a close; the background reports its failure. */
+  /** The background reports a failure of this save. */
   const saveToLibrary = (
     contentId: string,
-  ): Effect.Effect<ContentEntity, unknown> =>
-    Effect.gen(function* () {
-      const { globalLogic, bgModules } = ctx.deps;
-      const userId = globalLogic.state.user?.id;
-      const savedEntity = yield* Effect.tryPromise({
-        try: () =>
-          bgModules.pageInteractions.saveContentEntityToUserLibrary({
-            contentId,
-          }),
-        catch: (error) => error,
-      });
-      if (globalLogic.state.user?.id === userId) {
-        globalLogic.addContentEntitiesToCache([savedEntity]);
-        ctx.setState({
-          filteredResults: ctx
-            .merges()
-            .mergeUpdatedEntityIntoResults(savedEntity),
-        });
-      }
-      return savedEntity;
-    }).pipe(Effect.uninterruptible);
+  ): Effect.Effect<ContentEntity | undefined> => {
+    const { globalLogic, bgModules } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return showSaveFailure(
+      Effect.gen(function* () {
+        const savedEntity = yield* Effect.tryPromise({
+          try: () =>
+            bgModules.pageInteractions.saveContentEntityToUserLibrary({
+              contentId,
+              expectedUserId: userId,
+            }),
+          catch: (error) => error,
+        }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
+        if (globalLogic.state.user?.id === userId) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: update the global entity cache after the submitted library save succeeds for the same account.
+          globalLogic.addContentEntitiesToCache([savedEntity]);
+          ctx.setState({
+            filteredResults: ctx
+              .merges()
+              .mergeUpdatedEntityIntoResults(savedEntity),
+          });
+        }
+        return savedEntity;
+      }),
+    );
+  };
 
   const saveAnnotationToLibrary = (
     entityId: string,
@@ -177,32 +228,57 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     );
   };
 
-  const saveUnsavedResult = async (
+  const saveUnsavedResult = (
     entity: SearchResultEntity,
   ): Promise<ContentEntity | undefined> => {
-    if (entity.unsaved !== true) {
-      return undefined;
-    }
-
-    return ctx.deps.globalLogic.saveUnsavedContentEntity(entity);
+    const { globalLogic, bgModules } = ctx.deps;
+    return runSearch(
+      entity.unsaved === true
+        ? showSaveFailure(
+            cacheRead(() => globalLogic.saveUnsavedContentEntity(entity)),
+            (error) =>
+              bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "search:save-unsaved-result",
+                  errorClass: "red",
+                },
+              }),
+          )
+        : Effect.succeed(undefined),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
-  const removeTag = async (entityId: string, tagId: string) => {
-    try {
-      await ctx.deps.globalLogic.plugins.tags.removeTagForContentEntity({
-        tagId,
-        contentId: entityId,
-      });
-    } catch {
-      // The tag plugin restored the cache and reported the failure.
-      return;
-    }
-    if (ctx.getSignal().aborted) return;
-
-    updateFilteredResultTags({
-      entityId,
-      updateTagIds: (tagIds) => tagIds.filter((id) => id !== tagId),
-    });
+  const removeTag = (entityId: string, tagId: string): Promise<void> => {
+    const signal = ctx.getSignal();
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return runSearch(
+      Effect.tryPromise({
+        try: () =>
+          globalLogic.plugins.tags.removeTagForContentEntity({
+            tagId,
+            contentId: entityId,
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map(() => {
+          if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+          updateFilteredResultTags({
+            entityId,
+            updateTagIds: (tagIds) => tagIds.filter((id) => id !== tagId),
+          });
+        }),
+        // The tag plugin restored the cache and reported the failure.
+        Effect.ignore,
+        Effect.uninterruptible,
+      ),
+      signal,
+      undefined,
+    );
   };
 
   const setNotePrivate: SearchLogicDependencies["globalLogic"]["setNotePrivate"] =
@@ -323,6 +399,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
 
   return {
     deleteEntity,
+    saveTags,
     addTag,
     addTags,
     saveAnnotationToLibrary,

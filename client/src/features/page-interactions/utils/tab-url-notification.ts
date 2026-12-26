@@ -62,6 +62,30 @@ export function registerTabUrlListeners(params: {
   registerCleanup: (cleanup: () => void) => void;
 }): void {
   const { deps, removeForTab, registerCleanup } = params;
+  // Catch the initial commit of a new page to set the baseline URL.
+  // This ensures we don't treat redundant load events as SPA transitions.
+  // It comes first, so the baseline of a held event exists before the others.
+  registerCleanup(
+    deps.browser.onNavigationCommitted((details) => {
+      if (details.frameId !== 0) {
+        return;
+      }
+      params.setLastNotifiedUrls(
+        new Map(params.getLastNotifiedUrls()).set(
+          details.tabId,
+          normalizeUrl(details.url),
+        ),
+      );
+    }),
+  );
+  // Only the first listener gets a held event. The subscriptions of the tab
+  // are then those of the new page, so a held event must not remove them.
+  registerCleanup(
+    deps.browser.onNavigationCommitted((details) => {
+      if (details.frameId === 0) removeForTab(details.tabId);
+    }),
+  );
+
   // Add this to catch SPA/History API transitions (YouTube, Twitter, etc.)
   registerCleanup(
     deps.browser.onHistoryStateUpdated((details) => {
@@ -90,24 +114,6 @@ export function registerTabUrlListeners(params: {
       lastNotifiedUrls.delete(tabId);
       params.setLastNotifiedUrls(lastNotifiedUrls);
       removeForTab(tabId);
-    }),
-  );
-
-  // Catch the initial commit of a new page to set the baseline URL.
-  // This ensures we don't treat redundant load events as SPA transitions.
-  registerCleanup(
-    deps.browser.onNavigationCommitted((details) => {
-      if (details.frameId !== 0) {
-        return;
-      }
-      removeForTab(details.tabId);
-      const normalized_url = normalizeUrl(details.url);
-      params.setLastNotifiedUrls(
-        new Map(params.getLastNotifiedUrls()).set(
-          details.tabId,
-          normalized_url,
-        ),
-      );
     }),
   );
 }

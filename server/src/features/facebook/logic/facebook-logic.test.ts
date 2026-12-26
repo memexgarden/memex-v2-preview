@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createRecordedDeps,
@@ -66,10 +67,11 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "storage.facebook.uploadImageAsset": undefined,
       "storage.pageInteractions.patchContentEntityMetadata": undefined,
       "services.logger.error": undefined,
-      "services.facebook.fetchRemoteAsset": (url: string) => ({
-        bytes: `bytes of ${url}`,
-        contentType: "image/png",
-      }),
+      "services.facebook.fetchRemoteAsset": (url: string) =>
+        Effect.succeed({
+          bytes: `bytes of ${url}`,
+          contentType: "image/png",
+        }),
       "contentBillingWorkflow.resolveBillingUserIdForEntity": "payer",
       "contentBillingWorkflow.hasUsageBalanceToStartStep": true,
       "contentProcessingWorkflow.recordSummaryAiConnectionUnavailable":
@@ -83,14 +85,14 @@ function createWorld(answers: Record<string, unknown> = {}) {
         assetPath,
       }: {
         assetPath: string;
-      }) => assetPath.endsWith("image-1"),
+      }) => Effect.succeed(assetPath.endsWith("image-1")),
       "socialProfileAssetsWorkflow.buildUnavatarUrl": ({
         handle,
       }: {
         handle: string;
       }) => `https://unavatar.io/facebook/${handle}`,
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        undefined,
+        Effect.void,
       ...answers,
     },
   });
@@ -234,32 +236,33 @@ it("describes, transcribes and stores the media of a post", async () => {
   });
   expect(inputs("transcribeMediaUrlCandidatesWithBilling"))
     .toMatchInlineSnapshot(`
-    [
-      {
-        "billing": {
-          "action": "facebook_initial_transcription",
-          "details": {
-            "contentEntityId": "facebook-row",
-            "videoUrl": "https://video.example/one.m4a",
+      [
+        {
+          "billing": {
+            "action": "facebook_initial_transcription",
+            "details": {
+              "contentEntityId": "facebook-row",
+              "videoUrl": "https://video.example/one.m4a",
+            },
+            "userId": "payer",
           },
-          "userId": "payer",
+          "deps": "[deps]",
+          "mapResult": "[function]",
+          "mediaDurationMs": 3000,
+          "signal": {},
+          "speakerId": true,
+          "transcriptionProgress": {
+            "mediaKey": "1",
+            "processingRequestId": "request-1",
+          },
+          "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
+          "urls": [
+            "https://video.example/one.m4a",
+            "https://video.example/one.mp4",
+          ],
         },
-        "deps": "[deps]",
-        "mapResult": "[function]",
-        "mediaDurationMs": 3000,
-        "speakerId": true,
-        "transcriptionProgress": {
-          "mediaKey": "1",
-          "processingRequestId": "request-1",
-        },
-        "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
-        "urls": [
-          "https://video.example/one.m4a",
-          "https://video.example/one.mp4",
-        ],
-      },
-    ]
-  `);
+      ]
+    `);
   expect(inputs("identifyTranscriptSpeakerIds")).toMatchInlineSnapshot(`
     [
       {
@@ -270,6 +273,7 @@ it("describes, transcribes and stores the media of a post", async () => {
           "text": "A post",
         },
         "deps": "[deps]",
+        "signal": {},
         "transcript": {
           "en": [
             {
@@ -286,7 +290,8 @@ it("describes, transcribes and stores the media of a post", async () => {
   expect(
     calls
       .filter(({ path }) => /fetchRemoteAsset|upload/.test(path))
-      .map(({ path, args }) => [path, args[0]]),
+      .map(({ path, args }) => [path, args[0]] as const)
+      .sort(([left], [right]) => left.localeCompare(right)),
   ).toMatchInlineSnapshot(`
     [
       [
@@ -327,27 +332,28 @@ it("reads the post again when it has no media", async () => {
         media: [],
       },
     },
-    "services.facebook.fetchPost": (url: string) => ({
-      results: {
-        post_id: "10",
-        url,
-        author: { id: "42", name: "Author" },
-        image: { uri: "//img.example/one.png" },
-        thumbnail_uri: "https://img.example/two.png",
-        video_representations: [
-          {
-            mime_type: "audio/mp4; codecs=x",
-            bandwidth: 9,
-            base_url: "https://video.example/9.m4a",
-          },
-          {
-            mime_type: "audio/mp4",
-            bandwidth: 3,
-            base_url: "https://video.example/3.m4a",
-          },
-        ],
-      },
-    }),
+    "services.facebook.fetchPost": (url: string) =>
+      Effect.succeed({
+        results: {
+          post_id: "10",
+          url,
+          author: { id: "42", name: "Author" },
+          image: { uri: "//img.example/one.png" },
+          thumbnail_uri: "https://img.example/two.png",
+          video_representations: [
+            {
+              mime_type: "audio/mp4; codecs=x",
+              bandwidth: 9,
+              base_url: "https://video.example/9.m4a",
+            },
+            {
+              mime_type: "audio/mp4",
+              bandwidth: 3,
+              base_url: "https://video.example/3.m4a",
+            },
+          ],
+        },
+      }),
   });
 
   const result = await enrich(world, { skipMediaTranscription: true });
@@ -411,9 +417,10 @@ it("reports each failed step and still finishes the post", async () => {
     "imageAnalysisWorkflow.analyzeRemoteImageForIndexing":
       refuse("description"),
     transcribeMediaUrlCandidatesWithBilling: refuse("transcription"),
-    "services.facebook.fetchRemoteAsset": refuse("asset"),
+    "services.facebook.fetchRemoteAsset": () =>
+      Effect.fail(new Error("asset failed")),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-      refuse("avatar"),
+      Effect.fail(new Error("avatar failed")),
     enrichVideoMediaSummaries: async ({
       media,
       onError,

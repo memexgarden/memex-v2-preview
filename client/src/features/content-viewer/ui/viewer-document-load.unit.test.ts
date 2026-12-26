@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
@@ -127,6 +128,7 @@ async function setup({
   const files = await openTestContentViewerFilesStorage();
   const { cloud, connections, rpcClient } = setupBackground();
   const requests: string[] = [];
+  const signals = new Map<string, AbortSignal | undefined>();
   const answers = {
     content: async (): Promise<ContentEntity[]> => (entity ? [entity] : []),
     sourceUrl: async (): Promise<{ sourceUrl: string | null }> => ({
@@ -135,8 +137,9 @@ async function setup({
     download: async () => new Response(PDF_BYTES),
   };
   const reply = (name: string, answer: () => Promise<unknown>) =>
-    cloud.setMockResponse(name, () => {
+    cloud.setMockResponse(name, (_input: unknown, options?: RequestInit) => {
       requests.push(name);
+      signals.set(name, options?.signal ?? undefined);
       return answer();
     });
   reply("get-content-entities", () => answers.content());
@@ -168,6 +171,8 @@ async function setup({
     connections,
     files,
     logic,
+    requests,
+    signals,
     whenLoaded,
     whenRequested,
   };
@@ -188,6 +193,87 @@ describe("loading the document of the viewer", () => {
       expect.objectContaining({ sourceUrl: REMOTE_PDF.url, bytes: PDF_BYTES }),
     ]);
     expect(page.reports).toEqual([]);
+  }, 30_000);
+
+  it("shows a remote PDF when the browser cannot keep its file", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    await page.files.refuseWrites();
+    await page.logic.initialize();
+    await page.whenLoaded();
+
+    expect(page.logic.state.loadState).toBe("success");
+    expect(await page.files.rows()).toEqual([]);
+  });
+
+  it("shows the item that the route read without reading it again", async () => {
+    let opened: ContentEntity | null = REMOTE_PDF;
+    const page = await setup({
+      contentId: "pdf",
+      takeOpenedEntity: () => {
+        const entity = opened;
+        opened = null;
+        return entity;
+      },
+    });
+    await page.logic.initialize();
+    await page.whenLoaded();
+
+    expect(page.logic.state.resolution?.resolvedDocument.entity).toEqual(
+      REMOTE_PDF,
+    );
+    expect(page.requests).not.toContain("get-content-entities");
+  });
+
+  it("keeps a running load when only the address changes", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const source = Promise.withResolvers<{ sourceUrl: string | null }>();
+    page.answers.sourceUrl = () => source.promise;
+    await page.logic.initialize();
+    await page.whenRequested("get-pdf-viewer-source");
+    page.logic.receiveInputs({
+      ...page.initialInputs,
+      searchParams: new URLSearchParams("mode=notes"),
+      setSearchParams: () => undefined,
+    });
+    source.resolve({ sourceUrl: null });
+    await page.whenLoaded();
+
+    expect(page.logic.state.loadState).toBe("success");
+    expect(page.requests).toEqual([
+      "get-content-entities",
+      "get-pdf-viewer-source",
+    ]);
+  });
+
+  it("loads again after a failure when the address changes", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const { content } = page.answers;
+    page.answers.content = () => Promise.reject(new Error("offline"));
+    await page.logic.initialize();
+    await vi.waitFor(() => expect(page.logic.state.loadState).toBe("error"));
+    page.answers.content = content;
+    page.logic.receiveInputs({
+      ...page.initialInputs,
+      searchParams: new URLSearchParams("mode=notes"),
+    });
+
+    await vi.waitFor(() => expect(page.logic.state.loadState).toBe("success"));
+  });
+
+  it("puts the content of a finished load in the latest address", async () => {
+    const page = await setup({ contentId: "old", entity: REMOTE_PDF });
+    const source = Promise.withResolvers<{ sourceUrl: string | null }>();
+    page.answers.sourceUrl = () => source.promise;
+    await page.logic.initialize();
+    await page.whenRequested("get-pdf-viewer-source");
+    page.logic.receiveInputs({
+      ...page.initialInputs,
+      searchParams: new URLSearchParams("tab=2"),
+    });
+    source.resolve({ sourceUrl: null });
+    await page.whenLoaded();
+
+    expect(page.calls.routes).toEqual(["tab=2&contentId=pdf true"]);
   });
 
   it("ends the content read when the viewer closes", async () => {
@@ -201,6 +287,47 @@ describe("loading the document of the viewer", () => {
     await page.logic.cleanup();
 
     expect(read?.isClosed()).toBe(true);
+    expect(page.reports).toEqual([]);
+  });
+
+  it("stops the request for the PDF address when the viewer closes", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    page.answers.sourceUrl = () => new Promise(() => undefined);
+    await page.logic.initialize();
+    await page.whenRequested("get-pdf-viewer-source");
+    expect(page.signals.get("get-pdf-viewer-source")?.aborted).toBe(false);
+
+    await page.logic.cleanup();
+
+    await vi.waitFor(() =>
+      expect(page.signals.get("get-pdf-viewer-source")?.aborted).toBe(true),
+    );
+    expect(page.reports).toEqual([]);
+  });
+
+  it("stops the PDF data request when the viewer closes", async () => {
+    const page = await setup({
+      contentId: "pdf",
+      url: REMOTE_PDF.url,
+      viewerSharedResourceId: "shared",
+    });
+    const dataRead = Promise.withResolvers<void>();
+    // The first read finds nothing, so the viewer asks for the PDF data.
+    page.answers.content = async () => {
+      page.answers.content = () => {
+        dataRead.resolve();
+        return new Promise(() => undefined);
+      };
+      return [];
+    };
+    await page.logic.initialize();
+    await dataRead.promise;
+    const signal = page.signals.get("get-content-entities");
+    expect(signal?.aborted).toBe(false);
+
+    await page.logic.cleanup();
+
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
     expect(page.reports).toEqual([]);
   });
 
@@ -244,7 +371,9 @@ describe("loading the document of the viewer", () => {
           ? vi
               .spyOn(page.files.storage, "getFile")
               .mockImplementation((keys) =>
-                held.promise.then(() => getFile(keys)),
+                Effect.promise(() => held.promise).pipe(
+                  Effect.andThen(getFile(keys)),
+                ),
               )
           : vi
               .spyOn(file, "arrayBuffer")

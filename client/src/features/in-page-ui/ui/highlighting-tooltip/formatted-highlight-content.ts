@@ -6,7 +6,11 @@ import { reportHighlightError } from "./tooltip-error-report";
 type FormattedContentContext = Pick<
   HighlightingTooltipCore,
   "deps" | "getInputs" | "getOwnerDocument"
->;
+> & {
+  /** The account that made the highlight. */
+  userId: string | undefined;
+  isSameAccount: () => boolean;
+};
 
 /** The formatted content of the range, as editor JSON. */
 export async function captureFormattedHighlight(
@@ -40,9 +44,18 @@ function reportImageError(ctx: FormattedContentContext, error: unknown): void {
   ctx.deps.services.logger.error("Failed to process image in highlight", {
     error,
   });
+  const context = "highlighting-tooltip:upload-formatted-image";
+  if (!ctx.isSameAccount()) {
+    ctx.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
+    });
+    return;
+  }
   reportHighlightError(ctx, {
     error,
-    context: "highlighting-tooltip:upload-formatted-image",
+    context,
     message: "Could not save an image in the highlight.",
   });
 }
@@ -82,10 +95,9 @@ function storeHighlightImage(
   const originalUrl: string = attrs.src;
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const { bytesBase64, mimeType } = yield* Effect.tryPromise({
-        try: () => ctx.deps.services.contentExtraction.fetchImage(originalUrl),
-        catch: (error) => error,
-      });
+      const { bytesBase64, mimeType } =
+        yield* ctx.deps.services.contentExtraction.fetchImage(originalUrl);
+      if (!ctx.isSameAccount()) return;
       yield* Effect.tryPromise({
         try: async () =>
           ctx.deps.globalLogic.addTempImageContentToCache({
@@ -106,6 +118,7 @@ function storeHighlightImage(
           fileName: "highlight-image.png",
           isReference: true,
           originalUrl,
+          ...(ctx.userId !== undefined && { expectedUserId: ctx.userId }),
         }),
         { startImmediately: true },
       );

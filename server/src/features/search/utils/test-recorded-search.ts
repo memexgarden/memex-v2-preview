@@ -9,12 +9,14 @@ import { loadTweetYoutubeReferenceFixture } from "../../twitter/testing/fixtures
 import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
 import { loadYoutubeTweetReferenceFixture } from "../../youtube/testing/fixtures";
 import { buildCanonicalChunkSpecsForIndexing } from "../indexing/shared/canonical-chunks";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { persistSelectorChunks } from "../indexing/shared/selector-chunks";
 import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { SearchContentApiLogic } from "../logic/search-content-api-logic";
 import { StreamSearchLogic } from "../logic/stream-search-logic";
 import type { SearchFlowInput } from "../logic/types";
 import type { OpenRouterServiceInterface } from "../../open-router/types";
+import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
 import { runSearchFlow } from "./search-workflow";
 
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -47,11 +49,14 @@ const recordedItems = [
 
 /**
  * A user who saved the recorded items in the test backend. The test can hold or
- * replace the answers to one kind of request.
+ * replace the answers to one kind of request. With `isIndexed: false`, the items
+ * wait for the search index until the test calls `indexItem`.
  */
 export async function createRecordedSearch(
   backend: Awaited<ReturnType<typeof createTestBackend>>,
   rerankModel?: OpenRouterServiceInterface["chat"],
+  jev?: TypeSafeServiceInterface,
+  { isIndexed = true } = {},
 ) {
   let openRequests = 0;
   onTestFinished(async () => {
@@ -73,7 +78,6 @@ export async function createRecordedSearch(
       ? "transcript"
       : url.pathname.split("/").at(-1)!;
     requests.push(target);
-    if (target === control.answer?.[0]) return control.answer[1]();
     if (target === control.hold) {
       held.push(init?.signal);
       await new Promise<void>((resolve, reject) => {
@@ -83,6 +87,7 @@ export async function createRecordedSearch(
         );
       });
     }
+    if (target === control.answer?.[0]) return control.answer[1]();
     openRequests += 1;
     return fetch(input, init).finally(() => {
       openRequests -= 1;
@@ -99,6 +104,10 @@ export async function createRecordedSearch(
     services.openRouter.chat = rerankModel;
     services.providerRuntime = undefined;
   }
+  if (jev) {
+    services.typeSafe = jev;
+    services.openRouter.evaluateDecisions = undefined;
+  }
   services.backendSentry.captureException = (error) => reported.push(error);
   const depsOf = (signal?: AbortSignal): FunctionHandlerDeps => ({
     ...setupDatabaseDeps({ services, fetch: gatedFetch }),
@@ -108,6 +117,15 @@ export async function createRecordedSearch(
   });
 
   const deps = depsOf();
+  const indexItem = async (entityId: string) =>
+    runBoundaryEffect(
+      deps.searchWorkflow.syncSearchContentChunks({
+        entityId,
+        chunks: await deps.storage.search.getSearchChunks({
+          contentEntityId: entityId,
+        }),
+      }),
+    );
   const saveItem = async ({
     type,
     text,
@@ -128,28 +146,27 @@ export async function createRecordedSearch(
        values ($1, $2) returning id`,
       [user.id, id],
     );
-    await persistSelectorChunks({
-      deps,
-      userId: user.id,
-      parentContentEntityId: id,
-      parentLibraryId: rows[0].id,
-      parentContentType: type,
-      skipStaleCleanup: true,
-      selectorChunks: await buildCanonicalChunkSpecsForIndexing({
+    await runBoundaryEffect(
+      persistSelectorChunks({
         deps,
-        contentEntityId: id,
-        contentType: type,
-        externalId: null,
-        row: { id, type, ...text },
         userId: user.id,
+        parentContentEntityId: id,
+        parentLibraryId: rows[0].id,
+        parentContentType: type,
+        skipStaleCleanup: true,
+        selectorChunks: await runBoundaryEffect(
+          buildCanonicalChunkSpecsForIndexing({
+            deps,
+            contentEntityId: id,
+            contentType: type,
+            externalId: null,
+            row: { id, type, ...text },
+            userId: user.id,
+          }),
+        ),
       }),
-    });
-    await deps.searchWorkflow.syncSearchContentChunks({
-      entityId: id,
-      chunks: await deps.storage.search.getSearchChunks({
-        contentEntityId: id,
-      }),
-    });
+    );
+    if (isIndexed) await indexItem(id);
     return id;
   };
   const library = await Promise.all(recordedItems.map(saveItem));
@@ -157,23 +174,29 @@ export async function createRecordedSearch(
 
   return {
     control,
+    edgeRuntime: services.edgeRuntime,
     held,
+    indexItem,
     library,
+    saveCopy: () => saveItem(recordedItems[0]),
     release: released.resolve,
     reported,
     requests,
     stream: (input = {}) => {
       const request = depsOf();
-      return new StreamSearchLogic(request).execute(
-        { query, limit: 1, enableRerank: false, ...input },
-        request,
+      return runBoundaryEffect(
+        new StreamSearchLogic(request).execute(
+          { query, limit: 1, enableRerank: false, ...input },
+          request,
+        ),
       );
     },
-    /** A search whose caller does not run the build of the full list. */
-    searchPage: (input: SearchFlowInput) =>
+    /** A search of the dashboard that does not run the build of the full list. */
+    searchPage: (input: SearchFlowInput, limitLooseResults = true) =>
       runSearchFlow(
         { query, limit: 1, enableRerank: false, ...input },
         depsOf(),
+        { limitLooseResults },
       ),
     search: (signal?: AbortSignal) => {
       const request = depsOf(signal);

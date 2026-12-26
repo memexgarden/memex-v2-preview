@@ -8,24 +8,24 @@ export async function createKindleImportServices({
   const [
     { KindleImportHttpService },
     { KindleImportBrowserService },
-    { KindleImportAlarmStorage },
+    { KindleImportStorage },
     { isExtensionCommandBridgeSender },
   ] = await Promise.all([
     import("@/features/kindle-import/services/kindle-import-http-service"),
     import("@/features/kindle-import/services/kindle-import-browser-service"),
-    import("@/features/kindle-import/storage/kindle-import-alarm-storage"),
+    import("@/features/kindle-import/storage/kindle-import-storage"),
     import("@/features/web-extension-api/utils/command-bridge"),
   ]);
   const browserService = new KindleImportBrowserService({
     webExtAPIs,
-    alarmEvent: wakeEvents?.alarm,
+    wakeEvents,
   });
   return {
     httpService: new KindleImportHttpService({
       fetch: globalThis.fetch.bind(globalThis),
     }),
     browserService,
-    alarmStorage: new KindleImportAlarmStorage({
+    kindleImportStorage: new KindleImportStorage({
       storage: webExtAPIs.storage.local,
     }),
     isCommandBridgeSender: (sender: chrome.runtime.MessageSender) =>

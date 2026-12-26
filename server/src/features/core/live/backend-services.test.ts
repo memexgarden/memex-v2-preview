@@ -1,8 +1,15 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackendDatabaseClient } from "../database/database";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createBackendServices } from "./backend-services";
 
-type SentRequest = { url: string; headers: Headers; body: unknown };
+type SentRequest = {
+  url: string;
+  headers: Headers;
+  body: unknown;
+  signal?: AbortSignal | null;
+};
 
 let sent: SentRequest[] = [];
 let respond: (request: SentRequest, signal: AbortSignal | undefined) => unknown;
@@ -24,6 +31,7 @@ beforeEach(() => {
         url: input instanceof Request ? input.url : String(input),
         headers: new Headers(init?.headers),
         body: init?.body,
+        signal: init?.signal,
       };
       sent.push(request);
       return respond(request, init?.signal ?? undefined);
@@ -39,7 +47,10 @@ afterEach(() => {
 /** The URLs that a call requests. The fake answers fail most of the calls. */
 async function requestsOf(call: () => unknown): Promise<string[]> {
   sent = [];
-  await Promise.resolve(call()).catch(() => undefined);
+  const result = call();
+  await Promise.resolve(
+    Effect.isEffect(result) ? Effect.runPromise(result as never) : result,
+  ).catch(() => undefined);
   return sent.map((request) => request.url);
 }
 
@@ -66,10 +77,8 @@ describe("social content services", () => {
       () => youtubeTranscripts.fetchVideoInfo("video-1"),
       () => youtubeTranscripts.fetchTranscript("video-1", "de"),
       () => youtubeChannels.fetchChannelInfo("channel-1"),
-      () => youtubeChannels.fetchChannelVideoPage!("channel-1", {}),
-      () => youtubeChannels.fetchChannelVideos("channel-1"),
       () => twitter.fetchTweet("12"),
-      () => twitter.fetchUserProfileByUsername("someone"),
+      () => twitter.fetchPublicXUserProfileByUsername("someone"),
       () => facebook.fetchPost("https://www.facebook.com/a/posts/1"),
       () => instagram.fetchContent("https://www.instagram.com/p/a/"),
       () => instagram.fetchProfile("someone"),
@@ -90,8 +99,6 @@ describe("social content services", () => {
       "/v1/youtube/video",
       "/v1/youtube/video/transcript",
       "/v1/youtube/channel",
-      "/v1/youtube/channel/videos",
-      "/v1/youtube/channel/videos",
       "/v1/twitter/tweet",
       "/v1/twitter/profile",
       "/v1/facebook/post",
@@ -124,6 +131,28 @@ describe("social content services", () => {
     ).toEqual([url]);
   });
 
+  it("stops the load of a remote asset with its caller", async () => {
+    const services = createServices(SOCIALCRAWL);
+    respond = hang;
+    const url = "https://93.184.216.34/asset.jpg";
+
+    for (const fetchRemoteAsset of [
+      services.facebook.fetchRemoteAsset,
+      services.instagram.fetchRemoteAsset,
+      services.tiktok.fetchRemoteAsset,
+      services.reddit.fetchRemoteAsset,
+      services.twitter.fetchRemoteImageAsset,
+    ]) {
+      sent = [];
+      const caller = new AbortController();
+      const load = runBoundaryEffect(fetchRemoteAsset(url), caller);
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      caller.abort();
+      await expect(load).rejects.toThrow("Request cancelled");
+      expect(sent[0]?.signal?.aborted).toBe(true);
+    }
+  });
+
   it("sends the first configured X token to the provider", async () => {
     const services = createServices({
       MEMEX_SOCIAL_PROVIDER_MODE: "memex",
@@ -143,9 +172,9 @@ describe("social content services", () => {
     const services = createServices({ TWITTER_REQUEST_TIMEOUT_MS: "5" });
     respond = hang;
 
-    await expect(services.twitter.fetchBroadcast("12")).rejects.toThrow(
-      "timed out after 5ms",
-    );
+    await expect(
+      runBoundaryEffect(services.twitter.fetchBroadcast("12")),
+    ).rejects.toThrow("timed out after 5ms");
   });
 });
 
@@ -162,16 +191,20 @@ describe("transcription services", () => {
 
     expect(
       await requestsOf(() =>
-        services.mediaTranscription.transcribeMediaUrl(audio),
+        runBoundaryEffect(
+          services.mediaTranscription.transcribeMediaUrl(audio),
+        ),
       ),
     ).toEqual(["https://transcribe.test/transcribe"]);
     expect(sent[0]!.headers.get("authorization")).toBe("Bearer media-token");
     expect(
       await requestsOf(() =>
-        services.mediaTranscription.transcribeMediaBytes({
-          bytes: new Uint8Array([1]),
-          mimeType: "audio/mpeg",
-        }),
+        runBoundaryEffect(
+          services.mediaTranscription.transcribeMediaBytes({
+            bytes: new Uint8Array([1]),
+            mimeType: "audio/mpeg",
+          }),
+        ),
       ),
     ).toHaveLength(1);
   });
@@ -185,7 +218,7 @@ describe("transcription services", () => {
     respond = hang;
 
     await expect(
-      services.mediaTranscription.transcribeMediaUrl(audio),
+      runBoundaryEffect(services.mediaTranscription.transcribeMediaUrl(audio)),
     ).rejects.toThrow();
   });
 
@@ -197,7 +230,7 @@ describe("transcription services", () => {
     respond = hang;
 
     await expect(
-      services.xaiSpeechToText.transcribeMediaUrl(audio),
+      runBoundaryEffect(services.xaiSpeechToText.transcribeMediaUrl(audio)),
     ).rejects.toThrow();
     expect(sent.map((request) => request.url)).toEqual([
       "https://api.x.ai/v1/stt",
@@ -211,10 +244,101 @@ describe("transcription services", () => {
 
     expect(
       await requestsOf(() =>
-        services.assemblyAI.getTranscriptStatus("transcript-1"),
+        runBoundaryEffect(
+          services.assemblyAI.getTranscriptStatus("transcript-1"),
+        ),
       ),
     ).toEqual(["https://api.assemblyai.com/v2/transcript/transcript-1"]);
     expect(sent[0]!.headers.get("authorization")).toBe("assembly-key");
+  });
+});
+
+describe("account registrations that get no answer", () => {
+  const AIRTABLE = {
+    AIRTABLE_API_KEY: "airtable-key",
+    AIRTABLE_BASE_ID: "base",
+    AIRTABLE_TABLE_ID: "table",
+  };
+  const airtableUser = {
+    email: "ada@example.com",
+    name: "Ada",
+    type: ["memex-user"],
+    memexUserId: "user-1",
+  };
+  const record = { records: [{ id: "record-1" }] };
+
+  afterEach(() => vi.useRealTimers());
+
+  /** Leaves the request with this number open, then waits one minute. */
+  async function outcomeOf(
+    work: Effect.Effect<void, unknown>,
+    silentRequest?: number,
+  ) {
+    const answer = respond;
+    respond = (request, signal) =>
+      sent.length === silentRequest
+        ? hang(request, signal)
+        : answer(request, signal);
+    vi.useFakeTimers();
+    let outcome: unknown = "still waiting";
+    void Effect.runPromise(work).then(
+      () => (outcome = "done"),
+      (error: unknown) => (outcome = error),
+    );
+    const requests = sent.length + 1;
+    await vi.waitFor(() =>
+      expect(sent.length).toBeGreaterThanOrEqual(silentRequest ?? requests),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    return outcome;
+  }
+
+  const contact = {
+    userId: "user-1",
+    email: "ada@example.com",
+    name: "Ada",
+    profilePicture: null,
+    subscribedToChangelog: true,
+  };
+
+  it("stops waiting for Featurebase", async () => {
+    const services = createServices({ FEATUREBASE_API_KEY: "contact-key" });
+
+    expect(
+      await outcomeOf(services.featurebase.upsertContact(contact), 1),
+    ).toEqual(new Error("Featurebase did not answer in time"));
+  });
+
+  it("aborts requests whose answer stops before its end", async () => {
+    const services = createServices({
+      ...AIRTABLE,
+      FEATUREBASE_API_KEY: "contact-key",
+    });
+    const stalled = (status: number) => () =>
+      new Response(new ReadableStream(), { status });
+
+    respond = stalled(500);
+    await outcomeOf(services.featurebase.upsertContact(contact));
+    respond = stalled(200);
+    await outcomeOf(services.airtable.createOrUpdateUser(airtableUser));
+
+    expect(sent.map(({ signal }) => signal?.aborted)).toEqual([true, true]);
+  });
+
+  it.each([
+    ["the search", record, 1],
+    ["the update", record, 2],
+    ["the new record", { records: [] }, 2],
+  ])("stops waiting for %s of Airtable", async (_name, found, silent) => {
+    const services = createServices(AIRTABLE);
+    respond = () => Response.json(found);
+
+    expect(
+      await outcomeOf(
+        services.airtable.createOrUpdateUser(airtableUser),
+        silent,
+      ),
+    ).toEqual(new Error("Airtable did not answer in time"));
   });
 });
 
@@ -224,9 +348,26 @@ describe("background worker runners", () => {
       requestsOfRunner(() =>
         services.pdfIngestionRunner.initializePdfSource(pdfInput),
       ),
-      requestsOfRunner(() => services.autoTaggingBackfillRunner.trigger()),
-      requestsOfRunner(() => services.saveContentBulkImportRunner.trigger()),
-      requestsOfRunner(() => services.mediaTranscriptionRunner.trigger()),
+      requestsOfRunner(() =>
+        runBoundaryEffect(
+          services.autoTaggingBackfillRunner.trigger({ batchId: "batch-1" }),
+        ),
+      ),
+      requestsOfRunner(() =>
+        runBoundaryEffect(
+          services.saveContentBulkImportRunner.trigger({
+            parentRequestId: "request-1",
+          }),
+        ),
+      ),
+      requestsOfRunner(() =>
+        runBoundaryEffect(
+          services.mediaTranscriptionRunner.trigger({
+            contentEntityId: "content-1",
+            requestIds: ["request-1"],
+          }),
+        ),
+      ),
     ]);
   }
   /** The origin and token of the one request that a runner sends. */

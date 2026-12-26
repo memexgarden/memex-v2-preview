@@ -1,7 +1,10 @@
 import { saveCurrentPageEffect } from "./get-or-create-page";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { Cause, Effect, Schedule } from "effect";
-import { requireCurrentUserId } from "./require-current-user-id";
+import {
+  requireCurrentUserId,
+  requireWriteAccount,
+} from "./require-current-user-id";
 import type {
   ContentEntity,
   ContentType,
@@ -20,7 +23,7 @@ const TAG_ATTACH_MAX_RETRIES = 10;
 
 /** An operation context with the tag usage and page save that tagging needs. */
 export interface TagAttachContext extends OperationContext {
-  recordTagUsage: (tagId: string) => Promise<void>;
+  recordTagUsage: (tagId: string) => Effect.Effect<void>;
 }
 
 function tryAsync<A>(run: () => Promise<A>) {
@@ -118,13 +121,6 @@ interface TagAttachParams {
   retryIfTargetNotReady?: boolean;
 }
 
-export function attachTagToContentWithRetry(
-  ctx: TagAttachContext,
-  params: TagAttachParams,
-): Promise<ContentEntity> {
-  return Effect.runPromise(attachTagToContentEffect(ctx, params));
-}
-
 export function attachTagToContentEffect(
   ctx: TagAttachContext,
   params: TagAttachParams,
@@ -146,11 +142,12 @@ export function attachTagToContentEffect(
         provisionedId ??
         (yield* resolveTagAttachContentEntityId(ctx.deps, params));
       if (startSaveIfMissing && !provisionedId) {
-        yield* checkAccount;
+        const { accessToken } = yield* requireWriteAccount(ctx.deps, userId);
         yield* tryAsync(() =>
           ctx.deps.services.cloudFunctions.callFunction(
             "save-user-library-entry",
             { contentEntityId: id },
+            { accessToken },
           ),
         );
         provisionedId = id;
@@ -184,7 +181,7 @@ export function attachTagToContentEffect(
     );
 
     yield* checkAccount;
-    yield* tryAsync(() => ctx.recordTagUsage(tagId));
+    yield* ctx.recordTagUsage(tagId);
     yield* checkAccount;
     ctx.events.emitDetached({ type: "entityUpdated", entity });
     return entity;

@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import {
+  normalizePayload,
   record,
   validateId,
   validatePoints,
@@ -9,18 +10,21 @@ import {
 import { resolveQdrantMemoryModeProfile } from "../utils/qdrant-memory-mode";
 import {
   buildSearchQueryRequest,
+  parseChunkScore,
+  parseQueryBatchPoints,
   parseSearchHit,
+  readSeedPointId,
 } from "../utils/qdrant-search-queries";
 import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
 } from "../utils/qdrant-search-types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { attemptSync } from "../../core/utils/attempt";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import * as collections from "./qdrant-collection-storage";
 import {
   allowsPrivateHttp,
   requestQdrant,
-  requestQdrantEffect,
   type QdrantConnection,
 } from "./qdrant-request-storage";
 import type {
@@ -35,10 +39,10 @@ import type {
   QdrantSearchGroup,
 } from "../types";
 
-/** The arguments of a storage function after its connection or collection. */
-type Args<T> = T extends (first: never, ...args: infer Rest) => unknown
-  ? Rest
-  : never;
+type QdrantRequestArgs =
+  Parameters<typeof requestQdrant> extends [QdrantConnection, ...infer Rest]
+    ? Rest
+    : never;
 
 export interface QdrantSearchStorageConfig {
   endpoint: string;
@@ -48,24 +52,11 @@ export interface QdrantSearchStorageConfig {
   fetch?: typeof fetch;
 }
 
-const submitWrite = (
-  write: () => Promise<void>,
-): Effect.Effect<void, unknown> =>
-  Effect.tryPromise({ try: write, catch: (error) => error });
-
-function readSeedPointId(scrolled: unknown): string | undefined {
-  const seed = record(scrolled, "warm-up scroll");
-  if (!Array.isArray(seed.points))
-    throw new Error("Invalid Qdrant warm-up points");
-  if (!seed.points.length) return undefined;
-  const { id } = record(seed.points[0], "warm-up point");
-  if (typeof id !== "string")
-    throw new Error("Invalid Qdrant warm-up point ID");
-  validateId(id);
-  return id;
-}
-
-/** Persistence only. The synchronization queue owns per-content serialization and revisions. */
+/**
+ * Persistence only. The synchronization queue owns per-content serialization
+ * and revisions. A stop ends a read. It waits for the answer to a write that
+ * was sent, and starts no later write.
+ */
 export class QdrantSearchStorage {
   private readonly connection: QdrantConnection;
   private readonly collectionPath: string;
@@ -103,12 +94,7 @@ export class QdrantSearchStorage {
     this.collection = {
       collectionPath: this.collectionPath,
       request: (...args) => this.request(...args),
-      requestEffect: (...args) => requestQdrantEffect(this.connection, ...args),
     };
-  }
-
-  getCollectionName(): string {
-    return this.deps.collection;
   }
 
   getSyncTarget(): string {
@@ -116,62 +102,58 @@ export class QdrantSearchStorage {
   }
 
   ensureCollection() {
-    return runBoundaryEffect(
-      collections.ensureCollectionEffect(this.collection),
-    );
+    return collections.ensureCollection(this.collection);
   }
 
-  async upsertPoints(
+  upsertPoints(
     points: QdrantPoint[],
     updateMode: "upsert" | "insert_only" = "upsert",
-  ): Promise<void> {
-    if (points.length === 0) return;
-    validatePoints(points);
+  ): Effect.Effect<void, unknown> {
+    if (points.length === 0) return Effect.void;
     // Full upserts overwrite the entire point, including removing a previously present dense vector.
-    await this.write("PUT", "/points", {
-      update_mode: updateMode,
-      points: points.map((point) => ({
-        id: point.id,
-        vector: {
-          ...(point.dense != null
-            ? { [QDRANT_DENSE_VECTOR]: point.dense }
-            : {}),
-          [QDRANT_LEXICAL_VECTOR]: {
-            text: point.text,
-            model: "qdrant/bm25",
+    return this.write("PUT", "/points", () => {
+      validatePoints(points);
+      return {
+        update_mode: updateMode,
+        points: points.map((point) => ({
+          id: point.id,
+          vector: {
+            ...(point.dense != null
+              ? { [QDRANT_DENSE_VECTOR]: point.dense }
+              : {}),
+            [QDRANT_LEXICAL_VECTOR]: {
+              text: point.text,
+              model: "qdrant/bm25",
+            },
           },
-        },
-        // Allowlist at the final persistence boundary, including when
-        // an older source RPC still returns relational metadata.
-        payload: {
-          content_id: point.payload.content_id,
-          revision: point.payload.revision,
-          ...(point.payload.chunk_type == null
-            ? {}
-            : { chunk_type: point.payload.chunk_type }),
-          ...(point.payload.user_ids == null
-            ? {}
-            : {
-                user_ids: validateUserIds(point.payload.user_ids),
-              }),
-        },
-      })),
+          // Allowlist at the final persistence boundary, including when
+          // an older source RPC still returns relational metadata.
+          payload: {
+            content_id: point.payload.content_id,
+            revision: point.payload.revision,
+            ...(point.payload.chunk_type == null
+              ? {}
+              : { chunk_type: point.payload.chunk_type }),
+            ...(point.payload.user_ids == null
+              ? {}
+              : {
+                  user_ids: validateUserIds(point.payload.user_ids),
+                }),
+          },
+        })),
+      };
     });
   }
 
   /** Runs its writes in order. A repeated call repeats them safely. */
-  syncPoints(points: QdrantPoint[]): Promise<void> {
-    return runBoundaryEffect(this.syncPointsEffect(points));
-  }
-
-  private readonly syncPointsEffect = Effect.fnUntraced(function* (
+  readonly syncPoints = Effect.fnUntraced(function* (
     this: QdrantSearchStorage,
     points: QdrantPoint[],
   ): Effect.fn.Return<void, unknown> {
     if (points.length === 0) return;
     // Atomic insert-only avoids erasing a dense vector written concurrently
     // between a point-existence read and a full upsert.
-    yield* submitWrite(() => this.upsertPoints(points, "insert_only"));
+    yield* this.upsertPoints(points, "insert_only");
     const payloadGroups = new Map<string, QdrantPoint[]>();
     for (const point of points) {
       const key = JSON.stringify(point.payload);
@@ -181,238 +163,219 @@ export class QdrantSearchStorage {
       const payload = groupedPoints[0].payload;
       // Publish the revision before updating vectors. Older writers then
       // fail the revision filter rather than overwriting newer text.
-      yield* submitWrite(() =>
-        this.setPayload(
-          {
-            must: [
-              { has_id: groupedPoints.map((point) => point.id) },
-              { key: "revision", range: { lte: payload.revision } },
-            ],
-          },
-          payload,
-        ),
+      yield* this.setPayload(
+        {
+          must: [
+            { has_id: groupedPoints.map((point) => point.id) },
+            { key: "revision", range: { lte: payload.revision } },
+          ],
+        },
+        payload,
       );
-      yield* submitWrite(() =>
-        this.write("PUT", "/points/vectors", {
-          update_filter: {
-            must: [{ key: "revision", match: { value: payload.revision } }],
-          },
-          points: groupedPoints.map((point) => ({
-            id: point.id,
-            vector: {
-              ...(point.dense != null
-                ? { [QDRANT_DENSE_VECTOR]: point.dense }
-                : {}),
-              [QDRANT_LEXICAL_VECTOR]: {
-                text: point.text,
-                model: "qdrant/bm25",
-              },
+      yield* this.write("PUT", "/points/vectors", () => ({
+        update_filter: {
+          must: [{ key: "revision", match: { value: payload.revision } }],
+        },
+        points: groupedPoints.map((point) => ({
+          id: point.id,
+          vector: {
+            ...(point.dense != null
+              ? { [QDRANT_DENSE_VECTOR]: point.dense }
+              : {}),
+            [QDRANT_LEXICAL_VECTOR]: {
+              text: point.text,
+              model: "qdrant/bm25",
             },
-          })),
-        }),
-      );
+          },
+        })),
+      }));
     }
   });
 
-  async getExistingPointIds(ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
-    ids.forEach(validateId);
-    const result = await this.request("POST", `${this.collectionPath}/points`, {
-      ids,
-      with_payload: false,
-      with_vector: false,
+  /**
+   * Gives the IDs that have no point. A concurrent sync can delete a point
+   * while its text is embedded, and Qdrant then refuses the whole request.
+   */
+  readonly updateDenseVectors = Effect.fnUntraced(function* (
+    this: QdrantSearchStorage,
+    updates: QdrantDenseVectorUpdate[],
+  ): Effect.fn.Return<string[], unknown> {
+    if (updates.length === 0) return [];
+    yield* attemptSync(() => {
+      for (const update of updates) {
+        validateId(update.id);
+        validateVector(update.dense);
+      }
     });
-    if (!Array.isArray(result)) {
-      throw new Error("Invalid Qdrant point retrieval response");
-    }
-    return new Set(
-      result.map((value) => {
-        const point = record(value, "retrieved point");
-        if (typeof point.id !== "string") {
-          throw new Error("Invalid Qdrant retrieved point ID");
-        }
-        validateId(point.id);
-        return point.id;
-      }),
+    const refused = yield* this.writeDenseVectors(updates).pipe(
+      Effect.as(undefined),
+      Effect.catchIf(
+        (error): error is QdrantHttpError =>
+          error instanceof QdrantHttpError && error.status === 404,
+        (error) => Effect.succeed(error),
+      ),
     );
-  }
+    if (!refused) return [];
+    const existing = yield* this.readExistingPointIds(
+      updates.map(({ id }) => id),
+    );
+    const missing = updates.filter(({ id }) => !existing.has(id));
+    if (missing.length === 0) return yield* Effect.fail(refused);
+    if (missing.length < updates.length)
+      yield* this.writeDenseVectors(
+        updates.filter(({ id }) => existing.has(id)),
+      );
+    return missing.map(({ id }) => id);
+  });
 
-  async getDenseVectors(ids: string[]): Promise<Map<string, number[]>> {
-    if (ids.length === 0) return new Map();
-    ids.forEach(validateId);
-    const result = await this.request("POST", `${this.collectionPath}/points`, {
-      ids,
-      with_payload: false,
-      with_vector: [QDRANT_DENSE_VECTOR],
-    });
-    if (!Array.isArray(result)) {
-      throw new Error("Invalid Qdrant point retrieval response");
-    }
-    const vectors = new Map<string, number[]>();
-    for (const value of result) {
-      const point = record(value, "retrieved point");
-      if (typeof point.id !== "string") {
-        throw new Error("Invalid Qdrant retrieved point ID");
-      }
-      validateId(point.id);
-      if (point.vector == null) continue;
-      const dense = record(point.vector, "retrieved vectors")[
-        QDRANT_DENSE_VECTOR
-      ];
-      if (dense == null) continue;
-      if (
-        !Array.isArray(dense) ||
-        !dense.every((item) => typeof item === "number")
-      ) {
-        throw new Error("Invalid Qdrant retrieved dense vector");
-      }
-      validateVector(dense);
-      vectors.set(point.id, dense);
-    }
-    return vectors;
-  }
-
-  async updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void> {
-    if (updates.length === 0) return;
-    for (const update of updates) {
-      validateId(update.id);
-      validateVector(update.dense);
-    }
-    await this.write("PUT", "/points/vectors", {
+  private writeDenseVectors(
+    updates: QdrantDenseVectorUpdate[],
+  ): Effect.Effect<void, unknown> {
+    return this.write("PUT", "/points/vectors", () => ({
       points: updates.map((update) => ({
         id: update.id,
         vector: { [QDRANT_DENSE_VECTOR]: update.dense },
       })),
+    }));
+  }
+
+  private readExistingPointIds(
+    ids: string[],
+  ): Effect.Effect<Set<string>, unknown> {
+    return this.request("POST", `${this.collectionPath}/points`, {
+      ids,
+      with_payload: false,
+      with_vector: false,
+    }).pipe(
+      Effect.flatMap((result) =>
+        attemptSync(() => {
+          if (!Array.isArray(result))
+            throw new Error("Invalid Qdrant point retrieval response");
+          return new Set(
+            result.map((value) => {
+              const { id } = record(value, "retrieved point");
+              if (typeof id !== "string")
+                throw new Error("Invalid Qdrant retrieved point ID");
+              return id;
+            }),
+          );
+        }),
+      ),
+    );
+  }
+
+  /** Keeps the point, so the search still finds it by its words. */
+  deleteDenseVector(id: string): Effect.Effect<void, unknown> {
+    return this.write("POST", "/points/vectors/delete", () => {
+      validateId(id);
+      // A filter also accepts an ID that has no point.
+      return {
+        filter: { must: [{ has_id: [id] }] },
+        vector: [QDRANT_DENSE_VECTOR],
+      };
     });
   }
 
-  async deleteContentPoints(
+  deleteContentPoints(
     contentId: string,
     keepPointIds: string[] = [],
     maxRevision?: number,
-  ): Promise<void> {
-    validateId(contentId);
-    keepPointIds.forEach(validateId);
-    await this.write("POST", "/points/delete", {
-      filter: {
-        must: [
-          { key: "content_id", match: { value: contentId } },
-          ...(maxRevision === undefined
-            ? []
-            : [{ key: "revision", range: { lte: maxRevision } }]),
-        ],
-        ...(keepPointIds.length
-          ? { must_not: [{ has_id: keepPointIds }] }
-          : {}),
-      },
+  ): Effect.Effect<void, unknown> {
+    return this.write("POST", "/points/delete", () => {
+      validateId(contentId);
+      keepPointIds.forEach(validateId);
+      return {
+        filter: {
+          must: [
+            { key: "content_id", match: { value: contentId } },
+            ...(maxRevision === undefined
+              ? []
+              : [{ key: "revision", range: { lte: maxRevision } }]),
+          ],
+          ...(keepPointIds.length
+            ? { must_not: [{ has_id: keepPointIds }] }
+            : {}),
+        },
+      };
     });
   }
 
-  async deletePoints(ids: string[]): Promise<void> {
-    if (!ids.length) return;
-    ids.forEach(validateId);
-    await this.write("POST", "/points/delete", { points: ids });
+  deletePoints(ids: string[]): Effect.Effect<void, unknown> {
+    if (!ids.length) return Effect.void;
+    return this.write("POST", "/points/delete", () => {
+      ids.forEach(validateId);
+      return { points: ids };
+    });
   }
 
-  async setPayload(
+  setPayload(
     filter: QdrantFilter,
     payload: Partial<QdrantPayload>,
-  ): Promise<void> {
-    if (
-      Object.keys(payload).some(
-        (key) =>
-          !["content_id", "revision", "chunk_type", "user_ids"].includes(key),
-      )
-    ) {
-      throw new Error("Qdrant payload must not contain relational metadata");
-    }
-    const normalizedPayload: Partial<QdrantPayload> = { ...payload };
-    if (payload.content_id !== undefined) {
-      validateId(payload.content_id);
-    }
-    if (
-      payload.revision !== undefined &&
-      (!Number.isSafeInteger(payload.revision) || payload.revision < 0)
-    ) {
-      throw new Error(
-        "Qdrant point revision must be a nonnegative safe integer",
-      );
-    }
-    if (
-      payload.chunk_type !== undefined &&
-      typeof payload.chunk_type !== "string"
-    ) {
-      throw new Error("Invalid Qdrant chunk type");
-    }
-    if (payload.user_ids !== undefined) {
-      normalizedPayload.user_ids = validateUserIds(payload.user_ids);
-    }
-    await this.write("POST", "/points/payload", {
+  ): Effect.Effect<void, unknown> {
+    return this.write("POST", "/points/payload", () => ({
       filter,
-      payload: normalizedPayload,
-    });
+      payload: normalizePayload(payload),
+    }));
   }
 
   /**
    * Updates payload fields for all points of one content entity without
    * touching or re-uploading dense or sparse vectors.
    */
-  async setPayloadByContentId(
+  setPayloadByContentId(
     contentId: string,
     payload: { user_ids: string[]; revision?: number },
     options?: { maxRevision?: number },
-  ): Promise<void> {
-    validateId(contentId);
-    if (
-      options?.maxRevision !== undefined &&
-      (!Number.isSafeInteger(options.maxRevision) || options.maxRevision < 0)
-    ) {
-      throw new Error("Qdrant max revision must be a nonnegative safe integer");
-    }
-    const normalizedUserIds = validateUserIds(payload.user_ids);
-    await this.setPayload(
-      {
-        must: [
-          { key: "content_id", match: { value: contentId } },
-          ...(options?.maxRevision === undefined
-            ? []
-            : [
-                {
-                  key: "revision",
-                  range: { lte: options.maxRevision },
-                },
-              ]),
-        ],
-      },
-      {
-        user_ids: normalizedUserIds,
-        ...(payload.revision === undefined
-          ? {}
-          : { revision: payload.revision }),
-      },
+  ): Effect.Effect<void, unknown> {
+    return attemptSync(() => {
+      validateId(contentId);
+      if (
+        options?.maxRevision !== undefined &&
+        (!Number.isSafeInteger(options.maxRevision) || options.maxRevision < 0)
+      ) {
+        throw new Error(
+          "Qdrant max revision must be a nonnegative safe integer",
+        );
+      }
+      return validateUserIds(payload.user_ids);
+    }).pipe(
+      Effect.flatMap((normalizedUserIds) =>
+        this.setPayload(
+          {
+            must: [
+              { key: "content_id", match: { value: contentId } },
+              ...(options?.maxRevision === undefined
+                ? []
+                : [
+                    {
+                      key: "revision",
+                      range: { lte: options.maxRevision },
+                    },
+                  ]),
+            ],
+          },
+          {
+            user_ids: normalizedUserIds,
+            ...(payload.revision === undefined
+              ? {}
+              : { revision: payload.revision }),
+          },
+        ),
+      ),
     );
   }
 
-  async queryBatch(
+  queryBatch(
     queries: QdrantSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchHit[][]> {
-    if (!queries.length) return [];
-    const searches = queries.map((query) => buildSearchQueryRequest(query));
-    const results = await this.request(
-      "POST",
-      `${this.collectionPath}/points/query/batch`,
-      { searches },
-      false,
-      options,
-    );
-    if (!Array.isArray(results) || results.length !== queries.length)
-      throw new Error("Invalid Qdrant query batch response");
-    return results.map((result) => {
-      const { points } = record(result, "query result");
-      if (!Array.isArray(points))
-        throw new Error("Invalid Qdrant query points");
-      return points.map((value) => parseSearchHit(value));
+  ): Effect.Effect<QdrantSearchHit[][], unknown> {
+    if (!queries.length) return Effect.succeed([]);
+    return this.read({
+      path: "/points/query/batch",
+      body: () => ({
+        searches: queries.map((query) => buildSearchQueryRequest(query)),
+      }),
+      parse: (results) =>
+        parseQueryBatchPoints(results, queries.length, parseSearchHit),
     });
   }
 
@@ -420,123 +383,127 @@ export class QdrantSearchStorage {
    * Chunk ids and scores only. Reading point payloads is what makes Qdrant
    * reach the disk when its memory-mapped payload pages went cold.
    */
-  async queryChunkScores(
+  queryChunkScores(
     query: QdrantSearchQuery,
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantChunkScore[]> {
-    const result = record(
-      await this.request(
-        "POST",
-        `${this.collectionPath}/points/query`,
-        { ...buildSearchQueryRequest(query), with_payload: false },
-        false,
-        options,
-      ),
-      "query result",
-    );
-    if (!Array.isArray(result.points))
-      throw new Error("Invalid Qdrant query points");
-    return result.points.map((value): QdrantChunkScore => {
-      const point = record(value, "query point");
-      if (
-        typeof point.id !== "string" ||
-        typeof point.score !== "number" ||
-        !Number.isFinite(point.score)
-      )
-        throw new Error("Invalid Qdrant query point fields");
-      validateId(point.id);
-      return { id: point.id, score: point.score };
+  ): Effect.Effect<QdrantChunkScore[], unknown> {
+    return this.read({
+      path: "/points/query",
+      body: () => ({ ...buildSearchQueryRequest(query), with_payload: false }),
+      parse: (value) => {
+        const result = record(value, "query result");
+        if (!Array.isArray(result.points))
+          throw new Error("Invalid Qdrant query points");
+        return result.points.map(parseChunkScore);
+      },
     });
   }
 
-  async queryGroups(
+  queryChunkScoresBatch(
+    queries: QdrantSearchQuery[],
+  ): Effect.Effect<QdrantChunkScore[][], unknown> {
+    if (!queries.length) return Effect.succeed([]);
+    return this.read({
+      path: "/points/query/batch",
+      body: () => ({
+        searches: queries.map((query) => ({
+          ...buildSearchQueryRequest(query),
+          with_payload: false,
+        })),
+      }),
+      parse: (results) =>
+        parseQueryBatchPoints(results, queries.length, parseChunkScore),
+    });
+  }
+
+  queryGroups(
     query: QdrantGroupedSearchQuery,
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchGroup[]> {
-    if (query.groupBy !== "content_id")
-      throw new Error("Unsupported Qdrant group_by field");
-    if (!Number.isSafeInteger(query.groupSize) || query.groupSize <= 0)
-      throw new Error("Qdrant group size must be positive");
-    const result = record(
-      await this.request(
-        "POST",
-        `${this.collectionPath}/points/query/groups`,
-        {
+  ): Effect.Effect<QdrantSearchGroup[], unknown> {
+    return this.read({
+      path: "/points/query/groups",
+      body: () => {
+        if (query.groupBy !== "content_id")
+          throw new Error("Unsupported Qdrant group_by field");
+        if (!Number.isSafeInteger(query.groupSize) || query.groupSize <= 0)
+          throw new Error("Qdrant group size must be positive");
+        return {
           ...buildSearchQueryRequest(query),
           group_by: query.groupBy,
           group_size: query.groupSize,
-        },
-        false,
-        options,
-      ),
-      "query groups result",
-    );
-    if (!Array.isArray(result.groups))
-      throw new Error("Invalid Qdrant query groups response");
-    return result.groups.map((value): QdrantSearchGroup => {
-      const group = record(value, "query group");
-      if (typeof group.id !== "string" || !Array.isArray(group.hits))
-        throw new Error("Invalid Qdrant query group fields");
-      validateId(group.id);
-      return {
-        id: group.id,
-        hits: group.hits.map((hit) => parseSearchHit(hit)),
-      };
+        };
+      },
+      parse: (value) => {
+        const result = record(value, "query groups result");
+        if (!Array.isArray(result.groups))
+          throw new Error("Invalid Qdrant query groups response");
+        return result.groups.map((item): QdrantSearchGroup => {
+          const group = record(item, "query group");
+          if (typeof group.id !== "string" || !Array.isArray(group.hits))
+            throw new Error("Invalid Qdrant query group fields");
+          validateId(group.id);
+          return {
+            id: group.id,
+            hits: group.hits.map((hit) => parseSearchHit(hit)),
+          };
+        });
+      },
     });
   }
 
-  async queryGroupsBatch(
+  /** The first query that fails ends the others. */
+  queryGroupsBatch(
     queries: QdrantGroupedSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchGroup[][]> {
-    if (!queries.length) return [];
-    return Promise.all(
-      queries.map((query) => this.queryGroups(query, options)),
-    );
+  ): Effect.Effect<QdrantSearchGroup[][], unknown> {
+    return Effect.forEach(queries, (query) => this.queryGroups(query), {
+      concurrency: "unbounded",
+    });
   }
 
   getCollectionInfo() {
     return collections.getCollectionInfo(this.collection);
   }
 
-  async getMemoryMetrics(): Promise<Record<string, number>> {
-    const response = await this.getMetrics();
-    if (typeof response !== "string")
-      throw new Error("Invalid Qdrant metrics response");
-    const metrics: Record<string, number> = {};
-    for (const line of response.split("\n")) {
-      const match =
-        /^(memory_(?:active|allocated|resident)_bytes)\s+([\d.eE+-]+)$/.exec(
-          line,
-        );
-      if (match && Number.isFinite(Number(match[2])))
-        metrics[match[1]] = Number(match[2]);
-    }
-    return metrics;
-  }
-
-  async getMetrics(): Promise<string> {
-    const metrics = await this.request("GET", "/metrics", undefined, true);
-    if (typeof metrics !== "string")
-      throw new Error("Invalid Qdrant metrics response");
-    return metrics;
-  }
-
-  async countPoints(filter?: QdrantFilter): Promise<number> {
-    const result = record(
-      await this.request("POST", `${this.collectionPath}/points/count`, {
-        exact: true,
-        ...(filter ? { filter } : {}),
+  getMemoryMetrics(): Effect.Effect<Record<string, number>, unknown> {
+    return this.getMetrics().pipe(
+      Effect.map((response) => {
+        const metrics: Record<string, number> = {};
+        for (const line of response.split("\n")) {
+          const match =
+            /^(memory_(?:active|allocated|resident)_bytes)\s+([\d.eE+-]+)$/.exec(
+              line,
+            );
+          if (match && Number.isFinite(Number(match[2])))
+            metrics[match[1]] = Number(match[2]);
+        }
+        return metrics;
       }),
-      "count",
     );
-    if (
-      typeof result.count !== "number" ||
-      !Number.isSafeInteger(result.count) ||
-      result.count < 0
-    )
-      throw new Error("Invalid Qdrant point count");
-    return result.count;
+  }
+
+  getMetrics(): Effect.Effect<string, unknown> {
+    return this.request("GET", "/metrics", undefined, true).pipe(
+      Effect.flatMap((metrics) =>
+        typeof metrics === "string"
+          ? Effect.succeed(metrics)
+          : Effect.fail(new Error("Invalid Qdrant metrics response")),
+      ),
+    );
+  }
+
+  countPoints(filter?: QdrantFilter): Effect.Effect<number, unknown> {
+    return this.read({
+      path: "/points/count",
+      body: () => ({ exact: true, ...(filter ? { filter } : {}) }),
+      parse: (value) => {
+        const { count } = record(value, "count");
+        if (
+          typeof count !== "number" ||
+          !Number.isSafeInteger(count) ||
+          count < 0
+        )
+          throw new Error("Invalid Qdrant point count");
+        return count;
+      },
+    });
   }
 
   createSnapshot() {
@@ -547,15 +514,11 @@ export class QdrantSearchStorage {
     return collections.listSnapshots(this.collection);
   }
 
-  deleteSnapshot(...args: Args<typeof collections.deleteSnapshot>) {
-    return collections.deleteSnapshot(this.collection, ...args);
+  deleteSnapshot(name: string) {
+    return collections.deleteSnapshot(this.collection, name);
   }
 
-  warmLibraryIndex(filter: QdrantFilter, signal: AbortSignal): Promise<void> {
-    return runBoundaryEffect(this.warmLibraryIndexEffect(filter), { signal });
-  }
-
-  private readonly warmLibraryIndexEffect = Effect.fnUntraced(function* (
+  readonly warmLibraryIndex = Effect.fnUntraced(function* (
     this: QdrantSearchStorage,
     filter: QdrantFilter,
   ): Effect.fn.Return<void, unknown> {
@@ -564,13 +527,12 @@ export class QdrantSearchStorage {
     // Use an existing point as the query vector. Qdrant reads it locally
     // and scores the scoped neighborhood against its compressed vectors.
     const request = (path: string, body: unknown) =>
-      requestQdrantEffect(
-        this.connection,
+      this.request(
         "POST",
-        `${this.collectionPath}${path}?timeout=1`,
+        `${this.collectionPath}${path}?timeout=5`,
         body,
         false,
-        { timeoutMs: 1_250 },
+        { timeoutMs: 5_500 },
       );
     const scrolled = yield* request("/points/scroll", {
       filter: {
@@ -596,38 +558,63 @@ export class QdrantSearchStorage {
     });
   });
 
-  async warmConnection(options?: {
+  warmConnection(options?: {
     timeoutMs?: number;
-    signal?: AbortSignal;
-  }): Promise<void> {
+  }): Effect.Effect<void, unknown> {
     const timeoutMs = options?.timeoutMs ?? 2_500;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
-      throw new Error("Qdrant warm-up timeout must be a positive integer");
+      return Effect.fail(
+        new Error("Qdrant warm-up timeout must be a positive integer"),
+      );
     }
-    await this.request("GET", "/readyz", undefined, true, {
-      timeoutMs,
-      signal: options?.signal,
-    });
+    return this.request("GET", "/readyz", undefined, true, { timeoutMs }).pipe(
+      Effect.asVoid,
+    );
   }
 
-  private async write(
+  /** Both functions can throw, for a wrong input and for a wrong answer. */
+  private read<A>({
+    path,
+    body,
+    parse,
+  }: {
+    path: string;
+    body: () => unknown;
+    parse: (result: unknown) => A;
+  }): Effect.Effect<A, unknown> {
+    return attemptSync(body).pipe(
+      Effect.flatMap((input) =>
+        this.request("POST", `${this.collectionPath}${path}`, input),
+      ),
+      Effect.flatMap((result) => attemptSync(() => parse(result))),
+    );
+  }
+
+  /** `body` can throw for a wrong input. */
+  private write(
     method: string,
     path: string,
-    body: unknown,
-  ): Promise<void> {
-    const result = record(
-      await this.request(
-        method,
-        `${this.collectionPath}${path}?wait=true&ordering=strong`,
-        body,
+    body: () => unknown,
+  ): Effect.Effect<void, unknown> {
+    return attemptSync(body).pipe(
+      Effect.flatMap((input) =>
+        this.request(
+          method,
+          `${this.collectionPath}${path}?wait=true&ordering=strong`,
+          input,
+        ),
       ),
-      "write result",
+      Effect.flatMap((result) =>
+        attemptSync(() => {
+          if (record(result, "write result").status !== "completed")
+            throw new Error("Qdrant write was not completed");
+        }),
+      ),
+      Effect.uninterruptible,
     );
-    if (result.status !== "completed")
-      throw new Error("Qdrant write was not completed");
   }
 
-  private request(...args: Args<typeof requestQdrant>) {
+  private request(...args: QdrantRequestArgs) {
     return requestQdrant(this.connection, ...args);
   }
 }

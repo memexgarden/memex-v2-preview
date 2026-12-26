@@ -12,6 +12,7 @@ import {
   type SearchSessionSnapshotPayloadV2,
   type MemorySearchSession,
 } from "./types";
+import { keepGoodMatches } from "./rank-by-match-evidence";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { RerankedSearchPage } from "./rerank-search-page";
 import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
@@ -30,6 +31,7 @@ export function publishRerankedBlock({
   executedSearch,
   pageCandidates,
   rerankedPage,
+  goodMatchResultIds,
   searchQualityWarning,
 }: {
   context: Pick<
@@ -52,7 +54,11 @@ export function publishRerankedBlock({
     Effect.Success<ReturnType<typeof selectSearchPageCandidates>>,
     "baseResults" | "basePagedResults" | "resultContentIdsByResultId"
   >;
-  rerankedPage: Pick<RerankedSearchPage, "results" | "rerankApplied">;
+  rerankedPage: Pick<RerankedSearchPage, "results" | "rerankApplied"> & {
+    isJudged: boolean;
+    endsList: boolean;
+  };
+  goodMatchResultIds?: ReadonlySet<string>;
   searchQualityWarning: SearchQualityWarning | undefined;
 }):
   | { entry: MemorySearchSession; payload: SearchSessionSnapshotPayloadV2 }
@@ -75,6 +81,7 @@ export function publishRerankedBlock({
     libraryChangeMarker:
       extendingSession?.payload.libraryChangeMarker ?? baseline,
     baseResultIds: rerankedPage.results.map((result) => result.id),
+    goodMatchResultIds: keepGoodMatches(goodMatchResultIds, candidateIds),
     retrievalDebug: input.debugSearchRetrieval
       ? executedSearch.retrievalDebug
       : undefined,
@@ -82,6 +89,8 @@ export function publishRerankedBlock({
       start: candidateBlockStart,
       candidateIds,
       rerankApplied: rerankedPage.rerankApplied,
+      isJudged: rerankedPage.isJudged,
+      endsList: rerankedPage.endsList,
     },
     resultContentIdsByResultId: Object.fromEntries(
       basePagedResults.map((result) => [

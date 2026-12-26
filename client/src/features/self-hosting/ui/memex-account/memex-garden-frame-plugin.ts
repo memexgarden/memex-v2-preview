@@ -9,6 +9,7 @@ import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../../services/types";
+import { submitInstanceWrite } from "../submit-instance-write";
 
 export type MemexGardenFrameState = {
   /** memex.garden in a frame: the sign-in and the credit packs. Empty when closed. */
@@ -69,16 +70,17 @@ export class MemexGardenFramePlugin extends LogicPlugin<
       const { signal } = this;
       const credentials = yield* session.credentials();
       if (signal.aborted) return;
-      const { connectUrl } = yield* Effect.tryPromise({
-        try: () => this.deps.adminUpdate.requestMemexServices(credentials),
-        catch: (error) => error,
-      });
-      this.session = session;
+      const { connectUrl } =
+        yield* this.deps.adminUpdate.requestMemexServices(credentials);
+      // Each opening owns its confirmation even if the caller reuses the options.
+      this.session = { ...session };
       this.connection = null;
       this.setState({
         frameUrl: this.withTheme(connectUrl),
         frameHeight: 0,
         error: null,
+        leaveState: "pristine",
+        leaveError: null,
       });
     });
   }
@@ -125,14 +127,10 @@ export class MemexGardenFramePlugin extends LogicPlugin<
     // Rule W: saving the approved memex.garden connection finishes after unmount.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const credentials = yield* session.credentials();
-        const { balanceMicros } = yield* Effect.tryPromise({
-          try: (requestSignal) =>
-            this.deps.adminUpdate.confirmMemexServices({
-              ...credentials,
-              signal: requestSignal,
-            }),
-          catch: (error) => error,
+        const { balanceMicros } = yield* submitInstanceWrite({
+          signIn: session.credentials(),
+          write: (credentials) =>
+            this.deps.adminUpdate.confirmMemexServices(credentials),
         });
         if (balanceMicros === null) {
           return yield* Effect.fail(
@@ -142,7 +140,6 @@ export class MemexGardenFramePlugin extends LogicPlugin<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            this.connection = null;
             // oxlint-disable-next-line architecture/logic-signal -- A failure is reported also when the page has closed.
             this.deps.errorHandling.events.emitDetached({
               type: "captureError",
@@ -152,6 +149,8 @@ export class MemexGardenFramePlugin extends LogicPlugin<
                 errorClass: "yellow",
               },
             });
+            if (this.session !== session) return;
+            this.connection = null;
             this.setState({
               error: error instanceof Error ? error.message : String(error),
             });
@@ -164,10 +163,10 @@ export class MemexGardenFramePlugin extends LogicPlugin<
   leave = (): Promise<void> =>
     this.executeTask("leave", () =>
       Effect.gen({ self: this }, function* () {
-        const signal = this.signal;
+        const { signal, session } = this;
         this.setState({ error: null });
         const saved = yield* Effect.promise(() => this.saveConnection());
-        if (!saved || signal.aborted) return;
+        if (!saved || signal.aborted || this.session !== session) return;
         this.close();
       }),
     );

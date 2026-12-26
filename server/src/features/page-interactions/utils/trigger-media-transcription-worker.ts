@@ -1,57 +1,77 @@
-import { getErrorMessage } from "../../core/utils/error-message";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "./save-content-entity-shared";
 
-export async function triggerMediaTranscriptionWorker(params: {
+interface TriggerMediaTranscriptionParams {
   deps: FunctionHandlerDeps;
   contentEntityId: string;
   requestIds: string[];
-}): Promise<void> {
+}
+
+/**
+ * Hands the requests to the worker. When it stays unreachable, they end as
+ * failed. A caller that leaves does not stop this.
+ */
+export function triggerMediaTranscriptionWorker(
+  params: TriggerMediaTranscriptionParams,
+): Effect.Effect<void, unknown> {
   const requestIds = [...new Set(params.requestIds.filter(Boolean))];
   if (requestIds.length === 0) {
-    return;
+    return Effect.void;
   }
-
-  try {
-    await params.deps.services.mediaTranscriptionRunner.trigger({
-      contentEntityId: params.contentEntityId,
-      requestIds,
-      claimBatchSize: requestIds.length,
-      concurrency: Math.min(requestIds.length, 5),
-    });
-  } catch (error) {
-    params.deps.services.backendSentry.captureException(error, {
-      context: "media-transcription-worker-trigger",
-      extras: {
-        contentEntityId: params.contentEntityId,
-        requestIds: requestIds.join(","),
-        requestCount: requestIds.length,
-      },
-    });
-    const errorMessage = await getErrorMessage(error);
-    await Promise.all(
-      requestIds.map((requestId) =>
-        params.deps.pageInteractionsRuntimeWorkflow.contentProcessing
-          .patchContentProcessingResult({
-            deps: params.deps,
-            requestId,
-            resultPatch: {
-              mediaTranscriptionWorker: {
-                triggered: false,
-                error: errorMessage,
-              },
-            },
-          })
-          .catch((patchError) => {
-            params.deps.services.backendSentry.captureException(patchError, {
-              context: "media-transcription-worker-trigger-result-patch",
-              extras: {
-                contentEntityId: params.contentEntityId,
-                requestId,
-              },
-            });
-          }),
-      ),
+  const { mediaTranscriptionRunner, backendSentry } = params.deps.services;
+  return mediaTranscriptionRunner
+    .trigger({ contentEntityId: params.contentEntityId, requestIds })
+    .pipe(
+      Effect.tapError((error) => {
+        backendSentry.captureException(error, {
+          context: "media-transcription-worker-trigger",
+          extras: {
+            contentEntityId: params.contentEntityId,
+            requestIds: requestIds.join(","),
+            requestCount: requestIds.length,
+          },
+        });
+        return Effect.forEach(
+          requestIds,
+          (requestId) => failUnstartedRequest({ ...params, requestId, error }),
+          { concurrency: 5, discard: true },
+        );
+      }),
+      Effect.uninterruptible,
     );
-    throw error;
-  }
+}
+
+/** A request that the worker already runs reports its own outcome. */
+function failUnstartedRequest(
+  params: TriggerMediaTranscriptionParams & {
+    requestId: string;
+    error: unknown;
+  },
+): Effect.Effect<void> {
+  const { deps, requestId, error } = params;
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  return Effect.tryPromise({
+    try: async () => {
+      const request = await contentProcessing.loadContentProcessingRequest({
+        deps,
+        requestId,
+      });
+      if (request?.overall_status !== "queued") return;
+      await contentProcessing.failCurrentContentProcessingStage({
+        deps,
+        requestId,
+        error,
+      });
+    },
+    catch: (failure) => failure,
+  }).pipe(
+    Effect.catch((failure) =>
+      Effect.sync(() => {
+        deps.services.backendSentry.captureException(failure, {
+          context: "media-transcription-worker-trigger-record-failure",
+          extras: { contentEntityId: params.contentEntityId, requestId },
+        });
+      }),
+    ),
+  );
 }

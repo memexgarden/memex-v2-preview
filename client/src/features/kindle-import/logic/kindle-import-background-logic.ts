@@ -1,9 +1,6 @@
-import { Effect, Result } from "effect";
+import { Cause, Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { KindleImportSettings } from "@app/common/features/books/types";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import type { UserDoc } from "@app/common/features/users/types";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
@@ -11,28 +8,27 @@ import {
 import { KINDLE_IMPORT_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import type { EnrichKindleClippingsBooksOutput } from "@app/common/features/kindle-clippings/types";
 import type {
-  KindleImportBackgroundEvent,
   KindleImportBackgroundRemoteInterface,
   KindleImportBackgroundState,
   KindleImportSyncInput,
   KindleNotebookDomPayload,
 } from "./types";
-import {
-  isAccountChangedError,
-  requireCurrentAccount,
-} from "@/features/core/utils/require-current-account";
-import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
-import type {
-  KindleImportBrowserServiceInterface,
-  KindleImportHttpServiceInterface,
-} from "../services/types";
-import type { KindleImportAlarmStorageInterface } from "../storage/types";
+import type { KindleHeldHighlights } from "../storage/types";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
+import { BaseKindleImportBackgroundLogic } from "./base-kindle-import-background-logic";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
 import {
   isKindleReauthError,
   isKindleReauthMessage,
 } from "../utils/kindle-annotation-helpers";
 import type { ExtractedKindlePayload } from "../utils/kindle-library-parsing";
+import {
+  fingerprintKindleHighlights,
+  formatUnmatchedHighlightsMessage,
+  getNextHeldHighlights,
+  hasNewUnmatchedSet,
+  selectChangedHighlights,
+} from "../utils/kindle-held-highlights";
 import { fetchPayloadForNotebookDom } from "../utils/kindle-notebook-dom-payload";
 import { fetchKindlePayload } from "../utils/kindle-payload-fetch";
 import { saveKindlePayload } from "../utils/kindle-payload-save";
@@ -42,32 +38,17 @@ import {
 } from "../utils/kindle-runtime-message-listeners";
 import { filterPayloadForDelta } from "../utils/kindle-sync-delta";
 import {
+  applyKindleSchedule,
   DEFAULT_SYNCS_PER_DAY,
-  normalizeSyncsPerDay,
+  KINDLE_ALARM_NAME,
 } from "../utils/kindle-sync-schedule";
 
-export interface Deps extends BackgroundModuleDeps {
-  alarmStorage: KindleImportAlarmStorageInterface;
-  isCommandBridgeSender: (sender: chrome.runtime.MessageSender) => boolean;
-  /** The current user from the profile cache; its settings hold the beta flag. */
-  getCurrentUserProfile: () => Promise<UserDoc | null>;
-  httpService: KindleImportHttpServiceInterface;
-  browserService: KindleImportBrowserServiceInterface;
-}
-
-const KINDLE_ALARM_NAME = "memex-kindle-import-sync";
-const MIN_ALARM_PERIOD_MINUTES = 60;
-const MAX_SYNC_ATTEMPTS = 4;
+const MAX_SAVE_ATTEMPTS = 4;
 
 const request = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
-export class KindleImportBackgroundLogic extends LogicWithRPC<
-  Deps,
-  KindleImportBackgroundState,
-  KindleImportBackgroundEvent,
-  KindleImportBackgroundRemoteInterface
-> {
+export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic {
   remoteInterface: KindleImportBackgroundRemoteInterface = {
     getStatus: this.getStatus,
     startLoginFlow: this.startLoginFlow,
@@ -80,17 +61,10 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     events: this.events,
   };
 
-  constructor(deps: Deps) {
-    super({
-      deps,
-      initialState: {
-        isSyncing: false,
-        settings: null,
-        needsReauth: false,
-        lastError: null,
-      },
-    });
-  }
+  /** The user asked for the running sync, also while it ran. */
+  private isUserSync = false;
+  /** A user who asks for a sync while one runs waits for its result. */
+  private runningSync: Promise<KindleImportBackgroundState> | null = null;
 
   protected async onInitialize(): Promise<void> {
     this.registerCleanup(
@@ -102,18 +76,41 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   }
 
   /** The extension calls this after module initialization for the current user. */
-  async refreshForCurrentUser(): Promise<void> {
-    try {
-      if (!(await this.isFeatureEnabledForCurrentUser())) {
-        return;
-      }
-      await this.reconcileAlarmOnStartup();
-    } catch (error) {
-      this.setState({
-        lastError: error instanceof Error ? error.message : String(error),
-      });
-      this.emitState();
-    }
+  refreshForCurrentUser(): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        if (yield* request(() => this.isFeatureEnabledForCurrentUser())) {
+          yield* this.reconcileAlarmOnStartup();
+        }
+      }).pipe(this.reportScheduleFailure("kindle-import:start-schedule")),
+    );
+  }
+
+  /** Nobody waits for the schedule, so its failure goes to the error report and the status. */
+  private reportScheduleFailure(context: string) {
+    const { errorHandling } = this.deps.services;
+    return (work: Effect.Effect<void, unknown>): Effect.Effect<void> =>
+      work.pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            const error = Cause.squash(cause);
+            if (isAccountChangedError(error)) return;
+            // oxlint-disable-next-line architecture/logic-signal -- Background Logic: no UI page closes, so schedule failures are always reported.
+            errorHandling.captureError(error, {
+              context,
+              errorClass: "yellow",
+            });
+            this.setLastError(
+              error instanceof Error ? error.message : String(error),
+            );
+          }),
+        ),
+      );
+  }
+
+  private setLastError(lastError: string): void {
+    this.setState({ lastError });
+    this.emitState();
   }
 
   private async isFeatureEnabledForCurrentUser(): Promise<boolean> {
@@ -128,85 +125,12 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  private emitState(): void {
-    this.events.emitDetached({
-      type: "statusChanged",
-      state: this.state as KindleImportBackgroundState,
-    });
-  }
-
-  private getDefaultSettings(): KindleImportSettings {
-    return { ...SETTINGS_CONFIG.kindleImport.config };
-  }
-
-  private async getCurrentUserId(): Promise<string> {
-    const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
-    if (!userId) {
-      throw new Error("No current user");
-    }
-    return userId;
-  }
-
-  private async loadSettings(): Promise<KindleImportSettings> {
-    const userId = await this.getCurrentUserId();
-    const settings = await this.deps.storage.user.getUserSettings(userId);
-    return {
-      ...this.getDefaultSettings(),
-      ...(settings?.kindleImport?.config ?? {}),
-    };
-  }
-
-  /** Fails after an account change when the caller gives its account. */
-  private persistSettings(
-    updates: Partial<KindleImportSettings>,
-    expectedUserId?: string,
-  ): Effect.Effect<KindleImportSettings, unknown> {
-    const { user } = this.deps.storage;
-    const checkAccount =
-      expectedUserId === undefined
-        ? Effect.void
-        : requireCurrentAccount(this.deps.services.auth, expectedUserId);
-    return Effect.gen({ self: this }, function* () {
-      yield* checkAccount;
-      const userId =
-        expectedUserId ?? (yield* request(() => this.getCurrentUserId()));
-      const existingSettings =
-        (yield* request(() => user.getUserSettings(userId))) ??
-        structuredClone(SETTINGS_CONFIG);
-      const nextKindleSettings: KindleImportSettings = {
-        ...this.getDefaultSettings(),
-        ...(existingSettings.kindleImport?.config ?? {}),
-        ...updates,
-      };
-      const nextSettings = {
-        ...existingSettings,
-        kindleImport: {
-          ...SETTINGS_CONFIG.kindleImport,
-          ...(existingSettings.kindleImport ?? {}),
-          config: nextKindleSettings,
-        },
-      };
-      yield* request(() => user.setUserSettings(userId, nextSettings));
-      yield* checkAccount;
-      return nextKindleSettings;
-    });
-  }
-
-  private async refreshStatus(): Promise<KindleImportBackgroundState> {
-    const settings = await this.loadSettings();
-    this.setState({
-      settings,
-    });
-    this.emitState();
-    return this.state as KindleImportBackgroundState;
-  }
-
-  async getStatus(): Promise<KindleImportBackgroundState> {
-    const settings = await this.loadSettings();
-    return {
-      ...this.state,
-      settings,
-    };
+  getStatus(): Promise<KindleImportBackgroundState> {
+    return runBoundaryEffect(
+      this.loadSettings().pipe(
+        Effect.map((settings) => ({ ...this.state, settings })),
+      ),
+    );
   }
 
   async enrichClippingBookMetadata(
@@ -239,53 +163,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return runBoundaryEffect(this.saveSettings(input));
   }
 
-  private saveSettings(
-    input: Parameters<
-      KindleImportBackgroundRemoteInterface["updateSettings"]
-    >[0],
-    expectedUserId?: string,
-  ): Effect.Effect<KindleImportSettings, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const existing =
-        this.state.settings ?? (yield* request(() => this.loadSettings()));
-      const enabled = input.pause
-        ? false
-        : input.resume
-          ? true
-          : (input.enabled ?? existing.enabled);
-      const settings = yield* this.persistSettings(
-        {
-          enabled,
-          syncsPerDay: normalizeSyncsPerDay(
-            input.syncsPerDay ?? existing.syncsPerDay,
-          ),
-          marketplaceDomain:
-            input.marketplaceDomain === undefined
-              ? existing.marketplaceDomain
-              : input.marketplaceDomain
-                ? normalizeMarketplaceDomain(input.marketplaceDomain)
-                : null,
-          lastSyncAt:
-            input.lastSyncAt === undefined
-              ? existing.lastSyncAt
-              : input.lastSyncAt,
-          status: input.status ?? existing.status,
-          errorMessage:
-            input.errorMessage === undefined
-              ? existing.errorMessage
-              : input.errorMessage,
-        },
-        expectedUserId,
-      );
-      this.setState({
-        settings,
-      });
-      yield* request(() => this.syncAlarmFromSettings(settings));
-      this.emitState();
-      return settings;
-    }).pipe(Effect.catchDefect((defect) => Effect.fail(defect)));
-  }
-
   async pause(): Promise<KindleImportSettings> {
     return this.updateSettings({ pause: true });
   }
@@ -294,103 +171,55 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return this.updateSettings({ resume: true });
   }
 
-  private isAlarmEnabledForSettings(settings: KindleImportSettings): boolean {
-    return settings.enabled;
-  }
-
-  private async reconcileAlarmOnStartup(): Promise<void> {
-    if (!this.deps.browserService.canScheduleAlarm()) {
-      return;
-    }
-
-    if (await this.deps.browserService.hasAlarm(KINDLE_ALARM_NAME)) {
-      return;
-    }
-
-    const storedAlarmEnabled = await this.deps.alarmStorage.getEnabled();
-    if (storedAlarmEnabled === false) {
-      return;
-    }
-
-    try {
-      const settings = (await this.refreshStatus()).settings;
-      if (settings) {
-        await this.syncAlarmFromSettings(settings);
+  private reconcileAlarmOnStartup(): Effect.Effect<void, unknown> {
+    const { kindleImportStorage, browserService, services } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      if (!browserService.canScheduleAlarm()) return;
+      if (yield* request(() => browserService.hasAlarm(KINDLE_ALARM_NAME))) {
+        return;
       }
-    } catch {
-      return;
-    }
+      if (
+        (yield* request(() => kindleImportStorage.getAlarmEnabled())) === false
+      )
+        return;
+      const user = yield* request(() => services.auth.getCurrentUser());
+      // A signed-out user has no schedule to restore.
+      if (!user) return;
+      const settings = yield* this.loadSettingsOf(user.uid);
+      this.setState({ settings });
+      this.emitState();
+      yield* applyKindleSchedule(this.deps, settings);
+    });
   }
 
-  private async syncAlarmFromSettings(
-    settings: KindleImportSettings,
-  ): Promise<void> {
-    const alarmEnabled = this.isAlarmEnabledForSettings(settings);
-    await this.deps.alarmStorage.setEnabled(alarmEnabled);
-
-    if (!this.deps.browserService.canScheduleAlarm()) {
-      return;
-    }
-
-    if (!alarmEnabled) {
-      await this.deps.browserService.clearAlarm(KINDLE_ALARM_NAME);
-      return;
-    }
-
-    const syncsPerDay =
-      Number.isFinite(settings.syncsPerDay) && settings.syncsPerDay > 0
-        ? settings.syncsPerDay
-        : DEFAULT_SYNCS_PER_DAY;
-    const periodInMinutes = Math.max(
-      MIN_ALARM_PERIOD_MINUTES,
-      1440 / syncsPerDay,
+  private runAutoSync(): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        if (this.state.isSyncing) return;
+        const user = yield* request(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        // An alarm also fires while nobody is signed in.
+        if (!user) return this.setLastError("No current user");
+        const settings = yield* this.loadSettingsOf(user.uid);
+        this.setState({ settings });
+        this.emitState();
+        if (!settings.enabled) {
+          yield* applyKindleSchedule(this.deps, settings);
+          return;
+        }
+        if (this.state.needsReauth) return;
+        // The sync reports its own failure and keeps it in the status.
+        yield* Effect.ignore(
+          request(() =>
+            this.syncFromKindle(
+              { marketplaceDomain: settings.marketplaceDomain ?? undefined },
+              { isAutomatic: true },
+            ),
+          ),
+        );
+      }).pipe(this.reportScheduleFailure("kindle-import:alarm")),
     );
-    this.deps.browserService.scheduleAlarm({
-      name: KINDLE_ALARM_NAME,
-      periodInMinutes,
-    });
-  }
-
-  private async runAutoSync(): Promise<void> {
-    if (this.state.isSyncing) {
-      return;
-    }
-
-    let settings: KindleImportSettings | null = null;
-    try {
-      settings = (await this.refreshStatus()).settings;
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Kindle import alarm failed to refresh settings";
-      this.setState({ lastError: message });
-      this.emitState();
-      return;
-    }
-
-    if (!settings) {
-      await this.deps.alarmStorage.setEnabled(false);
-      return;
-    }
-
-    if (!settings.enabled) {
-      await this.syncAlarmFromSettings(settings);
-      return;
-    }
-
-    if (this.state.needsReauth) {
-      return;
-    }
-
-    await this.manualSync({
-      marketplaceDomain: settings.marketplaceDomain ?? undefined,
-    }).catch((error) => {
-      const message =
-        error instanceof Error ? error.message : "Kindle import failed";
-      this.setState({ lastError: message });
-      this.emitState();
-    });
   }
 
   private setupRuntimeMessageListeners(): void {
@@ -414,39 +243,50 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async startLoginFlow(input?: {
+  startLoginFlow(input?: {
     marketplaceDomain?: string;
     syncsPerDay?: number;
   }): Promise<KindleImportSettings> {
-    const marketplaceDomain = normalizeMarketplaceDomain(
-      input?.marketplaceDomain ?? this.state.settings?.marketplaceDomain,
+    const { browserService, httpService } = this.deps;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const marketplaceDomain = normalizeMarketplaceDomain(
+          input?.marketplaceDomain ?? this.state.settings?.marketplaceDomain,
+        );
+        const settings = yield* this.saveSettings({
+          marketplaceDomain,
+          syncsPerDay: input?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY,
+        });
+        yield* request(() =>
+          browserService.createLoginTab(
+            httpService.getNotebookUrl(marketplaceDomain),
+          ),
+        );
+        return settings;
+      }),
     );
-    const syncsPerDay = input?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY;
-
-    const settings = await this.updateSettings({
-      marketplaceDomain,
-      syncsPerDay,
-    });
-    await this.deps.browserService.createLoginTab(
-      this.deps.httpService.getNotebookUrl(marketplaceDomain),
-    );
-    return settings;
   }
 
   /**
    * Syncs for the account that is signed in now. After an account change the
    * sync fails, and it stores nothing for the next account.
    */
-  private async runSync(params: {
+  private runSync(params: {
     input?: KindleImportSyncInput;
+    isAutomatic?: boolean;
     loadPayload: (params: {
       marketplaceDomain: string;
       since?: string | null;
     }) => Effect.Effect<ExtractedKindlePayload, unknown>;
   }): Promise<KindleImportBackgroundState> {
-    if (this.state.isSyncing) {
-      return this.state as KindleImportBackgroundState;
+    if (this.runningSync) {
+      this.isUserSync ||= !params.isAutomatic;
+      return this.runningSync;
     }
+    this.isUserSync = !params.isAutomatic;
+    const { promise, resolve } =
+      Promise.withResolvers<KindleImportBackgroundState>();
+    this.runningSync = promise;
 
     this.setState({ isSyncing: true, lastError: null, needsReauth: false });
     this.emitState();
@@ -455,7 +295,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     const sync = Effect.gen({ self: this }, function* () {
       const userId = yield* request(() => this.getCurrentUserId());
       const existingSettings =
-        this.state.settings ?? (yield* request(() => this.loadSettings()));
+        this.state.settings ?? (yield* this.loadSettings());
       const marketplaceDomain = normalizeMarketplaceDomain(
         params.input?.marketplaceDomain ?? existingSettings.marketplaceDomain,
       );
@@ -481,58 +321,140 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
         syncMode === "delta"
           ? filterPayloadForDelta({ payload, since: deltaSince })
           : payload;
-      yield* this.savePayload(payloadToSave, userId);
-      yield* this.saveSettings(
-        {
-          marketplaceDomain,
-          lastSyncAt: new Date().toISOString(),
-          status: "success",
-          errorMessage: null,
-        },
+      yield* this.saveSyncedHighlights({
+        payload: payloadToSave,
+        marketplaceDomain,
         userId,
-      );
+        isFullSyncRequested: params.input?.mode === "full",
+      });
     });
 
-    return runBoundaryEffect(
-      sync.pipe(
-        Effect.catchDefect((defect) => Effect.fail(defect)),
-        Effect.tapError((error) => this.finishFailedSync(error, started)),
-        Effect.ensuring(
-          Effect.sync(() => {
-            this.setState({ isSyncing: false });
-            this.emitState();
-          }),
+    resolve(
+      runBoundaryEffect(
+        sync.pipe(
+          Effect.catchDefect((defect) => Effect.fail(defect)),
+          Effect.tapError((error) => this.finishFailedSync(error, started)),
+          Effect.ensuring(
+            Effect.sync(() => {
+              this.runningSync = null;
+              this.setState({ isSyncing: false });
+              this.emitState();
+            }),
+          ),
+          Effect.map(() => this.state as KindleImportBackgroundState),
         ),
-        Effect.map(() => this.state as KindleImportBackgroundState),
       ),
     );
+    return promise;
   }
 
-  private savePayload(
-    payload: ExtractedKindlePayload,
-    userId: string,
-  ): Effect.Effect<void, unknown> {
+  /**
+   * Saves the highlights that have a book, and then the result of the sync. A
+   * highlight that Memex already has is sent again only when it changed on
+   * Amazon, because that replaces the changes that the user made in Memex.
+   */
+  private saveSyncedHighlights(params: {
+    payload: ExtractedKindlePayload;
+    marketplaceDomain: string;
+    userId: string;
+    isFullSyncRequested: boolean;
+  }): Effect.Effect<void, unknown> {
+    const { payload, marketplaceDomain, userId } = params;
+    const { kindleImportStorage, storage } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      const held = yield* kindleImportStorage.getHeldHighlights(userId);
+      const fingerprints = yield* fingerprintKindleHighlights(
+        payload.annotations,
+      );
+      const readContent = (ids: string[]) =>
+        storage.aiChat.getContentEntitiesByAnyIds(userId, ids);
+      const { matched, unmatched } = yield* this.savePayload({
+        readContent,
+        payload,
+        userId,
+        selectHighlights: (highlights) =>
+          params.isFullSyncRequested
+            ? Effect.succeed(highlights)
+            : selectChangedHighlights({
+                highlights,
+                fingerprints,
+                held,
+                readContent,
+              }),
+      });
+      const nextHeld = getNextHeldHighlights({
+        matched,
+        unmatched,
+        fingerprints,
+        held,
+      });
+      yield* this.saveSyncResult({
+        marketplaceDomain,
+        userId,
+        unmatchedCount: unmatched.length,
+        nextHeld,
+        isNewSet: hasNewUnmatchedSet(held, nextHeld),
+      });
+    });
+  }
+
+  /**
+   * The record of the saved highlights comes first. When the browser stops the
+   * extension after it, the next sync does not send these highlights again.
+   */
+  private saveSyncResult(params: {
+    marketplaceDomain: string;
+    userId: string;
+    unmatchedCount: number;
+    nextHeld: KindleHeldHighlights;
+    isNewSet: boolean;
+  }): Effect.Effect<void, unknown> {
+    const { marketplaceDomain, userId, unmatchedCount, isNewSet } = params;
+    const { kindleImportStorage } = this.deps;
+    const isComplete = unmatchedCount === 0;
+    return Effect.gen({ self: this }, function* () {
+      yield* kindleImportStorage.setHeldHighlights(userId, params.nextHeld);
+      let isUserSync: boolean;
+      do {
+        ({ isUserSync } = this);
+        yield* this.saveSettings(
+          {
+            marketplaceDomain,
+            // Without a new time, the next sync reads the same highlights again.
+            ...(isComplete && { lastSyncAt: new Date().toISOString() }),
+            status: "success",
+            errorMessage:
+              !isComplete && (isUserSync || isNewSet)
+                ? formatUnmatchedHighlightsMessage(unmatchedCount)
+                : null,
+          },
+          userId,
+        );
+        // A user who joined during the save also gets the message.
+      } while (isUserSync !== this.isUserSync);
+    });
+  }
+
+  private savePayload(params: Parameters<typeof saveKindlePayload>[1]) {
     const { auth, cloudFunctions, logger } = this.deps.services;
     return Effect.gen(function* () {
       for (let attempt = 1; ; attempt += 1) {
         const saved = yield* Effect.result(
-          saveKindlePayload(
-            { auth, cloudFunctions, logger },
-            { payload, userId },
-          ),
+          saveKindlePayload({ auth, cloudFunctions, logger }, params),
         );
-        if (Result.isSuccess(saved)) return;
+        if (Result.isSuccess(saved)) return saved.success;
         const error = saved.failure;
         if (
           isKindleReauthError(error) ||
           isAccountChangedError(error) ||
-          attempt >= MAX_SYNC_ATTEMPTS
+          attempt >= MAX_SAVE_ATTEMPTS
         ) {
           return yield* Effect.fail(error);
         }
+        // oxlint-disable-next-line architecture/logic-signal -- Background Logic: no UI page closes, so retry warnings are always logged.
         logger.warn("Kindle import save attempt failed; retrying", {
           attempt,
-          maxAttempts: MAX_SYNC_ATTEMPTS,
+          maxAttempts: MAX_SAVE_ATTEMPTS,
           error,
         });
       }
@@ -570,6 +492,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
         if (Result.isSuccess(stored)) return;
         settingsError = stored.failure;
         if (!isAccountChangedError(settingsError)) {
+          // oxlint-disable-next-line architecture/logic-signal -- Background Logic: no UI page closes, so sync error persistence failures are always reported.
           errorHandling.captureError(settingsError, {
             context: "kindle-import:save-sync-error",
             errorClass: "yellow",
@@ -594,8 +517,16 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   async manualSync(
     input?: KindleImportSyncInput,
   ): Promise<KindleImportBackgroundState> {
+    return this.syncFromKindle(input);
+  }
+
+  private syncFromKindle(
+    input?: KindleImportSyncInput,
+    options?: { isAutomatic: boolean },
+  ): Promise<KindleImportBackgroundState> {
     return this.runSync({
       input,
+      ...options,
       loadPayload: ({ marketplaceDomain, since }) =>
         fetchKindlePayload(this.getPayloadFetchDeps(), {
           marketplaceDomain,

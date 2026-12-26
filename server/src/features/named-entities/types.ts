@@ -88,8 +88,15 @@ export type PersistNamedEntityResolutionParams = {
 export interface NamedEntityResolutionWorkflow {
   resolveMentions(
     params: ResolveNamedEntityMentionsParams,
-  ): Promise<ResolvedMentionsResult>;
-  persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
+  ): Effect.Effect<ResolvedMentionsResult, unknown>;
+  persistResolution(
+    params: PersistNamedEntityResolutionParams,
+  ): Effect.Effect<void, unknown>;
+}
+
+/** Hands one recorded job to the process that does named-entity indexing. */
+export interface NamedEntityIndexingRunnerServiceInterface {
+  start(input: { jobId: string }): Effect.Effect<void, unknown>;
 }
 
 export interface SearchNamedEntityFilterOptionsParams {

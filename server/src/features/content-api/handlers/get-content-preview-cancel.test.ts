@@ -1,14 +1,14 @@
+import { Effect } from "effect";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, it, onTestFinished } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import {
   createRedditService,
   createTwitterService,
-  createYoutubeChannelService,
-  createYoutubeTranscriptService,
 } from "../../core/live/create-social-services";
 import { providerResponseTape } from "../../core/live/provider-response-tape";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
@@ -17,6 +17,9 @@ import { generateTestApiKey } from "../../core/tests/test-app-paths";
 import { startTestFunctionRuntime } from "../../core/tests/test-function-runtime";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import type { BackendServicesModules } from "../../core/types";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
+import { LinkedInService } from "../../linkedIn/services/linkedin-service";
+import { wrapLinkedInService } from "../../social-content/utils/linkedin";
 import { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
 import type { SocialContentProviderConfig } from "../../social-content/utils/provider-config";
 
@@ -48,6 +51,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     config,
     responseTape: providerResponseTape,
   });
+  const acquire = provider.acquire.bind(provider);
   const logger = new MemoryLoggerService();
   const reported: unknown[] = [];
 
@@ -59,15 +63,27 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     logger,
     backendSentry: {
       captureException: (error) => reported.push(error),
-      captureExceptionAndFlush: async (error) => reported.push(error) > 0,
+      captureExceptionAndFlush: (error) =>
+        Effect.sync(() => reported.push(error) > 0),
     },
     reddit: createRedditService({
-      acquire: (...input) => provider.acquire(...input),
+      acquire,
       config,
     }),
-    youtubeTranscripts: createYoutubeTranscriptService(provider),
-    youtubeChannels: createYoutubeChannelService(provider),
-    twitter: createTwitterService(provider),
+    youtubeTranscripts: provider,
+    youtubeChannels: provider,
+    twitter: createTwitterService(acquire),
+    linkedIn: wrapLinkedInService({
+      config: { ...config, mode: "socialcrawl" },
+      acquire,
+      currentProviderMode: providerResponseTape.currentProviderMode,
+      direct: new LinkedInService({
+        outbound: new SafeOutboundRequestService(
+          (_url, init) => fetch(config.baseUrl, init),
+          async () => ["93.184.216.34"],
+        ),
+      }),
+    }),
     ...own,
   });
   onTestFinished(() => runtime.close());
@@ -99,6 +115,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
 it.each([
   "https://www.reddit.com/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/",
   "https://www.youtube.com/watch?v=DIa0MYJzM5I",
+  "https://www.linkedin.com/in/dimadurah/",
 ])(
   "closes the social provider request when the caller of a preview leaves: %s",
   async (url) => {
@@ -108,7 +125,11 @@ it.each([
     leave();
 
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
-    await previews.closed.promise;
+    // The own limit of the LinkedIn request is 8 seconds.
+    await Promise.race([
+      previews.closed.promise,
+      delay(4_000).then(() => expect.fail("The request is still open")),
+    ]);
     // The steps behind the request end in the same turns as its close.
     await new Promise((resolve) => setImmediate(resolve));
     expect(previews.xTokens).toHaveLength(1);

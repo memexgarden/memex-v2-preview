@@ -18,7 +18,7 @@ async function listen(listener: RequestListener): Promise<string> {
 }
 
 /** The real gateway in front of a model host that redirects `redirects` times. */
-async function startGateway(redirects: number) {
+async function startGateway(redirects: number, status = 200) {
   const paths: string[] = [];
   const modelOrigin = await listen((request, response) => {
     paths.push(request.url!);
@@ -28,7 +28,7 @@ async function startGateway(redirects: number) {
         .end("moved");
       return;
     }
-    response.writeHead(200).end("model bytes");
+    response.writeHead(status).end(status === 304 ? "" : "model bytes");
   });
   const config = loadSelfHostedServerConfig({
     MEMEX_INSTANCE_ID: "11111111-1111-4111-8111-111111111111",
@@ -74,4 +74,23 @@ it("fails a model file with more redirects than the limit", async () => {
   expect(answer.status).toBe(502);
   expect(await answer.text()).toBe("Public gateway redirect limit exceeded");
   expect(paths).toHaveLength(6);
+});
+
+it.each([200, 206, 304])("lets a client keep a %i answer", async (status) => {
+  const { get } = await startGateway(0, status);
+  const answer = await get();
+
+  expect(answer.status).toBe(status);
+  expect(answer.headers.get("cache-control")).toBe(
+    "public, max-age=31536000, immutable",
+  );
+});
+
+it.each([404, 429, 503])("lets no client keep a %i answer", async (status) => {
+  const { get } = await startGateway(0, status);
+  const answer = await get();
+
+  expect(answer.status).toBe(status);
+  expect(answer.headers.get("cache-control")).toBe("no-store");
+  expect(answer.headers.get("access-control-allow-origin")).toBe("*");
 });

@@ -15,7 +15,8 @@ import {
   MOBILE_APP_BUNDLE_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
 } from "../deploy/release/mobile-inputs.mjs";
-import { mobileRoot } from "../deploy/release/mobile-closure.mjs";
+import { mobileRoot, readShell } from "../deploy/release/mobile-closure.mjs";
+import { NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS } from "../deploy/release/mobile-fingerprint.mjs";
 
 export const SHARE_SCENARIO_PATH =
   "testing/e2e/mobile/mobile-saved-page/share-url-from-browser.e2e.ts";
@@ -124,6 +125,13 @@ export function hashPathspecs(repoRoot, pathspecs) {
  * - "full" when mobile bundle inputs or native fingerprint changed
  * - "share-only" when only share-receptor paths changed
  * - "skip" otherwise
+ *
+ * @param {{
+ *   bundleChanged: string[],
+ *   nativeChanged: boolean,
+ *   nativeChangedPlatforms?: string[],
+ *   shareReceptorChanged: string[],
+ * }} options
  */
 export function decideReviewMode({
   bundleChanged,
@@ -242,6 +250,14 @@ export function appBinaryName(platform) {
  * Finds a cached app build under `<cacheDir>/builds/<platform>/`.
  * - exactKey: return only that exact buildKey if its binary exists
  * - otherwise (share-only): return the newest cached build matching baseUrl + publishableKeyHash
+ *
+ * @param {{
+ *   cacheDir: string,
+ *   platform: string,
+ *   exactKey?: string,
+ *   baseUrl?: string,
+ *   publishableKeyHash?: string,
+ * }} options
  */
 export function findCachedBuild({
   cacheDir,
@@ -323,6 +339,8 @@ export function androidPortCandidates() {
  * Picks the AVD to boot. One without the Play Store, because a Play image
  * updates its apps after a cold boot. `lockedAvds` run in an emulator that
  * does not share them (see `emulatorArgs`).
+ *
+ * @param {{ avds: string[], lockedAvds?: string[], preferredAvd?: string }} options
  */
 export function selectAndroidAvd({ avds, lockedAvds = [], preferredAvd }) {
   if (avds.length === 0) return null;
@@ -363,6 +381,29 @@ export function mobileBundlePathspecs(closure) {
   ];
 }
 
+/**
+ * The changed files that can make the mobile review build an app and start a
+ * simulator. It computes no fingerprint, so a native input counts even when the
+ * review later finds the same fingerprint.
+ */
+export function mobileReviewInputs(repoRoot, baseCommit) {
+  if (!existsSync(path.join(repoRoot, mobileRoot))) {
+    return [];
+  }
+  const changed = (pathspecs) =>
+    listChangedFiles(repoRoot, baseCommit, pathspecs);
+  return [
+    ...new Set([
+      ...filesInMobileApp(
+        changed(MOBILE_APP_BUNDLE_PATHSPECS),
+        readShell(repoRoot),
+      ),
+      ...changed(MOBILE_SHARE_RECEPTOR_PATHSPECS),
+      ...changed(NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS),
+    ]),
+  ].sort();
+}
+
 function extractEnvValue(text, key) {
   return new RegExp(`^${key}=(.*)$`, "m")
     .exec(text)?.[1]
@@ -383,9 +424,6 @@ export function readNamespaceKeysStatus(namespaceHome) {
   if (!extractEnvValue(combined, "STRIPE_SECRET_KEY")) {
     missing.push("STRIPE_SECRET_KEY");
   }
-  if (!extractEnvValue(combined, "OPENROUTER_API_KEY")) {
-    missing.push("OPENROUTER_API_KEY");
-  }
   const publishableKey = extractEnvValue(combined, "MEMEX_PUBLISHABLE_KEY");
   return { missing, publishableKey };
 }
@@ -393,6 +431,20 @@ export function readNamespaceKeysStatus(namespaceHome) {
 /**
  * Validates prerequisites needed before running mobile E2E tests and returns a
  * list of human-actionable error messages (empty when everything is ready).
+ *
+ * @param {{
+ *   namespace: string,
+ *   namespaceInfo: { baseUrl: string, portOffset?: number } | null,
+ *   namespaceReachable: boolean,
+ *   namespaceKeyStatus: { missing: string[], publishableKey?: string } | null,
+ *   webBuildStale: boolean,
+ *   hasE2eBin: boolean,
+ *   hasAgentDeviceBin: boolean,
+ *   hasIosSimulator: boolean,
+ *   preferredIosUdid?: string,
+ *   isMacOs: boolean,
+ *   primaryProgramCacheHint?: string,
+ * }} options
  */
 export function validatePrerequisites({
   namespace,
@@ -447,7 +499,6 @@ export function validatePrerequisites({
         `E2E namespace "${namespace}" is missing ${namespaceKeyStatus.missing.join(", ")} in .cache/e2e/${namespace}/provider-keys.env.\n` +
           `  Add test keys and restart the namespace:\n` +
           `    grep '^STRIPE_SECRET_KEY=' server/.env.local >> .cache/e2e/${namespace}/provider-keys.env\n` +
-          `    grep '^OPENROUTER_API_KEY=' server/.env.external-apis.local >> .cache/e2e/${namespace}/provider-keys.env\n` +
           `    pnpm run e2e:ns down ${namespace} && pnpm run e2e:ns up ${namespace} --port-offset ${namespaceInfo.portOffset ?? 1200}`,
       );
     }

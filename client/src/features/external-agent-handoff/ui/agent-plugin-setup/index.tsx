@@ -90,6 +90,7 @@ type AgentPluginSetupViewProps = {
   initialSubtitle?: ReactNode;
   isMobile: boolean;
   subscriptionOnly: boolean;
+  onUseOpenRouter?: () => void;
 };
 export function AgentPluginSetup({
   source,
@@ -102,6 +103,7 @@ export function AgentPluginSetup({
   useExternalAppSetupForGrok = false,
   isMobile = false,
   subscriptionOnly = false,
+  onUseOpenRouter,
   onConnected,
   onClose,
   connectProviderSubscription,
@@ -134,6 +136,7 @@ export function AgentPluginSetup({
         initialSubtitle={initialSubtitle}
         isMobile={isMobile}
         subscriptionOnly={subscriptionOnly}
+        onUseOpenRouter={onUseOpenRouter}
         onClose={onClose}
       />
     );
@@ -164,6 +167,7 @@ function DashboardAgentPluginSetup({
   initialSubtitle,
   isMobile,
   subscriptionOnly,
+  onUseOpenRouter,
   onClose,
 }: AgentPluginSetupViewProps & {
   onClose?: () => void;
@@ -281,6 +285,7 @@ function DashboardAgentPluginSetup({
           layout: "dialog",
           isMobile,
           subscriptionOnly,
+          onUseOpenRouter,
         })}
       </DialogPanel>
       {state.isSupportedContentOpen ? (
@@ -347,6 +352,7 @@ function renderSetupStep({
   layout,
   isMobile,
   subscriptionOnly,
+  onUseOpenRouter,
 }: Pick<
   AgentPluginSetupViewProps,
   | "logic"
@@ -355,6 +361,7 @@ function renderSetupStep({
   | "allowSkipPluginSetup"
   | "isMobile"
   | "subscriptionOnly"
+  | "onUseOpenRouter"
 > & {
   layout: "dialog" | "inline";
 }) {
@@ -375,6 +382,7 @@ function renderSetupStep({
         entryAnimationDelayMs={entryAnimationDelayMs}
         isMobile={isMobile}
         subscriptionOnly={subscriptionOnly}
+        onUseOpenRouter={onUseOpenRouter}
       />
     );
   }
@@ -525,9 +533,14 @@ function ProviderOptions({
   logic,
   isMobile,
   subscriptionOnly,
+  onUseOpenRouter,
 }: Pick<
   AgentPluginSetupViewProps,
-  "logic" | "entryAnimationDelayMs" | "isMobile" | "subscriptionOnly"
+  | "logic"
+  | "entryAnimationDelayMs"
+  | "isMobile"
+  | "subscriptionOnly"
+  | "onUseOpenRouter"
 >) {
   const getLabel = (id: AgentPluginId) =>
     (subscriptionOnly ? SUBSCRIPTION_LABELS : AGENT_PLUGIN_LABELS)[id];
@@ -545,11 +558,25 @@ function ProviderOptions({
             {getLabel(agent.id)}
           </MobileSheetButton>
         ))}
+        {onUseOpenRouter ? (
+          <MobileSheetButton
+            className="justify-center"
+            onClick={onUseOpenRouter}
+          >
+            <Icon icon="openrouter" />
+            OpenRouter
+          </MobileSheetButton>
+        ) : null}
       </div>
     );
   }
   return (
-    <div className={"grid gap-3 sm:grid-cols-3"}>
+    <div
+      className={cn(
+        "grid gap-3",
+        onUseOpenRouter ? "sm:grid-cols-2" : "sm:grid-cols-3",
+      )}
+    >
       {AGENT_PLUGIN_OPTIONS.map((agent) => (
         <Button
           key={agent.id}
@@ -561,6 +588,12 @@ function ProviderOptions({
           {getLabel(agent.id)}
         </Button>
       ))}
+      {onUseOpenRouter ? (
+        <Button onClick={onUseOpenRouter} variant={"outline"} size={"lg"}>
+          <Icon icon="openrouter" />
+          OpenRouter
+        </Button>
+      ) : null}
     </div>
   );
 }

@@ -30,12 +30,12 @@
           "client/src/features/core/utils/rpc/run-rpc-read.ts",
           "client/src/features/core/utils/sleep.ts",
           "client/src/features/core/utils/tasks.ts",
-          "client/src/features/dashboard/utils/run-page-tool.ts",
           "client/src/features/search/ui/search-container/run-search.ts",
           "common/src/features/core/logic/logic-task.ts",
           "common/src/features/core/utils/boundary-effect.ts",
           "common/src/features/error-handling/utils/failure-report.ts",
           "server/services/cloudflare/edge-router/src/features/core/handlers/handler-effect.ts",
+          "server/services/railway/auth/server.mjs",
           "server/services/railway/provider-runtime/src/features/core/utils/runtime-scope.ts",
           "server/src/features/core/handlers/handler-effect.ts",
           "server/src/features/core/utils/boundary-effect.ts",
@@ -46,9 +46,6 @@
           "client/src/features/auth/logic/auth-background-logic.ts",
           "client/src/features/auth/ui/auth-page-logic.ts",
           "client/src/features/auth/ui/auth-page-route-logic.ts",
-          "client/src/features/auth/utils/get-current-user.ts",
-          "client/src/features/auto-tagging/ui/auto-tagging-global-plugin.ts",
-          "client/src/features/auto-tagging/ui/auto-tagging-manager-logic.ts",
           "client/src/features/entitlements/logic/entitlements-background-logic.ts",
           "client/src/features/global-ui-state/logic/global-ui-background-logic.ts",
           "client/src/features/global-ui-state/ui/dashboard-url-import-controller.ts",
@@ -56,23 +53,16 @@
           "client/src/features/global-ui-state/ui/global-ui-bulk-import-cache-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-entitlements-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-note-actions-controller.ts",
-          "client/src/features/global-ui-state/ui/global-ui-note-save-request-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-page-save-controller.ts",
           "client/src/features/help/utils/open-featurebase-chat.ts",
           "client/src/features/images/utils/cached-image-fetcher.ts",
           "client/src/features/in-page-ui/ui/highlighting-tooltip/logic.ts",
-          "client/src/features/keyboard-shortcuts/ui/web-app-route-keyboard-shortcuts-logic.ts",
-          "client/src/features/kindle-import/ui/start-login-flow.ts",
           "client/src/features/landing-page/utils/card-preview.ts",
           "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
-          "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-modules.ts",
-          "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module.ts",
           "client/src/features/notes-list/ui/notes-list-logic.ts",
           "client/src/features/onboarding/logic/onboarding-background-logic.ts",
           "client/src/features/onboarding/ui/get-started/logic.ts",
-          "client/src/features/options-page/ui/options-page-logic.ts",
           "client/src/features/page-interactions/logic/save-outbox-retry-plugin.ts",
-          "client/src/features/page-interactions/utils/attach-tag-to-content.ts",
           "client/src/features/page-interactions/utils/content-mutations.ts",
           "client/src/features/page-interactions/utils/failed-url-inbox.ts",
           "client/src/features/page-interactions/utils/page-actions.ts",
@@ -81,10 +71,7 @@
           "client/src/features/reader-sidebar/ui/reader-sidebar-logic.ts",
           "client/src/features/search/ui/search-container/prepaint-text-height.ts",
           "client/src/features/search/ui/search-container/search-failed-url-inbox.ts",
-          "client/src/features/self-hosting/ui/verify-provider-credentials.ts",
-          "client/src/features/settings/utils/settings-integration-operations.ts",
           "client/src/features/substack-import/logic/substack-import-background-logic.ts",
-          "client/src/features/substack-import/ui/start-import-flow.ts",
           "client/src/features/youtube/logic/youtube-transcript-background-logic.ts",
           "client/touchpoints/sdk/index.ts",
           "server/src/features/core/errors/process-error-handler.ts",
@@ -112,17 +99,10 @@
           "client/src/features/youtube/ui/youtube-shorts-content-script-logic.ts",
           "common/src/features/core/utils/runtime-idle-sleep.ts",
           "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
-          // To convert: a Promise operation runs one Effect in its middle. Make the
-          // full operation an Effect, then remove the entry.
-          "client/src/features/ai-chat/ui/ai-chat-provider-models.ts",
-          "client/src/features/auth/utils/user-hydration-timeout.ts",
-          "client/src/features/auth/utils/with-auth-timeout.ts",
-          "client/src/features/notes-list/ui/notes-list-export.ts",
-          "client/src/features/search/ui/search-container/search-share-links.ts",
-          "client/src/features/settings/utils/settings-config-mutation.ts",
-          "client/src/features/settings/utils/settings-route-operations.ts",
+          "server/services/railway/auth/provider-requests.mjs",
           // Process entry points and the servers and workers that they start.
           "client/touchpoints/extension/content-script-shared.ts",
+          "client/touchpoints/self-hosting/setup/configure.mjs",
           "client/touchpoints/web/app-shell-cache.ts",
           "client/touchpoints/web/dashboard-boot.ts",
           "server/launcher/activator.mjs",
@@ -131,6 +111,7 @@
           "server/launcher/config.mjs",
           "server/launcher/core.mjs",
           "server/launcher/functions-watch.mjs",
+          "server/launcher/idle-shutdown.mjs",
           "server/launcher/installer.mjs",
           "server/launcher/migration-process.mjs",
           "server/launcher/native-controller.mjs",
@@ -141,15 +122,8 @@
           "server/launcher/state-dirs.mjs",
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
-          "server/src/features/background-workers/workers/runners/user-data-migration.ts",
-          "server/src/features/media-transcription/workers/groq-chunk-retry.mjs",
-          "server/src/features/media-transcription/workers/hls-segment-download.mjs",
-          "server/src/features/media-transcription/workers/hls-streaming-groq.mjs",
-          "server/src/features/media-transcription/workers/local-media-groq.mjs",
-          "server/src/features/media-transcription/workers/public-remote-fetch.mjs",
-          "server/src/features/self-hosting/runtime/backup-runtime.ts",
-          "server/src/features/self-hosting/runtime/server.ts",
-          "server/src/features/self-hosting/runtime/setup-runtime.ts",
+          "server/services/railway/storage-gateway/server.mjs",
+          "server/src/features/media-transcription/workers/boundary-effect.mjs",
           // Command-line scripts and test support.
           "scripts/build-tools/build-self-hosted-runtime.mjs",
           "scripts/build-tools/build-self-hosting-bundle.mjs",
@@ -161,19 +135,14 @@
     ]
   },
   "overrides": [
-    // Open layouts of the signal rule: `client/touchpoints/mobile` and
-    // `common` still have calls that do not check the signal, so no entry
-    // below covers them. Correct these calls, then add the layout here.
+    // Mobile still has calls that do not check the signal.
     // `client/src` has the rule in `.oxlintrc.json`.
-    {
-      "files": ["client/touchpoints/web/**/*.{js,jsx,ts,tsx}"],
-      "rules": { "stack/logic-signal": "error" }
-    },
     // Strict mode also rejects `this.signal` when code reads it after a wait.
     // Move each layout here, then `client/src`, when it has no finding left.
     {
       "files": [
-        "client/touchpoints/{extension,in-page-runtimes,obsidian}/**/*.{js,jsx,ts,tsx}"
+        "common/**/*.{js,jsx,ts,tsx}",
+        "client/touchpoints/{extension,in-page-runtimes,obsidian,web}/**/*.{js,jsx,ts,tsx}"
       ],
       "rules": { "stack/logic-signal": ["error", { "strict": true }] }
     }

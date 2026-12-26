@@ -4,11 +4,14 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
-  showToSameAccount,
   type PurchaseRestore,
   type SettingsOperationContext,
 } from "./settings-operation-context";
 import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/types";
+import {
+  AccountChangedError,
+  readSessionUserId,
+} from "@/features/core/utils/require-current-account";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
@@ -35,13 +38,14 @@ export async function checkInstanceAdminAccess(
     name: "instanceAdminAccess",
     deps: ctx.deps,
     signal,
-    task: () => readInstanceAdminAccess(ctx, context),
+    task: () => readInstanceAdminAccess(ctx, context, signal),
   });
 }
 
 function readInstanceAdminAccess(
   { deps, setState }: Pick<SettingsOperationContext, "deps" | "setState">,
   { publicOrigin }: { publicOrigin: string },
+  signal: AbortSignal,
 ): Effect.Effect<void> {
   const { bgModules, globalLogic, services } = deps;
   return Effect.suspend(() => {
@@ -51,15 +55,17 @@ function readInstanceAdminAccess(
       const { accessToken } = yield* request(() =>
         bgModules.auth.refreshIdToken(),
       );
-      const status = yield* Effect.tryPromise({
-        try: (signal) =>
-          services.adminUpdate.status({ publicOrigin, accessToken, signal }),
-        catch: (error) => error,
+      if (signal.aborted) return;
+      const status = yield* services.adminUpdate.status({
+        publicOrigin,
+        accessToken,
       });
+      if (signal.aborted) return;
       if (isSameAccount()) setState({ instanceAdminAccess: status != null });
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -124,11 +130,13 @@ export function openBillingPortal(
 }
 
 export function refreshEntitlements(
-  ctx: Pick<SettingsOperationContext, "deps" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "runSettingsEffect">,
 ): Promise<void> {
-  return ctx.runSettingsTask("entitlementsRefresh", async () => {
-    await ctx.deps.globalLogic.refreshEntitlementsOnce();
-  });
+  return ctx.runSettingsEffect("entitlementsRefresh", () =>
+    Effect.asVoid(
+      request(() => ctx.deps.globalLogic.refreshEntitlementsOnce()),
+    ),
+  );
 }
 
 export function showDeleteAccountConfirmation(
@@ -204,14 +212,24 @@ export async function deleteAccount(
   await ctx.runSettingsWrite("deleteAccount", () => deleteAccountEffect(ctx));
 }
 
-/** The account is gone after the first step, so the other steps always follow. */
-function deleteAccountEffect({
-  deps,
-}: Pick<SettingsOperationContext, "deps">): Effect.Effect<void, unknown> {
-  const { auth, settings, errorHandling } = deps.bgModules;
-  const { logger } = deps.services;
+/**
+ * The account is gone after the first step, so the other steps always follow.
+ * They end when another account signed in: its extension and page stay.
+ */
+function deleteAccountEffect(
+  ctx: Pick<SettingsOperationContext, "deps">,
+): Effect.Effect<void, unknown> {
+  const { auth, settings } = ctx.deps.bgModules;
+  const { logger } = ctx.deps.services;
+  const userId = ctx.deps.globalLogic.state.user?.id;
+  const hasNextAccount = readSessionUserId(auth).pipe(
+    Effect.map((current) => current !== undefined && current !== userId),
+    Effect.catch(() => Effect.succeed(false)),
+  );
   return Effect.gen(function* () {
-    yield* request(() => auth.deleteAccount());
+    if (!userId) return yield* Effect.fail(new AccountChangedError());
+    yield* request(() => auth.deleteAccount({ userId }));
+    if (yield* hasNextAccount) return;
     yield* request(() => settings.uninstallSelf()).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
@@ -226,23 +244,13 @@ function deleteAccountEffect({
         ),
       ),
     );
+    if (yield* hasNextAccount) return;
     yield* Effect.try({
       try: () => window.location.assign(getMemexUrl("/auth")),
       catch: (error) => error,
     });
   }).pipe(
-    Effect.tapError((error) =>
-      Effect.sync(() =>
-        errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "settings-delete-account",
-            errorClass: "yellow",
-          },
-        }),
-      ),
-    ),
+    reportActionFailure(ctx, { context: "settings-delete-account", userId }),
   );
 }
 
@@ -261,9 +269,9 @@ export function generateMcpApiKey(
     .runSettingsEffect("generateMcpApiKey", () =>
       Effect.uninterruptibleMask((restore) =>
         request(() =>
-          ctx.deps.bgModules.settings.generateMcpApiKey(
-            userId ? { expectedUserId: userId } : undefined,
-          ),
+          ctx.deps.bgModules.settings.generateMcpApiKey({
+            expectedUserId: userId,
+          }),
         ).pipe(
           Effect.flatMap(({ apiKey }) =>
             restore(showMcpApiKey(ctx, { apiKey, userId })),
@@ -327,6 +335,8 @@ export function manualSyncKindleImport(
 ): Promise<void> {
   return runKindleTask(ctx, {
     fallbackError: "Failed to sync Kindle highlights",
+    showResult: (notice) =>
+      ctx.setState({ kindleManualSyncNotice: notice ?? null }),
     run: () =>
       ctx.getInputs().uiCapabilities.kindleImport.forceSync({
         bgModules: ctx.deps.bgModules,
@@ -343,6 +353,7 @@ export function setUpKindleImport(
 ): Promise<void> {
   return runKindleTask(ctx, {
     fallbackError: "Failed to start Kindle setup",
+    showResult: () => undefined,
     run: () => {
       const { config } = getCurrentRouteSettings(ctx).kindleImport;
       return ctx.getInputs().uiCapabilities.kindleImport.startLoginFlow({
@@ -355,16 +366,33 @@ export function setUpKindleImport(
   });
 }
 
-function runKindleTask(
+function runKindleTask<Result>(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   {
     run,
     fallbackError,
-  }: { run: () => Promise<unknown>; fallbackError: string },
+    showResult,
+  }: {
+    run: () => Promise<Result>;
+    fallbackError: string;
+    showResult: (result: Result) => void;
+  },
 ): Promise<void> {
+  const { globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = () => globalLogic.state.user?.id === userId;
+  ctx.setState({ kindleManualSyncNotice: null });
   return ctx
     .runSettingsWrite("kindleManualSync", () =>
-      showToSameAccount(ctx, request(run), () => undefined),
+      request(run).pipe(
+        Effect.map((result) => {
+          if (isSameAccount()) showResult(result);
+        }),
+        // The Kindle import has already reported the failure.
+        Effect.catch((error) =>
+          isSameAccount() ? Effect.fail(error) : Effect.void,
+        ),
+      ),
     )
     .catch((error) => {
       ctx.setState({

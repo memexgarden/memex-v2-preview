@@ -197,6 +197,40 @@ export const resolveSearchRewritePlanning = (params: {
           Effect.uninterruptible,
         );
       });
+    const storeRewrite = (
+      rewriteResult: SearchRewriteResult,
+      jevClassification?: JevSearchClassification,
+    ) =>
+      Effect.gen(function* () {
+        const { cache } = params;
+        if (!cache) return;
+        const cacheWrite = yield* writeCache(cache, {
+          rewriteResult,
+          jevClassification,
+        });
+        if (Result.isSuccess(cacheWrite)) {
+          cacheDiagnostic = {
+            status: cacheDiagnostic?.status ?? "miss",
+            key: cache.key,
+            expiresAt: cacheWrite.success,
+          };
+          return;
+        }
+        const error = cacheWrite.failure;
+        cacheDiagnostic = { status: "write_failed", key: cache.key };
+        params.logger.warn(
+          "Failed to write search rewrite cache; continuing with uncached rewrite",
+          { error },
+        );
+        params.backendSentry.captureException(error, {
+          context: "search:rewrite-cache-write-fallback",
+          extras: {
+            userId: cache.userId,
+            cacheKey: cache.key,
+            searchMode: cache.searchMode,
+          },
+        });
+      });
     const askProviders = <A>(ask: (signal: AbortSignal) => Promise<A>) =>
       Effect.gen(function* () {
         const startedAt = Date.now();
@@ -376,11 +410,26 @@ export const resolveSearchRewritePlanning = (params: {
     }
 
     if (typeof params.openRouter.rewriteSearchQuery === "function") {
-      const { answer, jevClassification } = yield* askProviders((signal) =>
-        params.openRouter.rewriteSearchQuery!(
-          params.queryText,
-          params.billingContext,
-          { signal },
+      let paidRewrite: SearchRewriteResult | undefined;
+      const { answer, jevClassification } = yield* askProviders(
+        async (signal) => {
+          paidRewrite = await params.openRouter.rewriteSearchQuery!(
+            params.queryText,
+            params.billingContext,
+            { signal },
+          );
+          return paidRewrite;
+        },
+      ).pipe(
+        // The classification stopped or failed. The next search asks only for it.
+        Effect.onError(() =>
+          Effect.suspend(() => {
+            if (!paidRewrite) return Effect.void;
+            const { fallback: _fallback, ...rewriteResult } = paidRewrite;
+            return attempt(() =>
+              normalizeSearchRewriteResult(rewriteResult),
+            ).pipe(Effect.flatMap(storeRewrite), Effect.ignore);
+          }),
         ),
       );
       if (Result.isFailure(answer)) {
@@ -426,37 +475,7 @@ export const resolveSearchRewritePlanning = (params: {
         normalizedRewriteResult,
         normalizationStartedAt,
       );
-      if (params.cache) {
-        const cacheWrite = yield* writeCache(params.cache, {
-          rewriteResult: normalizedRewriteResult,
-          jevClassification,
-        });
-        if (Result.isSuccess(cacheWrite)) {
-          cacheDiagnostic = {
-            status: cacheDiagnostic?.status ?? "miss",
-            key: params.cache.key,
-            expiresAt: cacheWrite.success,
-          };
-        } else {
-          const error = cacheWrite.failure;
-          cacheDiagnostic = {
-            status: "write_failed",
-            key: params.cache.key,
-          };
-          params.logger.warn(
-            "Failed to write search rewrite cache; continuing with uncached rewrite",
-            { error },
-          );
-          params.backendSentry.captureException(error, {
-            context: "search:rewrite-cache-write-fallback",
-            extras: {
-              userId: params.cache.userId,
-              cacheKey: params.cache.key,
-              searchMode: params.cache.searchMode,
-            },
-          });
-        }
-      }
+      yield* storeRewrite(normalizedRewriteResult, jevClassification);
 
       return {
         rewriteResult: heuristicRewriteResult,

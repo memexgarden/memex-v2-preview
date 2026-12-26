@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type {
@@ -18,7 +19,10 @@ import {
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
 import { RemoteMediaHttpError } from "./remote-media-http-error";
 import { SignedObjectUploadError } from "./signed-object-upload-error";
-import { requireCurrentUserId } from "./require-current-user-id";
+import {
+  requireCurrentUserId,
+  requireWriteAccount,
+} from "./require-current-user-id";
 
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -46,22 +50,29 @@ function uploadSignedObject(
     );
 }
 
-/** The user adds this file, so the upload also ends after the view closes. */
+/**
+ * The user adds this file, so the upload also ends after the view closes.
+ * Rejects before the upload when `expectedUserId` is not the current account.
+ */
 export function uploadPdfSourceForIngestion(
   ctx: OperationContext,
   params: {
     sourceFileName?: string;
     bytes: Uint8Array;
+    expectedUserId?: string;
   },
 ): Promise<PdfSourceStorageReference> {
   return runBoundaryEffect(
     Effect.gen(function* () {
+      const { accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        params.expectedUserId,
+      );
       const upload = yield* tryAsync(() =>
         ctx.deps.services.cloudFunctions.callFunction(
           "prepare-pdf-source-upload",
-          {
-            sourceFileName: params.sourceFileName,
-          },
+          { sourceFileName: params.sourceFileName },
+          { accessToken },
         ),
       );
       const bytes =
@@ -198,7 +209,7 @@ export function getPdfDocumentData(
   );
 }
 
-export async function getPdfViewerSourceUrl(
+export function getPdfViewerSourceUrl(
   ctx: OperationContext,
   params: {
     contentId: string;
@@ -206,9 +217,19 @@ export async function getPdfViewerSourceUrl(
     sharedResourceId?: string;
   },
 ): Promise<{ sourceUrl: string | null }> {
-  return ctx.deps.services.cloudFunctions.callFunction(
-    "get-pdf-viewer-source",
-    params,
-    getPublicTokenReadCallOptions(params.publicToken),
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      cacheRead((read) =>
+        ctx.deps.services.cloudFunctions.callFunction(
+          "get-pdf-viewer-source",
+          params,
+          {
+            ...getPublicTokenReadCallOptions(params.publicToken),
+            signal: read,
+          },
+        ),
+      ),
+      signal,
+    ),
   );
 }

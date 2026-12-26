@@ -47,19 +47,21 @@ export class LibraryPageObject {
   /** What Ask shows before an AI connection exists. */
   get askConnectorGate(): Locator {
     return this.#screen.getByRole("heading", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }
 
   get agentSetup(): Locator {
     return this.#screen.getByRole("dialog", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }
 
-  agentSetupButton(name: "ChatGPT" | "Claude" | "Grok" | "Close"): Locator {
+  agentSetupButton(
+    name: "ChatGPT" | "Claude" | "Grok" | "OpenRouter" | "Close",
+  ): Locator {
     return this.agentSetup.getByRole("button", { name, exact: true });
   }
 
@@ -73,6 +75,10 @@ export class LibraryPageObject {
     return this.#screen.getByRole("article", { name: title, exact: true });
   }
 
+  resultsSectionTitle(name: "Good matches" | "Loosely related"): Locator {
+    return this.#screen.getByRole("heading", { name, exact: true });
+  }
+
   cardActionsButton(title: string): Locator {
     return this.#screen.getByRole("button", {
       name: `Actions for ${title}`,
@@ -83,6 +89,19 @@ export class LibraryPageObject {
   cardActionsMenu(title: string): Locator {
     return this.#screen.getByRole("menu", {
       name: `Actions for ${title}`,
+      exact: true,
+    });
+  }
+
+  async expandCard(title: string): Promise<void> {
+    await this.card(title)
+      .getByRole("button", { name: "Expand result card", exact: true })
+      .click();
+  }
+
+  collapseCardButton(title: string): Locator {
+    return this.card(title).getByRole("button", {
+      name: "Collapse result card",
       exact: true,
     });
   }
@@ -193,9 +212,9 @@ export class LibraryPageObject {
     await this.searchField.press("Enter");
   }
 
-  /** Picks "Use text search", "Use AI search" or "Ask AI". */
+  /** Picks a search mode; "Search this page" shows only over an open page. */
   async chooseSearchMode(
-    option: "Use text search" | "Use AI search" | "Ask AI",
+    option: "Use text search" | "Use AI search" | "Ask AI" | "Search this page",
   ): Promise<void> {
     await this.searchModeSelect.click();
     await this.#screen
@@ -208,12 +227,15 @@ export class LibraryPageObject {
     return this.#screen.getByRole("button", { name: /^Sort by / });
   }
 
+  sortChoice(order: "Newest" | "Oldest"): Locator {
+    return this.#screen
+      .getByRole("menu", { name: "Sort results", exact: true })
+      .getByRole("menuitemradio", { name: order, exact: true });
+  }
+
   async sortBy(order: "Newest" | "Oldest"): Promise<void> {
     await this.sortButton.click();
-    await this.#screen
-      .getByRole("menu", { name: "Sort results", exact: true })
-      .getByRole("menuitem", { name: order, exact: true })
-      .click();
+    await this.sortChoice(order).click();
   }
 
   /** The layout switch, named by the layout it switches to. */
