@@ -462,9 +462,11 @@ export class GetStartedPageLogic extends Logic<
   private startExtensionTutorialEffect(
     userId: string,
   ): Effect.Effect<void, unknown> {
-    return tryStep(async () => {
+    return Effect.gen({ self: this }, function* () {
       const { onboarding } = this.currentInputs.context.bgModules;
-      const onboardingPath = await onboarding.startExtensionTutorial();
+      const onboardingPath = yield* tryStep(() =>
+        onboarding.startExtensionTutorial(userId),
+      );
       if (onboardingPath) {
         this.pathSaver.updateLocalUser({ userId, onboardingPath });
       }
