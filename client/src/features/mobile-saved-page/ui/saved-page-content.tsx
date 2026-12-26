@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/features/core/ui/coss/empty";
 import { Textarea } from "@/features/core/ui/coss/textarea";
@@ -12,7 +13,6 @@ import { MobileSheetButton } from "@/features/core/ui/mobile-sheet-button";
 import type { MobileSavedPageNativeState } from "@app/common/features/mobile-saved-page/utils/bridge-protocol";
 import type { MobileSavedPageNativeBridgeServiceInterface } from "../services/types";
 import { SavedPageLogic } from "./logic";
-import { SavedPageNotice } from "./components/saved-page-notice";
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -154,24 +154,44 @@ export function SavedPageContent({
       </header>
       <div className="mx-auto min-h-0 w-full max-w-160 flex-1 overflow-auto overscroll-contain px-4 py-6">
         {!isFailed && signInRequired ? (
-          <SavedPageNotice
+          <Alert
             variant={state.signInError ? "error" : "info"}
             className="mb-4"
-            actionLabel="Sign in"
-            onAction={() => void logic.signIn()}
           >
-            {state.signInError ?? "This link is saved as soon as you sign in."}
-          </SavedPageNotice>
+            <AlertDescription>
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 wrap-anywhere">
+                  {state.signInError ??
+                    "This link is saved as soon as you sign in."}
+                </span>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => void logic.signIn()}
+                >
+                  Sign in
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
         ) : null}
         {!isFailed && !signInRequired && native.saveError ? (
-          <SavedPageNotice
-            variant="error"
-            className="mb-4"
-            actionLabel="Retry save"
-            onAction={() => void logic.retrySave()}
-          >
-            {state.retrySaveError ?? native.saveError}
-          </SavedPageNotice>
+          <Alert variant="error" className="mb-4">
+            <AlertDescription>
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 wrap-anywhere">
+                  {state.retrySaveError ?? native.saveError}
+                </span>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => void logic.retrySave()}
+                >
+                  Retry save
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
         ) : null}
         {isFailed ? (
           <section className="flex flex-col gap-4">
@@ -180,14 +200,22 @@ export function SavedPageContent({
               to send them to your library.
             </p>
             {native.saveQueue.error || state.retryError ? (
-              <SavedPageNotice
-                variant="error"
-                className="mt-4"
-                actionLabel="Try again"
-                onAction={() => void logic.resumeQueue()}
-              >
-                {native.saveQueue.error || state.retryError}
-              </SavedPageNotice>
+              <Alert variant="error" className="mt-4">
+                <AlertDescription>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 wrap-anywhere">
+                      {native.saveQueue.error || state.retryError}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      onClick={() => void logic.resumeQueue()}
+                    >
+                      Try again
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
             ) : null}
             {!failedItems.length && !native.saveQueue.error ? (
               <Empty>
@@ -243,14 +271,22 @@ export function SavedPageContent({
               placeholder="Search tags"
             />
             {state.tagsError ? (
-              <SavedPageNotice
-                variant="error"
-                className="mt-4"
-                actionLabel="Try again"
-                onAction={() => void logic.loadTags()}
-              >
-                {state.tagsError}
-              </SavedPageNotice>
+              <Alert variant="error" className="mt-4">
+                <AlertDescription>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 wrap-anywhere">
+                      {state.tagsError}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      onClick={() => void logic.loadTags()}
+                    >
+                      Try again
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
             ) : null}
             {state.loadTagsState === "running" ? (
               <div
@@ -355,14 +391,18 @@ export function SavedPageContent({
           </section>
         )}
         {!isFailed && state.loadPageError ? (
-          <SavedPageNotice
-            variant="error"
-            className="mt-4"
-            actionLabel="Try again"
-            onAction={logic.retryPage}
-          >
-            {state.loadPageError}
-          </SavedPageNotice>
+          <Alert variant="error" className="mt-4">
+            <AlertDescription>
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 wrap-anywhere">
+                  {state.loadPageError}
+                </span>
+                <Button variant="outline" size="lg" onClick={logic.retryPage}>
+                  Try again
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
         ) : null}
       </div>
       <ConfirmationDialog logic={logic.plugins.confirmation} />
