@@ -196,6 +196,8 @@ export async function writeConfig(options) {
   const log = (message) => {
     process.stderr.write(`${message}\n`);
   };
+  // install.sh invokes configure.mjs before packages are installed, so this
+  // script imports only Node built-ins; Effect migration is tracked in #515.
   await changeEnvFile({ envPath, log }, (current) => {
     const currentEnvironment = parseEnvFile(current);
     isNewInstance = !currentEnvironment.JWT_SECRET;
