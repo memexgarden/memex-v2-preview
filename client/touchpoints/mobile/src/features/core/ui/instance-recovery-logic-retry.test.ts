@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/types";
 import {
   afterEach,
@@ -77,7 +78,8 @@ function setupTest() {
   const background = new MobileInstanceBackgroundLogic({
     defaultOrigin: services.nativeRuntime.getNativeMobilePublicOrigin(),
     selectedOrigin: TEAM_ORIGIN,
-    selectInstance: (origin) => selection.selectMobileInstance(origin),
+    selectInstance: (origin) =>
+      runBoundaryEffect(selection.selectMobileInstance(origin)),
   });
   const logic = new InstanceRecoveryLogic({
     failure: {

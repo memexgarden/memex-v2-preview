@@ -1,5 +1,6 @@
 import type { AppDependencies, MobileInstanceBoot } from "../types";
 import { reloadAppAsync } from "expo";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { setupBackgrounds } from "~/features/core/live/setup-backgrounds";
 import {
   createNativeRuntimeService,
@@ -24,7 +25,7 @@ const instanceSelection = new MobileInstanceSelectionBackgroundLogic({
   reloadApp: reloadAppAsync,
 });
 const selectInstance = (publicOrigin: string | null) =>
-  instanceSelection.selectMobileInstance(publicOrigin);
+  runBoundaryEffect(instanceSelection.selectMobileInstance(publicOrigin));
 
 /** Sets up without awaiting when boot keys are in MMKV and the bundled instance config applies; otherwise null. */
 export function setupDependenciesForInstanceSync(): AppDependencies | null {
@@ -45,9 +46,8 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
   let startup: Awaited<ReturnType<typeof preloadMobileStorage>> | undefined;
   try {
     startup = await preloadMobileStorage();
-    const { runtime, instance } = await instanceSelection.resolveMobileInstance(
-      startup.selectedOrigin,
-      true,
+    const { runtime, instance } = await runBoundaryEffect(
+      instanceSelection.resolveMobileInstance(startup.selectedOrigin, true),
     );
     return {
       status: "ready",
