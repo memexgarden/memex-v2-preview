@@ -181,8 +181,13 @@ function report() {
     `Checks and remote browser evidence passed at source HEAD ${head()}.${blackBoxCoverageLine(root)}`,
   );
 }
-async function review(sourceHead = head()) {
-  requireUnchanged(sourceHead);
+async function review(sourceHead?: string) {
+  if (sourceHead === undefined) {
+    clean();
+    sourceHead = head();
+  } else {
+    requireUnchanged(sourceHead);
+  }
   recordAt({ sourceHead, name: "review", result: null });
   const passed = await runReview(sourceHead);
   if (typeof passed === "string") {
@@ -239,8 +244,13 @@ function reviewPassed() {
   }
   return false;
 }
-async function reviewIfNeeded(sourceHead = head()) {
-  requireUnchanged(sourceHead);
+async function reviewIfNeeded(sourceHead?: string) {
+  if (sourceHead === undefined) {
+    clean();
+    sourceHead = head();
+  } else {
+    requireUnchanged(sourceHead);
+  }
   if (!reviewPassed()) {
     await review(sourceHead);
   }

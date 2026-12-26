@@ -12,8 +12,7 @@ language. Keep repository mechanics internal unless requested.
 2. Follow [Check before new work](sync-source.md#check-before-new-work).
 3. Run `pnpm run change start <short-name> <base-ref>` and work only in the
    printed directory. Reuse an existing dedicated worktree for this change.
-   Confirm with `pnpm run change status`. Install with
-   `pnpm install --frozen-lockfile --prefer-offline`.
+   Confirm with `pnpm run change status`. Install with `pnpm install`.
 4. For standing instructions use [instruction layers](../../core/AGENTS.md#instruction-layers).
    Default to the project. Save a rule in one scope, creating its guide if
    needed. Commit shared rules in their owning repository. Never commit

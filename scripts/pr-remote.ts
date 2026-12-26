@@ -189,7 +189,9 @@ async function projectCheck(sourceHead: string) {
     fail(failure);
   }
   requireUnchanged(sourceHead);
-  recordAt({ sourceHead, name: "project", result: { status: "passed" } });
+  if (process.env.RENDER_BENCHMARK !== "skip") {
+    recordAt({ sourceHead, name: "project", result: { status: "passed" } });
+  }
 }
 
 export async function remoteShip({
