@@ -38,6 +38,9 @@ export interface ViewsStorageInterface {
     expectedRevision?: number;
   }): Effect.Effect<void, unknown>;
   getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown>;
+  listAccessibleViewScopes(
+    userId: string,
+  ): Effect.Effect<Pick<ViewRow, "id" | "user_id" | "scope">[], unknown>;
   listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown>;
   listOwnedAiFilterRuleIds(params: {
     userId: string;
