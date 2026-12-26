@@ -1,14 +1,14 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
-import { createMobileInstances } from "~/features/self-hosting/logic/mobile-instance-logic";
-import {
-  MobileInstanceStorage,
-  SELECTED_MOBILE_ORIGIN_KEY,
-} from "~/features/self-hosting/storage/mobile-instance-storage";
+import { InstanceSetupBackgroundLogic } from "~/features/self-hosting/logic/instance-setup-background-logic";
+import { ExpoMobileInstanceService } from "~/features/self-hosting/services/expo-mobile-instance-service";
+import { MobileInstanceStorage } from "~/features/self-hosting/storage/mobile-instance-storage";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 import { setupTestServices } from "../tests/test-services";
 import { InstanceRecoveryLogic } from "./instance-recovery-logic";
+
+const SELECTED_MOBILE_ORIGIN_KEY = "memex-mobile-selected-origin:v1";
 
 function readSelectedOrigin() {
   return AsyncStorage.getItem(SELECTED_MOBILE_ORIGIN_KEY);
@@ -43,15 +43,15 @@ function setupTest() {
     asyncStorage: AsyncStorage,
     getBootKeyStorage: () => AsyncStorage,
   });
-  const { selectMobileInstance } = createMobileInstances({
+  const instanceSetup = new InstanceSetupBackgroundLogic({
     createNativeRuntimeService: () => services.nativeRuntime,
     storage,
-    reloadAppAsync: reload,
+    service: new ExpoMobileInstanceService({ reloadAppAsync: reload }),
   });
   const background = new MobileInstanceBackgroundLogic({
     defaultOrigin: services.nativeRuntime.getNativeMobilePublicOrigin(),
     selectedOrigin,
-    selectInstance: selectMobileInstance,
+    selectInstance: instanceSetup.remoteInterface.selectInstance,
   });
   const logic = new InstanceRecoveryLogic({
     failure: {
@@ -65,13 +65,14 @@ function setupTest() {
   onTestFinished(async () => {
     await logic.cleanup();
     await background.cleanup();
+    await instanceSetup.cleanup();
     request.mockRestore();
     await AsyncStorage.clear();
   });
   return {
     logic,
+    instanceSetup,
     selectedOrigin,
-    storage,
     reload,
     request,
     discovery,
@@ -82,17 +83,45 @@ function setupTest() {
 
 describe("InstanceRecoveryLogic", () => {
   it("hides the splash without the app shell and retries the selected server", async () => {
-    const { logic, hideSplash, reload, selectedOrigin, storage } = setupTest();
+    const { logic, hideSplash, reload, selectedOrigin, discovery } =
+      setupTest();
     await logic.initialize();
     expect(hideSplash).toHaveBeenCalledOnce();
 
     await logic.retry();
     expect(reload).toHaveBeenCalledOnce();
     expect(await readSelectedOrigin()).toBe(selectedOrigin);
-    expect(
-      (await storage.readMobileInstance(selectedOrigin))?.publicOrigin,
-    ).toBe(selectedOrigin);
+    const cached = await AsyncStorage.getItem(
+      `memex-mobile-instance:v1:${selectedOrigin}`,
+    );
+    expect(JSON.parse(cached ?? "null")).toEqual(discovery);
     expect(logic.state.retryState).toBe("success");
+  });
+
+  it("uses cached discovery at startup but contacts the server again on retry", async () => {
+    const { logic, instanceSetup, request, reload, selectedOrigin, discovery } =
+      setupTest();
+    expect(
+      instanceSetup.resolveBundledMobileInstance(null).usesBundledConfig,
+    ).toBe(true);
+    await AsyncStorage.setItem(SELECTED_MOBILE_ORIGIN_KEY, selectedOrigin);
+    await AsyncStorage.setItem(
+      `memex-mobile-instance:v1:${selectedOrigin}`,
+      JSON.stringify(discovery),
+    );
+    const startup = await instanceSetup.resolveStartupInstance(
+      await readSelectedOrigin(),
+    );
+    expect(startup.instance.selectedOrigin).toBe(selectedOrigin);
+    expect(request).not.toHaveBeenCalled();
+
+    await logic.initialize();
+    const error = new Error("Server unreachable");
+    request.mockRejectedValueOnce(error);
+    await logic.retry();
+    expect(logic.state.retryError).toBe(error.message);
+    expect(await readSelectedOrigin()).toBe(selectedOrigin);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("keeps recovery usable when the splash cannot be hidden", async () => {

@@ -13,22 +13,19 @@ import {
 } from "~/features/core/live/setup-storage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getBootKeyStorage } from "./boot-storage";
-import { createMobileInstances } from "~/features/self-hosting/logic/mobile-instance-logic";
+import { InstanceSetupBackgroundLogic } from "~/features/self-hosting/logic/instance-setup-background-logic";
+import { ExpoMobileInstanceService } from "~/features/self-hosting/services/expo-mobile-instance-service";
 import { MobileInstanceStorage } from "~/features/self-hosting/storage/mobile-instance-storage";
 import type { NativeHostInstance } from "@app/common/features/ui-environment/types";
 import { MobileInstanceBackgroundLogic } from "~/features/welcome/logic/mobile-instance-background-logic";
 
-const {
-  resolveBundledMobileInstance,
-  resolveMobileInstance,
-  selectMobileInstance,
-} = createMobileInstances({
+const instanceSetup = new InstanceSetupBackgroundLogic({
   createNativeRuntimeService,
   storage: new MobileInstanceStorage({
     asyncStorage: AsyncStorage,
     getBootKeyStorage,
   }),
-  reloadAppAsync,
+  service: new ExpoMobileInstanceService({ reloadAppAsync }),
 });
 
 /** Sets up without awaiting when boot keys are in MMKV and the bundled instance config applies; otherwise null. */
@@ -36,7 +33,7 @@ export function setupDependenciesForInstanceSync(): AppDependencies | null {
   const startup = preloadMobileStorageSync();
   if (!startup || startup.selectedOrigin !== null) return null;
   const { runtime, defaultOrigin, usesBundledConfig } =
-    resolveBundledMobileInstance(null);
+    instanceSetup.resolveBundledMobileInstance(null);
   return usesBundledConfig
     ? setupDependencies(runtime, startup, {
         defaultOrigin,
@@ -50,9 +47,8 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
   let startup: Awaited<ReturnType<typeof preloadMobileStorage>> | undefined;
   try {
     startup = await preloadMobileStorage();
-    const { runtime, instance } = await resolveMobileInstance(
+    const { runtime, instance } = await instanceSetup.resolveStartupInstance(
       startup.selectedOrigin,
-      true,
     );
     return {
       status: "ready",
@@ -78,7 +74,7 @@ export async function setupDependenciesForInstance(): Promise<MobileInstanceBoot
       services,
       mobileInstance: new MobileInstanceBackgroundLogic({
         ...instance,
-        selectInstance: selectMobileInstance,
+        selectInstance: instanceSetup.remoteInterface.selectInstance,
       }).remoteInterface,
     };
   }
@@ -111,7 +107,10 @@ function setupDependencies(
     background: setupBackgrounds(
       services,
       storage,
-      instance && { ...instance, selectInstance: selectMobileInstance },
+      instance && {
+        ...instance,
+        selectInstance: instanceSetup.remoteInterface.selectInstance,
+      },
     ),
     services,
     preloadedTheme: startup?.preloadedTheme,

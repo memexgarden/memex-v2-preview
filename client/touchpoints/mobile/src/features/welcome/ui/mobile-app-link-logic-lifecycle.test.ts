@@ -46,6 +46,10 @@ it("keeps a link received while the operating system reads the launch link", asy
 });
 
 it("releases the launch read on cleanup and ignores the obsolete failure", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const { logic, initial, getInitialURL, captureError, reading } =
     setupLaunch();
   const started = logic.initialize();
@@ -53,8 +57,19 @@ it("releases the launch read on cleanup and ignores the obsolete failure", async
   const cancelled = expect(started).rejects.toBeInstanceOf(
     InitializationCancelledError,
   );
-  await logic.cleanup();
-  await cancelled;
+  let cleanedUp = false;
+  const cleanup = logic.cleanup().then(() => {
+    cleanedUp = true;
+  });
+  // Neither the OS response nor the native launch timeout has fired.
+  await vi.advanceTimersByTimeAsync(0);
+  try {
+    expect(cleanedUp).toBe(true);
+  } finally {
+    if (!cleanedUp) initial.resolve(null);
+    await cleanup;
+    await cancelled;
+  }
   getInitialURL.mockResolvedValueOnce("memex:///?source=restart");
   await logic.initialize();
   expect(logic.state.searchParams.source).toBe("restart");

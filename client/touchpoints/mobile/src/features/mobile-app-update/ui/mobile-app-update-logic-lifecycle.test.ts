@@ -70,6 +70,35 @@ it("offers a completed download for reload while the screen is open", async () =
   expect(reload).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])(
+  "honors a requested reload only on the active screen (closed: %s)",
+  async (closed) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { logic, download, fetchUpdate, reload } = setupUpdate(true);
+    // The startup fetch found no new bundle. The user asks to retry and reload.
+    fetchUpdate.mockResolvedValueOnce({ isNew: false });
+    await logic.initialize();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logic.state.fetchUpdateState).toBe("success");
+    logic.reloadFetchedUpdate();
+    expect(fetchUpdate).toHaveBeenCalledTimes(2);
+    expect(logic.state.shouldReloadWhenUpdatePending).toBe(true);
+    if (closed) await logic.cleanup();
+    const beforeCompletion = logic.state;
+    download.resolve({ isNew: true });
+    await vi.advanceTimersByTimeAsync(0);
+    if (closed) {
+      expect(logic.state).toBe(beforeCompletion);
+      expect(reload).not.toHaveBeenCalled();
+    } else {
+      expect(reload).toHaveBeenCalledOnce();
+    }
+  },
+);
+
 it("opens the store only once and reports a late failure", async () => {
   const { logic, capture, services } = setupUpdate(false);
   const store = Promise.withResolvers<void>();
