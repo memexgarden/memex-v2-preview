@@ -1,3 +1,4 @@
+import { lockTestCatalog } from "../utils/test-catalog-lock";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
@@ -19,6 +20,7 @@ it.each([
 ])("stores the whole catalog when it stops after %s", async (_name, table) => {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
+  await lockTestCatalog(backend);
   pointBackendCodeAtNamespace(backend);
   const oldId = `test/old-${randomUUID()}`;
   const newId = `test/new-${randomUUID()}`;
