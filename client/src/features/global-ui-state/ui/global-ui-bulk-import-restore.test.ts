@@ -154,3 +154,48 @@ it("finishes the other links when the page throws during one completion", async 
   );
   expect(await app.storedJobs(firstUser.id)).toEqual([]);
 }, 30_000);
+
+it("stops the previous progress request when another restore starts", async () => {
+  const app = await setupBulkImportApp();
+  const { globalLogic, firstUser } = app;
+  const { id } = firstUser;
+  const earlier = await app.queueRequest(id, "https://example.com/earlier");
+  await app.storeProgress(id, storedImport(id, earlier));
+  const gate = app.holdNext("content_processing_requests");
+  const first = globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+  const request = await gate.reached;
+
+  await globalLogic.hydrateSaveContentBulkImportProgressFromCache();
+  await first;
+  expect(request.signal.aborted).toBe(true);
+  gate.release();
+  expect(app.itemStates()).toEqual(["queued"]);
+}, 30_000);
+
+it("stops the progress poll when the page closes", async () => {
+  const app = await setupBulkImportApp();
+  const gate = app.holdNext("content_processing_requests");
+  app.save.resolve();
+  await app.globalLogic.importDashboardUrls({ urls: importUrls });
+  const request = await gate.reached;
+
+  await app.globalLogic.cleanup();
+  expect(request.signal.aborted).toBe(true);
+  gate.release();
+}, 30_000);
+
+it("keeps an accepted batch when the page closes before the save reply", async () => {
+  const app = await setupBulkImportApp();
+  const importing = app.globalLogic.importDashboardUrls({ urls: importUrls });
+  await vi.waitFor(() => expect(app.saves).toHaveLength(1));
+
+  await app.globalLogic.cleanup();
+  app.save.resolve();
+  await importing;
+
+  const { rows } = await app.sql.query<{ url: string }>(
+    "select original_payload->'data'->>'url' as url from public.content_processing_requests where user_id = $1 and source = 'save-content-bulk-import-item' order by url",
+    [app.firstUser.id],
+  );
+  expect(rows.map((row) => row.url)).toEqual(importUrls);
+}, 30_000);
