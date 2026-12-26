@@ -1,4 +1,5 @@
 import { Cause, Effect, Exit, Fiber, Scope } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 
 /** Reads live scope state without TypeScript narrowing it across yields. */
 export function isScopeClosed(scope: Scope.Scope): boolean {
@@ -9,7 +10,7 @@ export function isScopeClosed(scope: Scope.Scope): boolean {
 export function runObsidianEffect<A, E>(
   effect: Effect.Effect<A, E>,
 ): Promise<A> {
-  return Effect.runPromise(effect);
+  return runBoundaryEffect(effect);
 }
 
 /**
@@ -40,7 +41,7 @@ export class ObsidianResourceScope {
   }
 
   addFinalizer(scope: Scope.Closeable, finalizer: Effect.Effect<void>): void {
-    Effect.runSync(Scope.addFinalizer(scope, finalizer));
+    void runBoundaryEffect(Scope.addFinalizer(scope, finalizer));
   }
 
   addCleanup(scope: Scope.Closeable, cleanup: () => void): void {
@@ -50,8 +51,8 @@ export class ObsidianResourceScope {
   fork<A, E>(
     scope: Scope.Closeable,
     effect: Effect.Effect<A, E, Scope.Scope>,
-  ): Fiber.Fiber<A, E> {
-    return Effect.runSync(
+  ): Promise<Fiber.Fiber<A, E>> {
+    return runBoundaryEffect(
       Effect.forkIn(Scope.provide(scope)(effect), scope, {
         startImmediately: true,
       }),
@@ -66,8 +67,11 @@ export class ObsidianResourceScope {
       return undefined;
     }
 
-    const fiber = this.fork(scope, effect);
-    const exit = await Effect.runPromise(Fiber.await(fiber));
+    const exit = await runBoundaryEffect(
+      Effect.forkIn(Scope.provide(scope)(effect), scope, {
+        startImmediately: true,
+      }).pipe(Effect.flatMap(Fiber.await)),
+    );
     if (Exit.isSuccess(exit)) {
       return exit.value;
     }
@@ -81,7 +85,7 @@ export class ObsidianResourceScope {
     const scope = this.scope;
     this.scope = null;
     if (scope != null && scope.state._tag !== "Closed") {
-      Effect.runFork(Scope.close(scope, Exit.void));
+      void runBoundaryEffect(Scope.close(scope, Exit.void));
     }
   }
 
@@ -89,7 +93,7 @@ export class ObsidianResourceScope {
     const scope = this.scope;
     this.scope = null;
     if (scope != null && scope.state._tag !== "Closed") {
-      await Effect.runPromise(Scope.close(scope, Exit.void));
+      await runBoundaryEffect(Scope.close(scope, Exit.void));
     }
   }
 }

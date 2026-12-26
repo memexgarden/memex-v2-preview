@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { ObsidianAuthServiceInterface } from "@/features/obsidian/services/obsidian-auth-service";
 import type { ObsidianAuthSessionStorageInterface } from "./storage/obsidian-auth-session-storage";
@@ -49,7 +50,7 @@ export class ObsidianAuthSessionLogic {
   }
 
   restoreSession(): Promise<void> {
-    return Effect.runPromise(this.restoreSessionEffect());
+    return runBoundaryEffect(this.restoreSessionEffect());
   }
 
   startSync(): () => void {
@@ -78,7 +79,7 @@ export class ObsidianAuthSessionLogic {
   }
 
   syncCurrentSession(): Promise<void> {
-    return Effect.runPromise(this.syncCurrentSessionEffect());
+    return runBoundaryEffect(this.syncCurrentSessionEffect());
   }
 
   private persistSession(session: AuthSessionPayload | null): void {

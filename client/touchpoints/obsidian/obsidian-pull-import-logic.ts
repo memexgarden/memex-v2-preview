@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { renderMarkdownTemplate } from "@/features/obsidian/utils/render-markdown-template";
 import type { TAbstractFile, TFile } from "obsidian";
@@ -106,7 +107,7 @@ export class ObsidianPullImportLogic {
   }
 
   initialize(): Promise<void> {
-    return Effect.runPromise(this.initializeEffect());
+    return runBoundaryEffect(this.initializeEffect());
   }
 
   getVaultFolderPaths(): string[] {
@@ -215,7 +216,7 @@ export class ObsidianPullImportLogic {
   }
 
   runOnce(): Promise<PullImportRunResult> {
-    return Effect.runPromise(this.runOnceEffect());
+    return runBoundaryEffect(this.runOnceEffect());
   }
 
   handleVaultRenameEffect(
@@ -282,7 +283,7 @@ export class ObsidianPullImportLogic {
     file: Pick<TAbstractFile, "path">,
     oldPath: string,
   ): Promise<boolean> {
-    return Effect.runPromise(this.handleVaultRenameEffect(file, oldPath));
+    return runBoundaryEffect(this.handleVaultRenameEffect(file, oldPath));
   }
 
   ensureDefaultTemplatesEffect(): Effect.Effect<void, unknown> {
@@ -322,7 +323,7 @@ export class ObsidianPullImportLogic {
   }
 
   ensureDefaultTemplates(): Promise<void> {
-    return Effect.runPromise(this.ensureDefaultTemplatesEffect());
+    return runBoundaryEffect(this.ensureDefaultTemplatesEffect());
   }
 
   private updateSettingsEffect(
