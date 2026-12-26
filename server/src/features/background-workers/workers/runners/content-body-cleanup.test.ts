@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { RequestCancelledError } from "../../../core/utils/boundary-effect";
 import { ContentBodyCleanupLogic } from "../../../content-bodies/logic/content-body-cleanup-logic";
 import { createContentBodyCleanupRunner } from "./content-body-cleanup";
 
@@ -79,5 +80,27 @@ it("finishes the current batch, and no other, when the workers stop", async () =
   gate.resolve();
   await stopped;
   expect(queue).toEqual({ due: 400, batches: 1 });
+  expect(captureException).not.toHaveBeenCalled();
+});
+
+it("stops a direct run after the current batch when the workers stop", async () => {
+  const gate = Promise.withResolvers<void>();
+  const { runner, queue, captureException } = setup(500, () => gate.promise);
+  const run = runner.run({ batchSize: 100 });
+  const cancelled = expect(run).rejects.toBeInstanceOf(RequestCancelledError);
+  const stopped = runner.stop();
+  gate.resolve();
+  await stopped;
+  await cancelled;
+  expect(queue).toEqual({ due: 400, batches: 1 });
+  expect(captureException).not.toHaveBeenCalled();
+});
+
+it("starts no schedule when stopped before start", async () => {
+  const { runner, queue, captureException } = setup(10);
+  await runner.stop();
+  await runner.start();
+  await vi.advanceTimersByTimeAsync(2 * HOUR_MS);
+  expect(queue).toEqual({ due: 10, batches: 0 });
   expect(captureException).not.toHaveBeenCalled();
 });
