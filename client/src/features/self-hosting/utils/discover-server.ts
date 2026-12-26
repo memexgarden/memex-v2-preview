@@ -1,14 +1,13 @@
 import { Effect } from "effect";
 import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/contracts";
-import { discoverMemexInstance } from "@app/common/features/self-hosting/utils/discover-instance";
-import { attempt } from "./attempt";
+import { discoverMemexInstanceEffect } from "@app/common/features/self-hosting/utils/discover-instance";
 import { createServerError } from "./server-error";
 
 /** Reads what a server says about itself, or explains why it cannot be used. */
 export function discoverServer(
   publicOrigin: string,
 ): Effect.Effect<MemexInstanceDiscovery, unknown> {
-  return attempt(() => discoverMemexInstance(publicOrigin)).pipe(
+  return discoverMemexInstanceEffect(publicOrigin).pipe(
     Effect.mapError((error) =>
       explainDiscoveryFailure(new URL(publicOrigin).host, error),
     ),

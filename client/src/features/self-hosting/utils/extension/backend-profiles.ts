@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { MemexAuthSessionClient } from "@/features/auth/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -470,12 +470,12 @@ export function setupBackendProfileRuntime(params: {
   wakeEvents.command.handle((message, sender, sendResponse) => {
     const command = message as MemexBackendProfileCommand;
     const answer = answerCommand(command, sender).pipe(
-      Effect.tapError((error) =>
+      Effect.tapCause((cause) =>
         Effect.sync(() => {
           if (!isServerChange(command)) return;
           // The page can be closed, so the report must not depend on it. A
           // wrong address also fails here.
-          params.errorHandling.captureError(error, {
+          params.errorHandling.captureError(Cause.squash(cause), {
             context: "self-hosting:change-servers",
             errorClass: "yellow",
           });

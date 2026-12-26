@@ -595,7 +595,7 @@ RN 0.88 upgrade 2026-12-01; expo-router replaced by direct root mounting
   still on it. Persisted: boot KV `SELECTED_MOBILE_ORIGIN_KEY` — asserted by
   restart behaviour. Return to default instance → back to the first stack.
 - Cases: main path + restart; `http://` on a non-local host refused with
-  "Self-hosted instances must use HTTPS"; unreachable server → error shown,
+  "… must start with https://."; unreachable server → error shown,
   app stays usable (`dispatchInstanceSelectionFailure`); second switch while
   one runs refused ("Another server switch is already in progress", P2,
   integration).

@@ -9,6 +9,8 @@ import {
   disposeBackendProfileRuntime,
   endExtensionLocks,
 } from "./test-backend-profile-runtime";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { discoverServer } from "../discover-server";
 import { instanceDiscovery } from "./test-extension-browser";
 
 let runtime: ReturnType<typeof createBackendProfileRuntime>;
@@ -131,4 +133,23 @@ it("says that a server is no longer in the list", async () => {
 it("does not report a failed check as a failed change", async () => {
   await runtime.command({ action: "check-compatibility", profileId: LAB_ID });
   expect(runtime.captureError).not.toHaveBeenCalled();
+});
+
+it("stops the request to a server when the check is cancelled", async () => {
+  const requested = Promise.withResolvers<AbortSignal>();
+  vi.stubGlobal("fetch", (_url: string, init: { signal: AbortSignal }) => {
+    requested.resolve(init.signal);
+    return new Promise<Response>(() => {});
+  });
+  const stop = new AbortController();
+  const check = runBoundaryEffect(discoverServer(TEAM_ORIGIN), {
+    signal: stop.signal,
+  });
+  const request = await requested.promise;
+  expect(request.aborted).toBe(false);
+
+  stop.abort();
+
+  await expect(check).rejects.toBeDefined();
+  expect(request.aborted).toBe(true);
 });
