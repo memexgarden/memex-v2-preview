@@ -11,6 +11,7 @@ import type {
   AiRuntimeConnection,
 } from "@app/common/features/ai-runtime/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
+import type { Effect } from "effect";
 import {
   createConnection,
   decryptConnectionCredential,
@@ -20,6 +21,8 @@ import {
   listConnectedConnections,
   listConnections,
   replaceConnectionModelCatalog,
+  replaceConnectionCredential,
+  isConnectionRevoked,
   revokeConnection,
   saveOpenRouterCredential,
   setConnectionValidation,
@@ -29,12 +32,10 @@ import {
   claimSubscriptionRefresh,
   connectCodexSubscription,
   releaseSubscriptionRefresh,
-  requireSubscriptionReauthentication,
   saveSubscriptionCredential,
   updateSubscriptionAuthWork,
 } from "./subscription-credential-storage";
 import {
-  deleteTaskPreference,
   getTaskPreference,
   getTaskSelectionContext,
   putTaskPreference,
@@ -48,6 +49,7 @@ import type {
   ConversationRestartTarget,
   SubscriptionRefreshClaim,
   CreateConnectionParams,
+  ReplaceConnectionCredentialParams,
   ReplaceModelCatalogParams,
   SaveOpenRouterCredentialParams,
   SetConnectionValidationParams,
@@ -56,15 +58,16 @@ import type {
   ClaimSubscriptionRefreshParams,
   ReleaseSubscriptionRefreshParams,
   ConnectCodexSubscriptionParams,
-  RequireReauthenticationParams,
   TaskPreferenceKey,
   PutTaskPreferenceParams,
   SessionRequestParams,
   ResolveConversationRestartParams,
   RestartConversationParams,
-  RecentCheckpointsParams,
   CommitCheckpointParams,
   SessionLeaseParams,
+  RenewSessionLeaseParams,
+  AbandonedExecution,
+  AbandonedExecutionTarget,
   CreateExecutionParams,
   UpdateExecutionParams,
   StartExecutionAttemptParams,
@@ -83,16 +86,19 @@ import {
   restartConversation,
   resolveSession,
   getThreadSessionConnectionId,
-  getSession,
-  getRecentConnectionCheckpoints,
   commitCheckpoint,
   releaseSessionLease,
 } from "./session-storage";
+import {
+  claimAbandonedExecution,
+  renewSessionLease,
+} from "./abandoned-execution-storage";
 import {
   getExecutionIfExists,
   createExecution,
   getExecution,
   updateExecution,
+  listCancelledExecutions,
   startExecutionAttempt,
   issueMcpToken,
   revokeMcpTokens,
@@ -103,6 +109,7 @@ import {
   appendEvent,
   createApproval,
   decideApproval,
+  cancelPendingApprovals,
   createArtifact,
 } from "./execution-event-storage";
 import {
@@ -120,17 +127,19 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
 
   createConnection(
     params: CreateConnectionParams,
-  ): Promise<AiRuntimeConnection> {
+  ): Effect.Effect<AiRuntimeConnection, unknown> {
     return createConnection(this.deps, params);
   }
 
-  listConnections(userId: string): Promise<AiRuntimeConnection[]> {
+  listConnections(
+    userId: string,
+  ): Effect.Effect<AiRuntimeConnection[], unknown> {
     return listConnections(this.deps.db, userId);
   }
 
   getTaskSelectionContext(
     params: TaskPreferenceKey,
-  ): Promise<AiRuntimeTaskSelectionContext> {
+  ): Effect.Effect<AiRuntimeTaskSelectionContext, unknown> {
     return getTaskSelectionContext(this.deps.db, params);
   }
 
@@ -143,105 +152,124 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
   getConnection(
     userId: string,
     connectionId: string,
-  ): Promise<AiRuntimeConnection> {
+  ): Effect.Effect<AiRuntimeConnection, unknown> {
     return getConnection(this.deps.db, userId, connectionId);
+  }
+
+  listCancelledExecutions(
+    executionIds: string[],
+  ): Effect.Effect<string[], unknown> {
+    return listCancelledExecutions(this.deps.db, executionIds);
   }
 
   getAuthorizedConnectionOwners(
     connectionIds: string[],
-  ): Promise<Map<string, string>> {
+  ): Effect.Effect<Map<string, string>, unknown> {
     return getAuthorizedConnectionOwners(this.deps.db, connectionIds);
   }
 
   listConnectedConnections(
     afterId: string | undefined,
     limit: number,
-  ): Promise<AiRuntimeConnection[]> {
+  ): Effect.Effect<AiRuntimeConnection[], unknown> {
     return listConnectedConnections(this.deps.db, afterId, limit);
   }
 
   replaceConnectionModelCatalog(
     params: ReplaceModelCatalogParams,
-  ): Promise<boolean> {
+  ): Effect.Effect<boolean, unknown> {
     return replaceConnectionModelCatalog(this.deps.db, params);
   }
 
   getConnectionCredential(
     userId: string,
     connectionId: string,
-  ): Promise<AiRuntimeConnectionCredential> {
+  ): Effect.Effect<AiRuntimeConnectionCredential, unknown> {
     return getConnectionCredential(this.deps, userId, connectionId);
+  }
+
+  replaceConnectionCredential(
+    params: ReplaceConnectionCredentialParams,
+  ): Effect.Effect<boolean, unknown> {
+    return replaceConnectionCredential(this.deps, params);
   }
 
   saveSubscriptionCredential(
     params: SaveSubscriptionCredentialParams,
-  ): Promise<void> {
+  ): Effect.Effect<void, unknown> {
     return saveSubscriptionCredential(this.deps, params);
   }
 
   updateSubscriptionAuthWork(
     params: UpdateSubscriptionAuthWorkParams,
-  ): Promise<number> {
+  ): Effect.Effect<number, unknown> {
     return updateSubscriptionAuthWork(this.deps, params);
   }
 
   claimSubscriptionRefresh(
     params: ClaimSubscriptionRefreshParams,
-  ): Promise<SubscriptionRefreshClaim> {
+  ): Effect.Effect<SubscriptionRefreshClaim, unknown> {
     return claimSubscriptionRefresh(this.deps.db, params);
   }
 
   releaseSubscriptionRefresh(
     params: ReleaseSubscriptionRefreshParams,
-  ): Promise<void> {
+  ): Effect.Effect<void, unknown> {
     return releaseSubscriptionRefresh(this.deps.db, params);
   }
 
   connectCodexSubscription(
     params: ConnectCodexSubscriptionParams,
-  ): Promise<AiRuntimeConnection> {
+  ): Effect.Effect<AiRuntimeConnection, unknown> {
     return connectCodexSubscription(this.deps, params);
   }
 
-  requireSubscriptionReauthentication(
-    params: RequireReauthenticationParams,
-  ): Promise<void> {
-    return requireSubscriptionReauthentication(this.deps.db, params);
+  isConnectionRevoked(
+    userId: string,
+    connectionId: string,
+  ): Effect.Effect<boolean, unknown> {
+    return isConnectionRevoked(this.deps.db, userId, connectionId);
   }
 
-  revokeConnection(userId: string, connectionId: string): Promise<void> {
+  revokeConnection(
+    userId: string,
+    connectionId: string,
+  ): Effect.Effect<void, unknown> {
     return revokeConnection(this.deps.db, userId, connectionId);
   }
 
   saveOpenRouterCredential(
     params: SaveOpenRouterCredentialParams,
-  ): Promise<AiRuntimeConnection> {
+  ): Effect.Effect<AiRuntimeConnection, unknown> {
     return saveOpenRouterCredential(this.deps, params);
   }
 
   setConnectionValidation(
     params: SetConnectionValidationParams,
-  ): Promise<AiRuntimeConnection> {
+  ): Effect.Effect<AiRuntimeConnection, unknown> {
     return setConnectionValidation(this.deps.db, params);
   }
 
   createSession(
     params: SessionRequestParams,
-  ): Promise<AiExecutionSessionBinding> {
+  ): Effect.Effect<AiExecutionSessionBinding, unknown> {
     return createSession(this.deps.db, params);
   }
 
   resolveConversationRestart(
     params: ResolveConversationRestartParams,
-  ): Promise<ConversationRestartTarget> {
+  ): Effect.Effect<ConversationRestartTarget, unknown> {
     return resolveConversationRestart(this.deps.db, params);
   }
 
-  restartConversation(params: RestartConversationParams): Promise<{
-    session: AiExecutionSessionBinding;
-    execution: AiExecution;
-    created: boolean;
-  }> {
+  restartConversation(params: RestartConversationParams): Effect.Effect<
+    {
+      session: AiExecutionSessionBinding;
+      execution: AiExecution;
+      created: boolean;
+    },
+    unknown
+  > {
     return restartConversation(this.deps.db, params);
   }
 
@@ -249,7 +277,7 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     userId: string,
     executionId: string,
     capabilities: AiRuntimeCapabilitySnapshot,
-  ): Promise<AiExecution | undefined> {
+  ): Effect.Effect<AiExecution | undefined, unknown> {
     return getExecutionIfExists(
       this.deps.db,
       userId,
@@ -260,45 +288,26 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
 
   resolveSession(
     params: SessionRequestParams,
-  ): Promise<AiExecutionSessionBinding> {
+  ): Effect.Effect<AiExecutionSessionBinding, unknown> {
     return resolveSession(this.deps.db, params);
   }
 
   getThreadSessionConnectionId(
     userId: string,
     memexThreadId: string,
-  ): Promise<string | undefined> {
+  ): Effect.Effect<string | undefined, unknown> {
     return getThreadSessionConnectionId(this.deps.db, userId, memexThreadId);
   }
 
   listConversationTurns(
     params: ConversationTurnsParams,
-  ): Promise<AiExecutionConversationTurn[]> {
+  ): Effect.Effect<AiExecutionConversationTurn[], unknown> {
     return listConversationTurns(this.deps.db, params);
   }
 
-  getSession(
-    userId: string,
-    sessionId: string,
-    capabilities: AiRuntimeCapabilitySnapshot,
-  ): Promise<AiExecutionSessionBinding> {
-    return getSession(this.deps.db, userId, sessionId, capabilities);
-  }
-
-  getRecentConnectionCheckpoints(params: RecentCheckpointsParams): Promise<
-    Array<{
-      sessionId: string;
-      checkpoint: {
-        objectPath: string;
-        generation: number;
-        checksum?: string;
-      };
-    }>
-  > {
-    return getRecentConnectionCheckpoints(this.deps.db, params);
-  }
-
-  createExecution(params: CreateExecutionParams): Promise<AiExecution> {
+  createExecution(
+    params: CreateExecutionParams,
+  ): Effect.Effect<AiExecution, unknown> {
     return createExecution(this.deps.db, params);
   }
 
@@ -306,85 +315,113 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     userId: string,
     executionId: string,
     options: { includeLastEventSequence?: boolean } = {},
-  ): Promise<AiExecution> {
+  ): Effect.Effect<AiExecution, unknown> {
     return getExecution(this.deps.db, userId, executionId, options);
   }
 
-  updateExecution(params: UpdateExecutionParams): Promise<void> {
+  updateExecution(params: UpdateExecutionParams): Effect.Effect<void, unknown> {
     return updateExecution(this.deps.db, params);
   }
 
   startExecutionAttempt(
     params: StartExecutionAttemptParams,
-  ): Promise<AiRuntimeEncryptedConnectionCredential> {
+  ): Effect.Effect<AiRuntimeEncryptedConnectionCredential, unknown> {
     return startExecutionAttempt(this.deps.db, params);
   }
 
-  commitCheckpoint(params: CommitCheckpointParams): Promise<void> {
+  commitCheckpoint(
+    params: CommitCheckpointParams,
+  ): Effect.Effect<void, unknown> {
     return commitCheckpoint(this.deps.db, params);
   }
 
-  releaseSessionLease(params: SessionLeaseParams): Promise<void> {
+  releaseSessionLease(
+    params: SessionLeaseParams,
+  ): Effect.Effect<void, unknown> {
     return releaseSessionLease(this.deps.db, params);
+  }
+
+  renewSessionLease(
+    params: RenewSessionLeaseParams,
+  ): Effect.Effect<void, unknown> {
+    return renewSessionLease(this.deps.db, params);
+  }
+
+  claimAbandonedExecution(
+    target: AbandonedExecutionTarget,
+  ): Effect.Effect<AbandonedExecution | undefined, unknown> {
+    return claimAbandonedExecution(this.deps.db, target);
   }
 
   getTaskPreference(
     params: TaskPreferenceKey,
-  ): Promise<AiRuntimeTaskPreference | null> {
+  ): Effect.Effect<AiRuntimeTaskPreference | null, unknown> {
     return getTaskPreference(this.deps.db, params);
   }
 
-  putTaskPreference(params: PutTaskPreferenceParams): Promise<{
-    taskKind: AiExecutionRequest["taskKind"];
-    connectionId: string | null;
-    modelId: string | null;
-    betaEnabled: boolean;
-    updatedAt: string;
-  }> {
+  putTaskPreference(params: PutTaskPreferenceParams): Effect.Effect<
+    {
+      taskKind: AiExecutionRequest["taskKind"];
+      connectionId: string | null;
+      modelId: string | null;
+      betaEnabled: boolean;
+      updatedAt: string;
+    },
+    unknown
+  > {
     return putTaskPreference(this.deps.db, params);
-  }
-
-  deleteTaskPreference(params: TaskPreferenceKey): Promise<void> {
-    return deleteTaskPreference(this.deps.db, params);
   }
 
   listEvents(
     userId: string,
     executionId: string,
     after: number,
-  ): Promise<AiExecutionEvent[]> {
+  ): Effect.Effect<AiExecutionEvent[], unknown> {
     return listEvents(this.deps.db, userId, executionId, after);
   }
 
-  hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean> {
+  hasTerminalEventThrough(
+    params: TerminalEventParams,
+  ): Effect.Effect<boolean, unknown> {
     return hasTerminalEventThrough(this.deps.db, params);
   }
 
-  appendEvent(params: AppendEventParams): Promise<AiExecutionEvent> {
+  appendEvent(
+    params: AppendEventParams,
+  ): Effect.Effect<AiExecutionEvent, unknown> {
     return appendEvent(this.deps.db, params);
   }
 
-  createApproval(params: CreateApprovalParams): Promise<void> {
+  createApproval(params: CreateApprovalParams): Effect.Effect<void, unknown> {
     return createApproval(this.deps.db, params);
   }
 
-  decideApproval(params: DecideApprovalParams): Promise<void> {
+  decideApproval(params: DecideApprovalParams): Effect.Effect<void, unknown> {
     return decideApproval(this.deps.db, params);
   }
 
-  createArtifact(params: CreateArtifactParams): Promise<void> {
+  cancelPendingApprovals(
+    userId: string,
+    executionId: string,
+  ): Effect.Effect<void, unknown> {
+    return cancelPendingApprovals(this.deps.db, userId, executionId);
+  }
+
+  createArtifact(params: CreateArtifactParams): Effect.Effect<void, unknown> {
     return createArtifact(this.deps.db, params);
   }
 
-  issueMcpToken(params: IssueMcpTokenParams): Promise<string> {
+  issueMcpToken(params: IssueMcpTokenParams): Effect.Effect<string, unknown> {
     return issueMcpToken(this.deps.db, params);
   }
 
-  revokeMcpTokens(executionId: string): Promise<void> {
+  revokeMcpTokens(executionId: string): Effect.Effect<void, unknown> {
     return revokeMcpTokens(this.deps.db, executionId);
   }
 
-  persistChatExecution(params: PersistChatExecutionParams): Promise<void> {
+  persistChatExecution(
+    params: PersistChatExecutionParams,
+  ): Effect.Effect<void, unknown> {
     return persistChatExecution(this.deps.db, params);
   }
 }

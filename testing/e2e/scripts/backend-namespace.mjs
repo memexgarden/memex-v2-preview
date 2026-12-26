@@ -10,7 +10,6 @@
 //
 // Usage: node testing/e2e/scripts/backend-namespace.mjs --help
 
-import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
@@ -32,15 +31,24 @@ import {
   readBuildState,
   repoRoot,
   runInherit,
+  usedParts,
   waitForApp,
 } from "./namespace-build.mjs";
+import {
+  primaryCheckoutProgramCache,
+  programCachePath,
+} from "./primary-checkout.mjs";
+import { overridesMarker } from "./namespace-env.mjs";
 import { namespaceSeedStatus, seedNamespace } from "./seed-namespace.mjs";
+import { installServiceDependencies } from "./service-dependencies.mjs";
+import {
+  restoreSnapshot,
+  saveSnapshot,
+  seededPagesProcessed,
+  snapshotDirectory,
+  unbindSearchIndex,
+} from "./seed-snapshot.mjs";
 
-const defaultProgramCache = path.join(
-  repoRoot,
-  ".cache/native-backend/programs",
-);
-const overridesMarker = "# >>> e2e namespace overrides (backend-namespace.mjs)";
 const namespacePattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // The developer's stack uses offset 0 and some processes on +100.
 const minPortOffset = 200;
@@ -79,11 +87,16 @@ Options:
   --rebuild           (build, up) Rebuild every part even when its inputs did not change
   --server            (build, up) Rebuild the runtime/function bundles
   --web               (build, up) Rebuild the web app
+  --no-web            (build, up) Leave out the web app, for a stack that answers only
+                      its API
   --refresh           (up, refresh) Copy every part again, even when the namespace has it
   --no-seed           (up) Skip seeding reusable test accounts on startup
+  --no-demo-search    (up) Leave the landing demo items out of the search index.
+                      Indexing them takes most of the first start.
   --no-optional       (up) Do not download the optional programs (ffmpeg, muse)
   --reseed            (up, seed) Recreate seeded test accounts even if already seeded
-  --cache-dir <dir>   Program binaries (default: .cache/native-backend/programs)
+  --cache-dir <dir>   Program binaries (default: .cache/native-backend/programs of
+                      this checkout, or of the primary checkout when this one has none)
 `;
 }
 
@@ -133,26 +146,6 @@ async function readNamespace(home) {
   const file = namespaceFile(home);
   if (!existsSync(file)) return null;
   return JSON.parse(await readFile(file, "utf8"));
-}
-
-function parseEnvFile(text) {
-  const values = {};
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    let value = trimmed.slice(eq + 1);
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    }
-    values[trimmed.slice(0, eq)] = value;
-  }
-  return values;
 }
 
 async function refresh(namespace, flags) {
@@ -219,83 +212,6 @@ async function loadConfig(home, cacheDir) {
   }
 }
 
-function namespacePorts(offset) {
-  // rest (3000) + 1000 would hit Realtime's internal port (4000) of the stack
-  // 1000 below it, and 4000 + 1000 is macOS AirPlay (5000). Both move by 50.
-  return {
-    PGRST_SERVER_PORT: 3050 + offset,
-    PGRST_ADMIN_SERVER_PORT: 3051 + offset,
-    REALTIME_INTERNAL_PORT: 4050 + offset,
-  };
-}
-
-async function writeOverrides({ home, offset }) {
-  const envFile = path.join(home, ".env");
-  const current = await readFile(envFile, "utf8");
-  const base = current.split(overridesMarker)[0].replace(/\n*$/, "\n");
-  const serverPort = 3210 + offset;
-  const origin = `http://localhost:${serverPort}`;
-  const lines = [
-    "",
-    overridesMarker,
-    "# Rewritten on every `up`; edit backend-namespace.mjs instead.",
-    `MEMEX_LAUNCHER_PORT_OFFSET=${offset}`,
-    // No repository env file (server/.env.local, server/functions/.env,
-    // server/services/local/.env) reaches the namespace: only this file.
-    "MEMEX_LAUNCHER_ISOLATED_ENV=true",
-    ...Object.entries(namespacePorts(offset)).map(([k, v]) => `${k}=${v}`),
-    `MEMEX_PUBLIC_ORIGIN=${origin}`,
-    `MEMEX_WEB_PORT=${serverPort}`,
-    `MEMEX_WEB_APP_ORIGIN=${origin}`,
-    `MEMEX_RUNTIME_ROOT=${path.join(home, "runtime")}`,
-    `MEMEX_WEB_ROOT=${path.join(home, "web")}`,
-    "MEMEX_SOCIAL_PROVIDER_MODE=disabled",
-    // Test backends never report to Memex's real Sentry.
-    "MEMEX_DISABLE_SENTRY=1",
-    "",
-  ];
-  // Secrets self-hosted setup generates per instance
-  // (client/touchpoints/self-hosting/setup/server.mjs persistentSecret) and
-  // local mode used to inherit from repo env files. Generated once per
-  // namespace and kept in <home>/generated-secrets.env.
-  const generatedFile = path.join(home, "generated-secrets.env");
-  const generated = existsSync(generatedFile)
-    ? (await readFile(generatedFile, "utf8")).trim()
-    : "";
-  const missing = ["OPENROUTER_KEY_ENCRYPTION_KEY"].filter(
-    (name) => !new RegExp(`^${name}=`, "m").test(generated),
-  );
-  if (missing.length > 0) {
-    const added = missing.map(
-      (name) => `${name}=${randomBytes(32).toString("base64url")}`,
-    );
-    await writeFile(
-      generatedFile,
-      [generated, ...added].filter(Boolean).join("\n") + "\n",
-      { mode: 0o600 },
-    );
-  }
-  lines.push(
-    "# Generated per namespace (generated-secrets.env)",
-    (await readFile(generatedFile, "utf8")).trim(),
-    "",
-  );
-  // Optional per-namespace provider keys (never committed, never printed):
-  // <home>/provider-keys.env is appended last, so it wins over everything
-  // above and can enable a paid provider (for example
-  // MEMEX_SOCIAL_PROVIDER_MODE=socialcrawl). The only way a key reaches a
-  // namespace.
-  const providerKeysFile = path.join(home, "provider-keys.env");
-  if (existsSync(providerKeysFile)) {
-    lines.push(
-      "# Provider keys from provider-keys.env",
-      (await readFile(providerKeysFile, "utf8")).trim(),
-      "",
-    );
-  }
-  await writeFile(envFile, base + lines.join("\n"), { mode: 0o600 });
-}
-
 async function up(namespace, flags) {
   const home = namespaceHome(namespace);
   const existing = await readNamespace(home);
@@ -321,23 +237,41 @@ async function up(namespace, flags) {
       );
     }
   }
-  const cacheDir = path.resolve(flags["cache-dir"] ?? defaultProgramCache);
+  const cacheDir = path.resolve(
+    flags["cache-dir"] ??
+      primaryCheckoutProgramCache(repoRoot) ??
+      path.join(repoRoot, programCachePath),
+  );
   if (!existsSync(cacheDir)) {
     throw new Error(
       `Program cache ${cacheDir} does not exist. Pass --cache-dir, or run the dev launcher install once.`,
     );
   }
 
+  await installServiceDependencies();
   let state = await readBuildState();
   const force = forcedParts(flags);
-  if (!buildComplete(state) || force.runtime || force.web) {
-    state = await build({ force });
+  const names = usedParts(flags);
+  if (!buildComplete(state, names) || names.some((name) => force[name])) {
+    state = await build({ force, names });
   }
 
   await mkdir(home, { recursive: true, mode: 0o700 });
-  // The first load writes the namespace's .env with fresh credentials.
+  const snapshot =
+    existsSync(path.join(home, "data")) || flags["no-seed"]
+      ? null
+      : await snapshotDirectory(home);
+  const restored =
+    Boolean(snapshot) &&
+    !flags.reseed &&
+    (await restoreSnapshot({ home, directory: snapshot }));
+  // Writes an .env with fresh credentials, unless the seeded data brought one.
   await loadConfig(home, cacheDir);
-  await writeOverrides({ home, offset });
+  // CI runs `build-key` before it installs packages, so this module must not
+  // load `effect` at its start.
+  const { Effect } = await import("effect");
+  const { writeOverrides } = await import("./namespace-overrides.mjs");
+  await Effect.runPromise(writeOverrides({ home, offset }));
 
   const buildId = buildIdOf(state);
   const { parts } = await copyParts({
@@ -346,6 +280,7 @@ async function up(namespace, flags) {
     have: existing?.parts,
     state,
     force: Boolean(flags.refresh),
+    names,
   });
 
   const config = await loadConfig(home, cacheDir);
@@ -379,26 +314,42 @@ async function up(namespace, flags) {
   await writeFile(namespaceFile(home), `${JSON.stringify(info, null, 4)}\n`);
 
   const started = Date.now();
-  await runInherit(
-    process.execPath,
-    [
-      launcherCli,
-      "up",
-      "--home",
-      home,
-      "--cache-dir",
-      cacheDir,
-      "--port-offset",
-      String(offset),
-      ...(flags["no-optional"] ? ["--no-optional"] : []),
-    ],
-    { env: launcherEnv() },
-  );
-  await waitForApp(info.baseUrl);
+  const start = async () => {
+    await runInherit(
+      process.execPath,
+      [
+        launcherCli,
+        "up",
+        "--home",
+        home,
+        "--cache-dir",
+        cacheDir,
+        "--port-offset",
+        String(offset),
+        ...(flags["no-optional"] ? ["--no-optional"] : []),
+        ...(flags["no-demo-search"] ? ["--no-demo-search"] : []),
+      ],
+      { env: launcherEnv() },
+    );
+    await waitForApp(info.baseUrl);
+  };
+  await start();
   if (!flags["no-seed"]) {
     const seedStatus = namespaceSeedStatus(home);
     if (seedStatus.ready) {
       await seedNamespace(namespace, { reseed: Boolean(flags.reseed) });
+      if (snapshot && !restored && (await seededPagesProcessed(info))) {
+        await launcher(namespace, ["stop", "workers"]);
+        await unbindSearchIndex(info);
+        await launcher(namespace, ["stop", "all"]);
+        const env = await readFile(info.envFile, "utf8");
+        await saveSnapshot({
+          home,
+          directory: snapshot,
+          envFile: env.split(overridesMarker)[0],
+        });
+        await start();
+      }
     } else {
       log(
         `Skipping seed (${seedStatus.missing.join(", ")} not set in provider-keys.env); run "pnpm run e2e:ns seed ${namespace}" after adding keys.`,
@@ -494,6 +445,7 @@ async function main() {
       await build({
         force: forcedParts(flags),
         noOldParts: Boolean(flags["no-old-parts"]),
+        names: usedParts(flags),
       });
       return;
     case "build-key": {

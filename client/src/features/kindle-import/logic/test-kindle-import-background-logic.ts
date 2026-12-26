@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import type {
   KindleImportBook,
@@ -11,11 +12,13 @@ import type { KindleImportNotebookDomResponse } from "../utils/messages";
 import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "../utils/messages";
 import type {
   KindleImportBrowserServiceInterface,
+  KindleMessageListener,
   RuntimeMessageListener,
 } from "../services/types";
-import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
+import { KindleImportStorage } from "../storage/kindle-import-storage";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
 import { KindleImportBackgroundLogic } from "./kindle-import-background-logic";
+import type { Deps } from "./base-kindle-import-background-logic";
 import type { KindleImportBackgroundEvent } from "./types";
 
 export const ALARM_NAME = "memex-kindle-import-sync";
@@ -95,7 +98,7 @@ function createBrowserService(options: {
         alarmListeners.delete(listener);
       };
     }),
-    onRuntimeMessage: vi.fn((listener: RuntimeMessageListener) => {
+    onRuntimeMessage: vi.fn(({ listener }: KindleMessageListener) => {
       messageListeners.add(listener);
       return () => {
         messageListeners.delete(listener);
@@ -135,13 +138,13 @@ function createBrowserService(options: {
     closeSyncPopup: vi.fn(async (windowId: number) => {
       calls.push(`close ${windowId}`);
     }),
-    waitForTabComplete: vi.fn(async (tabId: number) => {
-      calls.push(`wait ${tabId}`);
-    }),
-    navigateSyncPopupTab: vi.fn(
-      async (params: { tabId: number; url: string }) => {
-        calls.push(`navigate ${params.tabId} ${params.url}`);
-      },
+    waitForTabComplete: vi.fn((tabId: number) =>
+      Effect.sync(() => void calls.push(`wait ${tabId}`)),
+    ),
+    navigateSyncPopupTab: vi.fn((params: { tabId: number; url: string }) =>
+      Effect.sync(
+        () => void calls.push(`navigate ${params.tabId} ${params.url}`),
+      ),
     ),
     sendNotebookDomRequest: vi.fn(
       async (params: {
@@ -227,6 +230,13 @@ export function createKindleImportBackgroundLogic(
     /** Results for successive save-content-entity calls; default: all ok. */
     saveFailures?: string[][];
     isCommandBridgeSender?: (sender: chrome.runtime.MessageSender) => boolean;
+    /** The real Storage, for a sync that looks for its highlights in Memex. */
+    aiChat?: Deps["storage"]["aiChat"];
+    /** Runs the sync with the real accounts, server double and database. */
+    app?: {
+      services: Pick<Deps["services"], "auth" | "cloudFunctions">;
+      storage: Pick<Deps["storage"], "user" | "aiChat">;
+    };
   } = {},
 ) {
   let storedSettings =
@@ -241,7 +251,8 @@ export function createKindleImportBackgroundLogic(
   const savedBatches: SaveItem[][] = [];
   const enrichRequests: unknown[] = [];
   let nextEntityId = 1;
-  const callFunction = vi.fn(async (name: string, payload: unknown) => {
+  const callFunction = vi.fn(async (...args: [string, unknown, unknown?]) => {
+    const [name, payload] = args;
     if (name === "enrich-kindle-clippings-books") {
       enrichRequests.push(payload);
       return { books: options.enrichedBooks };
@@ -275,15 +286,36 @@ export function createKindleImportBackgroundLogic(
     canScheduleAlarm: options.canScheduleAlarm ?? true,
     canUsePopupDomSync: options.canUsePopupDomSync ?? true,
   });
-  const setUserSettings = vi.fn(
-    async (_userId: string, settings: UserSettings) => {
-      storedSettings = structuredClone(settings);
-    },
+  const updateUserSettings = vi.fn(
+    (
+      _userId: string,
+      getChanges: (current: UserSettings) => Partial<UserSettings>,
+    ): Effect.Effect<boolean, unknown> =>
+      Effect.sync(() => {
+        const current = structuredClone(storedSettings ?? SETTINGS_CONFIG);
+        storedSettings = structuredClone({
+          ...current,
+          ...getChanges(current),
+        });
+        return true;
+      }),
   );
+  const localStorageArea = {
+    get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
+    set: async (values: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(values)) {
+        alarmStorageItems.set(key, value);
+      }
+    },
+  } as unknown as typeof chrome.storage.local;
   const deps = {
     services: {
       auth: {
         getCurrentUser: vi.fn(async () => (userId ? { uid: userId } : null)),
+        getCurrentSession: async (session: { userId: string }) =>
+          session.userId === userId
+            ? { accessToken: `token-${session.userId}` }
+            : null,
       },
       cloudFunctions: { callFunction },
       errorHandling: { captureError },
@@ -293,18 +325,12 @@ export function createKindleImportBackgroundLogic(
     storage: {
       user: {
         getUserSettings: vi.fn(async () => structuredClone(storedSettings)),
-        setUserSettings,
+        updateUserSettings,
       },
+      aiChat: options.aiChat,
     },
-    alarmStorage: new KindleImportAlarmStorage({
-      storage: {
-        get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
-        set: async (values: Record<string, unknown>) => {
-          for (const [key, value] of Object.entries(values)) {
-            alarmStorageItems.set(key, value);
-          }
-        },
-      } as unknown as typeof chrome.storage.local,
+    kindleImportStorage: new KindleImportStorage({
+      storage: localStorageArea,
     }),
     isCommandBridgeSender:
       options.isCommandBridgeSender ??
@@ -323,11 +349,17 @@ export function createKindleImportBackgroundLogic(
     httpService: new KindleImportHttpService({ fetch: http.fetch }),
     browserService: browser.service,
   };
-  const logic = new KindleImportBackgroundLogic(
-    deps as unknown as ConstructorParameters<
-      typeof KindleImportBackgroundLogic
-    >[0],
-  );
+  const logic = new KindleImportBackgroundLogic({
+    ...deps,
+    ...(options.app && {
+      services: {
+        ...deps.services,
+        auth: options.app.services.auth,
+        cloudFunctions: options.app.services.cloudFunctions,
+      },
+      storage: options.app.storage,
+    }),
+  } as unknown as Deps);
   const events: KindleImportBackgroundEvent[] = [];
   logic.events.listen((event) => {
     events.push(structuredClone(event));
@@ -342,7 +374,7 @@ export function createKindleImportBackgroundLogic(
     enrichRequests,
     captureError,
     warn,
-    setUserSettings,
+    updateUserSettings,
     alarmStorageItems,
     getStoredSettings: () => storedSettings,
   };

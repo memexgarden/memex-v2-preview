@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { MediaTranscriptionResponse } from "~/features/media-transcription/types";
 import type { XaiSpeechToTextServiceInterface } from "./types";
 
@@ -226,76 +228,60 @@ function normalizeXaiSpeechToTextResponse(
   };
 }
 
-function createAbortController(timeoutMs: number): {
-  signal: AbortSignal;
-  cleanup: () => void;
-} {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, timeoutMs);
-
-  return {
-    signal: controller.signal,
-    cleanup: () => clearTimeout(timeout),
-  };
-}
-
 type XaiSpeechToTextServiceDeps = XaiSpeechToTextServiceConfig;
 
 export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
   constructor(private readonly deps: XaiSpeechToTextServiceDeps) {}
 
-  async transcribeMediaUrl(
+  transcribeMediaUrl(
     url: string,
-    options?: {
-      language?: string;
-    },
-  ): Promise<MediaTranscriptionResponse> {
-    if (!this.deps.apiKey?.trim()) {
-      throw new Error("Missing XAI_API_KEY");
-    }
+    options?: { language?: string },
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.apiKey?.trim()) {
+        return Effect.fail(new Error("Missing XAI_API_KEY"));
+      }
 
-    const timeoutMs =
-      this.deps.requestTimeoutMs ?? DEFAULT_XAI_STT_REQUEST_TIMEOUT_MS;
-    const requestAbortController = createAbortController(timeoutMs);
-    const formData = new FormData();
-    formData.set("url", url);
-    formData.set("diarize", "true");
-    if (options?.language?.trim()) {
-      formData.set("language", options.language.trim());
-    }
+      const timeoutMs =
+        this.deps.requestTimeoutMs ?? DEFAULT_XAI_STT_REQUEST_TIMEOUT_MS;
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const formData = new FormData();
+      formData.set("url", url);
+      formData.set("diarize", "true");
+      if (options?.language?.trim()) {
+        formData.set("language", options.language.trim());
+      }
 
-    try {
-      const response = await fetch(
-        this.deps.endpointUrl ?? DEFAULT_XAI_STT_ENDPOINT_URL,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${this.deps.apiKey}`,
+      return attempt(async (signal) => {
+        const response = await fetch(
+          this.deps.endpointUrl ?? DEFAULT_XAI_STT_ENDPOINT_URL,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${this.deps.apiKey}`,
+            },
+            body: formData,
+            signal: AbortSignal.any([signal, timeout]),
           },
-          body: formData,
-          signal: requestAbortController.signal,
-        },
+        );
+
+        if (!response.ok) {
+          const body = await response.text();
+          throw new Error(
+            `xAI speech-to-text request failed with ${response.status}: ${body}`,
+          );
+        }
+
+        return normalizeXaiSpeechToTextResponse(await response.json());
+      }).pipe(
+        Effect.mapError((error) =>
+          timeout.aborted
+            ? new Error(
+                `xAI speech-to-text request timed out after ${timeoutMs}ms`,
+              )
+            : error,
+        ),
       );
-
-      if (!response.ok) {
-        const body = await response.text();
-        throw new Error(
-          `xAI speech-to-text request failed with ${response.status}: ${body}`,
-        );
-      }
-
-      return normalizeXaiSpeechToTextResponse(await response.json());
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error(
-          `xAI speech-to-text request timed out after ${timeoutMs}ms`,
-        );
-      }
-      throw error;
-    } finally {
-      requestAbortController.cleanup();
-    }
+    });
   }
 }

@@ -1,6 +1,8 @@
 import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
+import type { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import type { DeletedContent } from "../utils/deleted-content";
 import type { ExtGlobalUIState } from "../types";
 import type { BaseGlobalUILogic } from "./base-global-ui-logic";
 import type {
@@ -27,6 +29,7 @@ import type { GlobalUINoteReferencesController } from "./global-ui-note-referenc
 import type { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import type { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
+import type { GlobalUIUnsavedNotesController } from "./global-ui-unsaved-notes-controller";
 import type { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import type { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
@@ -83,20 +86,18 @@ export type GlobalUILinks = {
   applyQueuedAnnotationSaveOptimisticState: GlobalUIOptimisticNotesController["applyQueuedAnnotationSaveOptimisticState"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   applySavedUnsavedReferenceEntities: GlobalUINoteReferencesController["applySavedUnsavedReferenceEntities"];
-  beginTabBlocking: GlobalUITabGuardsController["beginTabBlocking"];
   bootstrapCurrentUserState: GlobalUIBootController["bootstrapCurrentUserState"];
   buildOptimisticNoteEntity: GlobalUIOptimisticNotesController["buildOptimisticNoteEntity"];
   buildReferencedContentUnsavedReferences: GlobalUINoteReferencesController["buildReferencedContentUnsavedReferences"];
   buildSelectorUnsavedReferences: GlobalUINoteReferencesController["buildSelectorUnsavedReferences"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   checkExtensionValidity: GlobalUITabGuardsController["checkExtensionValidity"];
-  clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
+  confirmReadAnnotations: GlobalUIContentCacheController["confirmReadAnnotations"];
   collectReferencedSelectorsFromReferenceIds: GlobalUINoteReferencesController["collectReferencedSelectorsFromReferenceIds"];
   confirmAnnotationRead: GlobalUIOptimisticNotesController["confirmAnnotationRead"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   createSaveContentBulkImportJobId: GlobalUIBulkImportProgressController["createSaveContentBulkImportJobId"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
-  endTabBlocking: GlobalUITabGuardsController["endTabBlocking"];
   ensureCreditsOrPromptUpgrade: GlobalUIEntitlementsController["ensureCreditsOrPromptUpgrade"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   ensureValidContext: GlobalUITabGuardsController["ensureValidContext"];
@@ -112,7 +113,12 @@ export type GlobalUILinks = {
   getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
   hasInFlightSourceContentSave: GlobalUINoteReferencesController["hasInFlightSourceContentSave"];
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
+  hideUpgradeStatusOverlay: GlobalUIOverlayController["hideUpgradeStatusOverlay"];
   hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
+  holdTab: GlobalUITabGuardsController["holdTab"];
+  getUnsavedAnnotationSaveEntries: GlobalUIUnsavedNotesController["getUnsavedAnnotationSaveEntries"];
+  hasUnsavedAnnotationSaveEntry: GlobalUIUnsavedNotesController["hasUnsavedAnnotationSaveEntry"];
+  keepDraftOfSlowSave: GlobalUIUnsavedNotesController["keepDraftOfSlowSave"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   isAskAiDebugEnabled: GlobalUIPreferencesController["isAskAiDebugEnabled"];
   isDeferredBootBundleReleased: GlobalUIBootController["isDeferredBootBundleReleased"];
@@ -120,6 +126,7 @@ export type GlobalUILinks = {
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
   loadLibraryResourcesIntoGlobalCache: GlobalUIBootController["loadLibraryResourcesIntoGlobalCache"];
   loadNotesForContentId: GlobalUINotesLoadController["loadNotesForContentId"];
+  loadUnsavedAnnotationSavesFromLocalStorage: GlobalUIAnnotationSaveQueueController["loadUnsavedAnnotationSavesFromLocalStorage"];
   loadPersistedUIState: GlobalUIPreferencesController["loadPersistedUIState"];
   markDeferredLibraryResourcesPending: GlobalUIBootController["markDeferredLibraryResourcesPending"];
   markOptimisticNotePersisted: GlobalUIOptimisticNotesController["markOptimisticNotePersisted"];
@@ -130,7 +137,7 @@ export type GlobalUILinks = {
   refreshGlobalState: GlobalUIGlobalLoadController["refreshGlobalState"];
   releaseDeferredBootBundle: GlobalUIBootController["releaseDeferredBootBundle"];
   remindWhenCreditsRunLow: GlobalUISaveNotificationController["remindWhenCreditsRunLow"];
-  removeUnsavedAnnotationSaveEntries: GlobalUIAnnotationSaveQueueController["removeUnsavedAnnotationSaveEntries"];
+  removeUnsavedAnnotationSaveEntries: GlobalUIUnsavedNotesController["removeUnsavedAnnotationSaveEntries"];
   replaceLibraryResourceLoadState: GlobalUIBootController["replaceLibraryResourceLoadState"];
   reportContentChangesError: GlobalUIContentChangesController["reportContentChangesError"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
@@ -167,9 +174,15 @@ export type GlobalUILinks = {
   takeLibraryBootBundle: GlobalUICurrentUserLoadController["takeLibraryBootBundle"];
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
-  upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
-  withTabBlocking: GlobalUITabGuardsController["withTabBlocking"];
+  upsertUnsavedAnnotationSaveEntry: GlobalUIUnsavedNotesController["upsertUnsavedAnnotationSaveEntry"];
+  withReleasableTab: GlobalUITabGuardsController["withReleasableTab"];
+  withTabBlockingEffect: GlobalUITabGuardsController["withTabBlockingEffect"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */
-export type GlobalUIPartDeps = GlobalUIHost & GlobalUILinks;
+export type GlobalUIPartDeps = GlobalUIHost &
+  GlobalUILinks & {
+    /** For the result of a write that can end while the Logic is closed. */
+    closedViewUpdates: ClosedViewUpdates;
+    deletedContent: DeletedContent;
+  };

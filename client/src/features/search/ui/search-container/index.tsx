@@ -69,7 +69,6 @@ type LoadingRowSkeletonFrameProps = {
   "data-view-mode"?: string;
 };
 export {
-  dispatchMobileSharedImports,
   getMobileSharedItemsFromPayload,
   type MobileSharedPayloadItem,
 } from "./mobile-share";
@@ -103,7 +102,6 @@ export const SearchComponent = (props: SearchComponentProps) => {
   const twitterClaimDashboardNotice = globalState.twitterClaimDashboardNotice;
   const twitterBotDashboardViewer = globalState.twitterBotDashboardViewer;
   const hasAuthSession = globalState.hasAuthSession;
-  const visitedSharedLinks = globalState.visitedSharedLinks;
   const searchResultDateFormat =
     settingsState.settings?.searchResultDateFormat?.config;
   const featureFlagConfig = settingsState.settings?.featureFlags?.config;
@@ -129,7 +127,6 @@ export const SearchComponent = (props: SearchComponentProps) => {
             twitterBotDashboardViewer ?? INACTIVE_TWITTER_BOT_DASHBOARD_VIEWER
           }
           hasAuthSession={hasAuthSession}
-          visitedSharedLinks={visitedSharedLinks}
           globalViews={globalViews ?? EMPTY_GLOBAL_VIEWS}
           globalViewsLoadState={viewsLoadState}
           canShareViews={isFeatureFlagEnabled({
@@ -377,14 +374,13 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
                 "h-160",
                 "max-h-full",
                 "flex",
-                "min-w-lg",
+                "md:min-w-lg",
                 "flex-col",
                 "overflow-hidden",
                 "fade-in-0 slide-in-from-bottom-5 zoom-in-98",
                 "max-md:w-screen",
                 "max-md:max-w-screen",
                 "max-md:h-dvh",
-                "max-md:min-h-dvh",
                 undefined,
               )}
             >
@@ -431,6 +427,11 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
           }
           initialAgentConnectionEstablished={
             state.isExternalAgentConnectionGateSubscriptionConnected
+          }
+          onUseOpenRouter={
+            state.isOpenRouterOfferedInAgentSetup
+              ? logic.continueRequestWithOpenRouter
+              : undefined
           }
           onConnected={logic.resumeExternalAgentRequest}
           onClose={logic.closeExternalAgentConnectionGate}

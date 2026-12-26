@@ -1,9 +1,12 @@
+import type { BackendProfileWakeEvents } from "../utils/extension/backend-profile-wake-events";
 import type { ExtensionUpdateServiceInterface } from "./types";
 
 export class ChromeExtensionUpdateService implements ExtensionUpdateServiceInterface {
   constructor(
     private readonly deps: {
       webExtAPIs: Pick<typeof chrome, "action" | "alarms" | "runtime" | "tabs">;
+      /** Held from the first turn of the service worker. */
+      updateAvailable: BackendProfileWakeEvents["updateAvailable"];
     },
   ) {}
 
@@ -59,7 +62,7 @@ export class ChromeExtensionUpdateService implements ExtensionUpdateServiceInter
   }
 
   onUpdateAvailable(listener: () => void): void {
-    this.deps.webExtAPIs.runtime.onUpdateAvailable.addListener(listener);
+    this.deps.updateAvailable.addListener(listener);
   }
 
   reload(): void {

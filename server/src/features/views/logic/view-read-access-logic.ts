@@ -1,5 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { attempt } from "~/features/core/utils/attempt";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   ShareViewInput,
   ViewAccessRole,
@@ -44,33 +47,47 @@ export class ViewReadAccessLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async resolveViewAccessById(
+  resolveViewAccessById(
     userId: string | null,
     viewId?: string,
-  ): Promise<ViewAccess> {
-    if (!viewId) {
-      throw new Error("View identifier is required");
-    }
+  ): Effect.Effect<ViewAccess, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!viewId) {
+        return yield* Effect.fail(new Error("View identifier is required"));
+      }
 
-    const view = await requireViewsStorage(this.deps.storage.views).getViewById(
-      viewId,
-    );
-    if (!view) {
-      throw new Error("View not found");
-    }
+      const views = yield* Effect.try({
+        try: () => requireViewsStorage(this.deps.storage.views),
+        catch: (error) => error,
+      });
+      const view = yield* views.getViewById(viewId);
+      if (!view) {
+        return yield* Effect.fail(new Error("View not found"));
+      }
 
-    if (userId && view.user_id === userId) {
-      return {
-        view: viewRowToEntity(view),
-        executableScope: view.scope as ViewScopeV1,
-        accessRole: "owner",
-      };
-    }
+      if (userId && view.user_id === userId) {
+        return {
+          view: viewRowToEntity(view),
+          executableScope: view.scope as ViewScopeV1,
+          accessRole: "owner",
+        } satisfies ViewAccess;
+      }
 
-    if (!userId) {
-      const publicSharedResource = await requireViewsStorage(
-        this.deps.storage.views,
-      ).getPublicSharedResourceByViewId(view.id);
+      const grant = userId
+        ? yield* views.getActiveGrantForView({ viewId: view.id, userId })
+        : null;
+      if (grant) {
+        return {
+          view: viewRowToEntity(view),
+          executableScope: view.scope as ViewScopeV1,
+          accessRole: grant.role,
+        } satisfies ViewAccess;
+      }
+
+      // A public view gives every other account what a visitor gets.
+      const publicSharedResource = yield* views.getPublicSharedResourceByViewId(
+        view.id,
+      );
       if (publicSharedResource) {
         return {
           view: viewRowToEntity(view),
@@ -78,46 +95,62 @@ export class ViewReadAccessLogic extends Logic<
           accessRole: "viewer",
           sharedResourceId: publicSharedResource.id,
           accessMode: publicSharedResource.access_mode,
-        };
+        } satisfies ViewAccess;
       }
-    }
 
-    const granteeUserId = requireUserId(userId);
-    const grant = await requireViewsStorage(
-      this.deps.storage.views,
-    ).getActiveGrantForView({
-      viewId: view.id,
-      userId: granteeUserId,
+      yield* Effect.try({
+        try: () => requireUserId(userId),
+        catch: (error) => error,
+      });
+      return yield* Effect.fail(new Error("View access not granted"));
     });
-    if (!grant) {
-      throw new Error("View access not granted");
-    }
-
-    return {
-      view: viewRowToEntity(view),
-      executableScope: view.scope as ViewScopeV1,
-      accessRole: grant.role,
-    };
   }
 
-  async assertViewsAccessible(
+  private readAccess(
+    viewId: string,
+    userId: string | null,
+  ): Effect.Effect<ViewAccess, unknown> {
+    const access = this.resolveViewAccessById(userId, viewId);
+    // Writes also use the resolver and need fresh access.
+    return Effect.suspend(() =>
+      this.deps.getInvalidationListener().isHealthy()
+        ? attempt(() =>
+            readAccessCache.getOrLoad({ viewId, userId }, () =>
+              runBoundaryEffect(access),
+            ),
+          )
+        : access,
+    );
+  }
+
+  /** Whether the account may read the view only because it is public. */
+  readsViewAsVisitor(
+    viewId: string,
+    userId: string | null,
+  ): Effect.Effect<boolean, unknown> {
+    return this.readAccess(viewId, userId).pipe(
+      Effect.map(({ accessMode }) => accessMode === "public"),
+    );
+  }
+
+  /** For a search of the account's own scope, which leaves out public views. */
+  assertViewsAccessible(
     viewIds: string[],
     userId: string | null,
-  ): Promise<void> {
-    const uniqueViewIds = [...new Set(viewIds)].filter(Boolean);
-    const listener = this.deps.getInvalidationListener();
-    // Writes also use the resolver and need fresh access.
-    const checks = uniqueViewIds.map((viewId) =>
-      listener.isHealthy()
-        ? readAccessCache.getOrLoad({ viewId, userId: userId ?? null }, () =>
-            this.resolveViewAccessById(userId, viewId),
-          )
-        : this.resolveViewAccessById(userId, viewId),
-    );
-    await Promise.all(checks).catch(async (error) => {
-      // Surface the first failure in input order, as the sequential loop did.
-      for (const check of checks) await check;
-      throw error;
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const uniqueViewIds = [...new Set(viewIds)].filter(Boolean);
+      const checks = yield* Effect.forEach(
+        uniqueViewIds,
+        (viewId) => Effect.exit(this.readsViewAsVisitor(viewId, userId)),
+        { concurrency: "unbounded" },
+      );
+      // The first failure in input order is the one that the caller gets.
+      for (const check of checks) {
+        if (yield* check) {
+          return yield* Effect.fail(new Error("View access not granted"));
+        }
+      }
     });
   }
 }

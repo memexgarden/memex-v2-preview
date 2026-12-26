@@ -1,6 +1,9 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { KindleClippingsToolStorageInterface } from "../storage/kindle-clippings-tool-storage";
+import type { LastManualImport } from "../storage/types";
 import type {
   KindleClippingsToolBackgroundEvent,
   KindleClippingsToolBackgroundRemoteInterface,
@@ -16,44 +19,71 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
   KindleClippingsToolBackgroundEvent,
   KindleClippingsToolBackgroundRemoteInterface
 > {
-  remoteInterface: KindleClippingsToolBackgroundRemoteInterface = {
-    getLastSuccessfulParseTime: () => this.getLastSuccessfulParseTime(),
-    storeLastSuccessfulParseTime: (timestamp) =>
-      this.storeLastSuccessfulParseTime(timestamp),
-    getLastImportState: () => this.getLastImportState(),
-    saveLastImportState: (state) => this.saveLastImportState(state),
-    deleteLastImportState: () => this.deleteLastImportState(),
-    getLastManualImportStartedAt: () => this.getLastManualImportStartedAt(),
-    saveLastManualImportStartedAt: (startedAt) =>
-      this.saveLastManualImportStartedAt(startedAt),
-    events: this.events,
-  };
+  remoteInterface: KindleClippingsToolBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      getLastSuccessfulParseTime: this.getLastSuccessfulParseTime,
+      storeLastSuccessfulParseTime: this.storeLastSuccessfulParseTime,
+      getLastImportState: this.getLastImportState,
+      saveLastImportState: this.saveLastImportState,
+      deleteLastImportState: this.deleteLastImportState,
+      getLastManualImport: this.getLastManualImport,
+      saveLastManualImport: this.saveLastManualImport,
+      events: this.events,
+    });
 
   constructor(deps: KindleClippingsToolBackgroundDeps) {
     super({ deps, initialState: {} });
   }
 
-  getLastSuccessfulParseTime = (): Promise<number | null> =>
-    this.deps.kindleClippingsStorage.getLastSuccessfulParseTime();
+  getLastSuccessfulParseTime(): Promise<number | null> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.kindleClippingsStorage.getLastSuccessfulParseTime(),
+        signal,
+      ),
+    );
+  }
 
-  storeLastSuccessfulParseTime = (timestamp: number): Promise<void> =>
-    this.deps.kindleClippingsStorage.storeLastSuccessfulParseTime(timestamp);
+  storeLastSuccessfulParseTime(timestamp: number): Promise<void> {
+    return this.deps.kindleClippingsStorage.storeLastSuccessfulParseTime(
+      timestamp,
+    );
+  }
 
-  getLastImportState = () =>
-    this.deps.kindleClippingsStorage.getLastImportState();
+  getLastImportState() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.deps.kindleClippingsStorage.getLastImportState(), signal),
+    );
+  }
 
-  saveLastImportState = (
+  saveLastImportState(
     state: Parameters<
       KindleClippingsToolStorageInterface["saveLastImportState"]
     >[0],
-  ) => this.deps.kindleClippingsStorage.saveLastImportState(state);
+  ) {
+    return runBoundaryEffect(
+      this.deps.kindleClippingsStorage.saveLastImportState(state),
+    );
+  }
 
-  deleteLastImportState = () =>
-    this.deps.kindleClippingsStorage.deleteLastImportState();
+  deleteLastImportState() {
+    return runBoundaryEffect(
+      this.deps.kindleClippingsStorage.deleteLastImportState(),
+    );
+  }
 
-  getLastManualImportStartedAt = () =>
-    this.deps.kindleClippingsStorage.getLastManualImportStartedAt();
+  getLastManualImport(userId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.kindleClippingsStorage.getLastManualImport(userId),
+        signal,
+      ),
+    );
+  }
 
-  saveLastManualImportStartedAt = (startedAt: number) =>
-    this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(startedAt);
+  saveLastManualImport(params: LastManualImport & { userId: string }) {
+    return runBoundaryEffect(
+      this.deps.kindleClippingsStorage.saveLastManualImport(params),
+    );
+  }
 }

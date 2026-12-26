@@ -1,23 +1,24 @@
 import { Suspense, type FC } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { ScrollToTop } from "../features/navigation/ui/scroll-to-top";
+import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,
-} from "./features/landing-page-chrome/ui";
+} from "@/features/landing-page/ui/chrome";
 import { COMPARISON_PAGE_CONFIGS } from "./route-manifest";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
-import type { ComparisonPageConfig } from "./features/comparison/types";
-import { LandingPage } from "./features/landing-page/ui";
-import { DynamicComparisonPage } from "./features/comparison/ui/dynamic-page";
-import { DynamicDirectComparisonPage } from "./features/direct-comparison/ui";
-import { PrivacyPage } from "./features/legal/ui/privacy";
-import { TermsPage } from "./features/legal/ui/terms";
-import { BlogPostRoute } from "./features/blog/composition";
-import { DynamicToolPage, ToolsOverviewPage } from "./features/tools/ui/ssr";
-import { HighlightAnimatorTool } from "./features/highlight-animator/ui";
-import { SkillDetailPage, SkillsOverviewPage } from "./features/skills/ui";
-import IosPreviewPage from "./features/ios-preview/ui";
+import type { ComparisonPageConfig } from "@/features/comparison/types";
+import { LandingPageRoute } from "./landing-page-route";
+import { AppComparisonPage } from "@/features/app-runtime/ui/comparison-page";
+import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
+import { PrivacyPage } from "@/features/legal/ui/privacy";
+import { TermsPage } from "@/features/legal/ui/terms";
+import { BlogPostRoute } from "@/features/app-runtime/ui/blog-post-route";
+import { ToolsOverviewPage } from "@/features/tools/ui";
+import { ToolPageRoute } from "./tool-page-route";
+import { HighlightAnimatorRoute } from "./highlight-animator-route";
+import { SkillDetailPage, SkillsOverviewPage } from "@/features/skills/ui";
+import IosPreviewPage from "@/features/ios-preview/ui";
 
 // Match the browser's lazy route boundaries when hydrating pre-rendered pages.
 const PublicWebsiteLayout: FC = () => (
@@ -58,7 +59,7 @@ export const EagerMarketingRouteTree: FC = () => (
           element={<Navigate to={redirect.to} replace />}
         />
       ))}
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<LandingPageRoute />} />
       <Route
         path="/compare/:slug"
         element={
@@ -78,15 +79,15 @@ export const EagerMarketingRouteTree: FC = () => (
         <Route path="/tools" element={<ToolsOverviewPage />} />
         <Route
           path="/tools/highlight-animator"
-          element={<HighlightAnimatorTool />}
+          element={<HighlightAnimatorRoute />}
         />
-        <Route path="/tools/:slug" element={<DynamicToolPage />} />
+        <Route path="/tools/:slug" element={<ToolPageRoute />} />
         {COMPARISON_PAGE_CONFIGS.map((page) => (
           <Route
             key={page.slug}
             path={`/${page.slug}`}
             element={
-              <DynamicComparisonPage config={page as ComparisonPageConfig} />
+              <AppComparisonPage config={page as ComparisonPageConfig} />
             }
           />
         ))}

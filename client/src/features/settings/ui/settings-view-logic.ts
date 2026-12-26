@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   DEFAULT_SEARCH_RESULT_DATE_LONG_FORMAT,
   DEFAULT_SEARCH_RESULT_DATE_SHORT_FORMAT,
@@ -38,7 +39,6 @@ export interface SettingsViewLogicState {
   hideScrollbars: boolean;
   saveHideScrollbarsState: TaskState;
   saveHideScrollbarsError: string | null;
-  openRouterApiKey: string;
   xDeveloperCredentials: XDeveloperCredentialInput;
   /** The X full sync section with the own keys, opened by its switch. */
   isXFullSyncOpen: boolean;
@@ -79,7 +79,6 @@ export interface SettingsViewLogicDependencies {
   };
   shortDatePattern?: string;
   longDatePattern?: string;
-  openRouterMaskedKey?: string;
   masterPrompt?: string;
   xDeveloperCredentialFieldHints?: XDeveloperCredentialFieldHints;
 }
@@ -174,7 +173,6 @@ export class SettingsViewLogic extends Logic<
         ),
         saveHideScrollbarsState: "pristine",
         saveHideScrollbarsError: null,
-        openRouterApiKey: "",
         xDeveloperCredentials: createEmptyXDeveloperCredentials(),
         isXFullSyncOpen: false,
         isXFullSyncNoticeOpen: false,
@@ -205,30 +203,41 @@ export class SettingsViewLogic extends Logic<
   }
   setHideScrollbars = async (hidden: boolean): Promise<void> => {
     if (this.state.saveHideScrollbarsState === "running") return;
-    const { scrollbarShadowHost, bgModules } = this.deps;
+    const { scrollbarShadowHost } = this.deps;
     const previous = this.state.hideScrollbars;
     this.setState({ hideScrollbars: hidden });
     applyHideScrollbars(hidden, scrollbarShadowHost);
-    await this.executeTask("saveHideScrollbars", async () => {
-      try {
-        await this.currentInputs.settingsPlugin.updateSettingConfig(
-          SETTINGS_CONFIG.hideScrollbars.id,
-          { enabled: hidden },
-        );
-      } catch (error) {
-        applyHideScrollbars(previous, scrollbarShadowHost);
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "save-hide-scrollbars",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    });
+    await this.executeTask("saveHideScrollbars", () =>
+      Effect.tryPromise({
+        try: () =>
+          this.currentInputs.settingsPlugin.updateSettingConfig(
+            SETTINGS_CONFIG.hideScrollbars.id,
+            { enabled: hidden },
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            applyHideScrollbars(previous, scrollbarShadowHost);
+            this.reportFailedScrollbarSave(error);
+          }),
+        ),
+        // Rule W: the save and the report of its failure finish also when the
+        // settings have closed.
+        Effect.uninterruptible,
+      ),
+    );
   };
+  private reportFailedScrollbarSave(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "save-hide-scrollbars",
+        errorClass: "yellow",
+      },
+    });
+  }
   protected async onCleanup(): Promise<void> {
     this.clearPendingSearchTargetObserver();
     this.disconnectSearchOverlay();
@@ -287,14 +296,6 @@ export class SettingsViewLogic extends Logic<
         longDatePattern: next.longDatePattern ?? "",
       });
     }
-    if (
-      previous == null ||
-      previous.openRouterMaskedKey !== next.openRouterMaskedKey
-    ) {
-      this.setState({
-        openRouterApiKey: next.openRouterMaskedKey ?? "",
-      });
-    }
     if (previous == null || previous.masterPrompt !== next.masterPrompt) {
       this.setState({
         masterPrompt: next.masterPrompt ?? "",
@@ -317,10 +318,6 @@ export class SettingsViewLogic extends Logic<
   setLongDatePattern = (longDatePattern: string): void =>
     this.setState({
       longDatePattern,
-    });
-  setOpenRouterApiKey = (openRouterApiKey: string): void =>
-    this.setState({
-      openRouterApiKey,
     });
   setXDeveloperCredentials = (
     xDeveloperCredentials: XDeveloperCredentialInput,
@@ -493,17 +490,15 @@ export class SettingsViewLogic extends Logic<
       longDatePattern,
     });
   };
-  removeOpenRouterApiKey = async (): Promise<void> => {
-    this.setOpenRouterApiKey("");
-    await this.currentInputs.settingsLogic.removeAIChatOpenRouterApiKey();
-  };
   /** OpenRouter is removed as an API key; other providers as runtime connections. */
   removeAiProviderConnection = (connection: {
     provider: string;
     id: string;
   }): void => {
     if (connection.provider === "openrouter") {
-      void this.removeOpenRouterApiKey();
+      void this.currentInputs.settingsLogic.removeAIChatOpenRouterApiKey(
+        connection.id,
+      );
     } else {
       void this.currentInputs.settingsLogic.removeAiRuntimeConnection(
         connection.id,

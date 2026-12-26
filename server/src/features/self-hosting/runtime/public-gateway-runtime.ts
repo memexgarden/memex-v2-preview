@@ -1,12 +1,5 @@
 import type { Duplex } from "node:stream";
-import {
-  request as requestHttp,
-  type IncomingHttpHeaders,
-  type IncomingMessage,
-  type RequestOptions,
-  type ServerResponse,
-} from "node:http";
-import { request as requestHttps } from "node:https";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   extractPublicGatewayFunctionSlug,
   hasPublicGatewayImageTransformQuery,
@@ -20,21 +13,18 @@ import {
   resolvePublicGatewayOAuthWellKnownRoute,
   resolvePublicGatewayRoute,
 } from "@app/common/features/core/utils/instance/public-gateway-routes";
+import { isFunctionRead } from "~/features/core/live/internal-invoke";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { SelfHostedServerConfig } from "./config";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { writeJson } from "./http";
-import { withStoredAssetHeaders } from "./stored-asset-headers";
-
-type ProxyTarget = {
-  origin: string;
-  pathname: string;
-  forwardedPath?: string;
-  followRedirects?: boolean;
-  preserveAuthGatewayHeaders?: boolean;
-  storageGatewaySecret?: string;
-  responseHeaders?: Record<string, string>;
-  storedAsset?: boolean;
-};
+import {
+  copyProxyHeaders,
+  proxyHttpRequest,
+  publicRequestDetails,
+  requestUpstream,
+  type ProxyTarget,
+} from "./public-gateway-proxy";
 
 const LOCAL_API_PREFIXES = [
   "/admin",
@@ -43,56 +33,6 @@ const LOCAL_API_PREFIXES = [
   "/proxy",
   "/setup",
 ] as const;
-
-const HOP_BY_HOP_HEADERS = [
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-] as const;
-
-function forwardedValue(
-  headers: IncomingHttpHeaders,
-  memexName: string,
-  standardName: string,
-  fallback: string,
-): string {
-  const value = headers[memexName] ?? headers[standardName];
-  return (Array.isArray(value) ? value[0] : value) || fallback;
-}
-
-function publicRequestDetails(
-  request: IncomingMessage,
-  url: URL,
-  forwardedPathOverride?: string,
-) {
-  return {
-    host: forwardedValue(
-      request.headers,
-      "x-memex-forwarded-host",
-      "x-forwarded-host",
-      request.headers.host ?? url.host,
-    ),
-    path:
-      forwardedPathOverride ??
-      forwardedValue(
-        request.headers,
-        "x-memex-forwarded-path",
-        "x-forwarded-path",
-        url.pathname,
-      ),
-    proto: forwardedValue(
-      request.headers,
-      "x-memex-forwarded-proto",
-      "x-forwarded-proto",
-      url.protocol.replace(":", ""),
-    ),
-  };
-}
 
 function applyForwardedHeaders(
   request: IncomingMessage,
@@ -106,141 +46,6 @@ function applyForwardedHeaders(
   request.headers["x-memex-forwarded-host"] = forwarded.host;
   request.headers["x-memex-forwarded-path"] = forwarded.path;
   request.headers["x-memex-forwarded-proto"] = forwarded.proto;
-}
-
-function copyProxyHeaders(
-  request: IncomingMessage,
-  incomingUrl: URL,
-  upstreamUrl: URL,
-  options: {
-    preserveUpgrade?: boolean;
-    preserveAuthGatewayHeaders?: boolean;
-    storageGatewaySecret?: string;
-    forwardedPath?: string;
-  } = {},
-): IncomingHttpHeaders {
-  const headers = { ...request.headers };
-  if (!options.preserveUpgrade) {
-    const connectionHeader = headers.connection;
-    const connectionTokens = (
-      Array.isArray(connectionHeader)
-        ? connectionHeader.join(",")
-        : (connectionHeader ?? "")
-    )
-      .split(",")
-      .map((token) => token.trim().toLowerCase())
-      .filter(Boolean);
-    for (const name of [...HOP_BY_HOP_HEADERS, ...connectionTokens]) {
-      delete headers[name];
-    }
-  }
-
-  // Strip incoming storage gateway and geo headers. Keep incoming Auth
-  // gateway headers only when the target sets preserveAuthGatewayHeaders.
-  delete headers["x-memex-storage-gateway-secret"];
-  delete headers["x-memex-client-country"];
-  delete headers["x-memex-client-continent"];
-  if (!options.preserveAuthGatewayHeaders) {
-    delete headers["x-memex-auth-client-ip"];
-    delete headers["x-memex-auth-gateway-secret"];
-  }
-  if (options.storageGatewaySecret) {
-    headers["x-memex-storage-gateway-secret"] = options.storageGatewaySecret;
-  }
-
-  const forwarded = publicRequestDetails(
-    request,
-    incomingUrl,
-    options.forwardedPath,
-  );
-  headers.host = upstreamUrl.host;
-  headers["x-forwarded-host"] = forwarded.host;
-  headers["x-forwarded-path"] = forwarded.path;
-  headers["x-forwarded-proto"] = forwarded.proto;
-  headers["x-memex-forwarded-host"] = forwarded.host;
-  headers["x-memex-forwarded-path"] = forwarded.path;
-  headers["x-memex-forwarded-proto"] = forwarded.proto;
-  return headers;
-}
-
-function requestUpstream(target: URL, options: RequestOptions) {
-  return target.protocol === "https:"
-    ? requestHttps(target, options)
-    : requestHttp(target, options);
-}
-
-function proxyHttpRequest(params: {
-  request: IncomingMessage;
-  response: ServerResponse;
-  incomingUrl: URL;
-  target: ProxyTarget;
-}): Promise<void> {
-  const initialUrl = new URL(params.target.origin);
-  initialUrl.pathname = params.target.pathname;
-  initialUrl.search = params.incomingUrl.search;
-
-  const send = (upstreamUrl: URL, redirectCount: number): Promise<void> =>
-    new Promise((resolve, reject) => {
-      const upstreamRequest = requestUpstream(upstreamUrl, {
-        method: params.request.method,
-        headers: copyProxyHeaders(
-          params.request,
-          params.incomingUrl,
-          upstreamUrl,
-          {
-            preserveAuthGatewayHeaders:
-              params.target.preserveAuthGatewayHeaders,
-            storageGatewaySecret: params.target.storageGatewaySecret,
-            forwardedPath: params.target.forwardedPath,
-          },
-        ),
-      });
-      upstreamRequest.once("response", (upstreamResponse) => {
-        const location = upstreamResponse.headers.location;
-        if (
-          params.target.followRedirects &&
-          location &&
-          (upstreamResponse.statusCode ?? 0) >= 300 &&
-          (upstreamResponse.statusCode ?? 0) < 400
-        ) {
-          upstreamResponse.resume();
-          if (redirectCount >= 5) {
-            reject(new Error("Public gateway redirect limit exceeded"));
-            return;
-          }
-          void send(new URL(location, upstreamUrl), redirectCount + 1).then(
-            resolve,
-            reject,
-          );
-          return;
-        }
-        params.response.writeHead(upstreamResponse.statusCode ?? 502, {
-          ...(params.target.storedAsset &&
-          (params.request.method === "GET" || params.request.method === "HEAD")
-            ? withStoredAssetHeaders(upstreamResponse.headers)
-            : upstreamResponse.headers),
-          ...params.target.responseHeaders,
-        });
-        if (params.request.method === "HEAD") {
-          upstreamResponse.resume();
-          params.response.end();
-          resolve();
-          return;
-        }
-        upstreamResponse.pipe(params.response);
-        upstreamResponse.once("end", resolve);
-        upstreamResponse.once("error", reject);
-      });
-      upstreamRequest.once("error", reject);
-      params.request.once("aborted", () => upstreamRequest.destroy());
-      if (params.request.method === "GET" || params.request.method === "HEAD") {
-        upstreamRequest.end();
-      } else {
-        params.request.pipe(upstreamRequest);
-      }
-    });
-
-  return send(initialUrl, 0);
 }
 
 function resolveFunctionUpstreamOrigin(
@@ -373,12 +178,16 @@ export function createPublicGatewayRuntime(config: SelfHostedServerConfig) {
             origin: config.upstreams.modelOrigin,
             pathname,
             followRedirects: true,
-            responseHeaders: {
+            responseHeaders: (statusCode) => ({
               "access-control-allow-origin": "*",
               "access-control-expose-headers":
                 "Accept-Ranges, Content-Length, Content-Range, ETag, Last-Modified",
-              "cache-control": "public, max-age=31536000, immutable",
-            },
+              // A pinned file never changes, but a client must not keep a failure.
+              "cache-control":
+                (statusCode >= 200 && statusCode < 300) || statusCode === 304
+                  ? "public, max-age=31536000, immutable"
+                  : "no-store",
+            }),
           }
         : null;
     }
@@ -539,11 +348,9 @@ export function createPublicGatewayRuntime(config: SelfHostedServerConfig) {
       if (enforceStorageGuard(params.request, params.response, target)) {
         return true;
       }
-      await proxyHttpRequest({
-        ...params,
-        incomingUrl: params.url,
-        target,
-      });
+      await runBoundaryEffect(
+        proxyHttpRequest({ ...params, incomingUrl: params.url, target }),
+      );
       return true;
     },
 
@@ -554,15 +361,22 @@ export function createPublicGatewayRuntime(config: SelfHostedServerConfig) {
     }): Promise<boolean> {
       const origin = resolveFunctionUpstreamOrigin(config, params.url.pathname);
       if (!origin) return false;
-      await proxyHttpRequest({
-        request: params.request,
-        response: params.response,
-        incomingUrl: params.url,
-        target: {
-          origin,
-          pathname: params.url.pathname,
-        },
-      });
+      await runBoundaryEffect(
+        proxyHttpRequest({
+          request: params.request,
+          response: params.response,
+          incomingUrl: params.url,
+          target: {
+            origin,
+            pathname: params.url.pathname,
+            disconnectStops: isFunctionRead(
+              extractPublicGatewayFunctionSlug(params.url.pathname),
+            )
+              ? "read"
+              : "answer",
+          },
+        }),
+      );
       return true;
     },
 

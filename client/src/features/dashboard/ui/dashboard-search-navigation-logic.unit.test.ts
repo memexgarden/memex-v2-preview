@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { Window } from "happy-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   DashboardSearchNavigationLogic,
@@ -108,5 +109,33 @@ describe("DashboardSearchNavigationLogic.shouldBlockAgentChat", () => {
     expect(logic.shouldBlockAgentChat()).toBe(false);
     expect(requestAiSetupIfMissing).toHaveBeenCalledTimes(1);
     expect(showAiSetup).not.toHaveBeenCalled();
+  });
+});
+
+describe("the address when the open chat closes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const closeChatAt = (path: string) => {
+    const page = new Window({ url: `https://memex.example${path}` });
+    vi.stubGlobal("window", page);
+    const { logic } = createNavigation({
+      dashboardContext: "dashboard",
+      isMobilePhone: false,
+      shouldUseSingleRouteLayout: false,
+    });
+    logic.syncAgentSessionRoute(undefined);
+    return page.location.pathname + page.location.search;
+  };
+
+  it("no longer names the thread, so a reload does not ask for it", () => {
+    expect(closeChatAt("/dashboard/ask?agentSessionId=thread-1")).toBe(
+      "/dashboard/ask",
+    );
+  });
+
+  it("stays when another route is open in front of the chat", () => {
+    expect(closeChatAt("/dashboard/notes?content_id=page-1")).toBe(
+      "/dashboard/notes?content_id=page-1",
+    );
   });
 });

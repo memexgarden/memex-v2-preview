@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
+import { Effect } from "effect";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { oauthExchange } from "./oauth-providers.mjs";
+import { attempt } from "./operation.mjs";
 import { readOnlyDemoError } from "./session-wire.mjs";
 
 const callbackPath = "/api/v1/auth/callback";
@@ -139,28 +141,37 @@ export function createOAuthTransport({
   const success = publicOrigin + callbackPath + "/complete";
   const failure = publicOrigin + callbackPath + "/error";
 
-  async function store(key, value, seconds) {
-    const ctx = await auth.$context;
-    await ctx.internalAdapter.createVerificationValue({
-      identifier: key,
-      value: await symmetricEncrypt({
+  const store = Effect.fnUntraced(function* (key, value, seconds) {
+    const ctx = yield* attempt(() => auth.$context);
+    const encrypted = yield* attempt(() =>
+      symmetricEncrypt({
         key: ctx.secretConfig,
         data: JSON.stringify(value),
       }),
-      expiresAt: new Date(Date.now() + seconds * 1000),
-    });
-  }
+    );
+    yield* attempt(() =>
+      ctx.internalAdapter.createVerificationValue({
+        identifier: key,
+        value: encrypted,
+        expiresAt: new Date(Date.now() + seconds * 1000),
+      }),
+    );
+  });
 
-  async function take(key) {
-    const ctx = await auth.$context;
-    const entry = await ctx.internalAdapter.consumeVerificationValue(key);
+  const take = Effect.fnUntraced(function* (key) {
+    const ctx = yield* attempt(() => auth.$context);
+    const entry = yield* attempt(() =>
+      ctx.internalAdapter.consumeVerificationValue(key),
+    );
     if (!entry) return null;
     return JSON.parse(
-      await symmetricDecrypt({ key: ctx.secretConfig, data: entry.value }),
+      yield* attempt(() =>
+        symmetricDecrypt({ key: ctx.secretConfig, data: entry.value }),
+      ),
     );
-  }
+  });
 
-  async function begin(request, url, linking) {
+  const begin = Effect.fnUntraced(function* (request, url, linking) {
     const params = url.searchParams;
     const wireProvider = params.get("provider");
     if (!supportedProviders.has(wireProvider))
@@ -183,7 +194,7 @@ export function createOAuthTransport({
       return invalid("This callback requires S256 PKCE");
     }
     const linked = linking
-      ? await sessionTransport.accessSession(request)
+      ? yield* sessionTransport.accessSession(request)
       : null;
     if (linking && !linked) return invalid("Sign in to link an account", 401);
     if (linked?.readOnlyDemo) return readOnlyDemoError();
@@ -212,21 +223,23 @@ export function createOAuthTransport({
       body.additionalParams.redirect_to = target.url;
     }
     const endpoint = linking ? "/link-social" : "/sign-in/social";
-    const start = await auth.handler(
-      new Request(publicOrigin + "/api/auth" + endpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-      }),
+    const start = yield* attempt(() =>
+      auth.handler(
+        new Request(publicOrigin + "/api/auth" + endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        }),
+      ),
     );
     if (!start.ok)
       return invalid("Cannot start sign-in with this provider", start.status);
-    const { url: authorizeURL } = await start.json();
+    const { url: authorizeURL } = yield* attempt(() => start.json());
     if (!authorizeURL)
       return invalid("The provider returned no authorization URL", 502);
     const state = new URL(authorizeURL).searchParams.get("state");
     if (!state) return invalid("Missing authorization state", 502);
-    const ctx = await auth.$context;
+    const ctx = yield* attempt(() => auth.$context);
     const cookieNames = ["state", "oauth_state"].map(
       (name) => ctx.createAuthCookie(name).name,
     );
@@ -250,62 +263,67 @@ export function createOAuthTransport({
         flow.linkStateCookie = stateCookies(issued, cookieNames);
       }
     }
-    await store("memex:oauth:state:" + digest(state), flow, 600);
+    yield* store("memex:oauth:state:" + digest(state), flow, 600);
     const response = linking
       ? Response.json({ provider: wireProvider, url: authorizeURL })
       : redirect(authorizeURL);
     return copyCookies(response, start);
-  }
+  });
 
-  async function convertResponse(response, exchange, wireProvider) {
-    const context = {
-      provider: wireProvider,
-      providerToken: exchange.providerToken,
-      providerRefreshToken: exchange.providerRefreshToken,
-    };
-    // Better Auth labels its bodyless OAuth redirect as JSON too.
-    if (
-      response.ok &&
-      response.headers.get("content-type")?.includes("application/json")
-    ) {
-      const body = await response.clone().json();
-      if (body?.twoFactorRedirect)
-        return sessionTransport.challengeResponse(response, context);
-    }
-    const token = response.headers.get("set-auth-token");
-    if (!token) return invalid("The sign-in did not establish a session", 401);
-    return sessionResult(token, context);
-  }
+  const convertResponse = Effect.fnUntraced(
+    function* (response, exchange, wireProvider) {
+      const context = {
+        provider: wireProvider,
+        providerToken: exchange.providerToken,
+        providerRefreshToken: exchange.providerRefreshToken,
+      };
+      // Better Auth labels its bodyless OAuth redirect as JSON too.
+      if (
+        response.ok &&
+        response.headers.get("content-type")?.includes("application/json")
+      ) {
+        const body = yield* attempt(() => response.clone().json());
+        if (body?.twoFactorRedirect)
+          return yield* sessionTransport.challengeResponse(response, context);
+      }
+      const token = response.headers.get("set-auth-token");
+      if (!token)
+        return invalid("The sign-in did not establish a session", 401);
+      return yield* sessionResult(token, context);
+    },
+  );
 
-  async function sessionResult(
+  const sessionResult = Effect.fnUntraced(function* (
     bearer,
     { provider, providerToken, providerRefreshToken },
   ) {
-    const response = await sessionTransport.sessionResponse(bearer, provider);
+    const response = yield* sessionTransport.sessionResponse(bearer, provider);
     if (!response.ok || (!providerToken && !providerRefreshToken))
       return response;
-    const body = await response.json();
+    const body = yield* attempt(() => response.json());
     if (providerToken) body.provider_token = providerToken;
     if (providerRefreshToken)
       body.provider_refresh_token = providerRefreshToken;
     return Response.json(body, { headers: { "cache-control": "no-store" } });
-  }
+  });
 
-  async function complete(request, flow, query, cookies) {
+  const complete = Effect.fnUntraced(function* (request, flow, query, cookies) {
     // Better Auth's canonical callback path uses the registered provider ID
     // verbatim, including the colon in custom:memex-*.
     const endpoint = publicOrigin + "/api/auth/callback/" + flow.provider;
     const observed = { provider: flow.provider };
-    const result = await oauthExchange.run(observed, () =>
-      auth.handler(
-        new Request(endpoint + "?" + query, {
-          headers: oauthHeaders(request, { cookie: cookies }),
-        }),
+    const result = yield* attempt(() =>
+      oauthExchange.run(observed, () =>
+        auth.handler(
+          new Request(endpoint + "?" + query, {
+            headers: oauthHeaders(request, { cookie: cookies }),
+          }),
+        ),
       ),
     );
     const location = result.headers.get("location");
     if (flow.linkBearer && location === success) {
-      return sessionResult(flow.linkBearer, {
+      return yield* sessionResult(flow.linkBearer, {
         ...observed,
         provider: flow.wireProvider,
       });
@@ -313,15 +331,15 @@ export function createOAuthTransport({
     if (result.status >= 400 || (location && location !== success)) {
       return invalid("Provider sign-in could not be completed", 401);
     }
-    return convertResponse(result, observed, flow.wireProvider);
-  }
+    return yield* convertResponse(result, observed, flow.wireProvider);
+  });
 
-  async function callback(request, url) {
+  const callback = Effect.fnUntraced(function* (request, url) {
     if (request.method === "POST") {
       // Apple uses form_post. A same-origin GET restores the SameSite=Lax
       // OAuth state cookie before Better Auth verifies it.
       const target = new URL(callbackPath, publicOrigin);
-      const posted = await request.formData();
+      const posted = yield* attempt(() => request.formData());
       for (const name of [
         "state",
         "code",
@@ -338,7 +356,7 @@ export function createOAuthTransport({
     const state = url.searchParams.get("state");
     if (!state || state.length > 512)
       return invalid("Missing authorization state");
-    const flow = await take("memex:oauth:state:" + digest(state));
+    const flow = yield* take("memex:oauth:state:" + digest(state));
     if (!flow)
       return invalid("This sign-in has expired or was already completed");
     const cookies =
@@ -349,7 +367,7 @@ export function createOAuthTransport({
       const code = randomBytes(32).toString("base64url");
       // Exchange the provider callback only after proof. In particular,
       // linked accounts must never be attached merely by opening a URL.
-      await store(
+      yield* store(
         "memex:oauth:code:" + digest(code + ":" + flow.challenge),
         {
           flow,
@@ -361,13 +379,13 @@ export function createOAuthTransport({
       target.searchParams.set("code", code);
       return redirect(target);
     }
-    const result = await complete(
+    const result = yield* complete(
       request,
       flow,
       url.searchParams.toString(),
       cookies,
     );
-    const body = await result.json();
+    const body = yield* attempt(() => result.json());
     if (result.ok) return redirect(withSessionFragment(target, body));
     if (body.code === "mfa_required" && body.challenge) {
       target.hash = new URLSearchParams({
@@ -384,10 +402,12 @@ export function createOAuthTransport({
       }).toString();
     }
     return redirect(target);
-  }
+  });
 
-  async function redeem(request) {
-    const body = await request.json().catch(() => null);
+  const redeem = Effect.fnUntraced(function* (request) {
+    const body = yield* attempt(() => request.json()).pipe(
+      Effect.orElseSucceed(() => null),
+    );
     const code = body?.auth_code;
     const verifier = body?.code_verifier;
     if (
@@ -398,15 +418,17 @@ export function createOAuthTransport({
     ) {
       return invalid("Invalid sign-in proof");
     }
-    const record = await take(
+    const record = yield* take(
       "memex:oauth:code:" + digest(code + ":" + digest(verifier)),
     );
     if (!record) return invalid("Invalid or expired sign-in code", 401);
-    return complete(request, record.flow, record.query, record.cookies);
-  }
+    return yield* complete(request, record.flow, record.query, record.cookies);
+  });
 
-  async function signInWithIdToken(request) {
-    const body = await request.json().catch(() => null);
+  const signInWithIdToken = Effect.fnUntraced(function* (request) {
+    const body = yield* attempt(() => request.json()).pipe(
+      Effect.orElseSucceed(() => null),
+    );
     const provider = body?.provider;
     const token = body?.id_token;
     const nonce = body?.nonce;
@@ -419,43 +441,45 @@ export function createOAuthTransport({
     ) {
       return invalid("A Google ID token is required");
     }
-    const result = await auth.handler(
-      new Request(publicOrigin + "/api/auth/sign-in/social", {
-        method: "POST",
-        headers: oauthHeaders(request, {
-          origin: publicOrigin,
-          "content-type": "application/json",
+    const result = yield* attempt(() =>
+      auth.handler(
+        new Request(publicOrigin + "/api/auth/sign-in/social", {
+          method: "POST",
+          headers: oauthHeaders(request, {
+            origin: publicOrigin,
+            "content-type": "application/json",
+          }),
+          body: JSON.stringify({ provider, idToken: { token, nonce } }),
         }),
-        body: JSON.stringify({ provider, idToken: { token, nonce } }),
-      }),
+      ),
     );
     if (!result.ok)
       return invalid("Google sign-in could not be verified", result.status);
-    return convertResponse(result, { provider }, provider);
-  }
+    return yield* convertResponse(result, { provider }, provider);
+  });
 
   return {
-    async handle(request) {
+    handle: Effect.fnUntraced(function* (request) {
       const url = new URL(request.url);
       if (request.method === "GET" && url.pathname === "/api/v1/auth/authorize")
-        return begin(request, url, false);
+        return yield* begin(request, url, false);
       if (
         request.method === "GET" &&
         url.pathname === "/api/v1/auth/user/identities/authorize"
       )
-        return begin(request, url, true);
+        return yield* begin(request, url, true);
       if (
         ["GET", "POST"].includes(request.method) &&
         url.pathname === callbackPath
       )
-        return callback(request, url);
+        return yield* callback(request, url);
       if (request.method === "POST" && url.pathname === "/api/v1/auth/token") {
         if (url.searchParams.get("grant_type") === "pkce")
-          return redeem(request);
+          return yield* redeem(request);
         if (url.searchParams.get("grant_type") === "id_token")
-          return signInWithIdToken(request);
+          return yield* signInWithIdToken(request);
       }
       return null;
-    },
+    }),
   };
 }

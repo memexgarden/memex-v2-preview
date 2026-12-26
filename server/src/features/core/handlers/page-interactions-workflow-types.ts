@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ContentBillingWorkflow as ContentBillingMethods,
   ContentBillingOperations,
@@ -40,6 +41,7 @@ import type {
   GetContentReferencesLogicInterface,
   GetPdfSearchSnippetsLogicInterface,
 } from "../../page-interactions/logic/types";
+import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/handlers/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type {
   JevEvaluationLogicDeps,
@@ -74,7 +76,10 @@ export type TranscribeSavedContentMedia = (
     MediaCandidateTranscriptionParams<SavedTranscripts>,
     "deps" | "transcriptionWorkflow"
   >,
-) => Promise<MediaCandidateTranscriptionResult<SavedTranscripts>>;
+) => Effect.Effect<
+  MediaCandidateTranscriptionResult<SavedTranscripts>,
+  unknown
+>;
 
 type PersistSavedContentMedia =
   SavedContentMediaLogicInterface["transcribeAndPersistContentMedia"];
@@ -119,7 +124,7 @@ export type PageInteractionsRuntimeWorkflow = {
   refreshSaveContentBulkImportParent: (params: {
     deps: FunctionHandlerDeps;
     parentRequestId: string;
-  }) => Promise<void>;
+  }) => Effect.Effect<void, unknown>;
   saveContentEntityBatch: (
     payload: Parameters<SaveBatchLogic["saveContentEntityBatch"]>[0],
     deps: FunctionHandlerDeps,
@@ -129,7 +134,7 @@ export type PageInteractionsRuntimeWorkflow = {
     payload: Parameters<SaveBatchLogic["saveContentEntityReceipt"]>[0],
     deps: FunctionHandlerDeps,
     save: SaveContentPorts["saveContentEntityWithProcessingRequest"],
-  ) => ReturnType<SaveBatchLogic["saveContentEntityReceipt"]>;
+  ) => Promise<SaveContentReceiptOutput>;
   scheduleDirectIndexContentInvocation: (
     params: Omit<
       Parameters<

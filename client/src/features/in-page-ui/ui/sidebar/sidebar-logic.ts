@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
@@ -33,10 +35,11 @@ import { changeSidebarMode } from "./sidebar-mode-change";
 import {
   closeSidebarTagPicker,
   requestTagPicker,
-  showRequestedTagPicker,
+  showRequestedTagPickerEffect,
   type SidebarTagPickerDeps,
   type SidebarTagPickerRequest,
 } from "./sidebar-tag-picker-request";
+import { reportedSidebarWrite } from "./sidebar-write-report";
 import {
   isMobileActionSidebarRuntime,
   createSidebarInitialState,
@@ -47,6 +50,7 @@ import type { SidebarLogicDeps, SidebarLogicState } from "./logic-state";
 import {
   createSidebarDashboardQueue,
   resetSidebarDashboardQueue,
+  sidebarStep,
 } from "./sidebar-dashboard-events";
 import {
   cleanupSidebarResize,
@@ -76,6 +80,7 @@ import {
   openMemexDashboard,
 } from "./sidebar-page-actions";
 import { updateSidebarHostLayout } from "./sidebar-host-layout";
+import { taskResult } from "@/features/core/utils/task-result";
 import {
   clearDraggedImage,
   listenToDraggedImages,
@@ -103,6 +108,7 @@ export class SidebarLogic extends Logic<
   private resizeFrame = createSidebarResizeFrame();
   private dashboardQueue = createSidebarDashboardQueue();
   private actionRibbonReorder = createActionRibbonReorder();
+  private askAiDisplaySaves = { running: 0, savedFloating: false };
   private shouldReinitializeAfterLoad = false;
   private lastNotifiedMobileActionSidebarHidden: boolean | null = null;
   private configuredSidebarMode: {
@@ -127,11 +133,32 @@ export class SidebarLogic extends Logic<
   }
 
   async enableAutoMode(): Promise<void> {
-    const enableAutoMode = enableAutoModeAndReload(this.deps.services);
-    await this.executeTask("enableAutoMode", async () => {
-      await enableAutoMode;
-    });
-    await enableAutoMode;
+    await this.executeTask("enableAutoMode", () =>
+      enableAutoModeAndReload(this.deps),
+    );
+  }
+
+  /**
+   * Rule W: each call runs its own write, which finishes also after the sidebar
+   * closes. The task keeps the end of the last one. Each caller gets its result.
+   */
+  private trackWrite<A>(
+    name:
+      | "confirmPageDelete"
+      | "openDashboard"
+      | "saveDraggedImage"
+      | "savePage"
+      | "setAskAiDisplay"
+      | "toggleTheme",
+    write: Effect.Effect<A, unknown>,
+  ): Promise<A> {
+    if (this.signal.aborted) return runBoundaryEffect(write);
+    return runBoundaryEffect(
+      taskResult((task) => {
+        this.setState({ [`${name}State`]: "pristine" });
+        return this.executeTask(name, task);
+      }, write),
+    );
   }
 
   constructor(deps: SidebarLogicDeps) {
@@ -180,6 +207,7 @@ export class SidebarLogic extends Logic<
       setState: this.access.setState,
       cancelRibbonClose: this.cancelRibbonClose,
       bgModules: this.deps.bgModules,
+      globalLogic: this.deps.globalLogic,
       logger: this.deps.services.logger,
     };
   }
@@ -228,13 +256,8 @@ export class SidebarLogic extends Logic<
   finishActionRibbonReorder = () =>
     finishActionRibbonReorder(this.reorderDeps());
 
-  openDashboard = async () => {
-    const openDashboard = openMemexDashboard(this.deps.bgModules);
-    await this.executeTask("openDashboard", async () => {
-      await openDashboard;
-    });
-    await openDashboard;
-  };
+  openDashboard = () =>
+    this.trackWrite("openDashboard", openMemexDashboard(this.deps.bgModules));
 
   openAskAI = (options?: { shiftKey?: boolean }) => {
     requestAskAI(
@@ -245,13 +268,18 @@ export class SidebarLogic extends Logic<
 
   /** Moves the open sidebar to the chosen display and remembers it on this device. */
   setAskAiDisplay = (display: "floating" | "sidebar"): Promise<void> =>
-    this.executeTask("setAskAiDisplay", () => {
-      const wasFloating = this.state.isFloating;
-      this.setState({ isFloating: display === "floating" });
-      return saveAskAiDisplayEffect(this.deps, display, () =>
-        this.setState({ isFloating: wasFloating }),
-      );
-    });
+    this.trackWrite(
+      "setAskAiDisplay",
+      saveAskAiDisplayEffect(
+        {
+          ...this.access,
+          ...this.deps,
+          saves: this.askAiDisplaySaves,
+          signal: this.signal,
+        },
+        display,
+      ),
+    ).catch(() => undefined);
 
   connect = ({ resetState = false }: { resetState?: boolean } = {}): void => {
     if (this.signal.aborted || this.connected) {
@@ -474,13 +502,11 @@ export class SidebarLogic extends Logic<
     this.setState({ isHelpIframeOpen: isOpen });
   };
 
-  savePage = async (): Promise<boolean> => {
-    const savePage = this.deps.globalLogic.savePage();
-    await this.executeTask("savePage", async () => {
-      await savePage;
-    });
-    return savePage;
-  };
+  savePage = (): Promise<boolean> =>
+    this.trackWrite(
+      "savePage",
+      sidebarStep(() => this.deps.globalLogic.savePage()),
+    );
 
   showCurrentWindowTabImportOverlay = (): void => {
     this.deps.globalLogic.showCurrentWindowTabImportOverlay();
@@ -493,8 +519,15 @@ export class SidebarLogic extends Logic<
   };
 
   setDefaultHighlightColor = async (colorId: number): Promise<void> => {
-    await this.deps.globalLogic.plugins.settings.updateHighlightDefaultColorLocal(
-      colorId,
+    await runBoundaryEffect(
+      reportedSidebarWrite(this.deps, {
+        write: () =>
+          this.deps.globalLogic.plugins.settings.updateHighlightDefaultColorLocal(
+            colorId,
+          ),
+        context: "sidebar-save-default-highlight-color",
+        message: "Could not save the default highlight color.",
+      }).pipe(Effect.ignore),
     );
   };
 
@@ -510,21 +543,17 @@ export class SidebarLogic extends Logic<
     this.deps.globalLogic.cancelPageDelete();
   };
 
-  confirmPageDelete = async (): Promise<boolean> => {
-    const deletion = this.deps.globalLogic.confirmPageDelete();
-    await this.executeTask("confirmPageDelete", async () => {
-      await deletion;
-    });
-    return deletion;
-  };
+  confirmPageDelete = (): Promise<boolean> =>
+    this.trackWrite(
+      "confirmPageDelete",
+      sidebarStep(() => this.deps.globalLogic.confirmPageDelete()),
+    );
 
-  toggleTheme = async () => {
-    const toggle = this.deps.globalLogic.toggleColorTheme();
-    await this.executeTask("toggleTheme", async () => {
-      await toggle;
-    });
-    await toggle;
-  };
+  toggleTheme = () =>
+    this.trackWrite(
+      "toggleTheme",
+      sidebarStep(() => this.deps.globalLogic.toggleColorTheme()),
+    );
 
   private tagPickerDeps(): SidebarTagPickerDeps & { signal: AbortSignal } {
     return {
@@ -540,7 +569,10 @@ export class SidebarLogic extends Logic<
   openTagPicker = async (options?: { targetElement?: HTMLElement }) => {
     const deps = this.tagPickerDeps();
     requestTagPicker(deps, options);
-    await this.executeTask("openTagPicker", () => showRequestedTagPicker(deps));
+    const signal = this.signal;
+    await this.executeTask("openTagPicker", () =>
+      showRequestedTagPickerEffect(deps, signal),
+    );
   };
 
   closeTagPicker = (options?: { keepRibbonOpen?: boolean }) => {
@@ -567,16 +599,14 @@ export class SidebarLogic extends Logic<
     setDraggedImageDropZoneOver(this.access, isOver);
   };
 
-  saveDraggedImage = async (fallbackImageUrl?: string | null) => {
-    const saveImage = saveDraggedImage(
-      { ...this.access, globalLogic: this.deps.globalLogic },
-      fallbackImageUrl,
+  saveDraggedImage = (fallbackImageUrl?: string | null) =>
+    this.trackWrite(
+      "saveDraggedImage",
+      saveDraggedImage(
+        { ...this.access, globalLogic: this.deps.globalLogic },
+        fallbackImageUrl,
+      ),
     );
-    await this.executeTask("saveDraggedImage", async () => {
-      await saveImage;
-    });
-    await saveImage;
-  };
 
   private uiEventDeps(signal: AbortSignal): SidebarUIEventDeps {
     return {

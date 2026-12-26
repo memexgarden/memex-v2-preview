@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -56,7 +57,9 @@ describe("search chunks", () => {
     await expect(
       storage.getSearchChunks({ contentEntityId: "page" }),
     ).rejects.toThrow();
-    await expect(storage.getSearchChunkTexts(["chunk-1"])).rejects.toThrow();
+    await expect(
+      Effect.runPromise(storage.getSearchChunkTexts(["chunk-1"])),
+    ).rejects.toThrow();
   });
 
   test("reads chunk references, anchors, texts and IDs", async () => {
@@ -68,10 +71,11 @@ describe("search chunks", () => {
           strategyKey: "sections",
           strategyVersion: 2,
         }),
-        await storage.getPrimarySearchChunkAnchors(["chunk-1"]),
-        await storage.getSearchChunkTexts(["chunk-1"]),
+        await Effect.runPromise(
+          storage.getPrimarySearchChunkAnchors(["chunk-1"]),
+        ),
+        await Effect.runPromise(storage.getSearchChunkTexts(["chunk-1"])),
         await storage.getSearchChunkMetadataByIds(["chunk-1"]),
-        await storage.getSearchChunkIdsForEntityIds(["page"]),
         await storage.getSearchChunkIdsForSelector("selector"),
         await storage.getSearchChunkIdsMissingEmbeddings(["chunk-1"]),
         await storage.getRecentSearchChunkEmbeddingRows(["page"]),
@@ -90,9 +94,6 @@ describe("search chunks", () => {
         },
         {
           "request": "GET content_search_chunks?select=id,metadata&id=in.(chunk-1)",
-        },
-        {
-          "request": "GET content_search_chunks?select=id&content_entity_id=in.(page)",
         },
         {
           "request": "GET content_search_chunk_anchors?select=search_chunk_id&selector_content_entity_id=eq.selector",
@@ -114,8 +115,6 @@ describe("search chunks", () => {
         write_missing_search_chunk_embedding: { rpc: false },
       },
       async (storage) => {
-        await storage.clearSearchChunkEmbeddingsForEntityIds(["page"]);
-        await storage.clearSearchChunkEmbeddingsForChunkIds(["chunk-1"]);
         await storage.failSearchChunkEmbeddings({
           chunkIds: ["chunk-1", "chunk-1", ""],
           errorMessage: "timeout",
@@ -147,20 +146,6 @@ describe("search chunks", () => {
     );
     expect(requests).toMatchInlineSnapshot(`
       [
-        {
-          "body": {
-            "embedding_updated_at": null,
-            "model_version": null,
-          },
-          "request": "PATCH content_search_chunks?content_entity_id=in.(page)",
-        },
-        {
-          "body": {
-            "embedding_updated_at": null,
-            "model_version": null,
-          },
-          "request": "PATCH content_search_chunks?id=in.(chunk-1)",
-        },
         {
           "body": {
             "p_chunk_ids": [
@@ -220,8 +205,7 @@ describe("search chunks", () => {
         searchChunkIds: [],
         nextRetryAt: "2026-01-01",
       });
-      await storage.getSearchChunkTexts([]);
-      await storage.getSearchChunkIdsForEntityIds([]);
+      await Effect.runPromise(storage.getSearchChunkTexts([]));
       await storage.getSearchChunkIdsMissingEmbeddings([]);
     });
     expect(requests).toEqual([]);

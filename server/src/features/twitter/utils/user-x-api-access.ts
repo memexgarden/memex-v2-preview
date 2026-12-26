@@ -7,7 +7,7 @@ import {
   XOwnKeysUnavailableError,
   type UserXApiAccess,
   type XOwnKeys,
-  type XOwnKeysServiceInterface,
+  type XOwnKeysRequests,
 } from "../types";
 import type { XDeveloperCredentialStorageInterface } from "../storage/types";
 
@@ -24,7 +24,7 @@ function getXAppBearerToken(params: {
   apiKey: string;
   apiKeySecret: string;
   fetch?: typeof globalThis.fetch;
-  service: XOwnKeysServiceInterface;
+  service: XOwnKeysRequests;
 }): Promise<string> {
   const cacheKey = appBearerCacheKey(params.apiKey, params.apiKeySecret);
   const cached = appBearerTokens.get(cacheKey);
@@ -55,7 +55,7 @@ function readOAuth1(credentials: XDeveloperCredentials): XOwnKeys["oauth1"] {
 
 async function toXOwnKeys(
   credentials: XDeveloperCredentials,
-  service: XOwnKeysServiceInterface,
+  service: XOwnKeysRequests,
   fetch?: typeof globalThis.fetch,
 ): Promise<XOwnKeys> {
   const oauth1 = readOAuth1(credentials);
@@ -86,7 +86,7 @@ export async function resolveUserXApiAccess(params: {
     XDeveloperCredentialStorageInterface,
     "getCredentialsForDispatch"
   >;
-  xOwnKeys: XOwnKeysServiceInterface;
+  xOwnKeys: XOwnKeysRequests;
   userId: string | null | undefined;
   fetch?: typeof globalThis.fetch;
 }): Promise<UserXApiAccess> {
@@ -118,7 +118,7 @@ export async function resolveUserXApiAccess(params: {
 // supplies an app bearer token, this check leaves that token unverified.
 export async function verifyXOwnKeys(
   credentials: XDeveloperCredentials,
-  service: XOwnKeysServiceInterface,
+  service: XOwnKeysRequests,
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
 ): Promise<{ xUserId: string; username: string }> {
   const keys = await toXOwnKeys(credentials, service, fetch);

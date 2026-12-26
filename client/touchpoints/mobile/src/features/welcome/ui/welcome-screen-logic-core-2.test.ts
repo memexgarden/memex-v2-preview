@@ -307,10 +307,7 @@ describe("WelcomeScreenLogic view model", () => {
       `location.origin === "${ORIGIN}"`,
     );
     expect(viewModel.webViewInjectedJavaScriptBeforeContentLoaded).toContain(
-      `const initialColorTheme = "light";`,
-    );
-    expect(viewModel.webViewInjectedJavaScriptBeforeContentLoaded).toContain(
-      `const initialBackgroundColor = "#ffffff";`,
+      `const shell = {"backgroundColor":"#ffffff","colorTheme":"light"};`,
     );
     expect(viewModel.sidebarInjectedJavaScriptBeforeContentLoaded).toContain(
       `location.origin === "${ORIGIN}"`,
@@ -320,8 +317,24 @@ describe("WelcomeScreenLogic view model", () => {
     );
     expect(
       viewModel.sidebarInjectedJavaScriptBeforeContentLoaded,
-    ).not.toContain("initialColorTheme");
+    ).not.toContain("memexTheme");
     expect(viewModel.failedPageOpenTarget).toEqual({ label: "Safari" });
+  });
+
+  it("keeps the shell colours out of an opened website", async () => {
+    const { globalState } = await themed("light", "light");
+    const t = await start({
+      inputs: {
+        globalState: { ...globalState, hasLoadedStoredColorTheme: true },
+      },
+    });
+    t.openPage("https://example.com/article");
+
+    await vi.waitFor(() =>
+      expect(
+        t.viewModel().childInjectedJavaScriptBeforeContentLoaded,
+      ).toContain("const shell = null;"),
+    );
   });
 
   it("puts the theme and the bottom inset into the injected scripts", async () => {
@@ -335,7 +348,7 @@ describe("WelcomeScreenLogic view model", () => {
 
     expect(viewModel.mobileShellStatusBarStyle).toBe("light");
     expect(viewModel.webViewInjectedJavaScriptBeforeContentLoaded).toContain(
-      `const initialColorTheme = "dark";`,
+      `"colorTheme":"dark"};`,
     );
     expect(viewModel.webViewInjectedJavaScriptBeforeContentLoaded).toContain(
       `"24px"`,

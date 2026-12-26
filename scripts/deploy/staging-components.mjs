@@ -24,14 +24,23 @@ const defaultRepoRoot = path.resolve(
   "../..",
 );
 
-const TEST_EXCLUDES = [
-  ":(exclude,glob)**/*.test.*",
-  ":(exclude,glob)**/*.spec.*",
-  ":(exclude,glob)**/*.e2e.ts",
-  ":(exclude,glob)**/vitest.config.*",
-  ":(exclude,glob)**/*.log",
-  ":(exclude,glob)**/__tests__/**",
+// Files that never reach a build. A change to them must not start a release.
+// Filtered in JS rather than via git `:(exclude,glob)` pathspecs because
+// `git ls-files` mishandles glob excludes when combined with single-directory
+// pathspecs (e.g. `server/database/migrations` or `server/functions/<slug>`).
+const NON_RUNTIME_PATTERNS = [
+  /\.test\.[^/]+$/,
+  /\.spec\.[^/]+$/,
+  /\.e2e\.ts$/,
+  /(^|\/)vitest\.config\.[^/]+$/,
+  /\.log$/,
+  /(^|\/)__tests__\//,
+  /(^|\/)(AGENTS|CLAUDE)\.md$/,
 ];
+
+function isNonRuntimeFile(relPath) {
+  return NON_RUNTIME_PATTERNS.some((pattern) => pattern.test(relPath));
+}
 
 export const COMPONENT_SPECS = {
   web: {
@@ -69,7 +78,9 @@ export const COMPONENT_SPECS = {
       "server/scripts/database/migrate.mjs",
       // esbuild bundles these launcher modules from server code; the
       // infra hash covers them, but not this component's build cache.
+      "server/launcher/env-file.mjs",
       "server/launcher/network-defaults.mjs",
+      "server/launcher/operations-lock.mjs",
       "server/launcher/feature-environment.mjs",
       "server/launcher/storage-environment.mjs",
       "server/launcher/performance-profiles.json",
@@ -99,7 +110,9 @@ export const COMPONENT_SPECS = {
       "server/src",
       // esbuild bundles these launcher modules from server code; the
       // infra hash covers them, but not this component's build cache.
+      "server/launcher/env-file.mjs",
       "server/launcher/network-defaults.mjs",
+      "server/launcher/operations-lock.mjs",
       "server/launcher/feature-environment.mjs",
       "server/launcher/storage-environment.mjs",
       "server/launcher/performance-profiles.json",
@@ -111,7 +124,7 @@ export const COMPONENT_SPECS = {
       "client/touchpoints/self-hosting/runtime-dependencies/package.json",
       "scripts/build-tools/build-edge-functions.mjs",
       "scripts/build-tools/generate-self-hosted-function-options.mjs",
-      "scripts/deploy/compile-railway-function-snapshot.mjs",
+      "scripts/deploy/stage-compiled-functions.mjs",
       "scripts/edge-functions",
       "scripts/deploy/build-staging-artifacts.mjs",
       "scripts/deploy/build-staging-functions.mjs",
@@ -251,12 +264,26 @@ export async function hashSpec(
   spec,
   { ref = null, indexFile } = {},
 ) {
-  const pathspecs = ["--", ...spec.paths, ...TEST_EXCLUDES];
+  const pathspecs = ["--", ...spec.paths];
   const hash = createHash("sha256");
   hash.update(
     `schema=${STAGING_ARTIFACT_SCHEMA_VERSION}\0proto=${STAGING_PROTOCOL_VERSION}\0spec=${name}\0`,
   );
-  hash.update(git(repoRoot, ["ls-files", "-s", "-z", ...pathspecs], indexFile));
+  const tracked = git(
+    repoRoot,
+    ["ls-files", "-s", "-z", ...pathspecs],
+    indexFile,
+  )
+    .split("\0")
+    .filter((entry) => {
+      if (!entry) return false;
+      const tabIndex = entry.indexOf("\t");
+      const relPath = tabIndex >= 0 ? entry.slice(tabIndex + 1) : entry;
+      return !isNonRuntimeFile(relPath);
+    });
+  if (tracked.length > 0) {
+    hash.update(`${tracked.join("\0")}\0`);
+  }
   if (!ref) {
     const changed = git(repoRoot, [
       "ls-files",
@@ -267,7 +294,7 @@ export async function hashSpec(
       ...pathspecs,
     ])
       .split("\0")
-      .filter(Boolean);
+      .filter((file) => Boolean(file) && !isNonRuntimeFile(file));
     for (const file of [...new Set(changed)].sort()) {
       hash.update(`\0dirty ${file}\0`);
       const full = path.join(repoRoot, file);
@@ -363,6 +390,7 @@ export async function computeStagingStateInputsWithIndex(
   return collectInputs(repoRoot, ref, indexFile);
 }
 
+/** @param {{ repoRoot?: string, ref?: string | null }} [options] */
 export async function computeStagingStateInputs({
   repoRoot = defaultRepoRoot,
   ref = null,

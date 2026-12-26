@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   FOCUSING_ILLUSION,
   LIBRARY_ROUTES,
@@ -13,12 +14,14 @@ import {
 } from "./test-kindle-import-background-logic";
 
 const NOW = "2026-12-22T08:00:00.000Z";
-const SELECTOR_1 = "7b694390-7bd2-503d-916a-ec916284c465";
 
-function popupSync(
+async function popupSync(
   options: Parameters<typeof createKindleImportBackgroundLogic>[0] = {},
 ) {
+  const { storage, first } = await setupSharedReadApp();
   const harness = createKindleImportBackgroundLogic({
+    aiChat: storage.aiChat,
+    userId: first.user.id,
     storedSettings: userSettingsWithKindle({ enabled: true }),
     fetchRoutes: { ...LIBRARY_ROUTES },
     enrichedBooks: [THINKING_METADATA],
@@ -49,15 +52,18 @@ afterEach(() => {
 
 describe("KindleImportBackgroundLogic popup sync", () => {
   it("imports the library books and the Notebook highlights of a first full sync", async () => {
-    const harness = popupSync();
+    const harness = await popupSync();
     await harness.logic.initialize();
 
     const result = await harness.logic.manualSync();
 
     const success = kindleSettings({
       enabled: true,
-      lastSyncAt: NOW,
+      // One highlight has no book, so the next sync reads all of them again.
+      lastSyncAt: null,
       status: "success",
+      errorMessage:
+        "1 Kindle highlight has no matching book and was not saved. The next sync tries it again.",
     });
     expect(result).toEqual({
       isSyncing: false,
@@ -147,17 +153,21 @@ describe("KindleImportBackgroundLogic popup sync", () => {
       waitForEnrichment: false,
       waitForIndexing: false,
     });
+    const [first, second] = harness.savedBatches[1];
+    const selectorId = (first.relatedContentIds as string[])[1];
+    expect(selectorId).toBeTypeOf("string");
+    expect((second.relatedContentIds as string[])[1]).not.toBe(selectorId);
     expect(harness.savedBatches[1]).toEqual([
       {
         data: {
-          id: "d2162639-d00d-5e2b-ad7e-71518a995e64",
+          id: expect.any(String),
           type: "annotation",
           external_id: "kindle-annotation:9780374533557:QID:1",
           text: "Focusing illusion",
           content: {
             type: "doc",
             content: [
-              { type: "memex-reference", attrs: { contentId: SELECTOR_1 } },
+              { type: "memex-reference", attrs: { contentId: selectorId } },
               {
                 type: "paragraph",
                 content: [{ type: "text", text: "Focusing illusion" }],
@@ -166,12 +176,12 @@ describe("KindleImportBackgroundLogic popup sync", () => {
           },
           private: false,
         },
-        relatedContentIds: ["saved-1", SELECTOR_1],
+        relatedContentIds: ["saved-1", selectorId],
         unsavedReferences: [
           {
-            clientReferenceId: SELECTOR_1,
+            clientReferenceId: selectorId,
             entity: {
-              id: SELECTOR_1,
+              id: selectorId,
               type: "selector",
               external_id: "kindle-selector:9780374533557:QID:1",
               selector_type: "text_selector",
@@ -190,7 +200,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
         waitForIndexing: false,
       },
       expect.objectContaining({
-        relatedContentIds: ["saved-1", "4658fa24-a1c3-598a-8edd-d271c87b16d5"],
+        relatedContentIds: ["saved-1", expect.any(String)],
         unsavedReferences: [
           expect.objectContaining({
             entity: expect.objectContaining({
@@ -236,7 +246,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
   });
 
   it("a delta sync asks the Notebook for changes since the last sync and saves only newer highlights", async () => {
-    const harness = popupSync({
+    const harness = await popupSync({
       storedSettings: userSettingsWithKindle({
         enabled: true,
         lastSyncAt: "2026-11-15T00:00:00.000Z",
@@ -261,7 +271,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
   });
 
   it("a full sync mode ignores the last sync time", async () => {
-    const harness = popupSync({
+    const harness = await popupSync({
       storedSettings: userSettingsWithKindle({
         enabled: true,
         lastSyncAt: "2026-11-15T00:00:00.000Z",
@@ -276,7 +286,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
   });
 
   it("retries the Notebook request until the content script answers", async () => {
-    const harness = popupSync();
+    const harness = await popupSync();
     harness.browser.notebookResponses.unshift({
       type: "MEMEX_KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE",
       status: "error",
@@ -293,7 +303,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
   });
 
   it("a signed-out Notebook stops the sync and asks for a new sign-in", async () => {
-    const harness = popupSync();
+    const harness = await popupSync();
     harness.browser.notebookResponses.splice(
       0,
       1,
@@ -324,7 +334,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
   });
 
   it("warns when the Notebook has no highlights", async () => {
-    const harness = popupSync();
+    const harness = await popupSync();
     harness.browser.notebookResponses.splice(
       0,
       1,
@@ -342,7 +352,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
   });
 
   it("a failed library request opens the Notebook in the popup, closes it and fails the sync", async () => {
-    const harness = popupSync({ fetchRoutes: {} });
+    const harness = await popupSync({ fetchRoutes: {} });
     await harness.logic.initialize();
 
     await expect(harness.logic.manualSync()).rejects.toThrow(
@@ -358,15 +368,15 @@ describe("KindleImportBackgroundLogic popup sync", () => {
     expect(harness.logic.state.needsReauth).toBe(false);
   });
 
-  it("a second sync request during a running sync returns the running state", async () => {
-    const harness = popupSync();
+  it("a second sync request during a running sync gets the result of that sync", async () => {
+    const harness = await popupSync();
     await harness.logic.initialize();
 
     const first = harness.logic.manualSync();
-    const second = await harness.logic.manualSync();
-    await first;
+    const second = harness.logic.manualSync();
 
-    expect(second.isSyncing).toBe(true);
+    expect(await second).toEqual(await first);
+    expect((await second).isSyncing).toBe(false);
     expect(harness.browser.service.createSyncPopup).toHaveBeenCalledTimes(1);
   });
 });

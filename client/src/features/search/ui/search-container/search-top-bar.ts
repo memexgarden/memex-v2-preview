@@ -20,6 +20,7 @@ export interface SearchTopBarContext extends Pick<
     SearchLogicRuntime,
     "hasUserChangedContentScope" | "lastNonPageContentScope"
   >;
+  readonly clearSummarySelection: () => void;
   readonly keyboard: () => Pick<
     SearchResultKeyboard,
     "handleComposerInputKeyboardEvent"
@@ -49,6 +50,7 @@ export function createSearchTopBar(ctx: SearchTopBarContext) {
       return;
     }
 
+    ctx.clearSummarySelection();
     ctx.setState({ draftQuery, selectedIndex: undefined });
   };
 
@@ -82,18 +84,7 @@ export function createSearchTopBar(ctx: SearchTopBarContext) {
     inputElement: HTMLInputElement,
   ): void => {
     const handled = ctx.keyboard().handleComposerInputKeyboardEvent(event);
-    if (event.key !== "ArrowDown") {
-      return;
-    }
-    if (handled instanceof Promise) {
-      void handled.then((result) => {
-        if (result === true) {
-          inputElement.blur();
-        }
-      });
-      return;
-    }
-    if (handled === true) {
+    if (event.key === "ArrowDown" && handled === true) {
       inputElement.blur();
     }
   };
@@ -134,6 +125,7 @@ export function createSearchTopBar(ctx: SearchTopBarContext) {
       return;
     }
 
+    ctx.clearSummarySelection();
     if (isLeavingPageScope) {
       ctx.runtime.hasUserChangedContentScope = true;
     }

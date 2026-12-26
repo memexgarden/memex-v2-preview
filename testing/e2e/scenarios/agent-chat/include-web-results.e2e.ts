@@ -1,7 +1,7 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readAiRuns,
   readUserSettings,
   serviceRows,
@@ -15,10 +15,10 @@ import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object
 // The request that starts a chat run on the provider runtime.
 const START_RUN_REQUEST = "**/api/provider/executions";
 
-// Memex's default chat model, as the live OpenRouter catalog names it.
+// Memex's default chat model, as the recorded OpenRouter catalog names it.
 const DEFAULT_MODEL = "DeepSeek V4 Flash 0423";
 
-// Live provider (OpenRouter, Memex's default chat model). The answer's
+// The fake OpenRouter of the test backend answers. The answer's
 // wording is never asserted.
 const QUESTION = "Reply with one short sentence about the colour of the sky.";
 
@@ -90,7 +90,7 @@ describe("include web results in chat replies", () => {
       // Prerequisite, not under test here: the user's AI account.
       await settings.goto();
       await expect(settings.noLinkedAccountsMessage).toBeVisible();
-      await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+      await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
       await expect(settings.addProviderDialog).toBeHidden();
       await ask.goto();
       await expect(ask.messageField).toBeVisible();

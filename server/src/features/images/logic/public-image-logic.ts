@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
@@ -118,45 +119,54 @@ function isPublicImageTokenPath(path: string): boolean {
   );
 }
 
-async function resolvePublicImageStorageAsset(params: {
+function resolvePublicImageStorageAsset(params: {
   deps: FunctionHandlerDeps;
   publicToken: string;
-}): Promise<StorageAsset | null> {
-  const sharedResource =
-    await params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-      await hashSecretToken(params.deps.services.crypto, params.publicToken),
+}): Effect.Effect<ResolvedStorageAsset | null, unknown> {
+  return Effect.gen(function* () {
+    const hash = yield* Effect.promise(() =>
+      hashSecretToken(params.deps.services.crypto, params.publicToken),
     );
+    const sharedResource =
+      yield* params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
+        hash,
+      );
 
-  if (
-    !sharedResource ||
-    sharedResource.resource_type !==
-      DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE ||
-    (sharedResource.access_mode !== "public_link" &&
-      sharedResource.access_mode !== "public_link_contribute")
-  ) {
-    return null;
-  }
+    if (
+      !sharedResource ||
+      sharedResource.resource_type !==
+        DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE ||
+      (sharedResource.access_mode !== "public_link" &&
+        sharedResource.access_mode !== "public_link_contribute")
+    ) {
+      return null;
+    }
 
-  const contentId = sharedResource.resource_id?.trim();
-  const ownerUserId = sharedResource.owner_user_id?.trim();
-  if (!contentId || !ownerUserId) {
-    return null;
-  }
+    const contentId = sharedResource.resource_id?.trim();
+    const ownerUserId = sharedResource.owner_user_id?.trim();
+    if (!contentId || !ownerUserId) {
+      return null;
+    }
 
-  const [entity] =
-    await params.deps.storage.pageInteractions.getContentEntitiesByIds(
-      [contentId],
-      { user_id: ownerUserId },
-    );
+    const [entity] = yield* Effect.tryPromise({
+      try: () =>
+        params.deps.storage.pageInteractions.getContentEntitiesByIds(
+          [contentId],
+          { user_id: ownerUserId },
+        ),
+      catch: (error) => error,
+    });
 
-  if (!entity || entity.type !== "image") {
-    return null;
-  }
+    if (!entity || entity.type !== "image") {
+      return null;
+    }
 
-  return {
-    bucket: "images",
-    path: `images/${ownerUserId}/${contentId}`,
-  };
+    return {
+      bucket: "images",
+      path: `images/${ownerUserId}/${contentId}`,
+      ownerUserId: null,
+    };
+  });
 }
 
 function parsePositiveInteger(value: string | null): number | undefined {
@@ -211,44 +221,54 @@ export class PublicImageLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(): Promise<Response> {
-    const { request } = this.deps;
-    const url = new URL(request.url);
+  execute(): Effect.Effect<Response, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { request } = this.deps;
+      const url = new URL(request.url);
 
-    const params = parseRequestParams(url);
-    if (!params) {
-      return new Response(null, { status: 400 });
-    }
+      const params = parseRequestParams(url);
+      if (!params) {
+        return new Response(null, { status: 400 });
+      }
 
-    const isPublicImageRequest = isPublicImageTokenPath(params.assetPath);
-    const publicImageToken = getPublicImageToken(params.assetPath);
-    if (isPublicImageRequest && !publicImageToken) {
-      return new Response(null, { status: 400 });
-    }
+      const isPublicImageRequest = isPublicImageTokenPath(params.assetPath);
+      const publicImageToken = getPublicImageToken(params.assetPath);
+      if (isPublicImageRequest && !publicImageToken) {
+        return new Response(null, { status: 400 });
+      }
 
-    const storageAsset: ResolvedStorageAsset | null =
-      isPublicImageRequest && publicImageToken
-        ? await resolvePublicImageStorageAsset({
-            deps: this.deps,
-            publicToken: publicImageToken,
-          }).then((asset) => (asset ? { ...asset, ownerUserId: null } : null))
-        : resolveStorageAsset(params.assetPath);
-    if (
-      !storageAsset ||
-      (storageAsset.ownerUserId != null &&
-        storageAsset.ownerUserId !== this.deps.userId)
-    ) {
-      return new Response(null, { status: 404 });
-    }
-    const transform = parseTransform(url);
+      const storageAsset: ResolvedStorageAsset | null =
+        isPublicImageRequest && publicImageToken
+          ? yield* resolvePublicImageStorageAsset({
+              deps: this.deps,
+              publicToken: publicImageToken,
+            })
+          : resolveStorageAsset(params.assetPath);
+      if (
+        !storageAsset ||
+        (storageAsset.ownerUserId != null &&
+          storageAsset.ownerUserId !== this.deps.userId)
+      ) {
+        return new Response(null, { status: 404 });
+      }
+      const transform = parseTransform(url);
 
-    try {
-      const blob = await this.deps.storage.images.downloadImageAsset({
-        bucket: storageAsset.bucket,
-        storagePath: storageAsset.path,
-        transform: transform ?? undefined,
-        throwOnError: true,
-      });
+      const result = yield* this.deps.storage.images
+        .downloadImageAssetEffect({
+          bucket: storageAsset.bucket,
+          storagePath: storageAsset.path,
+          transform: transform ?? undefined,
+          throwOnError: true,
+        })
+        .pipe(Effect.result);
+      if (result._tag === "Failure") {
+        this.deps.services.backendSentry.captureException(result.failure, {
+          context: "public-image:download",
+          extras: { bucket: storageAsset.bucket, path: storageAsset.path },
+        });
+        return new Response(null, { status: 500 });
+      }
+      const blob = result.success;
 
       if (!blob) {
         return new Response(null, { status: 404 });
@@ -270,15 +290,6 @@ export class PublicImageLogic extends Logic<
         status: 200,
         headers,
       });
-    } catch (error) {
-      this.deps.services.backendSentry.captureException(error, {
-        context: "public-image:download",
-        extras: {
-          bucket: storageAsset.bucket,
-          path: storageAsset.path,
-        },
-      });
-      return new Response(null, { status: 500 });
-    }
+    });
   }
 }

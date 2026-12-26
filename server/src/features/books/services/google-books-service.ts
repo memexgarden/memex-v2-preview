@@ -1,8 +1,11 @@
+import { Effect } from "effect";
 import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
+import { readEffect } from "../../core/utils/read-effect";
 
 import type {
-  BooksServiceInterface,
+  BookCover,
+  BookMetadataProviderServiceInterface,
   OpenLibraryAuthorDoc,
   OpenLibraryDoc,
   OpenLibrarySearchQuery,
@@ -11,7 +14,7 @@ import type {
 interface GoogleBooksServiceConfig {
   requestTimeoutMs?: number;
   fetch: typeof globalThis.fetch;
-  outbound: Pick<SafeOutboundRequestServiceInterface, "fetchResponse">;
+  outbound: Pick<SafeOutboundRequestServiceInterface, "readResponseEffect">;
 }
 
 type OpenLibraryResponse = {
@@ -22,6 +25,7 @@ type OpenLibraryAuthorResponse = {
   docs?: OpenLibraryAuthorDoc[];
 };
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const MAX_BOOK_COVER_BYTES = 20 * 1024 * 1024;
 const OPEN_LIBRARY_SEARCH_URL = "https://openlibrary.org/search.json";
 const OPEN_LIBRARY_AUTHOR_SEARCH_URL =
@@ -51,13 +55,13 @@ const OPEN_LIBRARY_SEARCH_FIELDS = [
   "editions.number_of_pages",
 ].join(",");
 
-export class GoogleBooksService implements BooksServiceInterface {
+export class GoogleBooksService implements BookMetadataProviderServiceInterface {
   constructor(private readonly deps: GoogleBooksServiceConfig) {}
 
-  async searchOpenLibrary(params: {
+  searchOpenLibrary(params: {
     query: OpenLibrarySearchQuery;
     limit: number;
-  }): Promise<OpenLibraryDoc[]> {
+  }): Effect.Effect<OpenLibraryDoc[], unknown> {
     const url = new URL(OPEN_LIBRARY_SEARCH_URL);
     url.searchParams.set("fields", OPEN_LIBRARY_SEARCH_FIELDS);
     url.searchParams.set("limit", String(params.limit));
@@ -71,15 +75,15 @@ export class GoogleBooksService implements BooksServiceInterface {
       url.searchParams.set("author", params.query.author);
     }
 
-    return this.fetchJson<OpenLibraryResponse>(url, "OpenLibrary").then(
-      (payload) => payload.docs ?? [],
+    return this.fetchJson<OpenLibraryResponse>(url, "OpenLibrary").pipe(
+      Effect.map((payload) => payload.docs ?? []),
     );
   }
 
-  async searchOpenLibraryAuthors(params: {
+  searchOpenLibraryAuthors(params: {
     author: string;
     limit: number;
-  }): Promise<OpenLibraryAuthorDoc[]> {
+  }): Effect.Effect<OpenLibraryAuthorDoc[], unknown> {
     const url = new URL(OPEN_LIBRARY_AUTHOR_SEARCH_URL);
     url.searchParams.set("q", params.author);
     url.searchParams.set("limit", String(params.limit));
@@ -87,66 +91,73 @@ export class GoogleBooksService implements BooksServiceInterface {
     return this.fetchJson<OpenLibraryAuthorResponse>(
       url,
       "OpenLibrary author",
-    ).then((payload) => payload.docs ?? []);
+    ).pipe(Effect.map((payload) => payload.docs ?? []));
   }
 
-  async fetchBookCover(sourceUrl: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }> {
-    const protocolNormalizedUrl = sourceUrl.startsWith("//")
-      ? `https:${sourceUrl}`
-      : sourceUrl;
-    const normalizedUrl =
-      normalizeKindleCoverUrl(protocolNormalizedUrl) ?? protocolNormalizedUrl;
-    const response = await this.deps.outbound.fetchResponse(normalizedUrl, {
-      allowedProtocols: ["http:", "https:"],
-      maxResponseBytes: MAX_BOOK_COVER_BYTES,
-      timeoutMs: null,
-      headers: {
-        Accept:
-          "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
-      },
+  fetchBookCover(sourceUrl: string): Effect.Effect<BookCover, unknown> {
+    return Effect.suspend(() => {
+      const protocolNormalizedUrl = sourceUrl.startsWith("//")
+        ? `https:${sourceUrl}`
+        : sourceUrl;
+      const normalizedUrl =
+        normalizeKindleCoverUrl(protocolNormalizedUrl) ?? protocolNormalizedUrl;
+      return this.deps.outbound.readResponseEffect(
+        normalizedUrl,
+        {
+          allowedProtocols: ["http:", "https:"],
+          maxResponseBytes: MAX_BOOK_COVER_BYTES,
+          timeoutMs: this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+          headers: {
+            Accept:
+              "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+          },
+        },
+        (response) => {
+          if (!response.ok) {
+            return Effect.fail(
+              new Error(`Failed to fetch book cover: ${response.status}`),
+            );
+          }
+          const contentType =
+            response.headers.get("content-type")?.split(";")[0]?.trim() ||
+            "image/jpeg";
+          if (!contentType.startsWith("image/")) {
+            return Effect.fail(
+              new Error(`Fetched book cover was not an image: ${contentType}`),
+            );
+          }
+          return Effect.tryPromise({
+            try: async () => ({
+              bytes: new Uint8Array(await response.arrayBuffer()),
+              contentType,
+            }),
+            catch: (error) => error,
+          });
+        },
+      );
     });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Failed to fetch book cover: ${response.status}`);
-    }
-
-    const contentType =
-      response.headers.get("content-type")?.split(";")[0]?.trim() ||
-      "image/jpeg";
-    if (!contentType.startsWith("image/")) {
-      await response.body?.cancel();
-      throw new Error(`Fetched book cover was not an image: ${contentType}`);
-    }
-
-    return {
-      bytes: new Uint8Array(await response.arrayBuffer()),
-      contentType,
-    };
   }
 
-  private async fetchJson<T>(url: URL, requestName: string): Promise<T> {
-    const controller = new AbortController();
-    const timeoutMs = this.deps.requestTimeoutMs ?? 10_000;
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await this.deps.fetch(url, {
-        signal: controller.signal,
-      });
+  private fetchJson<T>(
+    url: URL,
+    requestName: string,
+  ): Effect.Effect<T, unknown> {
+    // One step, so that the time limit covers the headers and the body.
+    return readEffect(async (signal) => {
+      const response = await this.deps.fetch(url, { signal });
       if (!response.ok) {
         throw new Error(
           `${requestName} request failed with status ${response.status}`,
         );
       }
-
       return (await response.json()) as T;
-    } finally {
-      clearTimeout(timeout);
-    }
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+        orElse: () => Effect.fail(new Error("This operation was aborted")),
+      }),
+    );
   }
 }

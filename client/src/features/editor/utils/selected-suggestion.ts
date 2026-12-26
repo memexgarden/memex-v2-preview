@@ -45,7 +45,7 @@ export function insertSelectedMention(
     active: boolean;
     range: { from: number; to: number };
   } | null;
-  void insertMentionFromEntity(context, {
+  insertMentionFromEntity(context, {
     entity,
     editorRole: context.getInputs().type ?? "user",
     rangeToDelete:
@@ -86,7 +86,7 @@ export function insertSelectedTag(
       .run();
     return;
   }
-  void insertTagReference(context, {
+  insertTagReference(context, {
     tag,
     editorRole: context.getInputs().type ?? "user",
     rangeToDelete: suggestionState.range,

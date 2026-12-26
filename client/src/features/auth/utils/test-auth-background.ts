@@ -3,6 +3,7 @@ import type {
   AuthUser,
 } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { AuthBackgroundLogic } from "../logic/auth-background-logic";
 import type {
@@ -19,6 +20,10 @@ import { AuthStorage } from "../storage/auth-storage";
 import { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 
 export type TestAuthUser = AuthUser & { accessToken?: string };
+type WithoutRequestId<Message> = Message extends { requestId: string }
+  ? Omit<Message, "requestId"> & { requestId?: string }
+  : never;
+type OAuthResult = WithoutRequestId<OffscreenAuthResponseMessage>;
 type TestTab = {
   id?: number;
   url?: string;
@@ -96,10 +101,14 @@ export type AuthBackgroundTestOptions = {
   /** The sign-in link of web app and extension is off by default. */
   sessionLink?: boolean;
   linkedSessionId?: string;
+  /** The storage and the locks that the tabs of one browser share. */
+  sharedBrowser?: { storage: Map<string, unknown>; locks: LockManager };
   hasSessionStorage?: boolean;
   tabs?: TestTab[];
   getActiveBackendProfile?: Deps["getActiveBackendProfile"];
   tabMethods?: AuthBrowserTabMethod[];
+  /** The user storage of a test database. Without it, a Map has `users`. */
+  userStorage?: Deps["storage"]["user"];
 };
 
 /**
@@ -125,6 +134,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     signInAs: null as TestAuthUser | null,
     session: session(),
     sessionId: "session-1" as string | null,
+    /** The auth server no longer knows the session. */
+    isSessionGone: false,
     completedProviderId: null as string | null,
     /** How many profile reads miss the row of a user that is still new. */
     missingProfileReads: 0,
@@ -134,6 +145,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
   };
   const authListeners = new Listeners<[AuthUser | null]>();
   const runtimeMessages = new Listeners<[OffscreenAuthResponseMessage]>();
+  /** The offscreen page knows the request that it got last. */
+  const offscreen = { requestId: "" };
   const windowsOpened = new Listeners<[AuthBrowserWindow]>();
 
   const signIn = async (name: string, detail?: string) => {
@@ -161,6 +174,14 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       return server.authUser;
     },
     onAuthStateChanged: authListeners.add,
+    authStateReady: async () => {
+      const checked = server.authUser;
+      await call("auth.authStateReady");
+      // As the service, it ends only the session that it asked about.
+      if (server.isSessionGone && server.authUser === checked) {
+        server.authUser = null;
+      }
+    },
     refreshIdToken: async () => {
       await call("auth.refreshIdToken");
       return server.session;
@@ -182,15 +203,11 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       await call("auth.getTwoFactorStatus");
       return { available: true, enabled: false, requiresPassword: true };
     },
-    enableTwoFactor: (password?: string) =>
-      call("auth.enableTwoFactor", password),
-    verifyTwoFactorEnrollment: (code: string) =>
-      call("auth.verifyTwoFactorEnrollment", code),
-    disableTwoFactor: (password?: string) =>
-      call("auth.disableTwoFactor", password),
+    enableTwoFactor: () => call("auth.enableTwoFactor"),
+    verifyTwoFactorEnrollment: () => call("auth.verifyTwoFactorEnrollment"),
+    disableTwoFactor: () => call("auth.disableTwoFactor"),
     resetPasswordWithToken: (token: string, password: string) =>
       call("auth.resetPasswordWithToken", `${token} ${password}`),
-    updateEmail: (email: string) => call("auth.updateEmail", email),
     convertAnonymousUserWithEmailAndPassword: (email: string) =>
       signIn("auth.convertAnonymousUser", email),
     signInAnonymously: (params?: unknown) =>
@@ -200,17 +217,23 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     loginWithOAuth: (provider: string) =>
       signIn("auth.loginWithOAuth", provider),
     completeOAuthFromCallbackUrl: async (url: string) => {
-      await signIn("auth.completeOAuthFromCallbackUrl", url);
-      return completedSession();
+      const user = await signIn("auth.completeOAuthFromCallbackUrl", url);
+      return { ...completedSession(), user };
     },
     signInWithOAuth: async (provider: string) => {
       await call("auth.signInWithOAuth", provider);
       return { url: `https://sign-in.example/${provider}` };
     },
-    linkOAuthIdentity: async (provider: string) => {
+    linkOAuthIdentity: async (
+      provider: string,
+      { userId }: { userId: string },
+    ) => {
+      if (server.authUser?.uid !== userId) throw new AccountChangedError();
       await call("auth.linkOAuthIdentity", provider);
       return { url: `https://link.example/${provider}` };
     },
+    getCurrentSession: async ({ userId }: { userId: string }) =>
+      server.authUser?.uid === userId ? server.session : null,
     signOut: async () => {
       await call("auth.signOut");
       server.authUser = null;
@@ -242,7 +265,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     return server.functionResults[name];
   };
 
-  const extensionStorage = new Map<string, unknown>();
+  const extensionStorage =
+    options.sharedBrowser?.storage ?? new Map<string, unknown>();
   const cacheKey = "memex-auth-current-user-cache-v1";
   if (options.cachedUser !== undefined) {
     extensionStorage.set(cacheKey, { user: options.cachedUser });
@@ -322,7 +346,12 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       crypto: { randomBytes: (size: number) => new Uint8Array(size).fill(171) },
       webExtension: {
         addRuntimeMessageListener: runtimeMessages.add,
-        sendRuntimeMessage: async ({ message }: { message: unknown }) => {
+        sendRuntimeMessage: async ({
+          message: { requestId, ...message },
+        }: {
+          message: { requestId: string };
+        }) => {
+          offscreen.requestId = requestId;
           await call("runtime.send", JSON.stringify(message));
           return { ok: true };
         },
@@ -334,7 +363,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
           options.hasSessionStorage === false ? null : sessionStorage,
         localStorage: null,
       }),
-      user: {
+      user: options.userStorage ?? {
+        clearUserCache: () => {},
         getUser: async (userId: string) => {
           await call("user.get", userId);
           return readUser(userId);
@@ -394,14 +424,17 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     extensionBrowser,
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: storageArea,
+      locks: options.sharedBrowser?.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: storageArea,
     }),
     contentScriptRpcClient: ({ tabId }: { tabId: number }) => ({
       auth: {
-        setCurrentUserEntitlements: (value: { status: string } | null) =>
-          call("content.entitlements", `${tabId} ${value?.status ?? null}`),
+        setCurrentUserEntitlements: (
+          _userId: string,
+          value: { status: string } | null,
+        ) => call("content.entitlements", `${tabId} ${value?.status ?? null}`),
       },
     }),
     optionsScriptRpcClient: ({ tabId }: { tabId: number }) => ({
@@ -431,6 +464,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
 
   return {
     logic,
+    deps,
     server,
     users,
     trace,
@@ -440,6 +474,10 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     authListeners,
     runtimeMessages,
     windowsOpened,
+    offscreen,
+    /** The offscreen page answers the request that it got last. */
+    sendOAuthResult: (message: OAuthResult) =>
+      runtimeMessages.send({ requestId: offscreen.requestId, ...message }),
     /** Makes each later call of `name` wait until the returned function runs. */
     hold(name: string) {
       const gate = Promise.withResolvers<void>();

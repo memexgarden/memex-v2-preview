@@ -11,6 +11,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { getLinkedAccountsLoadState } from "../../utils/settings-load-state";
 import { AiModelChoicesSection } from "./ai-model-choices-section";
 import { AiProviderAccountsSection } from "./ai-provider-accounts-section";
 
@@ -25,7 +26,12 @@ export function AiPage({
   const settingsPluginState = useLogicState(
     context.globalLogic.plugins.settings,
   );
-  const storedSettings = settingsPluginState.settings;
+  // The plugin keeps the settings of the previous account until a new load.
+  const { user } = useLogicState(context.globalLogic);
+  const storedSettings = context.globalLogic.plugins.settings.getSettingsOf(
+    user?.id,
+    settingsPluginState,
+  );
   // The saved OpenRouter key is listed once, through its key-status entry;
   // its chat runtime connection follows that key and is not managed here.
   const aiProviderConnections = (
@@ -35,7 +41,10 @@ export function AiPage({
       connection.provider !== "openrouter" ||
       isOpenRouterKeyStatusConnection(connection),
   );
-  const loadState = settingsPluginState.aiProviderConnectionsLoadState;
+  const loadState = getLinkedAccountsLoadState({
+    hasAccountSettings: !!storedSettings,
+    pluginState: settingsPluginState,
+  });
   const emptyMessage =
     loadState === "running"
       ? "Loading linked accounts…"

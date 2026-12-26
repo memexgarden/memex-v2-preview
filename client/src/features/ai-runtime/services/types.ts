@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionApprovalDecision,
@@ -16,6 +17,11 @@ export type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime/se
 
 export interface AiRuntimeClientOptions {
   signal?: AbortSignal;
+}
+
+export interface AiRuntimeWriteOptions extends AiRuntimeClientOptions {
+  /** Pins the request to its account, also when another one signs in. */
+  accessToken?: string;
 }
 
 export interface CreateAiRuntimeApiKeyConnectionInput {
@@ -63,24 +69,32 @@ export type AiRuntimeApprovalDecisionInput = Pick<
 >;
 
 export interface AiRuntimeServiceInterface {
-  resolveTaskSelection(
+  resolveTaskSelectionEffect(
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
-  ): Promise<AiRuntimeTaskSelection>;
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeTaskSelection, unknown>;
   listConnections(
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeConnection[]>;
+  listConnectionsEffect(
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeConnection[], unknown>;
   listConnectionModels(
     connectionId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeModel[]>;
+  listConnectionModelsEffect(
+    connectionId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeModel[], unknown>;
   refreshConnectionModels(
     connectionId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeModel[]>;
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
-    options?: AiRuntimeClientOptions,
+    options?: AiRuntimeWriteOptions,
   ): Promise<AiRuntimeConnection>;
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,
@@ -90,10 +104,18 @@ export interface AiRuntimeServiceInterface {
     ceremonyId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeSubscriptionCeremony>;
+  getSubscriptionEffect(
+    ceremonyId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeSubscriptionCeremony, unknown>;
   streamSubscription(
     ceremonyId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AsyncIterable<AiRuntimeSubscriptionCeremony>>;
+  streamSubscriptionEffect(
+    ceremonyId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AsyncIterable<AiRuntimeSubscriptionCeremony>, unknown>;
   cancelSubscription(ceremonyId: string): Promise<void>;
   submitSubscriptionCode(
     ceremonyId: string,
@@ -102,9 +124,10 @@ export interface AiRuntimeServiceInterface {
   ): Promise<void>;
   validateConnection(connectionId: string): Promise<AiRuntimeConnection>;
   deleteConnection(connectionId: string): Promise<void>;
-  getTaskPreference(
+  getTaskPreferenceEffect(
     taskKind: AiRuntimeTaskKind,
-  ): Promise<AiRuntimeTaskPreference | null>;
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeTaskPreference | null, unknown>;
   updateTaskPreference(
     taskKind: AiRuntimeTaskKind,
     input: UpdateAiRuntimeTaskPreferenceInput,
@@ -117,6 +140,10 @@ export interface AiRuntimeServiceInterface {
     executionId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiExecution>;
+  getExecutionEffect(
+    executionId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiExecution, unknown>;
   streamExecution(
     executionId: string,
     options?: AiRuntimeClientOptions & { after?: number },

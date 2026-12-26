@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/utils/runtime-config";
@@ -25,7 +26,7 @@ export interface ExtensionPairingServiceInterface {
       AuthSessionPayload,
       "accessToken" | "refreshToken" | "expiresAt"
     >;
-  }): Promise<{ code: string; expiresAt: number }>;
+  }): Effect.Effect<{ code: string; expiresAt: number }, unknown>;
 }
 
 export interface AiSearchSetupProps {

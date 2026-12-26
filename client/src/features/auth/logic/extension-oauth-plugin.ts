@@ -1,42 +1,34 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import {
-  resolvablePromise,
-  type Resolvable,
-} from "@/features/core/utils/resolvable";
+  createExtensionOAuthRequest,
+  type ExtensionOAuthRequest,
+} from "../utils/extension-oauth-request";
 
 type NoDeps = Record<string, never>;
-type ExtensionOAuthResult = { isNewUser?: boolean } | void;
 
-/** The answer that the caller of the last OAuth request waits for. */
+/** The last OAuth request; its caller waits for the answer. */
 export class ExtensionOAuthPlugin extends LogicPlugin<
   NoDeps,
   Record<string, never>
 > {
-  private pending: Resolvable<ExtensionOAuthResult> | null = null;
+  private request: ExtensionOAuthRequest | null = null;
 
   constructor() {
     super({ deps: {}, initialState: {} });
   }
 
-  get pendingResult(): Promise<ExtensionOAuthResult> | null {
-    return this.pending;
+  get currentRequest(): ExtensionOAuthRequest | null {
+    return this.request;
   }
 
   /** A new request cancels the one that still waits. */
-  start(): void {
-    if (this.pending) {
-      this.pending.reject(new Error("OAuth request cancelled"));
-    }
-    this.pending = resolvablePromise();
+  start(): ExtensionOAuthRequest {
+    this.request?.replace();
+    this.request = createExtensionOAuthRequest();
+    return this.request;
   }
 
   resolve(result?: { isNewUser?: boolean }): void {
-    this.pending?.resolve(result);
-    this.pending = null;
-  }
-
-  reject(error: Error): void {
-    this.pending?.reject(error);
-    this.pending = null;
+    this.request?.resolve(result);
   }
 }

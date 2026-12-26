@@ -25,6 +25,7 @@ export function InPagePage({
   settings,
   viewLogic,
   viewState,
+  isPhoneApp,
 }: SettingsPageProps) {
   const selectOverlay0 = useResponsiveOverlay({
     kind: "select",
@@ -72,10 +73,11 @@ export function InPagePage({
     settings,
     sidebarTriggerItem,
     highlightTooltipItem,
+    isPhoneApp,
   });
   return (
     <>
-      {(sidebarTriggerItem || sidebarModeItem) && (
+      {!isPhoneApp && (sidebarTriggerItem || sidebarModeItem) && (
         <InPageSidebarSection
           logic={logic}
           viewLogic={viewLogic}
@@ -117,7 +119,8 @@ export function InPagePage({
                           </div>
                           <div className="text-sm font-normal text-muted-foreground">
                             {item.id === "highlightTooltip" &&
-                            createHighlightAction ? (
+                            createHighlightAction &&
+                            !isPhoneApp ? (
                               <div
                                 className={cn(
                                   "inline-flex items-center gap-2",

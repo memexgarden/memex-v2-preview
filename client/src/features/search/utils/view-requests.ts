@@ -1,3 +1,11 @@
+import { Effect } from "effect";
+import type {
+  GetViewInput,
+  GetViewOutput,
+  ListViewsOutput,
+} from "@app/common/features/views/types";
+import { waitForAbort } from "@/features/core/utils/cache-read";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchBackgroundRemoteInterface } from "../logic/types";
 
@@ -6,12 +14,57 @@ type ViewRequests = Pick<
   | "createView"
   | "updateView"
   | "deleteView"
-  | "getView"
   | "joinView"
-  | "listViews"
   | "shareView"
   | "deleteSharedViewLink"
->;
+> & {
+  getView(
+    params: GetViewInput,
+    signal: AbortSignal,
+  ): Effect.Effect<GetViewOutput, unknown>;
+  listViews(signal: AbortSignal): Effect.Effect<ListViewsOutput, unknown>;
+};
+
+function readView<A>({
+  auth,
+  signal,
+  read,
+}: {
+  auth: CommonAppDependencies["services"]["auth"];
+  signal: AbortSignal;
+  read: (uid: string | undefined) => Effect.Effect<A, unknown>;
+}) {
+  const currentUser = Effect.tryPromise({
+    try: () => auth.getCurrentUser(),
+    catch: (error) => error,
+  });
+
+  return Effect.raceFirst(
+    waitForAbort(signal).pipe(Effect.flatMap(() => Effect.fail(signal.reason))),
+    Effect.gen(function* () {
+      const uid = (yield* currentUser)?.uid;
+      let unsubscribe: (() => void) | undefined;
+      const accountChange = Effect.callback<never, AccountChangedError>(
+        (resume) => {
+          unsubscribe = auth.onAuthStateChanged((user) => {
+            if (user?.uid !== uid)
+              resume(Effect.fail(new AccountChangedError()));
+          });
+        },
+      );
+      const request = Effect.gen(function* () {
+        const result = yield* read(uid);
+        if ((yield* currentUser)?.uid !== uid) {
+          return yield* Effect.fail(new AccountChangedError());
+        }
+        return result;
+      });
+      return yield* Effect.raceFirst(accountChange, request).pipe(
+        Effect.ensuring(Effect.sync(() => unsubscribe?.())),
+      );
+    }),
+  );
+}
 
 /** Requests of the search module for saved and shared views. */
 export const createViewRequests = (deps: {
@@ -39,20 +92,31 @@ export const createViewRequests = (deps: {
     }
     return deps.storage.views.deleteView(user.uid, params);
   },
-  getView: async (params) =>
-    deps.services.cloudFunctions.callFunction("get-view", params, {
-      skipJwtCheck: true,
+  getView: (params, signal) =>
+    readView({
+      auth: deps.services.auth,
+      signal,
+      read: () =>
+        Effect.tryPromise({
+          try: (driverSignal) =>
+            deps.services.cloudFunctions.callFunction("get-view", params, {
+              skipJwtCheck: true,
+              signal: driverSignal,
+            }),
+          catch: (error) => error,
+        }),
     }),
   joinView: async (params) =>
     deps.services.cloudFunctions.callFunction("join-view", params),
-  listViews: async (params) => {
-    void params;
-    const user = await deps.services.auth.getCurrentUser();
-    if (!user) {
-      return { views: [], tagEntities: [] };
-    }
-    return deps.storage.views.listViews(user.uid);
-  },
+  listViews: (signal) =>
+    readView({
+      auth: deps.services.auth,
+      signal,
+      read: (uid) =>
+        uid === undefined
+          ? Effect.succeed({ views: [], tagEntities: [] })
+          : deps.storage.views.listViews(uid),
+    }),
   shareView: async (params) =>
     deps.services.cloudFunctions.callFunction("share-view", params),
   deleteSharedViewLink: async (params) =>

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   Database,
   Json,
@@ -50,37 +51,37 @@ export type DirectSearchQueries = {
     args: DirectQdrantRerankArgs,
     credentials: { apiKey: string; authorizationHeader: string },
     onTiming?: (timing: DirectSearchPgTiming) => void,
-  ) => Promise<DirectQdrantRerankRow[]>;
+  ) => Effect.Effect<DirectQdrantRerankRow[], unknown>;
   callGetContentEntitiesDirect: (
     args: ContentEntityHydrationRpc["Args"],
     authContext: PgAuthContext,
-  ) => Promise<ContentEntityHydrationRpc["Returns"]>;
+  ) => Effect.Effect<ContentEntityHydrationRpc["Returns"], unknown>;
   callGetContentEntitiesSearchHydrationDirect: (
     args: ContentEntityHydrationRpc["Args"],
     authContext: PgAuthContext,
-  ) => Promise<ContentEntityHydrationRpc["Returns"]>;
+  ) => Effect.Effect<ContentEntityHydrationRpc["Returns"], unknown>;
   callLexicalSearchV2Direct: (
     args: DirectLexicalSearchArgs,
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-  ) => Promise<DirectLexicalSearchRow[]>;
+  ) => Effect.Effect<DirectLexicalSearchRow[], unknown>;
   callLibraryBrowsePageDirect: (
     args: DirectLibraryBrowsePageArgs,
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-  ) => Promise<DirectLexicalSearchRow[]>;
+  ) => Effect.Effect<DirectLexicalSearchRow[], unknown>;
   callGetNamedEntityContentIdsDirect: (
     args: NamedEntityContentIdsRpc["Args"],
     authContext: PgAuthContext,
-  ) => Promise<string[]>;
+  ) => Effect.Effect<string[], unknown>;
   callGetTagIdsByNameDirect: (
     args: { userId: string; tagNames: string[] },
     authContext: PgAuthContext,
-  ) => Promise<{ id: string; name: string }[]>;
+  ) => Effect.Effect<{ id: string; name: string }[], unknown>;
   callGetBrowseTagsDirect: (
     visibleTagIds: string[],
     authContext: PgAuthContext,
-  ) => Promise<DirectBrowseTagRow[]>;
+  ) => Effect.Effect<DirectBrowseTagRow[], unknown>;
   /**
    * `memex_library_browse_references` and its SQL helpers (`memex_browse_reference_ids`,
    * `memex_search_result_note_references`) grant EXECUTE only to `service_role`.
@@ -89,12 +90,12 @@ export type DirectSearchQueries = {
   callGetBrowseReferencesDirect: (
     args: DirectBrowseReferencesArgs,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-  ) => Promise<BrowseReferencesRpc["Returns"]>;
+  ) => Effect.Effect<BrowseReferencesRpc["Returns"], unknown>;
   callGetSearchResultNotePresenceDirect: (
     args: NotePresenceRpc["Args"],
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-  ) => Promise<NotePresenceRpc["Returns"]>;
+  ) => Effect.Effect<NotePresenceRpc["Returns"], unknown>;
 };
 
 export type DirectQdrantRerankArgs = Omit<
@@ -256,6 +257,8 @@ export type QdrantSearchQuery = {
   scoreThreshold?: number;
   // HNSW search width; Qdrant otherwise searches max(limit, ef_construct) wide.
   hnswEf?: number;
+  // Disable float32 rescoring on dense quantized vectors to avoid disk reads.
+  quantizationRescore?: boolean;
 } & ({ kind: "dense"; vector: number[] } | { kind: "lexical"; text: string });
 
 export interface QdrantSearchHit {
@@ -314,7 +317,7 @@ export type SearchIndexingOperations = {
     parentContentType: string;
     externalId?: string | null;
     row: Record<string, unknown>;
-  }) => Promise<CanonicalChunkSpec[]>;
+  }) => Effect.Effect<CanonicalChunkSpec[], unknown>;
   /**
    * Materializes the same transient selector shape that indexing will later
    * persist for a canonical chunk. The target entity is intentionally omitted:
@@ -398,7 +401,7 @@ export type ViewKeywordOperations = {
     filters: TFilters;
     viewStorage: SearchViewKeywordsStorageInterface;
     qdrant?: QdrantLexicalReader;
-  }) => Promise<TFilters>;
+  }) => Effect.Effect<TFilters, unknown>;
   /**
    * Evaluates a saved view expression against the view's pre-filtered universe
    * (owner library + positive-tag items) using Qdrant for any `query` nodes and
@@ -410,10 +413,10 @@ export type ViewKeywordOperations = {
     expression: ViewExpression;
     viewStorage: SearchViewKeywordsStorageInterface;
     qdrant?: QdrantLexicalReader;
-    ownerLibraryIds?: string[] | Promise<string[]>;
+    ownerLibraryIds?: Effect.Effect<string[], unknown>;
     refinementExpression?: ViewExpression;
     restrictToContentEntityId?: string;
-  }) => Promise<string[]>;
+  }) => Effect.Effect<string[], unknown>;
 };
 
 export type QdrantLexicalReader = Pick<

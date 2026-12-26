@@ -1,8 +1,9 @@
 /**
- * Test doubles and setup for `ai-prompt-rules.test.ts`: the provider runtime
+ * Test doubles and setup for the tests of AI prompt rules: the provider runtime
  * and Sentry Services are the only doubles; everything else is the real
  * backend code, run in process against a test namespace.
  */
+import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { MemexClient } from "memex-sdk";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
@@ -124,12 +125,14 @@ class RecordingSentryService implements BackendSentryServiceInterface {
     this.captured.push({ error, options });
   }
 
-  async captureExceptionAndFlush(
+  captureExceptionAndFlush(
     error: unknown,
     options: BackendSentryCaptureOptions,
   ) {
-    this.captureException(error, options);
-    return true;
+    return Effect.sync(() => {
+      this.captureException(error, options);
+      return true;
+    });
   }
 }
 
@@ -144,6 +147,8 @@ export function pointBackendCodeAtNamespace(backend: TestBackend): void {
     MEMEX_API_URL: stack.apiUrl,
     MEMEX_PUBLIC_ORIGIN: stack.baseUrl,
     MEMEX_PUBLIC_API_URL: stack.baseUrl,
+    // Only the locks of a save read it. Search would switch to MEMEX_DIRECT_DATABASE_URL.
+    BACKGROUND_WORKER_DATABASE_URL: stack.databaseUrl,
     MEMEX_SERVICE_ROLE_KEY: stack.serviceRoleKey,
     MEMEX_STORAGE_KEY: stack.serviceRoleKey,
     QDRANT_URL: stack.qdrantUrl,
@@ -156,6 +161,7 @@ export function createAiPromptRulesKit(backend: TestBackend) {
   function inProcessDeps(params: {
     user: TestUser;
     providerRuntime: ScriptedProviderRuntimeService;
+    fetch?: typeof globalThis.fetch;
   }) {
     const sentry = new RecordingSentryService();
     const backfillRunner = new TestAutoTaggingBackfillRunnerService();
@@ -167,6 +173,7 @@ export function createAiPromptRulesKit(backend: TestBackend) {
         providerRuntime: params.providerRuntime,
         backendSentry: sentry,
       },
+      fetch: params.fetch,
     });
     const deps: FunctionHandlerDeps = {
       ...context,
@@ -197,6 +204,25 @@ export function createAiPromptRulesKit(backend: TestBackend) {
       { description: `the save pipeline for ${url}`, timeoutMs: 240_000 },
     );
     return contentEntityId;
+  }
+
+  /** Adds a page that is already fetched, so that no save pipeline runs. */
+  async function addPage(user: TestUser, title: string): Promise<string> {
+    const { rows } = await backend.db.query<{ id: string }>(
+      `with page as (
+         insert into public.content_entities (type, external_id, lifecycle_status, metadata)
+         values ('web', $1, 'enrichment-done', $2::jsonb) returning id
+       )
+       insert into public.user_content_entities (user_id, content_id, content_type)
+       select $3, id, 'web' from page
+       returning content_id as id`,
+      [
+        `https://en.wikipedia.org/wiki/${title}?test=${randomUUID()}`,
+        JSON.stringify({ title, description: `${title} is a bread.` }),
+        user.id,
+      ],
+    );
+    return rows[0]!.id;
   }
 
   async function pageTitle(contentEntityId: string): Promise<string> {
@@ -260,12 +286,13 @@ export function createAiPromptRulesKit(backend: TestBackend) {
       content_entity_id: string;
       overall_status: string;
       auto_tagging_status: string;
+      auto_tagging_attempts: number;
       auto_tagging_error: string | null;
       last_error_stage: string | null;
       last_error_message: string | null;
     }>(
       `select id, content_entity_id, overall_status, auto_tagging_status,
-                    auto_tagging_error, last_error_stage, last_error_message
+                    auto_tagging_attempts, auto_tagging_error, last_error_stage, last_error_message
                from public.content_processing_requests
               where user_id = $1 and source = 'auto-tagging-backfill'
               order by content_entity_id`,
@@ -277,6 +304,7 @@ export function createAiPromptRulesKit(backend: TestBackend) {
   return {
     inProcessDeps,
     savePage,
+    addPage,
     pageTitle,
     createTag,
     createRule,

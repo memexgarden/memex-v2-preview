@@ -29,28 +29,37 @@ language. Keep repository mechanics internal unless requested.
 For a new feature follow [Add a feature](add-feature.md). Follow ui-design, ui-performance-checklist
 and ui-review for UI work. Apply the testing guide and write-black-box-test
 for stable changed workflows. Run affected scenarios locally before handoff.
-Load review, resolve valid findings and repeat affected checks. Use
+Load review, resolve valid findings and repeat affected checks.
+[Fast mode](fast-mode.md) postpones the tests, checks and reviews that it lists. Use
 make-commits for atomic commits. Share what to try and any limitations.
 Wait for a request to publish. Approval of a design alone does not publish.
 
 ## Publish this change
 
 One request covers the following steps unless the owner limits the scope.
+Before step 1, run `pnpm exec bd search "Harden" --desc-contains "<branch>"`. If
+it finds an issue that is not closed, [harden the feature](fast-mode.md#harden-the-feature) first.
 
 1. Load testing, review, publishing and deployment. Confirm destination,
    approvals and deployment prerequisites. Check existing review, merge and
    rollout state before resuming.
-2. Integrate the latest base. Open or reuse a draft where supported. Include
-   intent, checks and safe evidence. Repeat affected UI and black-box checks.
+2. Merge the base only for a conflict or when the change needs something
+   new from it. Without pull request CI, integrate the latest base. Open or
+   reuse a draft where supported. Include intent, checks and safe evidence.
+   Repeat affected UI and black-box checks after a change.
 3. Use the required project or bundled shipping command when it performs
-   local verification and reporting. Otherwise run
+   verification, locally or in draft CI, and reporting. Otherwise run
    `pnpm run publish:verify <base-ref>` on the clean integrated branch.
    This needs local Claude Code and Codex logins. Review any PR text
    separately. Resolve findings and reverify changes. Complete extra
    reporting and wait for required checks and approvals. Never bypass a
    refusal by switching paths.
-4. Recheck base and head. If either moved, integrate and verify again.
-   Merge the reviewed head through the host with a merge commit. Only for a local repository without a forge or required CI, use `git merge --no-ff <verified-head>` in the clean
+4. Recheck the head. If it moved, verify again. With pull request CI, a moved
+   base needs no update without a conflict. The
+   [merge queue](../../../docs/agents/ci.md#merge-queue) or the push to `main`
+   tests the combination. Otherwise integrate a moved base and verify again.
+   Merge the reviewed head through the host with a merge commit, or add it to
+   the merge queue. Only for a local repository without a forge or required CI, use `git merge --no-ff <verified-head>` in the clean
    destination worktree. Confirm both parents and the verified tree.
 5. Hand the actual merged revision to the deployment guide. Report the live
    link and outcome or the last completed stage and any blocker.

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getImageUrlFromDragEvent } from "../../utils/dragged-image-url";
 import {
   hasImageSaveRemoteInterface,
@@ -66,7 +67,7 @@ export function setDraggedImageDropZoneOver(
 }
 
 /** Saves the dropped image, or the fallback image, to the library. */
-export async function saveDraggedImage(
+export function saveDraggedImage(
   deps: SidebarDraggedImageDeps & {
     globalLogic: Pick<
       SidebarLogicDependencies["globalLogic"],
@@ -74,20 +75,25 @@ export async function saveDraggedImage(
     >;
   },
   fallbackImageUrl?: string | null,
-) {
-  const imageUrl = deps.getState().draggedImageUrl ?? fallbackImageUrl;
-  clearDraggedImage(deps);
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const imageUrl = deps.getState().draggedImageUrl ?? fallbackImageUrl;
+    clearDraggedImage(deps);
 
-  if (!imageUrl) {
-    return;
-  }
+    if (!imageUrl) {
+      return;
+    }
 
-  const { remoteInterface } = deps.globalLogic;
-  if (!hasImageSaveRemoteInterface(remoteInterface)) {
-    throw new Error("Image save is not available in this UI runtime");
-  }
+    const { remoteInterface } = deps.globalLogic;
+    if (!hasImageSaveRemoteInterface(remoteInterface)) {
+      return yield* Effect.fail(
+        new Error("Image save is not available in this UI runtime"),
+      );
+    }
 
-  await remoteInterface.contextMenu.saveImage({
-    imageUrl,
+    yield* Effect.tryPromise({
+      try: () => remoteInterface.contextMenu.saveImage({ imageUrl }),
+      catch: (error) => error,
+    });
   });
 }

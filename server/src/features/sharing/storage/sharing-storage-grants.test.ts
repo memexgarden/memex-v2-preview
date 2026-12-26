@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SharingStorage } from "./sharing-storage";
 import { createScriptedDatabase } from "./test-sharing-database";
@@ -43,19 +44,24 @@ describe("visits", () => {
   test("creates the first visit and counts a later one", async () => {
     expect(
       await run(
-        [null, null, { id: "visit-1", view_count: 4 }, null],
+        [
+          null,
+          [{ id: "visit-1" }],
+          { id: "visit-1", view_count: 4 },
+          [{ id: "visit-1" }],
+        ],
         async (storage) => {
-          await storage.recordSharedResourceVisit(visit);
-          await storage.recordSharedResourceVisit(visit);
+          await runBoundaryEffect(storage.recordSharedResourceVisit(visit));
+          await runBoundaryEffect(storage.recordSharedResourceVisit(visit));
         },
       ),
     ).toMatchInlineSnapshot(`
       {
         "requests": [
           "GET shared_resource_visits?select=*&user_id=eq.guest&shared_resource_id=eq.resource-1",
-          "POST shared_resource_visits | {"user_id":"guest","shared_resource_id":"resource-1","view_count":1}",
+          "POST shared_resource_visits?on_conflict=user_id,shared_resource_id&select=id | {"user_id":"guest","shared_resource_id":"resource-1","view_count":1} | resolution=ignore-duplicates, return=representation",
           "GET shared_resource_visits?select=*&user_id=eq.guest&shared_resource_id=eq.resource-1",
-          "PATCH shared_resource_visits?id=eq.visit-1 | {"last_viewed_at":"2026-03-01T00:00:00.000Z","view_count":5}",
+          "PATCH shared_resource_visits?id=eq.visit-1&view_count=eq.4&select=id | {"last_viewed_at":"2026-03-01T00:00:00.000Z","view_count":5} | return=representation",
         ],
         "result": undefined,
       }
@@ -67,7 +73,9 @@ describe("visits", () => {
       await run(
         [[{ id: "visit-1" }], [{ id: "visit-1" }], [], [{ id: "visit-1" }], []],
         async (storage) => [
-          await storage.listSharedResourceVisitsForUser("guest"),
+          await runBoundaryEffect(
+            storage.listSharedResourceVisitsForUser("guest"),
+          ),
           await storage.updateSharedResourceVisitAlias({
             ...visit,
             alias: " Mine ",
@@ -108,13 +116,17 @@ describe("visits", () => {
 describe("grants", () => {
   test("reads the active grants of one or more resources", async () => {
     expect(
-      await run([[viewer], [writer], [viewer], [writer]], async (storage) => [
-        await storage.listActiveGrantsForResource("resource-1"),
-        await storage.listActiveWriterGrantsForResource("resource-1"),
-        await storage.listActiveGrantsForResources([" a ", "a", "", "b"]),
-        await storage.listActiveWriterGrantsForResources([" a ", "a", "b"]),
-        await storage.listActiveGrantsForResources([" "]),
-        await storage.listActiveWriterGrantsForResources([]),
+      await run([[viewer], [writer], [viewer]], async (storage) => [
+        await runBoundaryEffect(
+          storage.listActiveGrantsForResource("resource-1"),
+        ),
+        await runBoundaryEffect(
+          storage.listActiveWriterGrantsForResource("resource-1"),
+        ),
+        await runBoundaryEffect(
+          storage.listActiveGrantsForResources([" a ", "a", "", "b"]),
+        ),
+        await runBoundaryEffect(storage.listActiveGrantsForResources([" "])),
       ]),
     ).toMatchInlineSnapshot(`
       {
@@ -122,7 +134,6 @@ describe("grants", () => {
           "GET shared_resource_grants?select=*&shared_resource_id=eq.resource-1&revoked_at=is.null&order=created_at.asc",
           "GET shared_resource_grants?select=*&shared_resource_id=eq.resource-1&role=eq.writer&revoked_at=is.null&order=created_at.asc",
           "GET shared_resource_grants?select=*&shared_resource_id=in.(a,b)&revoked_at=is.null&order=created_at.asc",
-          "GET shared_resource_grants?select=*&shared_resource_id=in.(a,b)&role=eq.writer&revoked_at=is.null&order=created_at.asc",
         ],
         "result": [
           [
@@ -146,14 +157,6 @@ describe("grants", () => {
               "role": "viewer",
             },
           ],
-          [
-            {
-              "created_at": "2026-02-01T00:00:00Z",
-              "id": "grant-new",
-              "role": "writer",
-            },
-          ],
-          [],
           [],
         ],
       }
@@ -170,20 +173,28 @@ describe("grants", () => {
             ...grant,
             role: "viewer",
           }),
-          await storage.createSharedResourceGrantIfMissing({
-            ...grant,
-            role: "viewer",
-          }),
+          await runBoundaryEffect(
+            storage.createSharedResourceGrantIfMissing({
+              ...grant,
+              role: "viewer",
+            }),
+          ),
           await storage.createSharedResourceGrant({ ...grant, role: "viewer" }),
-          await storage.promoteActiveSharedResourceGrant(grant),
-          await storage.revokeOwnedSharedResourceGrant({
-            ...grant,
-            ownerUserId: "owner",
-          }),
-          await storage.revokeOwnedSharedResourceGrant({
-            ...grant,
-            ownerUserId: "someone-else",
-          }),
+          await runBoundaryEffect(
+            storage.promoteActiveSharedResourceGrant(grant),
+          ),
+          await runBoundaryEffect(
+            storage.revokeOwnedSharedResourceGrant({
+              ...grant,
+              ownerUserId: "owner",
+            }),
+          ),
+          await runBoundaryEffect(
+            storage.revokeOwnedSharedResourceGrant({
+              ...grant,
+              ownerUserId: "someone-else",
+            }),
+          ),
         ],
       ),
     ).toMatchInlineSnapshot(`
@@ -217,8 +228,8 @@ describe("grants", () => {
     const grant = { sharedResourceId: "resource-1", granteeUserId: "guest" };
     expect(
       await run([viewer, null], async (storage) => [
-        await storage.getActiveGrant(grant),
-        await storage.getSharedResourceGrant(grant),
+        await runBoundaryEffect(storage.getActiveGrant(grant)),
+        await runBoundaryEffect(storage.getSharedResourceGrant(grant)),
       ]),
     ).toMatchInlineSnapshot(`
       {

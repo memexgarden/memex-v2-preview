@@ -9,7 +9,9 @@ import {
   isYoutubeShortsUrl,
 } from "@app/common/features/social-media/utils/youtube-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 
 const SHORTS_ACTIONS_CONTAINER_SELECTOR = [
   "reel-action-bar-view-model",
@@ -156,50 +158,60 @@ export class YoutubeShortsContentScriptLogic extends Logic<
       this.pendingSaves.add(saveKey);
 
       let saveRequest: { id: string; url: string } | undefined;
-      yield* Effect.gen({ self: this }, function* () {
-        const storedSettings = yield* Effect.tryPromise({
-          try: () => this.deps.bgModules.settings.getSettingsForSettingsRoute(),
-          catch: (error) => error,
-        });
-        const settings = yield* Effect.try({
-          try: () => hydrateUserSettingsFromStorage(storedSettings),
-          catch: (error) => error,
-        });
-        if (
-          !settings.youtubeShortsIntegration.config.enabledSaveTypes.includes(
-            saveType,
-          )
-        ) {
-          return;
-        }
-
-        const pendingRequest = { id: generateUUID(), url };
-        saveRequest = pendingRequest;
-        this.uiEvents?.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "youtubeShorts",
-          status: "saving",
-          saveRequest: pendingRequest,
-        });
-        const receipt = yield* Effect.tryPromise({
-          try: () =>
-            this.deps.bgModules.pageInteractions.saveYoutubeShortFromFeed({
-              url,
+      // The save and its result finish also after the script stops.
+      yield* Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const account = yield* this.deps.readSaveAccount();
+          const storedSettings = yield* Effect.tryPromise({
+            try: () =>
+              this.deps.bgModules.settings.getSettingsForSettingsRoute(),
+            catch: (error) => error,
+          });
+          const settings = yield* Effect.try({
+            try: () => hydrateUserSettingsFromStorage(storedSettings),
+            catch: (error) => error,
+          });
+          if (
+            !settings.youtubeShortsIntegration.config.enabledSaveTypes.includes(
               saveType,
-            }),
-          catch: (error) => error,
-        });
-        this.uiEvents?.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "youtubeShorts",
-          status: "success",
-          saveRequest: {
-            ...pendingRequest,
-            processingRequestId: receipt.processingRequestId,
-          },
-        });
-      }).pipe(
-        Effect.catch((error) => this.handleSaveErrorEffect(error, saveRequest)),
+            )
+          ) {
+            return;
+          }
+          yield* account.requireSame();
+
+          const pendingRequest = { id: generateUUID(), url };
+          saveRequest = pendingRequest;
+          this.uiEvents?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "youtubeShorts",
+            status: "saving",
+            saveRequest: pendingRequest,
+          });
+          const receipt = yield* Effect.tryPromise({
+            try: () =>
+              this.deps.bgModules.pageInteractions.saveYoutubeShortFromFeed({
+                url,
+                saveType,
+                expectedUserId: account.userId,
+              }),
+            catch: (error) => error,
+          });
+          this.uiEvents?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "youtubeShorts",
+            status: "success",
+            saveRequest: {
+              ...pendingRequest,
+              processingRequestId: receipt.processingRequestId,
+            },
+          });
+        }).pipe(
+          Effect.catch((error) =>
+            this.handleSaveErrorEffect(error, saveRequest),
+          ),
+        ),
+      ).pipe(
         Effect.ensuring(Effect.sync(() => this.pendingSaves.delete(saveKey))),
       );
     });
@@ -208,41 +220,25 @@ export class YoutubeShortsContentScriptLogic extends Logic<
   private handleSaveErrorEffect(
     error: unknown,
     saveRequest: { id: string; url: string } | undefined,
-  ): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "youtubeShorts",
-        status: "error",
-        saveRequest,
-      });
-      const errorCode =
-        error instanceof Error
-          ? (error as Error & { errorCode?: string }).errorCode
-          : undefined;
-      if (
-        errorCode === "INSUFFICIENT_CREDITS" ||
-        errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
-      ) {
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.getServices().upgradeFlow.requestUpgradeFlow({
-              source: "youtube-shorts-save",
-              windowObject: this.deps.window,
-              pricingHeaderTitle: "You're out of credits",
-            }),
-          catch: (upgradeError) => upgradeError,
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      // The next account does not see a failure of this one.
+      if (saveRequest || !isAccountChangedError(error)) {
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "youtubeShorts",
+          status: "error",
+          saveRequest,
         });
-        return;
       }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
+      return reportFeedSaveFailureEffect({
         error,
-        options: {
-          context: "cs-youtube-short-save",
-          errorClass: "red",
+        context: "cs-youtube-short-save",
+        upgrade: {
+          source: "youtube-shorts-save",
+          windowObject: this.deps.window,
         },
+        deps: this.deps,
       });
     });
   }

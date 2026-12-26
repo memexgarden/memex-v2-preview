@@ -5,10 +5,6 @@ export interface TiktokStorageInterface {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void>;
-  downloadImageAsset(storagePath: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }>;
 }
 
 export interface TiktokContentEntityRow {

@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { DATABASE_RETRY } from "../../core/utils/attempt";
+import { onStop } from "../../core/utils/stop-within";
 import type { XFeedSyncDeps } from "./x-feed-sync";
 import type { XKeySourceDeps } from "./x-key-source";
 import type {
@@ -6,7 +9,7 @@ import type {
   XSyncFeed,
 } from "../types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
-import { describeError } from "./x-sync-items";
+import { recordSyncFailure, type XSyncFailureDeps } from "./x-sync-failure";
 import { authorize } from "./x-key-source";
 import { getEnabledFeeds } from "./x-feed-settings";
 import {
@@ -18,7 +21,8 @@ import {
 
 const LIKES_MIN_PAGE_SIZE = 5;
 
-type XSyncRunDeps = XKeySourceDeps &
+export type XSyncRunDeps = XKeySourceDeps &
+  XSyncFailureDeps &
   XFeedSyncDeps & {
     services: {
       xSync: Pick<XSyncApiServiceInterface, "listBookmarks" | "listLikedPosts">;
@@ -26,68 +30,137 @@ type XSyncRunDeps = XKeySourceDeps &
     storage: {
       xSync: Pick<
         XSyncStorageInterface,
-        "claimConnection" | "completeSync" | "failSync" | "takeResyncRequest"
+        | "claimConnection"
+        | "completeSync"
+        | "releaseClaim"
+        | "takeResyncRequest"
       >;
     };
   };
 
-export async function runClaimedSync(
+interface SyncParams {
+  connection: XSyncConnection;
+  feeds: XSyncFeed[];
+  saveBatch: SaveXSyncBatch;
+}
+
+/**
+ * Works on connections that this process claims for it. A stop gives the
+ * claims back, so that the next start does the sync at once, and not after
+ * the lease or on the next day.
+ */
+export function withClaims<A>(
   deps: XSyncRunDeps,
-  {
-    connection,
-    feeds,
-    saveBatch,
-  }: {
-    connection: XSyncConnection;
-    feeds: XSyncFeed[];
-    saveBatch: SaveXSyncBatch;
-  },
-): Promise<number> {
-  const savedCount = await syncConnection(deps, {
-    connection,
-    feeds,
-    saveBatch,
-  });
-  const repeat = await deps.storage.xSync.takeResyncRequest(connection.userId);
-  if (!repeat) {
-    return savedCount;
-  }
-  const reclaimed = await deps.storage.xSync.claimConnection(connection.userId);
-  if (!reclaimed) {
-    return savedCount;
-  }
-  return (
-    savedCount +
-    (await syncConnection(deps, {
-      connection: reclaimed,
-      feeds,
-      saveBatch,
-    }))
+  claim: Effect.Effect<XSyncConnection[], unknown>,
+  use: (claimed: XSyncConnection[]) => Effect.Effect<A, unknown>,
+): Effect.Effect<A, unknown> {
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const claimed = yield* claim;
+      return yield* onStop(restore(use(claimed)), () =>
+        Effect.forEach(
+          claimed,
+          (connection) =>
+            undoAtStop(
+              deps,
+              connection.userId,
+              deps.storage.xSync.releaseClaim(connection),
+            ),
+          { concurrency: "unbounded", discard: true },
+        ),
+      );
+    }),
   );
 }
 
-async function syncConnection(
+/** Takes back what a stopped sync began. */
+export function undoAtStop(
+  deps: Pick<XSyncRunDeps, "services">,
+  userId: string,
+  undo: Effect.Effect<void, unknown>,
+): Effect.Effect<void> {
+  return undo.pipe(
+    Effect.retry(DATABASE_RETRY),
+    Effect.uninterruptible,
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.warn(
+          "[x-sync] Could not give a stopped connection back",
+          { userId, error },
+        );
+      }),
+    ),
+  );
+}
+
+function claimOne(
   deps: XSyncRunDeps,
-  {
-    connection,
-    feeds,
-    saveBatch,
-  }: {
-    connection: XSyncConnection;
-    feeds: XSyncFeed[];
-    saveBatch: SaveXSyncBatch;
-  },
-): Promise<number> {
-  try {
-    const auth = await authorize(deps, connection);
-    const enabled = await getEnabledFeeds(deps, connection.userId);
+  userId: string,
+): Effect.Effect<XSyncConnection[], unknown> {
+  return deps.storage.xSync
+    .claimConnection(userId)
+    .pipe(Effect.map((claimed) => (claimed ? [claimed] : [])));
+}
+
+/** Claims one connection and syncs it, unless another process has it. */
+export function claimAndSync<A>(
+  deps: XSyncRunDeps,
+  userId: string,
+  sync: (claimed: XSyncConnection) => Effect.Effect<A, unknown>,
+): Effect.Effect<A | null, unknown> {
+  return withClaims(deps, claimOne(deps, userId), ([claimed]) =>
+    claimed ? sync(claimed) : Effect.succeed(null),
+  );
+}
+
+export function runClaimedSync(
+  deps: XSyncRunDeps,
+  params: SyncParams,
+): Effect.Effect<number, unknown> {
+  const { userId } = params.connection;
+  return Effect.gen(function* () {
+    const savedCount = yield* syncConnection(deps, params);
+    const requested = deps.storage.xSync
+      .takeResyncRequest(userId)
+      .pipe(
+        Effect.flatMap((taken) =>
+          taken ? claimOne(deps, userId) : Effect.succeed([]),
+        ),
+      );
+    const resyncedCount = yield* withClaims(deps, requested, ([connection]) =>
+      connection
+        ? syncConnection(deps, { ...params, connection })
+        : Effect.succeed(0),
+    );
+    return savedCount + resyncedCount;
+  });
+}
+
+function syncConnection(
+  deps: XSyncRunDeps,
+  params: SyncParams,
+): Effect.Effect<number, unknown> {
+  return syncFeeds(deps, params).pipe(
+    Effect.catchDefect((defect) => Effect.fail(defect)),
+    Effect.tapError((error) =>
+      recordSyncFailure(deps, params.connection.userId, error),
+    ),
+  );
+}
+
+function syncFeeds(
+  deps: XSyncRunDeps,
+  { connection, feeds, saveBatch }: SyncParams,
+): Effect.Effect<number, unknown> {
+  return Effect.gen(function* () {
+    const auth = yield* authorize(deps, connection);
+    const enabled = yield* getEnabledFeeds(deps, connection.userId);
     const wanted = feeds.filter((feed) => enabled.includes(feed));
     let savedCount = 0;
     let postsSinceId: string | undefined;
-    let newBookmarks = false;
 
     if (wanted.includes("bookmark")) {
-      const saved = await syncPostFeed(deps, {
+      savedCount += yield* syncPostFeed(deps, {
         connection,
         feed: "bookmark",
         saveBatch,
@@ -99,11 +172,9 @@ async function syncConnection(
             ...page,
           }),
       });
-      savedCount += saved;
-      newBookmarks = saved > 0;
     }
     if (wanted.includes("like")) {
-      savedCount += await syncPostFeed(deps, {
+      savedCount += yield* syncPostFeed(deps, {
         connection,
         feed: "like",
         saveBatch,
@@ -117,7 +188,7 @@ async function syncConnection(
       });
     }
     if (wanted.includes("post") || wanted.includes("retweet")) {
-      const result = await syncOwnPosts(deps, {
+      const result = yield* syncOwnPosts(deps, {
         connection,
         auth,
         wanted,
@@ -128,7 +199,7 @@ async function syncConnection(
     }
     for (const feed of ["following", "follower"] as const) {
       if (wanted.includes(feed)) {
-        savedCount += await syncProfileFeed(deps, {
+        savedCount += yield* syncProfileFeed(deps, {
           connection,
           auth,
           feed,
@@ -137,23 +208,16 @@ async function syncConnection(
       }
     }
 
-    const folderSyncedAt = await syncFoldersIfDue(deps, {
+    const folderSyncedAt = yield* syncFoldersIfDue(deps, {
       connection,
       auth,
-      newBookmarks,
       bookmarksEnabled: wanted.includes("bookmark"),
     });
-    await deps.storage.xSync.completeSync({
+    yield* deps.storage.xSync.completeSync({
       userId: connection.userId,
       postsSinceId,
       folderSyncedAt,
     });
     return savedCount;
-  } catch (error) {
-    await deps.storage.xSync.failSync({
-      userId: connection.userId,
-      errorMessage: describeError(error),
-    });
-    throw error;
-  }
+  });
 }

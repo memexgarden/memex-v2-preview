@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import { getRequestChunkStrategy } from "./chunk-strategy.mjs";
 import { inferUploadedMediaInputFormatHint } from "./direct-media-types.mjs";
 import { transcribeWithElevenLabs } from "./elevenlabs-transcription.mjs";
 import {
+  sendGroqRefusal,
   sendJson,
   sendRequestError,
   sendUpstreamError,
@@ -17,7 +19,7 @@ import {
   serializeErrorDetails,
 } from "./worker-errors.mjs";
 
-async function transcribeUploadWithElevenLabs({
+function transcribeUploadWithElevenLabs({
   elevenLabsApiKey,
   includeSpeakerId,
   mediaBytes,
@@ -25,96 +27,107 @@ async function transcribeUploadWithElevenLabs({
   requestId,
   response,
 }) {
-  if (!elevenLabsApiKey) {
-    sendRequestError({
-      error: "Missing ELEVENLABS_API_KEY configuration",
-      requestId,
-      response,
-      status: 500,
-    });
-    return;
-  }
-
-  try {
-    const transcription = await transcribeWithElevenLabs({
-      diarize: includeSpeakerId,
-      elevenLabsApiKey,
-      file: new File(
-        [mediaBytes.bytes],
-        mediaBytes.fileName || "audio-recording",
-        { type: mediaBytes.mimeType || "application/octet-stream" },
-      ),
-      language: parseLanguageOption(payload),
-      requestId,
-    });
-
-    sendJson(response, 200, transcription, { "x-request-id": requestId });
-  } catch (error) {
-    if (error instanceof ElevenLabsUpstreamError) {
-      sendUpstreamError({ error, requestId, response });
+  return Effect.gen(function* () {
+    if (!elevenLabsApiKey) {
+      sendRequestError({
+        error: "Missing ELEVENLABS_API_KEY configuration",
+        requestId,
+        response,
+        status: 500,
+      });
       return;
     }
 
-    throw error;
-  }
+    yield* Effect.gen(function* () {
+      const transcription = yield* transcribeWithElevenLabs({
+        diarize: includeSpeakerId,
+        elevenLabsApiKey,
+        file: new File(
+          [mediaBytes.bytes],
+          mediaBytes.fileName || "audio-recording",
+          { type: mediaBytes.mimeType || "application/octet-stream" },
+        ),
+        language: parseLanguageOption(payload),
+        requestId,
+      });
+
+      sendJson(response, 200, transcription, { "x-request-id": requestId });
+    }).pipe(
+      Effect.catch((error) => {
+        if (error instanceof ElevenLabsUpstreamError) {
+          return Effect.sync(() =>
+            sendUpstreamError({ error, requestId, response }),
+          );
+        }
+
+        return Effect.fail(error);
+      }),
+    );
+  });
 }
 
-async function transcribeUploadWithGroq({
+function transcribeUploadWithGroq({
   groqLimits,
   mediaBytes,
   payload,
   requestId,
   response,
 }) {
-  const groqApiKey = process.env.GROQ_API_KEY?.trim() ?? "";
-  if (!groqApiKey) {
-    sendRequestError({
-      error: "Missing GROQ_API_KEY configuration",
-      requestId,
-      response,
-      status: 500,
-    });
-    return;
-  }
-
-  try {
-    const transcription = await transcribeUploadedMediaBytesWithGroq({
-      bytes: mediaBytes.bytes,
-      chunkStrategy: getRequestChunkStrategy(payload),
-      groqApiKey,
-      inputFormatHint: inferUploadedMediaInputFormatHint(mediaBytes),
-      ...groqLimits,
-      mimeType: mediaBytes.mimeType,
-      requestId,
-    });
-
-    sendJson(response, 200, transcription, { "x-request-id": requestId });
-  } catch (error) {
-    if (error instanceof GroqUpstreamError) {
-      sendUpstreamError({ error, requestId, response });
-      return;
-    }
-
-    if (isZeroTranscribableChunksError(error)) {
-      logStage(
+  return Effect.gen(function* () {
+    const groqApiKey = process.env.GROQ_API_KEY?.trim() ?? "";
+    if (!groqApiKey) {
+      sendRequestError({
+        error: "Missing GROQ_API_KEY configuration",
         requestId,
-        "Uploaded media bytes transcription downgraded to empty transcript",
-        { errorDetails: serializeErrorDetails(error) },
-      );
-      sendJson(
         response,
-        200,
-        buildEmptyTranscriptionResponse({ mediaDurationMs: null }),
-        { "x-request-id": requestId },
-      );
+        status: 500,
+      });
       return;
     }
 
-    throw error;
-  }
+    yield* Effect.gen(function* () {
+      const transcription = yield* transcribeUploadedMediaBytesWithGroq({
+        bytes: mediaBytes.bytes,
+        chunkStrategy: getRequestChunkStrategy(payload),
+        groqApiKey,
+        inputFormatHint: inferUploadedMediaInputFormatHint(mediaBytes),
+        ...groqLimits,
+        mimeType: mediaBytes.mimeType,
+        requestId,
+      });
+
+      sendJson(response, 200, transcription, { "x-request-id": requestId });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          if (error instanceof GroqUpstreamError) {
+            sendGroqRefusal({ error, requestId, response });
+            return;
+          }
+
+          if (isZeroTranscribableChunksError(error)) {
+            logStage(
+              requestId,
+              "Uploaded media bytes transcription downgraded to empty transcript",
+              { errorDetails: serializeErrorDetails(error) },
+            );
+            sendJson(
+              response,
+              200,
+              buildEmptyTranscriptionResponse({ mediaDurationMs: null }),
+              { "x-request-id": requestId },
+            );
+            return;
+          }
+
+          return yield* Effect.fail(error);
+        }),
+      ),
+    );
+  });
 }
 
-export async function transcribeUploadedMedia({
+export function transcribeUploadedMedia({
   elevenLabsApiKey,
   groqLimits,
   includeSpeakerId,
@@ -124,44 +137,46 @@ export async function transcribeUploadedMedia({
   requestId,
   response,
 }) {
-  if (provider === "xai") {
-    sendRequestError({
-      error:
-        "xAI transcription is not supported for uploaded media bytes on the local container endpoint",
-      requestId,
-      response,
-      status: 400,
-    });
-    return;
-  }
+  return Effect.gen(function* () {
+    if (provider === "xai") {
+      sendRequestError({
+        error:
+          "xAI transcription is not supported for uploaded media bytes on the local container endpoint",
+        requestId,
+        response,
+        status: 400,
+      });
+      return;
+    }
 
-  if (provider === "elevenlabs") {
-    await transcribeUploadWithElevenLabs({
-      elevenLabsApiKey,
-      includeSpeakerId,
+    if (provider === "elevenlabs") {
+      yield* transcribeUploadWithElevenLabs({
+        elevenLabsApiKey,
+        includeSpeakerId,
+        mediaBytes,
+        payload,
+        requestId,
+        response,
+      });
+      return;
+    }
+
+    if (includeSpeakerId) {
+      sendRequestError({
+        error: "Groq transcription does not support speaker identification",
+        requestId,
+        response,
+        status: 400,
+      });
+      return;
+    }
+
+    yield* transcribeUploadWithGroq({
+      groqLimits,
       mediaBytes,
       payload,
       requestId,
       response,
     });
-    return;
-  }
-
-  if (includeSpeakerId) {
-    sendRequestError({
-      error: "Groq transcription does not support speaker identification",
-      requestId,
-      response,
-      status: 400,
-    });
-    return;
-  }
-
-  await transcribeUploadWithGroq({
-    groqLimits,
-    mediaBytes,
-    payload,
-    requestId,
-    response,
   });
 }

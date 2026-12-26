@@ -1,8 +1,10 @@
 /**
  * The browser and server sides of the extension backend profiles, for tests:
- * extension storage, permissions, messages, tabs and instance discovery that
- * answer like the real ones. The profile store lock is Node's `navigator.locks`.
+ * permissions, messages, tabs, instance discovery and the auth server's account
+ * answer like the real ones. The items of the extension storage are in the
+ * local storage of a page. The profile store lock is Node's `navigator.locks`.
  */
+import { Window } from "happy-dom";
 import { vi } from "vitest";
 import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/contracts";
 import type { ExtensionUpdateServiceInterface } from "../../services/types";
@@ -55,27 +57,42 @@ export function instanceDiscovery(
   };
 }
 
-function createStorageArea(items: Map<string, string>) {
+function createStorageArea(items: Window["localStorage"]) {
   return {
     get: async (key: string) => {
-      const value = items.get(key);
-      return value === undefined ? {} : { [key]: JSON.parse(value) };
+      const value = items.getItem(key);
+      return value === null ? {} : { [key]: JSON.parse(value) };
     },
     set: async (values: Record<string, unknown>) => {
       for (const [key, value] of Object.entries(values)) {
-        items.set(key, JSON.stringify(value));
+        items.setItem(key, JSON.stringify(value));
       }
     },
-    remove: async (key: string) => {
-      items.delete(key);
-    },
+    remove: async (key: string) => items.removeItem(key),
   };
+}
+
+/** The tokens of an account, which the auth server double reads again. */
+export function sessionTokens(accountId: string) {
+  const claims = { sub: accountId, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  return {
+    accessToken: `header.${payload}.signature`,
+    refreshToken: `refresh-${accountId}`,
+    expiresAt: null,
+  };
+}
+
+function accountOfRequest(init?: RequestInit): string {
+  const authorization = new Headers(init?.headers).get("authorization") ?? "";
+  const [, payload] = authorization.split(".");
+  return JSON.parse(Buffer.from(payload, "base64url").toString()).sub;
 }
 
 function createExtensionUpdate() {
   return {
     getExtensionVersion: () => EXTENSION_VERSION,
-    canRequestUpdate: () => false,
+    canRequestUpdate: () => false as boolean,
     requestUpdate: vi.fn(async () => undefined),
     setBadgeText: vi.fn(async () => undefined),
     setTitle: vi.fn(async () => undefined),
@@ -83,16 +100,22 @@ function createExtensionUpdate() {
     isExtensionPageOpen: async () => false,
     createAlarm: async () => undefined,
     clearAlarm: async () => true,
-    onAlarm: () => undefined,
-    onUpdateAvailable: () => undefined,
+    onAlarm: vi.fn<ExtensionUpdateServiceInterface["onAlarm"]>(),
+    onUpdateAvailable:
+      vi.fn<ExtensionUpdateServiceInterface["onUpdateAvailable"]>(),
     reload: vi.fn(),
   } satisfies ExtensionUpdateServiceInterface;
 }
 
 export function installExtensionBrowser() {
-  const items = new Map<string, string>();
+  const items = new Window({ url: "https://extension.example" }).localStorage;
   const grantedOrigins = new Set<string>();
   const instances = new Map<string, MemexInstanceDiscovery>();
+  const heldDiscoveries = new Map<
+    string,
+    { started: PromiseWithResolvers<void>; released: Promise<void> }
+  >();
+  let areOriginsRequired = false;
   const messageListeners: MessageListener[] = [];
   const menuClickListeners: ((info: { menuItemId: string }) => void)[] = [];
   const menus = new Map<string, { title: string; contexts: string[] }>();
@@ -106,8 +129,14 @@ export function installExtensionBrowser() {
     permissions: {
       contains: async ({ origins }: { origins: string[] }) =>
         origins.every((origin) => grantedOrigins.has(origin)),
-      remove: async ({ origins }: { origins: string[] }) =>
-        origins.map((origin) => grantedOrigins.delete(origin)).every(Boolean),
+      remove: async ({ origins }: { origins: string[] }) => {
+        if (areOriginsRequired) {
+          throw new Error("You cannot remove required permissions.");
+        }
+        return origins
+          .map((origin) => grantedOrigins.delete(origin))
+          .every(Boolean);
+      },
     },
     contextMenus: {
       create: ({ id, title, contexts }: chrome.contextMenus.CreateProperties) =>
@@ -119,6 +148,8 @@ export function installExtensionBrowser() {
       onClicked: {
         addListener: (listener: (typeof menuClickListeners)[number]) =>
           menuClickListeners.push(listener),
+        removeListener: (listener: (typeof menuClickListeners)[number]) =>
+          menuClickListeners.splice(menuClickListeners.indexOf(listener), 1),
       },
     },
     tabs: {
@@ -135,22 +166,49 @@ export function installExtensionBrowser() {
       onMessage: {
         addListener: (listener: MessageListener) =>
           messageListeners.push(listener),
+        removeListener: (listener: MessageListener) =>
+          messageListeners.splice(messageListeners.indexOf(listener), 1),
+      },
+      onUpdateAvailable: {
+        addListener: () => undefined,
+        removeListener: () => undefined,
       },
     },
   });
-  vi.stubGlobal("fetch", async (input: string) => {
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     const discovery = instances.get(url.origin);
     if (!discovery) throw new TypeError("fetch failed");
+    if (url.pathname === "/api/v1/auth/user") {
+      return Response.json({ id: accountOfRequest(init) });
+    }
     if (url.pathname !== "/.well-known/mem") {
       return new Response("Not found", { status: 404 });
     }
+    const held = heldDiscoveries.get(url.origin);
+    held?.started.resolve();
+    await held?.released;
     return Response.json(discovery);
   });
 
   return {
     grantedOrigins,
     instances,
+    /** Chrome's answer for an extension that requires `<all_urls>`. */
+    requireAllOrigins: () => {
+      areOriginsRequired = true;
+    },
+    /** The server does not answer until the returned function runs. */
+    holdDiscovery: (origin: string): (() => void) => {
+      const released = Promise.withResolvers<void>();
+      heldDiscoveries.set(origin, {
+        started: Promise.withResolvers<void>(),
+        released: released.promise,
+      });
+      return released.resolve;
+    },
+    discoveryStarted: (origin: string) =>
+      heldDiscoveries.get(origin)!.started.promise,
     menus,
     openedTabs,
     reload,
@@ -160,17 +218,22 @@ export function installExtensionBrowser() {
       url: extensionUrl("options.html"),
     } satisfies Sender,
     stored: (key: string): unknown => {
-      const value = items.get(key);
-      return value === undefined ? undefined : JSON.parse(value);
+      const value = items.getItem(key);
+      return value === null ? undefined : JSON.parse(value);
     },
     store: (key: string, value: unknown) =>
-      void items.set(key, JSON.stringify(value)),
+      items.setItem(key, JSON.stringify(value)),
+    /** Chrome stops the service worker, which ends its listeners. */
+    stopWorker: (): void => {
+      messageListeners.length = 0;
+      menuClickListeners.length = 0;
+    },
     clickMenu: (menuItemId: string) =>
-      menuClickListeners.forEach((listener) => listener({ menuItemId })),
+      [...menuClickListeners].forEach((listener) => listener({ menuItemId })),
     /** The response of the first listener that keeps the channel open. */
     send: (message: unknown, sender: Sender): Promise<unknown> =>
       new Promise((resolve) => {
-        const open = messageListeners.map((listener) =>
+        const open = [...messageListeners].map((listener) =>
           listener(message, sender, resolve),
         );
         if (!open.includes(true)) resolve(undefined);

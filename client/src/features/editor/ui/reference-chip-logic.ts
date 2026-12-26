@@ -8,10 +8,9 @@ import {
   type ReferencePopoutDeps,
 } from "./reference-popout-plugin";
 import {
-  closeMobileSidebarBeforeReferenceNavigation,
   type ReferenceMediaNavigation,
   emitScrollToReference,
-  seekTranscriptReferenceOnCurrentPage,
+  seekTranscriptReference,
 } from "./reference-navigation";
 import type { MemexReferenceChipKind } from "./reference-chip-view";
 
@@ -86,7 +85,17 @@ export class ReferenceChipLogic extends Logic<
       case "youtube-segment":
         if (params.startTime != null) {
           event.preventDefault();
-          void this.seekTranscript(params, params.startTime);
+          void seekTranscriptReference({
+            reportContext: "reference-chip-seek-transcript",
+            startTime: params.startTime,
+            youtubeId: params.youtubeId ?? undefined,
+            currentContentId: params.currentContentId,
+            targetContentId: params.targetContentId,
+            editorContext: params.editorContext,
+            navigation: params.navigation,
+            services: params.services,
+            bgModules: params.bgModules,
+          });
           return;
         }
         break;
@@ -114,40 +123,6 @@ export class ReferenceChipLogic extends Logic<
       this.plugins.popout.closePopout();
     } else {
       this.plugins.popout.openPopout();
-    }
-  };
-
-  private seekTranscript = async (
-    params: ReferenceChipActivation,
-    startTime: number,
-  ): Promise<void> => {
-    try {
-      closeMobileSidebarBeforeReferenceNavigation(params.navigation);
-      await seekTranscriptReferenceOnCurrentPage({
-        startTime,
-        ...(params.youtubeId != null ? { youtubeId: params.youtubeId } : {}),
-        shouldForceMiniPlayer:
-          params.editorContext === "agent-chat" &&
-          window.location.pathname.startsWith("/dashboard"),
-        currentContentId: params.currentContentId,
-        targetContentId: params.targetContentId,
-        globalLogic: params.navigation,
-        services: params.services,
-      });
-    } catch (error) {
-      params.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "reference-chip-seek-transcript",
-          errorClass: "red",
-        },
-      });
-      params.navigation.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Could not open this video segment.",
-      });
     }
   };
 }

@@ -24,7 +24,11 @@ export const vendorRegistries = {
   },
   "@audiocn": {
     url: "https://www.audiocn.dev/r/{name}.json",
-    licenseUrl: "https://raw.githubusercontent.com/audiocn/ui/main/license.md",
+    // The commit of the installed files. The license file on main changes with
+    // notices for files outside the registry. Move the commit and the hash
+    // together after a person reads the new license.
+    licenseUrl:
+      "https://raw.githubusercontent.com/audiocn/ui/5cabbb915b25c9a7d545ccf7582a385a0def4404/license.md",
     licenseSha256:
       "3c63d059370ba162da15a3aeeba55eb9f2f197f7c41c2e85e6a4c342c9da7350",
   },

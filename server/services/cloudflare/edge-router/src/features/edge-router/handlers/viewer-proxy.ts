@@ -1,3 +1,16 @@
+import { Effect } from "effect";
+import { runForClient } from "../../core/handlers/handler-effect";
+import type { WorkerContext } from "../types";
+import { attempt, attemptSync } from "../utils/attempt";
+import {
+  getCacheApi,
+  getRetryAfterDelayMs,
+  VIEWER_PROXY_CACHE_TTL_SECONDS,
+  withCacheStatus,
+  withViewerProxyCacheHeaders,
+} from "../utils/viewer-proxy-cache";
+import { getOriginQueue } from "../utils/origin-request-queue";
+
 interface Env {
   MEMEX_PUBLIC_ORIGIN?: string;
   PUBLIC_ORIGIN?: string;
@@ -51,12 +64,8 @@ const VIEWER_PROXY_MAX_REDIRECTS = 5;
 const VIEWER_PROXY_MAX_HTML_BYTES = 10 * 1024 * 1024;
 const VIEWER_PROXY_MAX_CSS_BYTES = 10 * 1024 * 1024;
 const VIEWER_PROXY_MAX_ASSET_BYTES = 75 * 1024 * 1024;
-const VIEWER_PROXY_CACHE_TTL_SECONDS = 3600;
-const VIEWER_PROXY_CACHE_STALE_SECONDS = 86400;
 const VIEWER_PROXY_DEFAULT_USER_AGENT =
   "MemexViewerProxy/1.0 (+https://memex.garden)";
-const WIKIMEDIA_MAX_CONCURRENT_REQUESTS = 3;
-const DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ORIGIN = 6;
 
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
@@ -129,13 +138,6 @@ const STYLE_IMPORT_PATTERN =
 
 type ViewerProxyResponseKind = "html" | "css" | "asset";
 
-type CacheApi = {
-  default: {
-    match(request: Request): Promise<Response | undefined>;
-    put(request: Request, response: Response): Promise<void>;
-  };
-};
-
 type CloudflareFetchInit = RequestInit & {
   cf?: {
     scrapeShield?: boolean;
@@ -144,8 +146,6 @@ type CloudflareFetchInit = RequestInit & {
   };
 };
 
-const pendingUpstreamFetches = new Map<string, Promise<Response>>();
-const originLimiters = new Map<string, OriginRequestLimiter>();
 const originRetryAfterUntilMs = new Map<string, number>();
 
 class ViewerProxyFetchError extends Error {
@@ -155,42 +155,6 @@ class ViewerProxyFetchError extends Error {
   ) {
     super(message);
     this.name = "ViewerProxyFetchError";
-  }
-}
-
-class OriginRequestLimiter {
-  private activeCount = 0;
-  private queue: Array<() => void> = [];
-
-  constructor(private readonly maxConcurrentRequests: number) {}
-
-  async run<T>(operation: () => Promise<T>): Promise<T> {
-    await this.acquire();
-    try {
-      return await operation();
-    } finally {
-      this.release();
-    }
-  }
-
-  private async acquire(): Promise<void> {
-    if (this.activeCount < this.maxConcurrentRequests) {
-      this.activeCount += 1;
-      return;
-    }
-
-    await new Promise<void>((resolve) => {
-      this.queue.push(resolve);
-    });
-    this.activeCount += 1;
-  }
-
-  private release(): void {
-    this.activeCount = Math.max(0, this.activeCount - 1);
-    const next = this.queue.shift();
-    if (next) {
-      next();
-    }
   }
 }
 
@@ -420,49 +384,6 @@ const buildForwardedHeaders = (
 const isCacheableViewerProxyRequest = (request: Request): boolean =>
   request.method === "GET" && !request.headers.has("range");
 
-const getOriginLimiter = (origin: string): OriginRequestLimiter => {
-  const existing = originLimiters.get(origin);
-  if (existing) {
-    return existing;
-  }
-
-  const url = new URL(origin);
-  const hostname = url.hostname.toLowerCase();
-  const maxConcurrentRequests =
-    hostname.endsWith("wikipedia.org") ||
-    hostname.endsWith("wikimedia.org") ||
-    hostname.endsWith("mediawiki.org")
-      ? WIKIMEDIA_MAX_CONCURRENT_REQUESTS
-      : DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ORIGIN;
-  const limiter = new OriginRequestLimiter(maxConcurrentRequests);
-  originLimiters.set(origin, limiter);
-  return limiter;
-};
-
-const getRetryAfterDelayMs = (response: Response): number | null => {
-  const value = response.headers.get("retry-after")?.trim();
-  if (!value) {
-    return null;
-  }
-
-  const seconds = Number.parseInt(value, 10);
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return seconds * 1000;
-  }
-
-  const dateMs = Date.parse(value);
-  if (!Number.isFinite(dateMs)) {
-    return null;
-  }
-
-  return Math.max(0, dateMs - Date.now());
-};
-
-const getCacheApi = (): CacheApi["default"] | null => {
-  const cacheApi = (globalThis as unknown as { caches?: CacheApi }).caches;
-  return cacheApi?.default ?? null;
-};
-
 const buildUpstreamCacheKey = (params: {
   request: Request;
   targetUrl: URL;
@@ -484,134 +405,128 @@ const buildUpstreamCacheKey = (params: {
   return new Request(cacheUrl.toString(), { method: "GET" });
 };
 
-const withViewerProxyCacheHeaders = (response: Response): Response => {
-  const headers = new Headers(response.headers);
-  headers.set(
-    "cache-control",
-    `public, max-age=${VIEWER_PROXY_CACHE_TTL_SECONDS}, stale-while-revalidate=${VIEWER_PROXY_CACHE_STALE_SECONDS}`,
-  );
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-};
-
-const getCacheableUpstreamResponse = async (params: {
+type UpstreamParams = {
   request: Request;
   targetUrl: URL;
   env: Env;
-  fetchResponse: () => Promise<Response>;
-}): Promise<Response> => {
-  const shouldUseCache = isCacheableViewerProxyRequest(params.request);
+  context?: WorkerContext;
+};
+
+const fetchTarget = ({ request, targetUrl, env }: UpstreamParams) =>
+  attempt((signal) => {
+    const fetchInit: CloudflareFetchInit = {
+      method: request.method,
+      headers: buildForwardedHeaders(request, targetUrl, env),
+      redirect: "manual",
+      signal,
+      cf: {
+        scrapeShield: false,
+        cacheEverything: true,
+        cacheTtlByStatus: {
+          "200-299": VIEWER_PROXY_CACHE_TTL_SECONDS,
+          "300-399": 30,
+          "404": 60,
+          "429": 0,
+          "500-599": 0,
+        },
+      },
+    };
+    return fetch(targetUrl.toString(), fetchInit);
+  });
+
+const getCacheableUpstreamResponse = Effect.fnUntraced(function* (
+  params: UpstreamParams,
+) {
+  const { request, targetUrl, env, context } = params;
+  const { origin } = targetUrl;
+  const shouldUseCache = isCacheableViewerProxyRequest(request);
   const cache = shouldUseCache ? getCacheApi() : null;
   const cacheKey = shouldUseCache
-    ? buildUpstreamCacheKey({
-        request: params.request,
-        targetUrl: params.targetUrl,
-        env: params.env,
-      })
+    ? yield* attemptSync(() =>
+        buildUpstreamCacheKey({ request, targetUrl, env }),
+      )
     : null;
 
   if (cache && cacheKey) {
-    const cachedResponse = await cache.match(cacheKey);
-    if (cachedResponse) {
-      const headers = new Headers(cachedResponse.headers);
-      headers.set("x-memex-viewer-proxy-cache", "hit");
-      return new Response(cachedResponse.body, {
-        status: cachedResponse.status,
-        statusText: cachedResponse.statusText,
-        headers,
-      });
+    const cached = yield* attempt(() => cache.match(cacheKey));
+    if (cached) {
+      return yield* attemptSync(() => withCacheStatus(cached, "hit"));
     }
   }
 
-  const pendingKey = shouldUseCache
-    ? [
-        params.request.method,
-        params.targetUrl.toString(),
-        params.request.headers.get("accept") ?? "",
-        params.request.headers.get("accept-language") ?? "",
-      ].join("\n")
-    : null;
-  const pendingResponse = pendingKey
-    ? pendingUpstreamFetches.get(pendingKey)
-    : undefined;
-  if (pendingResponse) {
-    return (await pendingResponse).clone();
-  }
-
-  const responsePromise = getOriginLimiter(params.targetUrl.origin).run(
-    async () => {
-      const retryAfterUntil =
-        originRetryAfterUntilMs.get(params.targetUrl.origin) ?? 0;
-      if (retryAfterUntil > Date.now()) {
-        const retryAfterSeconds = Math.max(
-          1,
-          Math.ceil((retryAfterUntil - Date.now()) / 1000),
-        );
-        throw new ViewerProxyFetchError(
+  const fetchWithCooldown = Effect.gen(function* () {
+    const retryAfterUntil = originRetryAfterUntilMs.get(origin) ?? 0;
+    if (retryAfterUntil > Date.now()) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((retryAfterUntil - Date.now()) / 1000),
+      );
+      return yield* Effect.fail(
+        new ViewerProxyFetchError(
           429,
           `Viewer proxy upstream rate-limited; retry after ${retryAfterSeconds} seconds`,
-        );
-      }
+        ),
+      );
+    }
 
-      const response = await params.fetchResponse();
-      if (response.status === 429) {
-        const retryAfterDelayMs = getRetryAfterDelayMs(response);
-        if (retryAfterDelayMs != null) {
-          originRetryAfterUntilMs.set(
-            params.targetUrl.origin,
-            Date.now() + retryAfterDelayMs,
+    const response = yield* fetchTarget(params);
+    if (response.status === 429) {
+      const retryAfterDelayMs = getRetryAfterDelayMs(response);
+      if (retryAfterDelayMs != null) {
+        originRetryAfterUntilMs.set(origin, Date.now() + retryAfterDelayMs);
+      }
+      if (cache && cacheKey) {
+        const cached = yield* attempt(() => cache.match(cacheKey));
+        if (cached) {
+          return yield* attemptSync(() =>
+            withCacheStatus(cached, "hit-after-429"),
           );
         }
-        if (cache && cacheKey) {
-          const cachedResponse = await cache.match(cacheKey);
-          if (cachedResponse) {
-            const headers = new Headers(cachedResponse.headers);
-            headers.set("x-memex-viewer-proxy-cache", "hit-after-429");
-            return new Response(cachedResponse.body, {
-              status: cachedResponse.status,
-              statusText: cachedResponse.statusText,
-              headers,
-            });
-          }
-        }
       }
-
-      if (
-        cache &&
-        cacheKey &&
-        response.status >= 200 &&
-        response.status < 300
-      ) {
-        const cacheableResponse = withViewerProxyCacheHeaders(response.clone());
-        await cache.put(cacheKey, cacheableResponse.clone());
-        return cacheableResponse;
-      }
-
-      return response;
-    },
-  );
-
-  if (pendingKey) {
-    pendingUpstreamFetches.set(pendingKey, responsePromise);
-  }
-
-  try {
-    return (await responsePromise).clone();
-  } finally {
-    if (pendingKey) {
-      pendingUpstreamFetches.delete(pendingKey);
     }
-  }
-};
 
-const fetchUpstream = async (params: {
+    if (cache && cacheKey && response.status >= 200 && response.status < 300) {
+      return yield* attempt(async () => {
+        const cacheable = withViewerProxyCacheHeaders(response.clone());
+        await cache.put(cacheKey, cacheable.clone());
+        return cacheable;
+      });
+    }
+
+    return response;
+  });
+
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+  // The Worker must stay alive after its client leaves, because the fetch must
+  // give its place in the queue back.
+  context?.waitUntil(finished);
+
+  // Each client has its own fetch. A Worker request cannot read a response
+  // that another request started.
+  return yield* getOriginQueue(origin)
+    .run(fetchWithCooldown)
+    .pipe(
+      Effect.timeoutOrElse({
+        duration: VIEWER_PROXY_REQUEST_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(
+            new ViewerProxyFetchError(
+              504,
+              "Timed out fetching viewer proxy URL",
+            ),
+          ),
+      }),
+      Effect.ensuring(Effect.sync(finish)),
+    );
+});
+
+const fetchUpstream = Effect.fnUntraced(function* (params: {
   request: Request;
   env: Env;
+  context?: WorkerContext;
   initialUrl: URL;
-}): Promise<{ response: Response; finalUrl: URL }> => {
+}) {
+  const { request, env, context } = params;
   let currentUrl = params.initialUrl;
 
   for (
@@ -619,57 +534,18 @@ const fetchUpstream = async (params: {
     redirectCount <= VIEWER_PROXY_MAX_REDIRECTS;
     redirectCount += 1
   ) {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      VIEWER_PROXY_REQUEST_TIMEOUT_MS,
+    const response = yield* getCacheableUpstreamResponse({
+      request,
+      targetUrl: currentUrl,
+      env,
+      context,
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof ViewerProxyFetchError
+          ? error
+          : new ViewerProxyFetchError(502, "Failed to fetch viewer proxy URL"),
+      ),
     );
-
-    let response: Response;
-    try {
-      response = await getCacheableUpstreamResponse({
-        request: params.request,
-        targetUrl: currentUrl,
-        env: params.env,
-        fetchResponse: () => {
-          const fetchInit: CloudflareFetchInit = {
-            method: params.request.method,
-            headers: buildForwardedHeaders(
-              params.request,
-              currentUrl,
-              params.env,
-            ),
-            redirect: "manual",
-            signal: controller.signal,
-            cf: {
-              scrapeShield: false,
-              cacheEverything: true,
-              cacheTtlByStatus: {
-                "200-299": VIEWER_PROXY_CACHE_TTL_SECONDS,
-                "300-399": 30,
-                "404": 60,
-                "429": 0,
-                "500-599": 0,
-              },
-            },
-          };
-          return fetch(currentUrl.toString(), fetchInit);
-        },
-      });
-    } catch (error) {
-      if (error instanceof ViewerProxyFetchError) {
-        throw error;
-      }
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new ViewerProxyFetchError(
-          504,
-          "Timed out fetching viewer proxy URL",
-        );
-      }
-      throw new ViewerProxyFetchError(502, "Failed to fetch viewer proxy URL");
-    } finally {
-      clearTimeout(timeout);
-    }
 
     if (response.status < 300 || response.status >= 400) {
       return { response, finalUrl: currentUrl };
@@ -680,24 +556,27 @@ const fetchUpstream = async (params: {
       return { response, finalUrl: currentUrl };
     }
 
-    currentUrl = resolveAndValidateViewerProxyUrl(
-      location,
-      params.env,
-      currentUrl.toString(),
+    const baseUrl = currentUrl.toString();
+    currentUrl = yield* attemptSync(() =>
+      resolveAndValidateViewerProxyUrl(location, env, baseUrl),
     );
     if (
-      isDocumentNavigationRequest(params.request) &&
+      isDocumentNavigationRequest(request) &&
       !isSameSiteViewerUrl(currentUrl, params.initialUrl)
     ) {
-      throw new ViewerProxyFetchError(
-        502,
-        "Viewer proxy blocked a cross-site redirect",
+      return yield* Effect.fail(
+        new ViewerProxyFetchError(
+          502,
+          "Viewer proxy blocked a cross-site redirect",
+        ),
       );
     }
   }
 
-  throw new ViewerProxyFetchError(508, "Too many viewer proxy redirects");
-};
+  return yield* Effect.fail(
+    new ViewerProxyFetchError(508, "Too many viewer proxy redirects"),
+  );
+});
 
 /**
  * A document load (the viewer's page or a frame inside it) runs with the
@@ -1193,6 +1072,7 @@ const transformCssResponse = async (params: {
 export async function handleViewerProxyRequest(
   request: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> {
   const requestUrl = new URL(request.url);
   const corsHeaders = addCorsHeaders(new Headers(), request, env);
@@ -1261,11 +1141,14 @@ export async function handleViewerProxyRequest(
   let response: Response;
   let finalUrl: URL;
   try {
-    const result = await fetchUpstream({
-      request,
-      env,
-      initialUrl: sourceUrl,
-    });
+    const result = await runForClient(
+      fetchUpstream({ request, env, context, initialUrl: sourceUrl }),
+      {
+        signal: request.signal,
+        createClientLeftError: () =>
+          new ViewerProxyFetchError(499, "Viewer proxy client left"),
+      },
+    );
     response = result.response;
     finalUrl = result.finalUrl;
     assertResponseSizeAllowed(response, getResponseKind(response));

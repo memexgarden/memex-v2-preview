@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ViewerContentBridgeStateUpdate } from "@/features/content-viewer/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
@@ -123,8 +124,9 @@ export function buildPageStateUpdate(params: {
 }): ViewerContentBridgeStateUpdate {
   const { globalLogic, scope } = params;
   const state = globalLogic.state;
-  const settings = globalLogic.plugins.settings.state;
-  const pageSettings = getPageVisibleSettings(settings.settings);
+  const pageSettings = getPageVisibleSettings(
+    globalLogic.plugins.settings.getSettingsOf(state.user?.id),
+  );
   const isCurrentPage =
     scope != null && state.currentContentEntity === scope.pageId;
   const currentPageEntity =
@@ -231,21 +233,61 @@ export function buildPageStateUpdate(params: {
  * reports its page as saved, which the sidebar view then checks with the
  * server.
  */
-export async function mergePageFrameState(params: {
+export function mergePageFrameState(
+  params: PageFrameState,
+): Effect.Effect<{ pageReportsSaved: boolean }, unknown> {
+  const { globalLogic, scope, update } = params;
+  return Effect.gen(function* () {
+    if (!isPlainObject(update) || !params.isCurrentScope()) {
+      return { pageReportsSaved: false };
+    }
+    const frame = { ...params, update };
+    const { pageReportsSaved, candidates } = yield* Effect.try({
+      try: () => readFrameEntities(frame),
+      catch: (error) => error,
+    });
+    const pageExternalId =
+      globalLogic.state.contentEntities[scope.pageId]?.external_id;
+    for (const value of candidates) {
+      if (
+        !pageExternalId ||
+        !isSelectorOfPage(frame, value) ||
+        getAuthorizedSelectorIds(scope).has(value.id)
+      ) {
+        continue;
+      }
+      if (yield* isSelectorIdOfPage(value, pageExternalId)) {
+        if (!params.isCurrentScope()) return { pageReportsSaved: false };
+        scope.verifiedSelectorIds.add(value.id);
+      }
+    }
+    if (!params.isCurrentScope()) return { pageReportsSaved: false };
+    yield* Effect.try({
+      try: () => mergeFrameEntities(frame, candidates),
+      catch: (error) => error,
+    });
+    return { pageReportsSaved };
+  });
+}
+
+interface PageFrameState {
   globalLogic: GlobalLogic;
   scope: ResolvedMobileSidebarPageScope;
   update: unknown;
+  /** False once the page or its account changed. */
   isCurrentScope(): boolean;
-}): Promise<{ pageReportsSaved: boolean }> {
-  const { globalLogic, scope, update } = params;
-  if (!isPlainObject(update)) {
-    return { pageReportsSaved: false };
-  }
+}
+type ReadFrameState = PageFrameState & { update: Record<string, unknown> };
+type FrameEntity = Record<string, unknown> & { id: string };
+
+/** The entities that name no other entity, and if the page says it is saved. */
+function readFrameEntities({ globalLogic, scope, update }: ReadFrameState): {
+  pageReportsSaved: boolean;
+  candidates: FrameEntity[];
+} {
   const pageEntityIds = getPageEntityIds(globalLogic.state, scope);
-  const pageExternalId =
-    globalLogic.state.contentEntities[scope.pageId]?.external_id;
   let pageReportsSaved = false;
-  const candidates: Array<Record<string, unknown> & { id: string }> = [];
+  const candidates: FrameEntity[] = [];
 
   const incomingEntities = isPlainObject(update.contentEntities)
     ? Object.entries(update.contentEntities).slice(0, MAX_FRAME_STATE_ENTRIES)
@@ -267,32 +309,45 @@ export async function mergePageFrameState(params: {
       pageReportsSaved = true;
       continue;
     }
-    candidates.push(value as Record<string, unknown> & { id: string });
+    candidates.push(value as FrameEntity);
   }
+  return { pageReportsSaved, candidates };
+}
+
+/** A highlight on the page that does not move from another target. */
+function isSelectorOfPage(
+  { globalLogic, scope }: PageFrameState,
+  value: FrameEntity,
+): boolean {
+  const { state } = globalLogic;
+  const existing = state.contentEntities[value.id];
+  return (
+    value.type === "selector" &&
+    typeof value.target_id === "string" &&
+    getPageEntityIds(state, scope).has(value.target_id) &&
+    (existing == null ||
+      (existing.type === "selector" &&
+        (existing as { target_id?: string }).target_id === value.target_id))
+  );
+}
+
+/** Adds the entities that the page may change, and their references. */
+function mergeFrameEntities(
+  frame: ReadFrameState,
+  candidates: FrameEntity[],
+): void {
+  const { globalLogic, scope, update } = frame;
+  const { state } = globalLogic;
+  const pageEntityIds = getPageEntityIds(state, scope);
+  const selectorIds = getAuthorizedSelectorIds(scope);
+  const ownAnnotationIds = getOwnAnnotationIds(scope);
 
   const acceptedEntities: ContentEntity[] = [];
   for (const value of candidates) {
-    const state = globalLogic.state;
     const existing = state.contentEntities[value.id];
     if (value.type === "selector") {
-      if (
-        typeof value.target_id !== "string" ||
-        !pageEntityIds.has(value.target_id) ||
-        (existing != null &&
-          (existing.type !== "selector" ||
-            (existing as { target_id?: string }).target_id !== value.target_id))
-      ) {
+      if (!isSelectorOfPage(frame, value) || !selectorIds.has(value.id)) {
         continue;
-      }
-      if (!getAuthorizedSelectorIds(scope).has(value.id)) {
-        if (
-          !pageExternalId ||
-          !(await isSelectorIdOfPage(value, pageExternalId)) ||
-          !params.isCurrentScope()
-        ) {
-          continue;
-        }
-        scope.verifiedSelectorIds.add(value.id);
       }
       // A known highlight keeps the image it links to. A new one keeps
       // only an image link the page may give it; another is dropped.
@@ -312,7 +367,7 @@ export async function mergePageFrameState(params: {
     }
     if (
       value.type === "annotation" &&
-      getOwnAnnotationIds(scope).has(value.id) &&
+      ownAnnotationIds.has(value.id) &&
       (existing == null || existing.type === "annotation")
     ) {
       acceptedEntities.push(
@@ -322,13 +377,7 @@ export async function mergePageFrameState(params: {
       );
     }
   }
-  if (!params.isCurrentScope()) {
-    return { pageReportsSaved: false };
-  }
 
-  const state = globalLogic.state;
-  const selectorIds = getAuthorizedSelectorIds(scope);
-  const ownAnnotationIds = getOwnAnnotationIds(scope);
   const isPageItem = (id: string) =>
     selectorIds.has(id) || ownAnnotationIds.has(id);
   const referencesByContentEntityId: GlobalLogic["state"]["referencesByContentEntityId"] =
@@ -386,7 +435,6 @@ export async function mergePageFrameState(params: {
       referencesByContentEntityId,
     });
   }
-  return { pageReportsSaved };
 }
 
 /**

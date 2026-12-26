@@ -32,7 +32,11 @@ Use this file for backend code, edge functions, background workers, schema work,
   settings and seed list.
   `20261217120000_baseline.sql` includes changes through 2026-12-17.
   Existing installs must finish the previous 118 migrations first. The runner
-  verifies their ledger before recording the baseline without replaying SQL. Add each new migration as a file after it.
+  verifies their ledger before recording the baseline without replaying SQL. Add each new migration
+  with a timestamp after the newest file on `main`. `pnpm run check:migrations`
+  refuses an earlier one, because installed databases would then run the files
+  in a different order from new ones. If `main` gets a newer migration first,
+  rename yours.
 - `server/scripts/database/migrate.mjs` applies the files to every Memex
   database: hosted production, self-hosted installations and local
   development. It records each file with its SHA-256 in
@@ -56,9 +60,8 @@ Use this file for backend code, edge functions, background workers, schema work,
   set.
 - The database calls nobody: no `pg_net`, no URLs or secrets in database
   settings. Application work starts in the Node code that causes it, in
-  that long-running process. Do not add new job queues, `pg_notify` wake-ups
-  or worker timers; the remaining ones in background workers are being
-  removed. Scheduled `pg_cron` jobs only run SQL.
+  that long-running process. Do not add job queues, `pg_notify` wake-ups or
+  worker timers. Scheduled `pg_cron` jobs only run SQL.
 
 ## Local Reset Workflow
 

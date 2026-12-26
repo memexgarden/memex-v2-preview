@@ -184,11 +184,16 @@ describe("AIChatLogic provider models", () => {
   });
 
   it("loads the OpenRouter catalog of models that call tools", async () => {
+    let refreshed = false;
     const { logic } = await setup({
-      fetchOpenRouterModels: async () => [CATALOG_MODEL],
+      refreshOpenRouterModels: async () => {
+        refreshed = true;
+      },
+      fetchOpenRouterModels: async () => (refreshed ? [CATALOG_MODEL] : []),
     });
 
-    // The picker's Refresh of the OpenRouter rail reloads the catalog.
+    // The picker's Refresh of the OpenRouter rail refreshes the shared
+    // catalog, then reads it.
     await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
     await vi.waitFor(
       () => expect(logic.state.availableModelsLoadState).not.toBe("running"),
@@ -210,7 +215,7 @@ describe("AIChatLogic provider models", () => {
 
   it("shows and reports a failed OpenRouter catalog load", async () => {
     const { logic, capturedErrors } = await setup({
-      fetchOpenRouterModels: async () => {
+      refreshOpenRouterModels: async () => {
         throw new Error("Catalog is down");
       },
     });

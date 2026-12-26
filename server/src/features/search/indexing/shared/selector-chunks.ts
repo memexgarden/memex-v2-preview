@@ -1,3 +1,4 @@
+import { Effect, Schedule } from "effect";
 import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { isVideoTranscriptSelectorType } from "@app/common/features/page-interactions/types";
@@ -10,6 +11,7 @@ import { mapContentSearchChunkIdDeterministic } from "~/features/search/utils/se
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { PendingEmbedding } from "./types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { attempt } from "../../../core/utils/attempt";
 
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
@@ -257,150 +259,161 @@ function resolveManualSelectorOrdinal(selectorId: string): number {
   return hash >>> 1;
 }
 
-async function resolveManualSelectorParentContentEntityId(params: {
-  deps: FunctionHandlerDeps;
-  selectorId: string;
-  contentRow: Record<string, unknown>;
-}): Promise<string | null> {
-  const resolveExistingContentEntityId = async (
-    candidateId: string | null,
-  ): Promise<string | null> => {
-    if (!candidateId || candidateId === params.selectorId) {
+const resolveManualSelectorParentContentEntityId = Effect.fnUntraced(
+  function* (params: {
+    deps: FunctionHandlerDeps;
+    selectorId: string;
+    contentRow: Record<string, unknown>;
+  }) {
+    const { search } = params.deps.storage;
+    const candidateIds = [
+      yield* attempt(() =>
+        search.getFirstRelationshipTarget(params.selectorId),
+      ),
+      params.contentRow.target_id,
+    ];
+    for (const candidateId of candidateIds) {
+      if (
+        typeof candidateId !== "string" ||
+        !candidateId ||
+        candidateId === params.selectorId
+      ) {
+        continue;
+      }
+      const parentId = yield* attempt(() =>
+        search.getContentEntityId(candidateId),
+      );
+      if (parentId) return parentId;
+    }
+    return null;
+  },
+);
+
+export const deleteManualSelectorSearchChunks = Effect.fnUntraced(
+  function* (params: {
+    deps: FunctionHandlerDeps;
+    selectorId: string;
+    keepSearchChunkId?: string;
+  }): Effect.fn.Return<void, unknown> {
+    const { search, searchQdrant } = params.deps.storage;
+    const searchChunkIds = [
+      ...new Set(
+        yield* attempt(() =>
+          search.getSearchChunkIdsForSelector(params.selectorId),
+        ),
+      ),
+    ];
+    for (const batchIds of chunkArray(
+      searchChunkIds,
+      DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
+    )) {
+      const rows = yield* attempt(() =>
+        search.getSearchChunkMetadataByIds(batchIds),
+      );
+      const staleIds = rows
+        .filter((row) => {
+          const metadata =
+            row.metadata != null && typeof row.metadata === "object"
+              ? (row.metadata as Record<string, unknown>)
+              : {};
+          return (
+            metadata.manual_selector_content_id === params.selectorId &&
+            row.id !== params.keepSearchChunkId
+          );
+        })
+        .map((row) => row.id);
+      if (staleIds.length === 0) continue;
+      if (searchQdrant) yield* searchQdrant.deletePoints(staleIds);
+      yield* attempt(() => search.deleteSearchChunks(staleIds));
+    }
+  },
+);
+
+export const persistManualSelectorSearchChunk = Effect.fnUntraced(
+  function* (params: {
+    deps: FunctionHandlerDeps;
+    selectorId: string;
+    contentRow: Record<string, unknown>;
+    selectorType: string;
+    text: string;
+  }): Effect.fn.Return<PersistedManualSelectorSearchChunk | null, unknown> {
+    const { deps, selectorId } = params;
+    const { search, searchQdrant } = deps.storage;
+    const parentContentEntityId =
+      yield* resolveManualSelectorParentContentEntityId(params);
+    if (!parentContentEntityId || parentContentEntityId === selectorId) {
+      yield* deleteManualSelectorSearchChunks({ deps, selectorId });
       return null;
     }
 
-    return params.deps.storage.search.getContentEntityId(candidateId);
-  };
-
-  const relationshipTargetId =
-    await params.deps.storage.search.getFirstRelationshipTarget(
-      params.selectorId,
+    const ordinal = resolveManualSelectorOrdinal(selectorId);
+    const searchChunkId = yield* attempt(() =>
+      mapContentSearchChunkIdDeterministic({
+        contentEntityId: parentContentEntityId,
+        strategyKey: SEARCH_CHUNK_STRATEGY_KEY,
+        strategyVersion: SEARCH_CHUNK_STRATEGY_VERSION,
+        chunkKind: params.selectorType,
+        ordinal,
+      }),
     );
 
-  if (relationshipTargetId) {
-    const parentId = await resolveExistingContentEntityId(relationshipTargetId);
-    if (parentId) {
-      return parentId;
-    }
-  }
-
-  const fallbackParentId =
-    typeof params.contentRow.target_id === "string" &&
-    params.contentRow.target_id.length > 0
-      ? params.contentRow.target_id
-      : null;
-
-  return resolveExistingContentEntityId(fallbackParentId);
-}
-
-export async function deleteManualSelectorSearchChunks(params: {
-  deps: FunctionHandlerDeps;
-  selectorId: string;
-}): Promise<void> {
-  const searchChunkIds = [
-    ...new Set(
-      await params.deps.storage.search.getSearchChunkIdsForSelector(
-        params.selectorId,
-      ),
-    ),
-  ];
-  if (searchChunkIds.length === 0) {
-    return;
-  }
-
-  for (const batchIds of chunkArray(
-    searchChunkIds,
-    DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
-  )) {
-    const data =
-      await params.deps.storage.search.getSearchChunkMetadataByIds(batchIds);
-
-    const manualSearchChunkIds = (data ?? [])
-      .filter((row) => {
-        const metadata =
-          row.metadata != null && typeof row.metadata === "object"
-            ? (row.metadata as Record<string, unknown>)
-            : {};
-        return metadata.manual_selector_content_id === params.selectorId;
-      })
-      .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string");
-
-    for (const deleteBatchIds of chunkArray(
-      manualSearchChunkIds,
-      DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
-    )) {
-      await params.deps.storage.searchQdrant?.deletePoints(deleteBatchIds);
-      await params.deps.storage.search.deleteSearchChunks(deleteBatchIds);
-    }
-  }
-}
-
-export async function persistManualSelectorSearchChunk(params: {
-  deps: FunctionHandlerDeps;
-  selectorId: string;
-  contentRow: Record<string, unknown>;
-  selectorType: string;
-  text: string;
-}): Promise<PersistedManualSelectorSearchChunk | null> {
-  const parentContentEntityId =
-    await resolveManualSelectorParentContentEntityId({
-      deps: params.deps,
-      selectorId: params.selectorId,
-      contentRow: params.contentRow,
-    });
-  if (!parentContentEntityId || parentContentEntityId === params.selectorId) {
-    await deleteManualSelectorSearchChunks({
-      deps: params.deps,
-      selectorId: params.selectorId,
-    });
-    return null;
-  }
-
-  const ordinal = resolveManualSelectorOrdinal(params.selectorId);
-  const searchChunkId = await mapContentSearchChunkIdDeterministic({
-    contentEntityId: parentContentEntityId,
-    strategyKey: SEARCH_CHUNK_STRATEGY_KEY,
-    strategyVersion: SEARCH_CHUNK_STRATEGY_VERSION,
-    chunkKind: params.selectorType,
-    ordinal,
-  });
-
-  await deleteManualSelectorSearchChunks({
-    deps: params.deps,
-    selectorId: params.selectorId,
-  });
-
-  await params.deps.storage.search.upsertManualSelectorSearchChunk({
-    searchChunk: {
-      id: searchChunkId,
-      content_entity_id: parentContentEntityId,
-      strategy_key: SEARCH_CHUNK_STRATEGY_KEY,
-      strategy_version: SEARCH_CHUNK_STRATEGY_VERSION,
-      chunk_type: params.selectorType,
-      ordinal,
-      text: params.text,
-      metadata: toCommonJson({
-        index: ordinal,
-        chunk_role: "manual_selector",
-        selector_type: params.selectorType,
-        anchor_selector_content_id: params.selectorId,
-        manual_selector_content_id: params.selectorId,
+    // The old chunk goes last. A run that fails in between leaves the highlight
+    // in the search, and the next run deletes the old chunk.
+    yield* attempt(() =>
+      search.upsertManualSelectorSearchChunk({
+        searchChunk: {
+          id: searchChunkId,
+          content_entity_id: parentContentEntityId,
+          strategy_key: SEARCH_CHUNK_STRATEGY_KEY,
+          strategy_version: SEARCH_CHUNK_STRATEGY_VERSION,
+          chunk_type: params.selectorType,
+          ordinal,
+          text: params.text,
+          metadata: toCommonJson({
+            index: ordinal,
+            chunk_role: "manual_selector",
+            selector_type: params.selectorType,
+            anchor_selector_content_id: selectorId,
+            manual_selector_content_id: selectorId,
+          }),
+        },
+        anchor: {
+          search_chunk_id: searchChunkId,
+          selector_content_entity_id: selectorId,
+          role: "primary",
+          ordinal: 0,
+        },
       }),
-    },
-    anchor: {
-      search_chunk_id: searchChunkId,
-      selector_content_entity_id: params.selectorId,
-      role: "primary",
-      ordinal: 0,
-    },
-  });
+    );
+    // The database drops the embedding of a changed text. Its point still has
+    // the vector of the old text, which a search must not match.
+    const changedIds = yield* attempt(() =>
+      search.getSearchChunkIdsMissingEmbeddings([searchChunkId]),
+    );
+    if (searchQdrant && changedIds.length > 0) {
+      yield* searchQdrant.deleteDenseVector(searchChunkId);
+    }
+    // The point is also written when embeddings are off. An embedding only
+    // adds the dense vector.
+    const chunks = yield* attempt(() =>
+      search.getSearchChunks({
+        contentEntityId: parentContentEntityId,
+        searchChunkIds: [searchChunkId],
+      }),
+    );
+    yield* deps.searchWorkflow.prepareSearchContentChunks({
+      entityId: parentContentEntityId,
+      chunks,
+    });
+    yield* deleteManualSelectorSearchChunks({
+      deps,
+      selectorId,
+      keepSearchChunkId: searchChunkId,
+    });
 
-  return {
-    parentContentEntityId,
-    searchChunkId,
-  };
-}
+    return { parentContentEntityId, searchChunkId };
+  },
+);
 
 function getErrorCode(error: unknown): string | null {
   return error && typeof error === "object" && "code" in error
@@ -433,34 +446,25 @@ function isTransientDbError(error: unknown): boolean {
   );
 }
 
-async function runWithTransientDbRetries<T>(
-  operation: () => Promise<T>,
-): Promise<T> {
-  let lastError: unknown;
-
-  for (
-    let attempt = 0;
-    attempt <= TRANSIENT_BATCH_RETRY_DELAYS_MS.length;
-    attempt += 1
-  ) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      if (
-        attempt >= TRANSIENT_BATCH_RETRY_DELAYS_MS.length ||
-        !isTransientDbError(error)
-      ) {
-        throw error;
-      }
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, TRANSIENT_BATCH_RETRY_DELAYS_MS[attempt]),
-      );
-    }
-  }
-
-  throw lastError;
+/**
+ * One transaction. A stop waits for its answer, and the pauses between the
+ * attempts can stop.
+ */
+function writeWithRetries(
+  write: () => Promise<unknown>,
+): Effect.Effect<void, unknown> {
+  return attempt(write).pipe(
+    Effect.uninterruptible,
+    Effect.retry({
+      while: isTransientDbError,
+      schedule: Schedule.recurs(TRANSIENT_BATCH_RETRY_DELAYS_MS.length).pipe(
+        Schedule.addDelay(({ attempt: tries }) =>
+          Effect.succeed(TRANSIENT_BATCH_RETRY_DELAYS_MS[tries - 1] ?? 0),
+        ),
+      ),
+    }),
+    Effect.asVoid,
+  );
 }
 
 async function prepareSelectorChunk(params: {
@@ -528,29 +532,7 @@ function buildEmbeddingJobs(params: {
   }));
 }
 
-async function persistContentIndexChunkBatch(params: {
-  deps: FunctionHandlerDeps;
-  userId?: string | null;
-  parentContentEntityId: string;
-  chunks: PreparedSelectorChunk[];
-  embeddingJobs: EmbeddingJob[];
-}): Promise<void> {
-  await params.deps.storage.search.persistContentIndexChunkBatch({
-    parentContentEntityId: params.parentContentEntityId,
-    userId: params.userId,
-    selectorRows: toCommonJson(params.chunks.map((chunk) => chunk.selectorRow)),
-    relationshipRows: toCommonJson(
-      params.chunks.map((chunk) => chunk.relationshipRow),
-    ),
-    searchChunkRows: toCommonJson(
-      params.chunks.map((chunk) => chunk.searchChunkRow),
-    ),
-    anchorRows: toCommonJson(params.chunks.map((chunk) => chunk.anchorRow)),
-    embeddingJobs: toCommonJson(params.embeddingJobs),
-  });
-}
-
-export async function persistSelectorChunks(params: {
+export function persistSelectorChunks(params: {
   deps: FunctionHandlerDeps;
   userId?: string | null;
   parentContentEntityId: string;
@@ -563,8 +545,10 @@ export async function persistSelectorChunks(params: {
     batchSize?: number;
     maxAttempts?: number;
   };
-}): Promise<PersistSelectorChunksResult> {
-  const shouldPruneStaleSelectorRows =
+}): Effect.Effect<PersistSelectorChunksResult, unknown> {
+  const { deps, parentContentEntityId, queueEmbeddingJobs } = params;
+  const { search } = deps.storage;
+  const pruneStaleSelectorRows =
     !params.preserveStaleSelectorRows && params.parentContentType !== "pdf";
   const selectorChunks = params.selectorChunks
     .map((chunk) => ({
@@ -574,73 +558,84 @@ export async function persistSelectorChunks(params: {
     }))
     .filter((chunk) => chunk.text.length > 0);
 
-  const hasPriorIndexRows = params.skipStaleCleanup
-    ? false
-    : await params.deps.storage.search.hasPriorContentIndexRows({
-        parentContentEntityId: params.parentContentEntityId,
-        pruneStaleSelectorRows: shouldPruneStaleSelectorRows,
-      });
-  const preparedChunks = await Promise.all(
-    selectorChunks.map((chunk) =>
-      prepareSelectorChunk({
-        parentContentEntityId: params.parentContentEntityId,
-        chunk,
-      }),
-    ),
-  );
-  let embeddingJobCount = 0;
-
-  for (const batch of chunkArray(
-    preparedChunks,
-    DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
-  )) {
-    const embeddingJobs = params.queueEmbeddingJobs
-      ? buildEmbeddingJobs({
-          chunks: batch,
-          batchSize:
-            params.queueEmbeddingJobs.batchSize ??
-            DEFAULT_CONTENT_EMBEDDING_JOB_BATCH_SIZE,
-          maxAttempts:
-            params.queueEmbeddingJobs.maxAttempts ??
-            DEFAULT_CONTENT_EMBEDDING_MAX_ATTEMPTS,
-        })
-      : [];
-    embeddingJobCount += embeddingJobs.length;
-
-    await runWithTransientDbRetries(() =>
-      persistContentIndexChunkBatch({
-        deps: params.deps,
-        userId: params.userId ?? params.deps.userId,
-        parentContentEntityId: params.parentContentEntityId,
-        chunks: batch,
-        embeddingJobs,
-      }),
-    );
-  }
-
-  if (!params.skipStaleCleanup && hasPriorIndexRows) {
-    await runWithTransientDbRetries(() =>
-      params.deps.storage.search.cleanupStaleContentIndexRows({
-        parentContentEntityId: params.parentContentEntityId,
-        keepSearchChunkIds: preparedChunks.map((chunk) => chunk.searchChunkId),
-        keepSelectorContentIds: preparedChunks.map(
-          (chunk) => chunk.sourceContentEntityId,
+  return Effect.gen(function* () {
+    const hadPriorIndexRows = params.skipStaleCleanup
+      ? false
+      : yield* attempt(() =>
+          search.hasPriorContentIndexRows({
+            parentContentEntityId,
+            pruneStaleSelectorRows,
+          }),
+        );
+    const preparedChunks = yield* attempt(() =>
+      Promise.all(
+        selectorChunks.map((chunk) =>
+          prepareSelectorChunk({ parentContentEntityId, chunk }),
         ),
-        pruneStaleSelectorRows: shouldPruneStaleSelectorRows,
-      }),
+      ),
     );
-  }
+    let embeddingJobCount = 0;
+    const rows = (
+      batch: PreparedSelectorChunk[],
+      key: "selectorRow" | "relationshipRow" | "searchChunkRow" | "anchorRow",
+    ) => toCommonJson(batch.map((chunk) => chunk[key]));
 
-  return {
-    chunks: preparedChunks.map((chunk) => ({
-      type: chunk.type,
-      text: chunk.text,
-      metadata: chunk.metadata,
-      index: chunk.index,
-      sourceContentEntityId: chunk.sourceContentEntityId,
-      searchChunkId: chunk.searchChunkId,
-    })),
-    embeddingJobCount,
-    hadPriorIndexRows: hasPriorIndexRows,
-  };
+    for (const batch of chunkArray(
+      preparedChunks,
+      DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
+    )) {
+      const embeddingJobs = queueEmbeddingJobs
+        ? buildEmbeddingJobs({
+            chunks: batch,
+            batchSize:
+              queueEmbeddingJobs.batchSize ??
+              DEFAULT_CONTENT_EMBEDDING_JOB_BATCH_SIZE,
+            maxAttempts:
+              queueEmbeddingJobs.maxAttempts ??
+              DEFAULT_CONTENT_EMBEDDING_MAX_ATTEMPTS,
+          })
+        : [];
+      embeddingJobCount += embeddingJobs.length;
+
+      yield* writeWithRetries(() =>
+        search.persistContentIndexChunkBatch({
+          parentContentEntityId,
+          userId: params.userId ?? deps.userId,
+          selectorRows: rows(batch, "selectorRow"),
+          relationshipRows: rows(batch, "relationshipRow"),
+          searchChunkRows: rows(batch, "searchChunkRow"),
+          anchorRows: rows(batch, "anchorRow"),
+          embeddingJobs: toCommonJson(embeddingJobs),
+        }),
+      );
+    }
+
+    if (hadPriorIndexRows) {
+      yield* writeWithRetries(() =>
+        search.cleanupStaleContentIndexRows({
+          parentContentEntityId,
+          keepSearchChunkIds: preparedChunks.map(
+            (chunk) => chunk.searchChunkId,
+          ),
+          keepSelectorContentIds: preparedChunks.map(
+            (chunk) => chunk.sourceContentEntityId,
+          ),
+          pruneStaleSelectorRows,
+        }),
+      );
+    }
+
+    return {
+      chunks: preparedChunks.map((chunk) => ({
+        type: chunk.type,
+        text: chunk.text,
+        metadata: chunk.metadata,
+        index: chunk.index,
+        sourceContentEntityId: chunk.sourceContentEntityId,
+        searchChunkId: chunk.searchChunkId,
+      })),
+      embeddingJobCount,
+      hadPriorIndexRows,
+    };
+  });
 }

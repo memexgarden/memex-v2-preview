@@ -1,3 +1,5 @@
+import { Cause, Effect } from "effect";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import {
@@ -24,201 +26,242 @@ export interface SearchRelatedContentContext extends Pick<
   readonly hydrateMissingTagEntities: (
     entities: ContentEntity[],
     searchId: number,
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
   readonly streams: () => Pick<
     SearchEventStreams,
-    "beginAnnotationHydration" | "settleAnnotationHydration"
+    "getSearchSignal" | "beginAnnotationHydration" | "settleAnnotationHydration"
   >;
 }
 
 /** Adds the referenced, related and annotation entities of a search to the cache and the results. */
 export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
-  const processSearchReferencePayload = async (params: {
+  const catchCurrentFailure = (
+    work: Effect.Effect<void, unknown>,
+    searchId: number,
+    report: (error: unknown) => void,
+  ): Effect.Effect<void> => {
+    const signal = ctx.streams().getSearchSignal();
+    return work.pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (signal.aborted || searchId !== ctx.runtime.latestSearchId) return;
+          report(Cause.squash(cause));
+        }),
+      ),
+    );
+  };
+
+  const processSearchReferencePayload = (params: {
     resultEntities: SearchResultEntity[];
     annotationEntities: ContentEntity[];
     extraEntities: ContentEntity[];
     referencedEntities: ContentEntity[];
     referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
     searchId: number;
-  }): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
-      return;
-    }
-
-    const relatedEntities = [
-      ...params.extraEntities,
-      ...params.referencedEntities,
-    ];
-    const patchedResultsById = new Map(
-      relatedEntities.map((entity) => [entity.id, entity]),
-    );
-    const patchedFilteredResults = ctx
-      .getState()
-      .filteredResults.map((result) => {
-        const patchedEntity = patchedResultsById.get(result.id);
-        if (!patchedEntity) {
-          return result;
-        }
-        const typedPatchedEntity = patchedEntity as SearchResultEntity;
-        return {
-          ...patchedEntity,
-          ...(result.searchChunkContext != null &&
-          typedPatchedEntity.searchChunkContext == null
-            ? { searchChunkContext: result.searchChunkContext }
-            : {}),
-          ...(result.searchChunkMatches != null &&
-          typedPatchedEntity.searchChunkMatches == null
-            ? { searchChunkMatches: result.searchChunkMatches }
-            : {}),
-        };
-      });
-    const hasPatchedVisibleResults = patchedFilteredResults.some(
-      (result, index) => result !== ctx.getState().filteredResults[index],
-    );
-
-    if (hasPatchedVisibleResults) {
-      ctx.setState({
-        filteredResults: patchedFilteredResults,
-      });
-    }
-
-    const nestedTargetEntities = collectNestedTargetEntities(
-      [],
-      relatedEntities,
-    );
-    const visibleEntityIds = new Set(
-      [...params.resultEntities, ...params.annotationEntities].map(
-        (entity) => entity.id,
-      ),
-    );
-    const entities = [...relatedEntities, ...nestedTargetEntities].filter(
-      (entity) => !visibleEntityIds.has(entity.id),
-    );
-
-    if (
-      entities.length > 0 ||
-      Object.keys(params.referencesByContentEntityId).length > 0
-    ) {
-      ctx.deps.globalLogic.addContentEntitiesAndReferencesToCache({
-        entities,
-        referencesByContentEntityId: params.referencesByContentEntityId,
-      });
-    }
-
-    try {
-      await ctx.hydrateMissingTagEntities(entities, params.searchId);
-    } catch (error) {
-      if (signal.aborted) {
+  }): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const signal = ctx.streams().getSearchSignal();
+      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
         return;
       }
-      ctx.deps.services.logger.error(
-        "Failed to hydrate tag entities for streamed annotation context",
-        { error },
+
+      const relatedEntities = [
+        ...params.extraEntities,
+        ...params.referencedEntities,
+      ];
+      const patchedResultsById = new Map(
+        relatedEntities.map((entity) => [entity.id, entity]),
       );
-    }
-  };
-
-  const processSearchRelatedAnnotations = async (params: {
-    annotationEntities: ContentEntity[];
-    searchId: number;
-  }): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
-      return;
-    }
-
-    if (params.annotationEntities.length > 0) {
-      ctx.deps.globalLogic.addContentEntitiesToCache(params.annotationEntities);
-    }
-
-    if (params.annotationEntities.length === 0) {
-      return;
-    }
-
-    try {
-      await ctx.hydrateMissingTagEntities(
-        params.annotationEntities,
-        params.searchId,
+      const patchedFilteredResults = ctx
+        .getState()
+        .filteredResults.map((result) => {
+          const patchedEntity = patchedResultsById.get(result.id);
+          if (!patchedEntity) {
+            return result;
+          }
+          const typedPatchedEntity = patchedEntity as SearchResultEntity;
+          return {
+            ...patchedEntity,
+            ...(result.searchChunkContext != null &&
+            typedPatchedEntity.searchChunkContext == null
+              ? { searchChunkContext: result.searchChunkContext }
+              : {}),
+            ...(result.searchChunkMatches != null &&
+            typedPatchedEntity.searchChunkMatches == null
+              ? { searchChunkMatches: result.searchChunkMatches }
+              : {}),
+          };
+        });
+      const hasPatchedVisibleResults = patchedFilteredResults.some(
+        (result, index) => result !== ctx.getState().filteredResults[index],
       );
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      ctx.deps.services.logger.error(
-        "Failed to hydrate tag entities for search annotations",
-        { error },
-      );
-    }
-  };
 
-  const hydrateSearchResultRelatedContent = async (params: {
-    results: SearchResultEntity[];
-    searchId: number;
-  }): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (params.results.length === 0) {
-      if (params.searchId === ctx.runtime.latestSearchId) {
+      if (hasPatchedVisibleResults) {
         ctx.setState({
-          annotationHydrationState: ctx.runtime.hasAnnotationHydrationError
-            ? "partial-error"
-            : "success",
+          filteredResults: patchedFilteredResults,
         });
       }
-      return;
-    }
 
-    ctx.streams().beginAnnotationHydration();
-
-    try {
-      const [relatedContent, notePresence] = await Promise.all([
-        ctx.deps.bgModules.search.enrichSearchResultsRelatedContent({
-          results: params.results,
-        }),
-        ctx.deps.bgModules.search.loadSearchResultNotePresence({
-          results: params.results,
-        }),
-      ]);
-      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
-        return;
-      }
-      const filteredRelatedContent = filterRelatedContentByAllowedTypes({
-        results: params.results,
-        relatedContent,
-      });
-
-      await processSearchRelatedAnnotations({
-        annotationEntities: filteredRelatedContent.annotationEntities,
-        searchId: params.searchId,
-      });
-      await processSearchReferencePayload({
-        resultEntities: params.results,
-        annotationEntities: filteredRelatedContent.annotationEntities,
-        extraEntities: filteredRelatedContent.extraEntities,
-        referencedEntities: filteredRelatedContent.referencedEntities,
-        referencesByContentEntityId:
-          filteredRelatedContent.referencesByContentEntityId,
-        searchId: params.searchId,
-      });
-      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
-        return;
-      }
-
-      ctx.setState({
-        searchResultNotePresenceByContentEntityId: {
-          ...ctx.getState().searchResultNotePresenceByContentEntityId,
-          ...notePresence,
-        },
-      });
-      ctx.streams().settleAnnotationHydration("success", params.searchId);
-    } catch (error) {
-      ctx.deps.services.logger.error(
-        "Failed to hydrate search result related content",
-        { error },
+      const nestedTargetEntities = collectNestedTargetEntities(
+        [],
+        relatedEntities,
       );
-      ctx.streams().settleAnnotationHydration("partial-error", params.searchId);
-    }
-  };
+      const visibleEntityIds = new Set(
+        [...params.resultEntities, ...params.annotationEntities].map(
+          (entity) => entity.id,
+        ),
+      );
+      const entities = [...relatedEntities, ...nestedTargetEntities].filter(
+        (entity) => !visibleEntityIds.has(entity.id),
+      );
+
+      if (
+        entities.length > 0 ||
+        Object.keys(params.referencesByContentEntityId).length > 0
+      ) {
+        ctx.deps.globalLogic.addContentEntitiesAndReferencesToCache({
+          entities,
+          referencesByContentEntityId: params.referencesByContentEntityId,
+        });
+      }
+
+      yield* catchCurrentFailure(
+        ctx.hydrateMissingTagEntities(entities, params.searchId),
+        params.searchId,
+        (error) =>
+          ctx.deps.services.logger.error(
+            "Failed to hydrate tag entities for streamed annotation context",
+            { error },
+          ),
+      );
+    });
+
+  const processSearchRelatedAnnotations = (params: {
+    annotationEntities: ContentEntity[];
+    searchId: number;
+  }): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const signal = ctx.streams().getSearchSignal();
+      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
+        return;
+      }
+
+      if (params.annotationEntities.length === 0) {
+        return;
+      }
+
+      ctx.deps.globalLogic.addContentEntitiesToCache(params.annotationEntities);
+
+      yield* catchCurrentFailure(
+        ctx.hydrateMissingTagEntities(
+          params.annotationEntities,
+          params.searchId,
+        ),
+        params.searchId,
+        (error) =>
+          ctx.deps.services.logger.error(
+            "Failed to hydrate tag entities for search annotations",
+            { error },
+          ),
+      );
+    });
+
+  const hydrateSearchResultRelatedContent = (params: {
+    results: SearchResultEntity[];
+    searchId: number;
+  }): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const pageSignal = ctx.getSignal();
+      const signal = ctx.streams().getSearchSignal();
+      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId)
+        return;
+      if (params.results.length === 0) {
+        if (params.searchId === ctx.runtime.latestSearchId) {
+          ctx.setState({
+            annotationHydrationState: ctx.runtime.hasAnnotationHydrationError
+              ? "partial-error"
+              : "success",
+          });
+        }
+        return;
+      }
+
+      ctx.streams().beginAnnotationHydration();
+
+      yield* Effect.gen(function* () {
+        const [relatedContent, notePresence] = yield* Effect.all(
+          [
+            Effect.tryPromise({
+              try: () =>
+                ctx.deps.bgModules.search.enrichSearchResultsRelatedContent(
+                  { results: params.results },
+                  { signal },
+                ),
+              catch: (error) => error,
+            }),
+            Effect.tryPromise({
+              try: () =>
+                ctx.deps.bgModules.search.loadSearchResultNotePresence(
+                  { results: params.results },
+                  { signal },
+                ),
+              catch: (error) => error,
+            }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
+          return;
+        }
+        const filteredRelatedContent = filterRelatedContentByAllowedTypes({
+          results: params.results,
+          relatedContent,
+        });
+
+        yield* processSearchRelatedAnnotations({
+          annotationEntities: filteredRelatedContent.annotationEntities,
+          searchId: params.searchId,
+        });
+        yield* processSearchReferencePayload({
+          resultEntities: params.results,
+          annotationEntities: filteredRelatedContent.annotationEntities,
+          extraEntities: filteredRelatedContent.extraEntities,
+          referencedEntities: filteredRelatedContent.referencedEntities,
+          referencesByContentEntityId:
+            filteredRelatedContent.referencesByContentEntityId,
+          searchId: params.searchId,
+        });
+        if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
+          return;
+        }
+
+        ctx.setState({
+          searchResultNotePresenceByContentEntityId: {
+            ...ctx.getState().searchResultNotePresenceByContentEntityId,
+            ...notePresence,
+          },
+        });
+        ctx.streams().settleAnnotationHydration("success", params.searchId);
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (
+              pageSignal.aborted ||
+              signal.aborted ||
+              params.searchId !== ctx.runtime.latestSearchId
+            )
+              return;
+            ctx.deps.services.logger.error(
+              "Failed to hydrate search result related content",
+              { error: Cause.squash(cause) },
+            );
+            ctx
+              .streams()
+              .settleAnnotationHydration("partial-error", params.searchId);
+          }),
+        ),
+      );
+    });
 
   const filterRelatedContentByAllowedTypes = (params: {
     results: SearchResultEntity[];
@@ -317,10 +360,11 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     results: SearchResultEntity[];
     searchId: number;
   }): void => {
-    void hydrateSearchResultRelatedContent({
-      results: params.results,
-      searchId: params.searchId,
-    });
+    void runSearch(
+      hydrateSearchResultRelatedContent(params),
+      ctx.streams().getSearchSignal(),
+      undefined,
+    );
   };
 
   return {

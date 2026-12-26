@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionRequest,
@@ -10,7 +11,7 @@ interface NativeStateHomes {
   acquire(params: {
     sessionId: string;
     checkpoint: { objectPath: string; generation: number; checksum?: string };
-  }): Promise<{ dispose(): Promise<void> }>;
+  }): Effect.Effect<{ dispose: Effect.Effect<void, unknown> }, unknown>;
 }
 
 /** A repeated restart must ask for the same execution as the first one. */
@@ -34,14 +35,14 @@ export function assertRestartRequestMatches(
 }
 
 /** Refuses a checkpoint that the provider cannot continue from. */
-export async function validateRestartCheckpoint(params: {
+export function validateRestartCheckpoint(params: {
   target: ConversationRestartTarget;
   connection: AiRuntimeConnection;
   stateHomes: NativeStateHomes;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const { target, connection } = params;
   const checkpoint = target.checkpoint;
-  if (!checkpoint) return;
+  if (!checkpoint) return Effect.void;
   if (
     !connection.capabilities.supportsSessionResume ||
     checkpoint.capabilities.provider !== connection.provider ||
@@ -50,23 +51,29 @@ export async function validateRestartCheckpoint(params: {
     checkpoint.runtimeVersion !== connection.capabilities.runtimeVersion ||
     checkpoint.adapterVersion !== connection.capabilities.adapterVersion
   ) {
-    throw new Error("The provider cannot restore this conversation checkpoint");
+    return Effect.fail(
+      new Error("The provider cannot restore this conversation checkpoint"),
+    );
   }
   if (
     checkpoint.capabilities.sessionStateMode === "encrypted_bundle" &&
     !checkpoint.stateBundleId
   ) {
-    throw new Error("The conversation checkpoint has no native state bundle");
+    return Effect.fail(
+      new Error("The conversation checkpoint has no native state bundle"),
+    );
   }
-  if (checkpoint.stateBundleId) {
-    const home = await params.stateHomes.acquire({
+  if (!checkpoint.stateBundleId) return Effect.void;
+  return Effect.acquireUseRelease(
+    params.stateHomes.acquire({
       sessionId: target.currentSessionId ?? checkpoint.executionId,
       checkpoint: {
         objectPath: checkpoint.stateBundleId,
         generation: checkpoint.stateGeneration,
         checksum: checkpoint.stateBundleChecksum,
       },
-    });
-    await home.dispose();
-  }
+    }),
+    () => Effect.void,
+    (home) => home.dispose,
+  );
 }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -62,8 +63,10 @@ async function search(
         }),
       },
       contentBodies: {
-        hydrateManyBodies: async (entities: Array<{ id: string }>) =>
-          entities.map((entity) => ({ ...entity, ...bodies[entity.id] })),
+        hydrateManyBodies: (entities: Array<{ id: string }>) =>
+          Effect.succeed(
+            entities.map((entity) => ({ ...entity, ...bodies[entity.id] })),
+          ),
       },
     },
   });
@@ -315,12 +318,12 @@ describe("who a search runs for", () => {
         { viewIds: ["view-1"] },
         {
           runtime: {
-            assertViewsAccessible: async (
+            assertViewsAccessible: (
               deps: { userId: string },
               viewIds: string[],
             ) => {
               checked.push(deps.userId, viewIds);
-              throw new Error("No access");
+              return Effect.fail(new Error("No access"));
             },
           },
         },

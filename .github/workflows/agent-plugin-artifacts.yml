@@ -4,6 +4,20 @@ on:
   push:
     branches:
       - main
+    paths:
+      - client/touchpoints/agent-plugins/**
+      - .agents/plugins/marketplace.json
+      - .claude-plugin/marketplace.json
+      - config/release-version.json
+      - scripts/build-tools/package-all-agent-plugins.sh
+      - scripts/build-tools/package-agent-plugin-download.sh
+      - scripts/build-tools/package-agent-adapter-download.sh
+      - scripts/build-tools/package-claude-plugin-download.sh
+      - scripts/build-tools/package-chatgpt-plugin-download.sh
+      - scripts/build-tools/sync-memex-agent-plugin.mjs
+      - scripts/build-tools/sync-release-version.mjs
+      - scripts/build-tools/release-version.mjs
+      - .github/workflows/agent-plugin-artifacts.yml
   workflow_dispatch:
 
 permissions:
@@ -23,19 +37,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Set up pinned Node and pnpm
+        uses: ./.github/actions/setup-ci-deps
         with:
-          version: 12.29.0
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          install: "false"
 
       - name: Build every agent plugin artifact
         run: pnpm run package:agent-plugins

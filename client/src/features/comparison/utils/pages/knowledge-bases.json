@@ -1,0 +1,413 @@
+[
+  {
+    "slug": "ai-note-taking-apps-comparison-2026",
+    "type": "top",
+    "title": "AI Note-Taking Apps Comparison for 2026",
+    "description": "Compare AI note-taking apps for 2026, from Notion and Tana to Memex, Obsidian, and other second-brain tools.",
+    "ogImage": "https://memex.garden/img/og-ai-notes-2026.png",
+    "badgeText": "2026 Productivity Guide",
+    "heroTitle": {
+      "highlight": "AI-Powered Note-Taking Apps",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "The \"Second Brain\" landscape is evolving. Discover the best tools for personal and team knowledge management that leverage AI to help you capture, connect, and reuse your ideas.",
+    "introParagraphs": [
+      "In 2026, note-taking is no longer just about writing down thoughts. It's about sense-making. The best apps now act as active partners in your research, helping you find connections between disparate ideas and surfacing the right information exactly when you need it.",
+      "Whether you need a collaborative workspace like Notion, a highly structured database like Tana, or a privacy-first, local-only vault like Obsidian, there is a tool designed for your specific workflow."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Escape the bookmarking black hole",
+    "ctaSubtitle": "Capture, annotate, and reuse all your saved content with Memex."
+  },
+  {
+    "slug": "notion-alternatives-2026",
+    "type": "alternatives",
+    "title": "Best Notion Alternatives in 2026 | Memex Guide",
+    "description": "Compare Notion alternatives for 2026. Find faster tools for capture, organization, and research workflows.",
+    "ogImage": "https://memex.garden/img/og-notion-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Best ",
+      "highlight": "Notion Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "While Notion is the default for structured knowledge management, it can feel heavy for quick capture. Discover more focused tools for your digital research.",
+    "introParagraphs": [
+      "Notion has redefined how we organize our digital lives, offering infinite flexibility through its databases and templates. However, in 2026, many power users are feeling the weight of its 'all-in-one' philosophy, seeking tools that prioritize speed and flow-state capture.",
+      "If you find yourself spending more time organizing Notion than actually doing the work, it might be time to explore these specialized alternatives that excel in areas like networked thought, local-first privacy, or AI-powered synthesis."
+    ],
+    "alternativeIds": [
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "remio-alternatives-2026",
+    "type": "alternatives",
+    "title": "Top remio.ai Alternatives for AI-First Research",
+    "description": "Explore smart second brains that balance AI power with privacy. Find the best alternatives to remio.ai for automated knowledge retrieval.",
+    "ogImage": "https://memex.garden/img/og-remio-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Top ",
+      "highlight": "remio.ai Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Remio uses AI to handle the heavy lifting of sorting highlights. Looking for different UI patterns or deeper browser integration? Check out these alternatives.",
+    "introParagraphs": [
+      "remio.ai has built a strong reputation as an AI-first tool that handles the heavy lifting of sorting and searching your highlights. Its focus on local-first storage combined with a smart retrieval layer makes it a unique player in the 2026 productivity landscape.",
+      "However, as the 'AI for notes' space matures, you might be looking for alternatives that offer different UI paradigms, more robust cross-platform sync, or native web highlighting that integrates directly into your browsing flow."
+    ],
+    "alternativeIds": [
+      "memex",
+      "raindrop",
+      "instapaper",
+      "evernote",
+      "pocket",
+      "liner",
+      "dynalist",
+      "microsoft-lists",
+      "upcontent"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "tana-alternatives-2026",
+    "type": "alternatives",
+    "title": "Top Tana Alternatives | The Future of Structured Data",
+    "description": "Tana's node-based architecture is revolutionary but complex. Discover alternatives that offer structured data without the steep learning curve.",
+    "ogImage": "https://memex.garden/img/og-tana-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Top ",
+      "highlight": "Tana Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Building complex workflows with Supertags is powerful, but not for everyone. Find a tool that fits your brain better.",
+    "introParagraphs": [
+      "Tana has pushed the boundaries of what a note-taking app can be, treating everything as a node and introducing the revolutionary concept of Supertags. It's an architect's dream, but for many in 2026, the steep learning curve and cloud-only nature are significant hurdles.",
+      "Whether you're looking for a simpler way to organize your thoughts or a more private, local-first environment for your research, these Tana alternatives offer powerful data management without the complexity."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "obsidian-alternatives-2026",
+    "type": "alternatives",
+    "title": "Best Obsidian Alternatives | Privacy & Networked Thought",
+    "description": "Obsidian is the gold standard for local-first notes. Explore alternatives that offer similar privacy with more seamless web capture and AI features.",
+    "ogImage": "https://memex.garden/img/og-obsidian-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Best ",
+      "highlight": "Obsidian Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Love owning your data but find manual capture too slow? Discover tools that bridge the gap between privacy and productivity.",
+    "introParagraphs": [
+      "Obsidian has cultivated a massive following of power users who value digital sovereignty and the power of networked thought through Markdown files. Its plugin ecosystem is second to none, but in 2026, the manual effort required for web capture and sync remains a pain point for many.",
+      "If you love the idea of owning your data but want a tool that does more of the heavy lifting when it comes to capturing information from the web or utilizing AI, these Obsidian alternatives might be exactly what you need."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "remnote",
+      "reflect",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "remnote-alternatives-2026",
+    "type": "alternatives",
+    "title": "Top RemNote Alternatives for Learning & Memory",
+    "description": "RemNote excels at long-term retention. Compare the best alternatives for structured study, spaced repetition, and research management.",
+    "ogImage": "https://memex.garden/img/og-remnote-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Top ",
+      "highlight": "RemNote Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Turn your notes into study material automatically. Explore tools that help you remember what you read without the complexity.",
+    "introParagraphs": [
+      "RemNote is a powerhouse for students and researchers, pioneered the integration of spaced repetition (SRS) directly into a note-taking app. While its ability to turn notes into flashcards is unmatched, some users find the interface less polished or the learning curve too high for general research.",
+      "In 2026, several alternatives have emerged that offer a smoother writing experience while still supporting the deep connections and long-term retention that learners need."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "reflect",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "reflect-alternatives-2026",
+    "type": "alternatives",
+    "title": "Best Reflect Alternatives | Speed & Minimalist Notes",
+    "description": "Reflect is designed for friction-less note-taking. Discover alternatives that offer similar speed with more robust features or different pricing models.",
+    "ogImage": "https://memex.garden/img/og-reflect-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Best ",
+      "highlight": "Reflect Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "For high-performers who need their notes to work as fast as they do. Explore minimalist, AI-integrated second brains.",
+    "introParagraphs": [
+      "Reflect has won over executives and high-performers with its blazing fast performance and beautiful, minimalist UI. Its deep AI integration makes it a joy for quick capture and synthesis. However, its lack of a free tier and cloud-only platform are deal-breakers for some users.",
+      "If you love the 'friction-less' philosophy of Reflect but need more data sovereignty or a more flexible organization system, these alternatives offer a similar focus on speed and security."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "capacities-alternatives-2026",
+    "type": "alternatives",
+    "title": "Top Capacities Alternatives | A Studio for Your Mind",
+    "description": "Capacities is the favorite for object-based note-taking. Explore alternatives that offer visual organization without the internet requirement.",
+    "ogImage": "https://memex.garden/img/og-capacities-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Top ",
+      "highlight": "Capacities Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Organize your life by objects, not folders. Discover visual 'second brains' for your digital garden.",
+    "introParagraphs": [
+      "Capacities has introduced a beautiful, object-based way to organize knowledge, moving away from restrictive folder structures. It's a 'studio for your mind' that visual thinkers love. But in 2026, its online-only nature and early-stage mobile app have users looking for more mature alternatives.",
+      "Whether you want the same 'Pinterest-like' visual experience or a more robust, local-first system for your object-based notes, these alternatives offer unique ways to garden your digital knowledge."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "logseq",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "logseq-alternatives-2026",
+    "type": "alternatives",
+    "title": "Best Logseq Alternatives | Open-Source Networked Thought",
+    "description": "Logseq is the open-source darling for privacy-first researchers. Compare the best alternatives for local-first, block-based note-taking.",
+    "ogImage": "https://memex.garden/img/og-logseq-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Best ",
+      "highlight": "Logseq Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Privacy-first, local-first, and open-source. Discover alternatives to the most powerful outliner in the game.",
+    "introParagraphs": [
+      "Logseq has become a staple for developers and privacy advocates who want a powerful, block-based outliner without sacrificing digital sovereignty. While its 'everything-is-a-block' philosophy is incredibly flexible, unreliable sync and a steep learning curve can be frustrating for non-technical users.",
+      "In 2026, the open-source and local-first landscape has expanded significantly, offering alternatives that maintain your privacy while providing more polished experiences and easier multi-device sync."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "capacities",
+      "roam-research",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "roam-research-alternatives-2026",
+    "type": "alternatives",
+    "title": "Best Roam Research Alternatives in 2026 | Memex Guide",
+    "description": "Compare Roam Research alternatives for 2026, from linked-note tools to Memex for capture and reuse.",
+    "ogImage": "https://memex.garden/img/og-roam-research-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Top ",
+      "highlight": "Roam Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "Still using the tool that started it all? Discover why many 'Roamans' are switching to more modern, integrated alternatives.",
+    "introParagraphs": [
+      "Roam Research fundamentally changed how we think about notes by making links more important than folders. It remains a powerful tool for non-linear thinkers. However, its high price tag and slow development pace have led many to look for newer alternatives that have improved upon its core concepts.",
+      "Whether you're looking for better AI integration, a native mobile experience, or a more affordable way to manage your networked thoughts, these Roam alternatives have taken the 'graph' concept to the next level."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "capacities",
+      "logseq",
+      "heptabase",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  },
+  {
+    "slug": "heptabase-alternatives-2026",
+    "type": "alternatives",
+    "title": "Best Heptabase Alternatives | Visual Sense-Making",
+    "description": "Heptabase is the visual workspace for your mind. Compare the best alternatives for whiteboard-based research and idea mapping.",
+    "ogImage": "https://memex.garden/img/og-heptabase-alternatives.png",
+    "badgeText": "2026 Comparison",
+    "heroTitle": {
+      "prefix": "Best ",
+      "highlight": "Heptabase Alternatives",
+      "suffix": " in 2026"
+    },
+    "heroSubtitle": "For visual learners who need to see the big picture. Explore the best whiteboard-first systems for deep research.",
+    "introParagraphs": [
+      "Heptabase has captured the hearts of visual learners with its brilliant 'map view' that lets you organize cards on a whiteboard. It's arguably the best tool for sense-making in 2026. But for some, the subscription cost and limited mobile mapping are drawbacks.",
+      "If you love the idea of visual thinking but want more flexibility in how you capture information from the web or need a tool that works better on smaller screens, these alternatives offer powerful visual organization features."
+    ],
+    "alternativeIds": [
+      "notion",
+      "remio",
+      "tana",
+      "obsidian",
+      "remnote",
+      "reflect",
+      "capacities",
+      "logseq",
+      "roam-research",
+      "anytype",
+      "notebook-lm",
+      "jenni",
+      "noteplan",
+      "joplin",
+      "notesnook",
+      "memex"
+    ],
+    "ctaTitle": "Ready to upgrade your workflow?",
+    "ctaSubtitle": "Capture, annotate, and reuse your knowledge with Memex."
+  }
+]

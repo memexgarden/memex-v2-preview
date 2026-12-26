@@ -212,7 +212,9 @@ const expectedConsoleCalls = installExpectedConsoleCallTracker([
   },
 ]);
 
-await service.transcribeMediaUrl("https://example.com/video.mp4");
+await runBoundaryEffect(
+  service.transcribeMediaUrl("https://example.com/video.mp4"),
+);
 expectedConsoleCalls.assertExpectedCalls();
 expect(expectedConsoleCalls.getCallCount("retry-warning")).toBe(1);
 ```

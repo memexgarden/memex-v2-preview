@@ -1,6 +1,10 @@
-import { describe, expect, test } from "vitest";
+import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import { SearchStorage } from "./search-storage";
 import type { SearchStorageInterface } from "./types";
+import { createDirectSearchQueries } from "../utils/pg-direct";
 import { testSearchDatabase } from "../utils/test-search-database";
 
 const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
@@ -8,46 +12,6 @@ const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
 );
 
 describe("content indexing work", () => {
-  test("merges running and enriched requests in creation order", async () => {
-    const request = (id: string, created_at: string) => ({
-      id,
-      content_entity_id: `page-${id}`,
-      content_type: "web",
-      user_id: "user-1",
-      created_at,
-    });
-    const { requests, result } = await runSearchStorage(
-      {
-        content_processing_requests: [
-          request("b", "2026-01-02"),
-          request("c", "2026-01-01"),
-          request("a", "2026-01-02"),
-        ],
-      },
-      (storage) =>
-        storage.listUnfinishedContentIndexingRequests({
-          updatedSince: "2026-01-01",
-          excludedSource: "import",
-          excludedSourcePattern: "import:%",
-        }),
-    );
-    expect(requests).toMatchInlineSnapshot(`
-      [
-        {
-          "request": "GET content_processing_requests?select=id,content_entity_id,content_type,user_id,created_at&overall_status=eq.running&updated_at=gte.2026-01-01&source=neq.import&source=not.like.import:%&content_entity_id=not.is.null&indexing_status=eq.running&order=created_at.asc,id.asc&offset=0&limit=500",
-        },
-        {
-          "request": "GET content_processing_requests?select=id,content_entity_id,content_type,user_id,created_at&overall_status=eq.running&updated_at=gte.2026-01-01&source=neq.import&source=not.like.import:%&content_entity_id=not.is.null&fetch_status=eq.completed&enrichment_status=in.(completed,skipped)&indexing_status=eq.pending&order=created_at.asc,id.asc&offset=0&limit=500",
-        },
-      ]
-    `);
-    expect((result as Array<{ id: string }>).map(({ id }) => id)).toEqual([
-      "c",
-      "a",
-      "b",
-    ]);
-  });
-
   test("lists running entities in batches and pending embeddings", async () => {
     const entityIds = Array.from(
       { length: 201 },
@@ -126,6 +90,70 @@ describe("content indexing work", () => {
     ).rejects.toThrow("Embedding queue summary was not returned");
   });
 
+  test("finds the saves that show a failed PDF embedding", async () => {
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    const user = await backend.createUser();
+    const [pdf, otherPdf] = [randomUUID(), randomUUID()];
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       select id, 'pdf', $2, '{}'::jsonb from unnest($1::uuid[]) as id`,
+      [[pdf, otherPdf], user.id],
+    );
+    onTestFinished(async () => {
+      await backend.db.query(
+        "delete from public.content_processing_requests where user_id = $1",
+        [user.id],
+      );
+    });
+    const addRequest = async (
+      entityId: string,
+      status: string,
+      contentType = "pdf",
+    ) => {
+      const id = randomUUID();
+      await backend.db.query(
+        `insert into public.content_processing_requests
+           (id, user_id, source, content_entity_id, content_type, original_payload, overall_status)
+         values ($1, $2, 'save-content-entity', $3, $4, '{}'::jsonb, $5)`,
+        [id, user.id, entityId, contentType, status],
+      );
+      return id;
+    };
+    const addReading = (requestId: string, createdAt: string) =>
+      backend.db.query(
+        `insert into public.pdf_ingestion_jobs
+           (content_entity_id, user_id, status, options, created_at,
+            model, transcription_prompt, source_storage_path)
+         values ($1, $2, 'completed', $3::jsonb, $4, '', '', '')`,
+        [
+          pdf,
+          user.id,
+          JSON.stringify({ processing_request_id: requestId }),
+          createdAt,
+        ],
+      );
+    const earlier = await addRequest(pdf, "completed");
+    const last = await addRequest(pdf, "completed");
+    await addReading(last, "2026-01-02T00:00:00Z");
+    await addReading(earlier, "2026-01-01T00:00:00Z");
+    const waiting = await addRequest(pdf, "queued");
+    const running = await addRequest(pdf, "running");
+    await addRequest(pdf, "running", "selector");
+    await addRequest(otherPdf, "running");
+
+    const storage = new SearchStorage({
+      db: backend.serviceClient,
+      directQueries: createDirectSearchQueries(() => undefined),
+    });
+    const result = await Effect.runPromise(
+      storage.listPdfProcessingRequestIds(pdf),
+    );
+
+    expect(result[0]).toBe(last);
+    expect(result.slice(1).sort()).toEqual([waiting, running].sort());
+  });
+
   test("runs the PDF embedding jobs of a document", async () => {
     const job = {
       entity_id: "pdf",
@@ -151,8 +179,7 @@ describe("content indexing work", () => {
         return [
           jobs,
           await storage.getPdfEmbeddingJob("job"),
-          await storage.getPdfDocumentPages("pdf"),
-          await storage.countPdfDocumentPages("pdf"),
+          await Effect.runPromise(storage.getPdfDocumentPages("pdf")),
         ];
       },
     );
@@ -187,16 +214,12 @@ describe("content indexing work", () => {
         {
           "request": "GET pdf_document_pages?select=page_number,text&content_entity_id=eq.pdf&order=page_number.asc&offset=0&limit=1000",
         },
-        {
-          "request": "HEAD pdf_document_pages?select=id&content_entity_id=eq.pdf",
-        },
       ]
     `);
     expect(result).toEqual([
       [{ id: "job", ...job }],
       { id: "job", ...job },
       [{ page_number: 1, text: "One" }],
-      1,
     ]);
   });
 
@@ -250,11 +273,10 @@ describe("content entities for indexing", () => {
         user_content_entity_references: [{ target: { content_id: "post" } }],
       },
       async (storage) => [
-        await storage.getRelationshipTargets("note", "reference"),
-        await storage.getRelationshipTargets("note"),
         await storage.getRelationshipSources("page"),
-        await storage.getRelationshipSourcesForTargets(["page"]),
-        await storage.getRelationshipsInvolvingContentEntity("page"),
+        await Effect.runPromise(
+          storage.getRelationshipsInvolvingContentEntity("page"),
+        ),
         await storage.getFirstRelationshipTarget("note"),
         await storage.getSavedSocialTargetIds("library"),
       ],
@@ -262,16 +284,7 @@ describe("content entities for indexing", () => {
     expect(requests).toMatchInlineSnapshot(`
       [
         {
-          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note&relationship_type=eq.reference",
-        },
-        {
-          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note",
-        },
-        {
           "request": "GET content_entities_relationships?select=source_id&target_id=eq.page",
-        },
-        {
-          "request": "GET content_entities_relationships?select=source_id,target_id&target_id=in.(page)",
         },
         {
           "request": "GET content_entities_relationships?select=source_id,target_id&or=(source_id.eq.page,target_id.eq.page)",
@@ -285,17 +298,14 @@ describe("content entities for indexing", () => {
       ]
     `);
     expect(result).toEqual([
-      ["page"],
-      ["page"],
       ["note"],
-      [{ source_id: "note", target_id: "page" }],
       [{ source_id: "note", target_id: "page" }],
       "page",
       ["post"],
     ]);
   });
 
-  test("reads and updates content entities", async () => {
+  test("reads content entities", async () => {
     const entity = {
       id: "page",
       type: "web",
@@ -307,14 +317,13 @@ describe("content entities for indexing", () => {
     const { requests, result } = await runSearchStorage(
       { content_entities: [entity], user_profiles: [{ id: "user-1" }] },
       async (storage) => {
-        await storage.updateContentEntityMetadata({
-          contentEntityId: "page",
-          metadata: { title: "New" },
-        });
         const lists = [
-          await storage.getContentEntityMetadataByIds(["page"]),
-          await storage.getContentEntitiesForSourceContext(["page"]),
-          await storage.getContentEntitiesForAnnotation(["page"]),
+          await Effect.runPromise(
+            storage.getContentEntityMetadataByIds(["page"]),
+          ),
+          await Effect.runPromise(
+            storage.getContentEntitiesForSourceContext(["page"]),
+          ),
           await storage.getSelectorRows(["page"]),
           await storage.getSelectorMetadataRows(["page"]),
         ];
@@ -331,7 +340,6 @@ describe("content entities for indexing", () => {
         expect(rows).toEqual(rows.map(() => entity));
         return [
           await storage.getContentEntityUserId("page"),
-          await storage.getExistingContentEntityIds(["page"]),
           await storage.getContentEntityId("page"),
           await storage.hasUserProfile("user-1"),
         ];
@@ -340,21 +348,10 @@ describe("content entities for indexing", () => {
     expect(requests).toMatchInlineSnapshot(`
       [
         {
-          "body": {
-            "metadata": {
-              "title": "New",
-            },
-          },
-          "request": "PATCH content_entities?id=eq.page",
-        },
-        {
           "request": "GET content_entities?select=id,metadata&id=in.(page)",
         },
         {
           "request": "GET content_entities?select=id,type,metadata,external_id&id=in.(page)",
-        },
-        {
-          "request": "GET content_entities?select=id,type,metadata&id=in.(page)",
         },
         {
           "request": "GET content_entities?select=id,metadata&id=in.(page)&type=eq.selector",
@@ -378,9 +375,6 @@ describe("content entities for indexing", () => {
           "request": "GET content_entities?select=user_id&id=eq.page",
         },
         {
-          "request": "GET content_entities?select=id&id=in.(page)",
-        },
-        {
           "request": "GET content_entities?select=id&id=eq.page",
         },
         {
@@ -388,7 +382,7 @@ describe("content entities for indexing", () => {
         },
       ]
     `);
-    expect(result).toEqual(["user-1", ["page"], "page", true]);
+    expect(result).toEqual(["user-1", "page", true]);
   });
 
   test("answers null or false for content that is not there", async () => {
@@ -409,14 +403,19 @@ test("a failed database request rejects each kind of call", async () => {
   > = [
     ["content_entities", (s) => s.getContentEntityId("page")],
     ["content_entities", (s) => s.listUserSearchIndexTargets("user-1")],
-    ["content_entities_relationships", (s) => s.getRelationshipTargets("a")],
-    ["content_search_chunks", (s) => s.getSearchChunkTexts(["a"])],
+    ["content_entities_relationships", (s) => s.getRelationshipSources("a")],
+    [
+      "content_search_chunks",
+      (s) => Effect.runPromise(s.getSearchChunkTexts(["a"])),
+    ],
     ["content_search_chunks", (s) => s.deleteSearchChunks(["a"])],
     ["pdf_embedding_jobs", (s) => s.deletePdfEmbeddingJobs("a")],
-    ["pdf_document_pages", (s) => s.getPdfDocumentPages("a")],
+    [
+      "pdf_document_pages",
+      (s) => Effect.runPromise(s.getPdfDocumentPages("a")),
+    ],
     ["chat_thread_messages", (s) => s.getChatThreadMessages("a")],
     ["user_library_versions", (s) => s.getUserLibraryChangeMarker("a")],
-    ["user_tags", (s) => s.getBrowseTags(["a"])],
     [
       "content_processing_requests",
       (s) => s.listRunningContentIndexingEntityIds(["a"]),

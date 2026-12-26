@@ -2,10 +2,8 @@ import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@app/common/features/auth/types";
 import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import {
-  getSafePostAuthNextPath,
-  withPostAuthNextPath,
-} from "./post-auth-path";
+import { getSafePostAuthNextPath } from "../types";
+import { withPostAuthNextPath } from "./post-auth-path";
 const PRESERVED_ONBOARDING_QUERY_PARAMS = [
   "mobilePreview",
   "mobilePlatform",

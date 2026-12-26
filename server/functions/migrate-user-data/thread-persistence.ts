@@ -1,6 +1,7 @@
 // Rows built from untyped Firestore documents are cast to the insert type of
 // their table at each write; Postgres checks the columns.
 import type { TablesInsert } from "@app/common/features/core/database/database.types.ts";
+import { startChatThreadIndexing } from "~/features/core/live/chat-thread-indexing.ts";
 import type { WrapperDeps } from "../_shared/wrapper.ts";
 import { fetchExistingLibraryIds } from "./existing-rows.ts";
 import {
@@ -306,6 +307,13 @@ export async function persistThreadRows(input: {
     dedupedReferenceRows,
     messageCountByThreadId,
   });
+
+  // The indexing step of a full run includes the chats; a delta run has none.
+  if (state.mode === "delta" && !state.dryRun && !state.skipIndexing) {
+    for (const row of threadContentRowsToUpsert) {
+      startChatThreadIndexing(deps, String(row.id));
+    }
+  }
 
   return {
     contentEntities: state.dryRun

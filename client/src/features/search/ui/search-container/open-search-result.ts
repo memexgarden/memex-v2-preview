@@ -19,8 +19,12 @@ import {
   getViewerUrlForContentEntity,
   isMobileDashboardViewerUrl,
 } from "@/features/core/utils/open-in-viewer";
+import { getBrowserPlatform } from "@/features/core/utils/browser-platform";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
-import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
+import {
+  isNativeAppShell,
+  isNativeHostCapabilityAvailable,
+} from "@/features/core/utils/host-environment";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { shouldOpenPdfSelectionInCurrentTab } from "./search-annotation-result-logic";
 import type { SearchResultEntity } from "./logic";
@@ -78,8 +82,23 @@ const getViewerUrl = (
   ) ?? getMemexUrl(buildSharedReadPath({ contentId: entity.id }));
 
 /**
- * The reader shows only what has no page of its own to open: PDFs, and
- * dashboard results without a source URL.
+ * Only the extension shows notes and highlights on the page itself, so a
+ * computer without it opens saved web pages in the reader. Shared pages keep
+ * opening the site.
+ */
+const shouldOpenWebPageInReader = (
+  sourceEntity: ContentEntity,
+  context: OpenSearchResultContext,
+): boolean =>
+  (sourceEntity.type === "web" || sourceEntity.type === "substack") &&
+  sourceEntity.unsaved !== true &&
+  context.isSharedPage !== true &&
+  !isNativeAppShell() &&
+  getBrowserPlatform() === "desktop";
+
+/**
+ * The reader shows PDFs and, in a dashboard without the extension, results
+ * without a source URL and saved web pages.
  */
 const shouldOpenResultInViewer = (
   entity: SearchResultEntity,
@@ -89,9 +108,9 @@ const shouldOpenResultInViewer = (
 ): boolean =>
   !entity.isFake &&
   (sourceEntity.type === "pdf" ||
-    (sourceUrl == null &&
-      context.displayContext === "dashboard" &&
-      !hasMemexExtensionInjection()));
+    (context.displayContext === "dashboard" &&
+      !hasMemexExtensionInjection() &&
+      (sourceUrl == null || shouldOpenWebPageInReader(sourceEntity, context))));
 
 const getAgentChatSessionUrl = (sessionId: string): string => {
   const search =
@@ -233,13 +252,9 @@ export const createExtensionPageOpener = ({
   }
   return (url) =>
     Effect.gen(function* () {
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          webExtension.sendCommandBridgeMessage({
-            type: MEMEX_EXTENSION_COMMANDS.openPageWithSidebar,
-            url,
-          }),
-        catch: (error) => error,
+      const response = yield* webExtension.sendCommandBridgeMessage({
+        type: MEMEX_EXTENSION_COMMANDS.openPageWithSidebar,
+        url,
       });
       if (response.status !== "success") {
         return yield* Effect.fail(

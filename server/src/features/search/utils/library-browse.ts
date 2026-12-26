@@ -1,3 +1,4 @@
+import { Effect, Cause } from "effect";
 import { prepareSearchRequestBase } from "@app/common/features/search/utils/prepare-search-request";
 import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
@@ -19,6 +20,7 @@ import {
 } from "@app/common/features/core/utils/search/search-retrieval-rpc-payload";
 import type { PreparedSearchRequestBase } from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   buildSearchServerTiming,
   type SearchServerRequest,
@@ -207,43 +209,56 @@ type LibraryBrowseWireEvent =
       tags: CompactTagEntity[];
     };
 
-/** A blank library page has no rewrite, ranking session, or usage-balance dependency. */
-export async function streamLibraryBrowse(
+/**
+ * A blank library page has no rewrite, ranking session, or usage-balance
+ * dependency. An interruption stops the open read and emits nothing more.
+ */
+export const streamLibraryBrowse = Effect.fnUntraced(function* (
   input: StreamSearchInput,
   deps: FunctionHandlerDeps,
   userId: string,
   emit: (event: LibraryBrowseWireEvent) => void,
-  cancelled: () => boolean,
   serverRequest?: SearchServerRequest,
 ) {
   const preparationStartedAt = Date.now();
   const authContext = resolveBrowseAuthContext(deps, userId);
   const { directQueries } = deps.storage.search;
-  const prepared = await prepareSearchRequestBase(
-    {
-      userId,
-      getTagIdsByName: (resolvedUserId, tagNames) =>
-        directQueries.callGetTagIdsByNameDirect(
-          { userId: resolvedUserId, tagNames },
-          authContext,
-        ),
-    },
-    input,
-  );
+  const prepared = yield* Effect.tryPromise({
+    try: (signal) =>
+      prepareSearchRequestBase(
+        {
+          userId,
+          getTagIdsByName: (resolvedUserId, tagNames) =>
+            runBoundaryEffect(
+              directQueries.callGetTagIdsByNameDirect(
+                { userId: resolvedUserId, tagNames },
+                authContext,
+              ),
+              { signal },
+            ),
+        },
+        input,
+      ),
+    catch: (error) => error,
+  });
   if (prepared.requiresServerSideSearchPrep)
     throw new Error("Library browse requires an empty query");
-  const resolvedFilters =
-    await deps.searchWorkflow.resolveSearchFilterViewKeywords({
-      userId,
-      filters: prepared.searchParams.filters,
-    });
+  const resolvedFilters = yield* Effect.tryPromise({
+    try: (signal) =>
+      deps.searchWorkflow.resolveSearchFilterViewKeywords({
+        userId,
+        filters: prepared.searchParams.filters,
+        signal,
+      }),
+    catch: (error) => error,
+  });
 
   const explicitContentEntityIds = resolvedFilters.contentEntityIds ?? [];
   const namedEntityIds = [...new Set(resolvedFilters.namedEntityIds ?? [])];
   let scopedContentEntityIds = explicitContentEntityIds;
   if (namedEntityIds.length > 0) {
     const namedEntityContentIds =
-      await directQueries.callGetNamedEntityContentIdsDirect(
+      yield* directQueries.callGetNamedEntityContentIdsDirect(
         {
           p_user_id: userId,
           p_named_entity_ids: namedEntityIds,
@@ -293,19 +308,18 @@ export async function streamLibraryBrowse(
   const preparationMs = Date.now() - preparationStartedAt;
 
   const retrievalStartedAt = Date.now();
-  const rows = (await (indexedBrowseArgs
+  const rows = (yield* indexedBrowseArgs
     ? directQueries.callLibraryBrowsePageDirect(indexedBrowseArgs, authContext)
     : directQueries.callLexicalSearchV2Direct(
         rpcPayload!,
         authContext,
-      ))) as HybridSearchRow[];
+      )) as HybridSearchRow[];
   const retrievalMs = Date.now() - retrievalStartedAt;
   const nextLibraryBrowseCursor = takeLibraryBrowseCursor(rows);
   const { results } = mapHybridSearchRowsToContentEntities(
     rows,
     prepared.projection,
   );
-  if (cancelled()) return;
   const meta = {
     ...buildSearchMeta({
       offset: prepared.offset,
@@ -318,104 +332,116 @@ export async function streamLibraryBrowse(
   };
   emit({ type: "results", results, browseDetailsFollow: true, meta });
 
-  const detail = async (
+  const detail = (
     name: Extract<SearchStreamEvent, { type: "browse_detail_error" }>["detail"],
-    load: () => Promise<LibraryBrowseWireEvent>,
-  ) => {
-    try {
-      const event = await load();
-      if (!cancelled()) emit(event);
-    } catch (error) {
-      if (cancelled()) return;
-      deps.services.backendSentry.captureException(error, {
-        context: `stream-search:browse-${name}`,
-      });
-      emit({ type: "browse_detail_error", detail: name });
-    }
-  };
+    load: Effect.Effect<LibraryBrowseWireEvent, unknown>,
+  ) =>
+    load.pipe(
+      Effect.map(emit),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          deps.services.backendSentry.captureException(Cause.squash(cause), {
+            context: `stream-search:browse-${name}`,
+          });
+          emit({ type: "browse_detail_error", detail: name });
+        }),
+      ),
+    );
   let hydrationMs: number | undefined;
   if (results.length) {
     const hydrationStartedAt = Date.now();
     const pageIds = results.map((result) => result.id);
     const tagIds = results.flatMap((result) => result.tag_ids ?? []);
     const resultContentIds = [...new Set(pageIds.filter(isUuidString))];
-    await Promise.all([
-      detail("tags", async () => ({
-        type: "browse_tags",
-        tags: (
-          await directQueries.callGetBrowseTagsDirect(tagIds, authContext)
-        ).map((row) =>
-          serializeCompactTagEntity(mapTagRowToEntity(row), userId),
-        ),
-      })),
-      detail("references", async () => {
-        const refRows = await directQueries.callGetBrowseReferencesDirect({
-          p_user_id: userId,
-          p_page_ids: pageIds,
-          p_include_notes: input.includeNotes ?? false,
-        });
-        const { referencedEntities, referencesByContentEntityId } =
-          mapSearchReferenceRows(
-            refRows.map((row) => ({
-              ...row,
-              entity: { id: row.result_id },
-            })),
-            prepared.projection,
-          );
-        const roots = new Set(pageIds);
-        return {
-          type: "browse_references",
-          referencedEntities: referencedEntities.filter(
-            (entity) => !roots.has(entity.id),
+    yield* Effect.all(
+      [
+        detail(
+          "tags",
+          Effect.map(
+            directQueries.callGetBrowseTagsDirect(tagIds, authContext),
+            (rows) => ({
+              type: "browse_tags" as const,
+              tags: rows.map((row) =>
+                serializeCompactTagEntity(mapTagRowToEntity(row), userId),
+              ),
+            }),
           ),
-          referencesByResultId: referencesByContentEntityId,
-        };
-      }),
-      detail("note_presence", async () => {
-        const presenceRows =
-          await directQueries.callGetSearchResultNotePresenceDirect(
-            {
-              p_result_content_entity_ids: resultContentIds,
+        ),
+        detail(
+          "references",
+          Effect.map(
+            directQueries.callGetBrowseReferencesDirect({
               p_user_id: userId,
+              p_page_ids: pageIds,
+              p_include_notes: input.includeNotes ?? false,
+            }),
+            (refRows) => {
+              const { referencedEntities, referencesByContentEntityId } =
+                mapSearchReferenceRows(
+                  refRows.map((row) => ({
+                    ...row,
+                    entity: { id: row.result_id },
+                  })),
+                  prepared.projection,
+                );
+              const roots = new Set(pageIds);
+              return {
+                type: "browse_references" as const,
+                referencedEntities: referencedEntities.filter(
+                  (entity) => !roots.has(entity.id),
+                ),
+                referencesByResultId: referencesByContentEntityId,
+              };
             },
-            authContext,
-          );
-        const notePresence: SearchResultNotePresenceByContentEntityId = {};
-        for (const row of presenceRows) {
-          const presence: SearchResultNotePresence = {
-            resultContentEntityId: row.result_content_entity_id,
-            ownHasAnnotations: row.own_has_annotations,
-            ownHasReferences: row.own_has_references,
-            ownHasReplies: row.own_has_replies,
-            othersHaveAnnotations: row.others_have_annotations,
-            othersHaveReferences: row.others_have_references,
-            othersHaveReplies: row.others_have_replies,
-          };
-          notePresence[presence.resultContentEntityId] = presence;
-        }
-        return {
-          type: "browse_note_presence",
-          notePresence,
-        };
-      }),
-    ]);
+          ),
+        ),
+        detail(
+          "note_presence",
+          Effect.map(
+            directQueries.callGetSearchResultNotePresenceDirect(
+              {
+                p_result_content_entity_ids: resultContentIds,
+                p_user_id: userId,
+              },
+              authContext,
+            ),
+            (presenceRows) => {
+              const notePresence: SearchResultNotePresenceByContentEntityId =
+                {};
+              for (const row of presenceRows) {
+                const presence: SearchResultNotePresence = {
+                  resultContentEntityId: row.result_content_entity_id,
+                  ownHasAnnotations: row.own_has_annotations,
+                  ownHasReferences: row.own_has_references,
+                  ownHasReplies: row.own_has_replies,
+                  othersHaveAnnotations: row.others_have_annotations,
+                  othersHaveReferences: row.others_have_references,
+                  othersHaveReplies: row.others_have_replies,
+                };
+                notePresence[presence.resultContentEntityId] = presence;
+              }
+              return { type: "browse_note_presence" as const, notePresence };
+            },
+          ),
+        ),
+      ],
+      { concurrency: "unbounded", discard: true },
+    );
     hydrationMs = Date.now() - hydrationStartedAt;
   }
-  if (!cancelled()) {
-    const serverTiming =
-      serverRequest &&
-      buildSearchServerTiming({
-        request: serverRequest,
-        phaseTimings: {
-          sessionSource: "none",
-          preparationMs,
-          retrievalMs,
-          ...(hydrationMs != null ? { hydrationMs } : {}),
-        },
-      });
-    emit({
-      type: "complete",
-      meta: serverTiming ? { ...meta, serverTiming } : meta,
+  const serverTiming =
+    serverRequest &&
+    buildSearchServerTiming({
+      request: serverRequest,
+      phaseTimings: {
+        sessionSource: "none",
+        preparationMs,
+        retrievalMs,
+        ...(hydrationMs != null ? { hydrationMs } : {}),
+      },
     });
-  }
-}
+  emit({
+    type: "complete",
+    meta: serverTiming ? { ...meta, serverTiming } : meta,
+  });
+});

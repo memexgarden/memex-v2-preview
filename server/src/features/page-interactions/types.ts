@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AddNoteToContentInput,
   AddNoteToContentOutput,
@@ -20,6 +21,10 @@ import type {
   YoutubeVideoLikeContentEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
+
+export const SAVE_CONTENT_BULK_IMPORT_SOURCE = "save-content-bulk-import";
+export const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE =
+  "save-content-bulk-import-item";
 
 /** Why a page retrieval failed: decides whether the paid provider may retry it. */
 export type WebFetchFailureReason =
@@ -124,6 +129,7 @@ export type SaveContentPreparation = Pick<
   | "applyPublicWebDetectionForTypedSave"
   | "applyRequestedSaveTagsToContentEntity"
   | "completeAutoTaggingSkippedIfNoActiveRules"
+  | "findRowOfItemStoredTwice"
   | "hasCompleteSocialIdentitySearchChunks"
   | "hasCompleteTwitterProfileSearchChunks"
   | "hasUsableFetchedAutoTaggingContent"
@@ -192,18 +198,9 @@ export type MediaTranscriptionQueueCreateRequest = (params: {
   resultPayload: Record<string, unknown>;
 }) => Promise<{ id: string }>;
 
-export type MediaTranscriptionQueueCompleteStage = (params: {
-  requestId: string;
-  stage: "fetch";
-  contentEntityId: string;
-  contentType: string;
-  resultPatch: Record<string, unknown>;
-}) => Promise<void>;
-
 export type MediaTranscriptionQueue = Pick<
   import("./logic/media-transcription-queue-logic").MediaTranscriptionQueueLogic,
-  | "ensureMediaTranscriptionProcessingRequests"
-  | "claimNextQueuedMediaTranscriptionRequest"
+  "ensureMediaTranscriptionProcessingRequests"
 >;
 
 export type PageRetrievalRequest = {
@@ -215,7 +212,7 @@ export type PageRetrievalRequest = {
   billingContext: ReturnType<typeof getContentProcessingBillingContext>;
   loadStoredPersonalCopy?: (
     error: WebFetchFailedError,
-  ) => Promise<{ html: string; sourceId: string } | null>;
+  ) => Effect.Effect<{ html: string; sourceId: string } | null, unknown>;
 };
 
 export type PageRetrievalEvaluation = <const Q extends TypeSafeQuestions>(
@@ -242,7 +239,7 @@ export interface PageInteractionsLogicInterface {
 export interface GetAgentReferenceContextLogicInterface {
   execute(
     input: GetAgentReferenceContextInput,
-  ): Promise<GetAgentReferenceContextOutput>;
+  ): Effect.Effect<GetAgentReferenceContextOutput, unknown>;
 }
 
 export type ContentEntityRow =
@@ -257,7 +254,7 @@ export type StoredQuotedEntity<T> = StoredEntityWithStatus<T> & {
 export type EnrichContentOperations = {
   invokeEnrichContentFunction: (
     params: SaveContentEnrichmentInput & { deps: FunctionHandlerDeps },
-  ) => Promise<EnrichContentOutput | null>;
+  ) => Effect.Effect<EnrichContentOutput | null, unknown>;
 };
 
 export type PageContentOperations = {

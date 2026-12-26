@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import { createTestSelector } from "@/features/annotations/ui/test-highlight-anchoring";
 import {
   buildTestEntitlements,
   setCurrentPageUrl,
@@ -46,7 +49,7 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
       url: "https://example.com/images",
       remote: {
         ...unsavedStatus,
-        imageSupport: { uploadImage: async () => undefined },
+        imageSupport: { uploadImage: async () => ({ userId: "test-user" }) },
       },
     });
     const statuses = trackSaveNotification(logic);
@@ -182,7 +185,9 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     ).resolves.toBe("pristine");
 
     const entitlements = { ...buildTestEntitlements(), updatedAt: 2 };
-    await logic.remoteInterface.auth.setCurrentUserEntitlements(entitlements);
+    const { setCurrentUserEntitlements } = logic.remoteInterface.auth;
+    await setCurrentUserEntitlements(logic.state.user!.id, entitlements);
+    await setCurrentUserEntitlements("another-user", null);
     expect(logic.state.user?.entitlements).toEqual(entitlements);
 
     setCurrentPageUrl("https://example.com/second-page");
@@ -199,5 +204,54 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     expect(
       currentContentEntity && contentEntities[currentContentEntity],
     ).toMatchObject({ external_id: "example.com--second-page" });
+  });
+
+  it("shows and reports a jump to a highlight that cannot be drawn", async () => {
+    const contentEntities: SelectorEntity[] = [];
+    const { logic, services, capturedErrors, eventsOfType } =
+      await setupContentScriptLogicTest({
+        url: "https://example.com/highlight",
+        remote: {
+          pageInteractions: {
+            ...unsavedStatus.pageInteractions,
+            getReferencesForContentId: async () => ({
+              contentEntities,
+              tagEntities: [],
+              rootReferenceIds: contentEntities.map(({ id }) => id),
+            }),
+          },
+        },
+      });
+    const pageId = logic.state.currentContentEntity!;
+    const selector = createTestSelector("note", {
+      target_id: pageId,
+      external_id: logic.state.contentEntities[pageId].external_id,
+    });
+    contentEntities.push(selector);
+    await logic.loadNotesForContentId(pageId, true);
+    const error = new Error("anchoring failed");
+    services.annotations.renderHighlights = () => Effect.fail(error);
+    services.annotations.renderOneHighlight = () => Effect.fail(error);
+
+    await logic.remoteInterface.ui.anchorAndScrollToSelector({
+      contentId: selector.id,
+    });
+
+    expect(capturedErrors).toEqual([
+      expect.objectContaining({
+        type: "captureError",
+        options: {
+          context: "annotations:scroll-to-highlight",
+          errorClass: "yellow",
+        },
+      }),
+    ]);
+    expect(eventsOfType("showError")).toEqual([
+      {
+        type: "showError",
+        errorCategory: "red",
+        message: "Could not scroll to this highlight. Please try again.",
+      },
+    ]);
   });
 });

@@ -1,5 +1,8 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { KindleImportBridgeServiceInterface } from "../services/types";
+import { getKindleSyncNotice } from "../utils/kindle-held-highlights";
 
 export const KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY = 4;
 
@@ -8,63 +11,87 @@ type KindleImportFlowBgModules = Pick<
   "kindleImport" | "errorHandling"
 >;
 
-export async function startKindleImportLoginFlow(params: {
+/** Runs one import command, in this extension or over the bridge of the page. */
+function runImportCommand<Output>(params: {
+  bridgeService: KindleImportBridgeServiceInterface;
+  runInExtension: () => Promise<Output>;
+  sendToBridge: () => Effect.Effect<Output, unknown>;
+}): Effect.Effect<Output, unknown> {
+  return Effect.suspend(() =>
+    params.bridgeService.canUseDirectExtensionRuntime()
+      ? Effect.tryPromise({
+          try: params.runInExtension,
+          catch: (error) => error,
+        })
+      : params.sendToBridge(),
+  ).pipe(
+    // An accepted import command finishes after its page closes.
+    Effect.uninterruptible,
+  );
+}
+
+export function startKindleImportLoginFlow(params: {
   bgModules: KindleImportFlowBgModules;
   bridgeService: KindleImportBridgeServiceInterface;
   marketplaceDomain?: string;
   syncsPerDay?: number;
 }): Promise<void> {
-  const syncsPerDay = params.syncsPerDay ?? KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY;
-
-  if (params.bridgeService.canUseDirectExtensionRuntime()) {
-    await params.bgModules.kindleImport.startLoginFlow({
-      marketplaceDomain: params.marketplaceDomain,
-      syncsPerDay,
-    });
-    return;
-  }
-
-  try {
-    await params.bridgeService.sendStartLoginCommand({
-      marketplaceDomain: params.marketplaceDomain,
-      syncsPerDay,
-    });
-  } catch (error) {
-    captureBridgeError(params.bgModules, error, "kindle-import:start-login");
-    throw error;
-  }
+  const input = {
+    marketplaceDomain: params.marketplaceDomain,
+    syncsPerDay: params.syncsPerDay ?? KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY,
+  };
+  return runBoundaryEffect(
+    runImportCommand({
+      ...params,
+      runInExtension: async () => {
+        await params.bgModules.kindleImport.startLoginFlow(input);
+      },
+      sendToBridge: () => params.bridgeService.sendStartLoginCommand(input),
+    }).pipe(reportFailure(params.bgModules, "kindle-import:start-login")),
+  );
 }
 
-export async function forceKindleImportSync(params: {
+type ForceSyncParams = {
   bgModules: KindleImportFlowBgModules;
   bridgeService: KindleImportBridgeServiceInterface;
   marketplaceDomain?: string;
-}): Promise<void> {
-  if (params.bridgeService.canUseDirectExtensionRuntime()) {
-    await params.bgModules.kindleImport.manualSync({
-      marketplaceDomain: params.marketplaceDomain,
-    });
-    return;
-  }
+};
 
-  try {
-    await params.bridgeService.sendForceSyncCommand({
-      marketplaceDomain: params.marketplaceDomain,
-    });
-  } catch (error) {
-    captureBridgeError(params.bgModules, error, "kindle-import:force-sync");
-    throw error;
-  }
+/** Gives the message of a sync that saved only a part of the highlights. */
+export function forceKindleImportSyncEffect(
+  params: ForceSyncParams,
+): Effect.Effect<string | undefined, unknown> {
+  const input = { marketplaceDomain: params.marketplaceDomain };
+  return runImportCommand({
+    ...params,
+    runInExtension: async () => {
+      const { settings } =
+        await params.bgModules.kindleImport.manualSync(input);
+      return getKindleSyncNotice(settings) ?? undefined;
+    },
+    // The background reports a sync that fails in this extension.
+    sendToBridge: () =>
+      params.bridgeService
+        .sendForceSyncCommand(input)
+        .pipe(reportFailure(params.bgModules, "kindle-import:force-sync")),
+  });
 }
 
-function captureBridgeError(
-  bgModules: KindleImportFlowBgModules,
-  error: unknown,
-  context: string,
-): void {
-  bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: { context, errorClass: "yellow" },
-  });
+/** The form for the interface capabilities, which answer with a Promise. */
+export function forceKindleImportSync(
+  params: ForceSyncParams,
+): Promise<string | undefined> {
+  return runBoundaryEffect(forceKindleImportSyncEffect(params));
+}
+
+function reportFailure(bgModules: KindleImportFlowBgModules, context: string) {
+  return Effect.tapError((error: unknown) =>
+    Effect.sync(() =>
+      bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: { context, errorClass: "yellow" },
+      }),
+    ),
+  );
 }

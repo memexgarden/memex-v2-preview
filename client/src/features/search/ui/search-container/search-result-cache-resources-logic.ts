@@ -56,6 +56,8 @@ export class SearchResultCacheResourcesLogic extends Logic<
   },
   { snapshot: SearchResultCacheSnapshot }
 > {
+  /** The snapshot itself, without a record of each field that a card reads. */
+  readonly shownSnapshot = this.select((state) => state.snapshot);
   private readonly scopedCacheByKey = new Map<
     string,
     { signature: string; cache: SearchResultScopedCache }

@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type RailwayDeploymentWebhookEvent = {
   type: string;
   severity?: string;
@@ -22,8 +24,11 @@ export type RailwayDeploymentWebhookEvent = {
 
 export type RailwayDeploymentWebhookWorkflow = {
   secret: string;
-  handle(event: RailwayDeploymentWebhookEvent): Promise<{
-    alerted: boolean;
-    reason?: "environment-ignored" | "event-ignored";
-  }>;
+  handle(event: RailwayDeploymentWebhookEvent): Effect.Effect<
+    {
+      alerted: boolean;
+      reason?: "environment-ignored" | "event-ignored";
+    },
+    unknown
+  >;
 };

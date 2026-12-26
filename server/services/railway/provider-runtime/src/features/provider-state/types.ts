@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime/services/types";
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import type {
@@ -72,6 +73,8 @@ export interface AiRuntimeTaskSelectionContext {
 }
 
 export interface CreateConnectionParams {
+  /** The database makes the ID when it is absent. */
+  id?: string;
   userId: string;
   provider: AiRuntimeProvider;
   authMode: "subscription" | "api_key";
@@ -101,6 +104,14 @@ export interface SetConnectionValidationParams {
   credentialIv: string;
   valid: boolean;
   error?: string;
+}
+
+export interface ReplaceConnectionCredentialParams {
+  userId: string;
+  connectionId: string;
+  /** Another credential in the row stays, because it is newer. */
+  credentialIv: string;
+  credential: string;
 }
 
 export interface SaveSubscriptionCredentialParams {
@@ -138,12 +149,8 @@ export interface ConnectCodexSubscriptionParams {
   displayName: string;
   credential: string;
   capabilities: AiRuntimeCapabilitySnapshot;
-}
-
-export interface RequireReauthenticationParams {
-  userId: string;
-  connectionId: string;
-  leaseToken: string;
+  /** Runs before the write, whose answer can get lost. */
+  onSave?: (connectionId: string) => void;
 }
 
 export interface TaskPreferenceKey {
@@ -183,13 +190,6 @@ export interface RestartConversationParams {
   currentSessionId?: string;
 }
 
-export interface RecentCheckpointsParams {
-  userId: string;
-  connectionId: string;
-  updatedAfter: string;
-  limit?: number;
-}
-
 export interface CommitCheckpointParams {
   sessionId: string;
   executionId: string;
@@ -203,7 +203,26 @@ export interface CommitCheckpointParams {
 
 export interface SessionLeaseParams {
   sessionId: string;
+  leaseToken: string;
+}
+
+export interface RenewSessionLeaseParams extends SessionLeaseParams {
   executionId: string;
+  expectedGeneration: number;
+}
+
+/**
+ * The session, or the chat, whose run may be abandoned. A stopped run lets new
+ * runs in, so it is found only by the lease that its process left.
+ */
+export type AbandonedExecutionTarget = { userId: string; stopped?: true } & (
+  { sessionId: string } | { memexThreadId: string }
+);
+
+/** A run whose process is dead, and the lease that lets the caller end it. */
+export interface AbandonedExecution {
+  execution: AiExecution;
+  session: AiExecutionSessionBinding;
   leaseToken: string;
 }
 
@@ -337,11 +356,19 @@ export interface AppendOnlyEventPublisher {
     providerEventId?: string;
   }): void;
   flush(executionId: string): Promise<number | undefined>;
+  /**
+   * Keeps the event numbers of a run until `work` ends. Each part of a run that
+   * publishes its events needs this, because the numbers start again after it.
+   */
+  duringRun<A, E>(
+    executionId: string,
+    work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E>;
   listAfter(
     userId: string,
     executionId: string,
     sequence: number,
-  ): Promise<AiExecutionEvent[]>;
+  ): Effect.Effect<AiExecutionEvent[], unknown>;
   subscribe(executionId: string, listener: EventListener): () => void;
 }
 
@@ -354,151 +381,183 @@ export interface NativeStateCheckpoint {
 export interface NativeStateHomeLease {
   path: string;
   checkpoint?: NativeStateCheckpoint;
-  restoreWorkspace(destination: string): Promise<void>;
   capture(
     nextGeneration: number,
     excludeRootFiles?: readonly string[],
     workspacePath?: string,
-  ): Promise<NativeStateCheckpoint>;
-  dispose(): Promise<void>;
+  ): Effect.Effect<NativeStateCheckpoint, unknown>;
+  dispose: Effect.Effect<void, unknown>;
 }
 
-/** The Storage of the runtime tables. Other features use a `Pick` of it. */
+/**
+ * The Storage of the runtime tables. Other features use a `Pick` of it. A
+ * caller that stops also ends its read. A write that was sent goes on, because
+ * nobody knows if the database already accepted it.
+ */
 export interface AiRuntimeStorageInterface {
   createConnection(
     params: CreateConnectionParams,
-  ): Promise<AiRuntimeConnection>;
-  listConnections(userId: string): Promise<AiRuntimeConnection[]>;
+  ): Effect.Effect<AiRuntimeConnection, unknown>;
+  listConnections(
+    userId: string,
+  ): Effect.Effect<AiRuntimeConnection[], unknown>;
   getTaskSelectionContext(
     params: TaskPreferenceKey,
-  ): Promise<AiRuntimeTaskSelectionContext>;
+  ): Effect.Effect<AiRuntimeTaskSelectionContext, unknown>;
   decryptConnectionCredential(
     stored: AiRuntimeEncryptedConnectionCredential,
   ): AiRuntimeConnectionCredential;
   getConnection(
     userId: string,
     connectionId: string,
-  ): Promise<AiRuntimeConnection>;
+  ): Effect.Effect<AiRuntimeConnection, unknown>;
+  /** Which of these executions have a saved Stop. */
+  listCancelledExecutions(
+    executionIds: string[],
+  ): Effect.Effect<string[], unknown>;
   getAuthorizedConnectionOwners(
     connectionIds: string[],
-  ): Promise<Map<string, string>>;
+  ): Effect.Effect<Map<string, string>, unknown>;
   listConnectedConnections(
     afterId: string | undefined,
     limit: number,
-  ): Promise<AiRuntimeConnection[]>;
+  ): Effect.Effect<AiRuntimeConnection[], unknown>;
   replaceConnectionModelCatalog(
     params: ReplaceModelCatalogParams,
-  ): Promise<boolean>;
+  ): Effect.Effect<boolean, unknown>;
   getConnectionCredential(
     userId: string,
     connectionId: string,
-  ): Promise<AiRuntimeConnectionCredential>;
+  ): Effect.Effect<AiRuntimeConnectionCredential, unknown>;
+  replaceConnectionCredential(
+    params: ReplaceConnectionCredentialParams,
+  ): Effect.Effect<boolean, unknown>;
   saveSubscriptionCredential(
     params: SaveSubscriptionCredentialParams,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   updateSubscriptionAuthWork(
     params: UpdateSubscriptionAuthWorkParams,
-  ): Promise<number>;
+  ): Effect.Effect<number, unknown>;
   claimSubscriptionRefresh(
     params: ClaimSubscriptionRefreshParams,
-  ): Promise<SubscriptionRefreshClaim>;
+  ): Effect.Effect<SubscriptionRefreshClaim, unknown>;
   releaseSubscriptionRefresh(
     params: ReleaseSubscriptionRefreshParams,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   connectCodexSubscription(
     params: ConnectCodexSubscriptionParams,
-  ): Promise<AiRuntimeConnection>;
-  requireSubscriptionReauthentication(
-    params: RequireReauthenticationParams,
-  ): Promise<void>;
-  revokeConnection(userId: string, connectionId: string): Promise<void>;
+  ): Effect.Effect<AiRuntimeConnection, unknown>;
+  isConnectionRevoked(
+    userId: string,
+    connectionId: string,
+  ): Effect.Effect<boolean, unknown>;
+  revokeConnection(
+    userId: string,
+    connectionId: string,
+  ): Effect.Effect<void, unknown>;
   saveOpenRouterCredential(
     params: SaveOpenRouterCredentialParams,
-  ): Promise<AiRuntimeConnection>;
+  ): Effect.Effect<AiRuntimeConnection, unknown>;
   setConnectionValidation(
     params: SetConnectionValidationParams,
-  ): Promise<AiRuntimeConnection>;
+  ): Effect.Effect<AiRuntimeConnection, unknown>;
   createSession(
     params: SessionRequestParams,
-  ): Promise<AiExecutionSessionBinding>;
+  ): Effect.Effect<AiExecutionSessionBinding, unknown>;
   resolveConversationRestart(
     params: ResolveConversationRestartParams,
-  ): Promise<ConversationRestartTarget>;
-  restartConversation(params: RestartConversationParams): Promise<{
-    session: AiExecutionSessionBinding;
-    execution: AiExecution;
-    created: boolean;
-  }>;
+  ): Effect.Effect<ConversationRestartTarget, unknown>;
+  restartConversation(params: RestartConversationParams): Effect.Effect<
+    {
+      session: AiExecutionSessionBinding;
+      execution: AiExecution;
+      created: boolean;
+    },
+    unknown
+  >;
   getExecutionIfExists(
     userId: string,
     executionId: string,
     capabilities: AiRuntimeCapabilitySnapshot,
-  ): Promise<AiExecution | undefined>;
+  ): Effect.Effect<AiExecution | undefined, unknown>;
   resolveSession(
     params: SessionRequestParams,
-  ): Promise<AiExecutionSessionBinding>;
+  ): Effect.Effect<AiExecutionSessionBinding, unknown>;
   getThreadSessionConnectionId(
     userId: string,
     memexThreadId: string,
-  ): Promise<string | undefined>;
+  ): Effect.Effect<string | undefined, unknown>;
   listConversationTurns(
     params: ConversationTurnsParams,
-  ): Promise<AiExecutionConversationTurn[]>;
-  getSession(
-    userId: string,
-    sessionId: string,
-    capabilities: AiRuntimeCapabilitySnapshot,
-  ): Promise<AiExecutionSessionBinding>;
-  getRecentConnectionCheckpoints(params: RecentCheckpointsParams): Promise<
-    Array<{
-      sessionId: string;
-      checkpoint: {
-        objectPath: string;
-        generation: number;
-        checksum?: string;
-      };
-    }>
-  >;
-  createExecution(params: CreateExecutionParams): Promise<AiExecution>;
+  ): Effect.Effect<AiExecutionConversationTurn[], unknown>;
+  createExecution(
+    params: CreateExecutionParams,
+  ): Effect.Effect<AiExecution, unknown>;
   getExecution(
     userId: string,
     executionId: string,
     options?: { includeLastEventSequence?: boolean },
-  ): Promise<AiExecution>;
-  updateExecution(params: UpdateExecutionParams): Promise<void>;
+  ): Effect.Effect<AiExecution, unknown>;
+  updateExecution(params: UpdateExecutionParams): Effect.Effect<void, unknown>;
   startExecutionAttempt(
     params: StartExecutionAttemptParams,
-  ): Promise<AiRuntimeEncryptedConnectionCredential>;
-  commitCheckpoint(params: CommitCheckpointParams): Promise<void>;
-  releaseSessionLease(params: SessionLeaseParams): Promise<void>;
+  ): Effect.Effect<AiRuntimeEncryptedConnectionCredential, unknown>;
+  commitCheckpoint(
+    params: CommitCheckpointParams,
+  ): Effect.Effect<void, unknown>;
+  releaseSessionLease(params: SessionLeaseParams): Effect.Effect<void, unknown>;
+  renewSessionLease(
+    params: RenewSessionLeaseParams,
+  ): Effect.Effect<void, unknown>;
+  claimAbandonedExecution(
+    target: AbandonedExecutionTarget,
+  ): Effect.Effect<AbandonedExecution | undefined, unknown>;
   getTaskPreference(
     params: TaskPreferenceKey,
-  ): Promise<AiRuntimeTaskPreference | null>;
-  putTaskPreference(params: PutTaskPreferenceParams): Promise<{
-    taskKind: AiExecutionRequest["taskKind"];
-    connectionId: string | null;
-    modelId: string | null;
-    betaEnabled: boolean;
-    updatedAt: string;
-  }>;
-  deleteTaskPreference(params: TaskPreferenceKey): Promise<void>;
+  ): Effect.Effect<AiRuntimeTaskPreference | null, unknown>;
+  putTaskPreference(params: PutTaskPreferenceParams): Effect.Effect<
+    {
+      taskKind: AiExecutionRequest["taskKind"];
+      connectionId: string | null;
+      modelId: string | null;
+      betaEnabled: boolean;
+      updatedAt: string;
+    },
+    unknown
+  >;
   listEvents(
     userId: string,
     executionId: string,
     after: number,
-  ): Promise<AiExecutionEvent[]>;
-  hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean>;
-  appendEvent(params: AppendEventParams): Promise<AiExecutionEvent>;
-  createApproval(params: CreateApprovalParams): Promise<void>;
-  decideApproval(params: DecideApprovalParams): Promise<void>;
-  createArtifact(params: CreateArtifactParams): Promise<void>;
-  issueMcpToken(params: IssueMcpTokenParams): Promise<string>;
-  revokeMcpTokens(executionId: string): Promise<void>;
-  persistChatExecution(params: PersistChatExecutionParams): Promise<void>;
+  ): Effect.Effect<AiExecutionEvent[], unknown>;
+  hasTerminalEventThrough(
+    params: TerminalEventParams,
+  ): Effect.Effect<boolean, unknown>;
+  appendEvent(
+    params: AppendEventParams,
+  ): Effect.Effect<AiExecutionEvent, unknown>;
+  createApproval(params: CreateApprovalParams): Effect.Effect<void, unknown>;
+  decideApproval(params: DecideApprovalParams): Effect.Effect<void, unknown>;
+  cancelPendingApprovals(
+    userId: string,
+    executionId: string,
+  ): Effect.Effect<void, unknown>;
+  createArtifact(params: CreateArtifactParams): Effect.Effect<void, unknown>;
+  issueMcpToken(params: IssueMcpTokenParams): Effect.Effect<string, unknown>;
+  revokeMcpTokens(executionId: string): Effect.Effect<void, unknown>;
+  persistChatExecution(
+    params: PersistChatExecutionParams,
+  ): Effect.Effect<void, unknown>;
 }
 
 export interface CodexSessionStateStorageInterface {
   rebaseRolloutPaths(nativeHome: string): void;
+}
+
+export interface SubscriptionCredentialWork {
+  userId: string;
+  connectionId: string;
+  workId: string;
 }
 
 export interface SubscriptionCredentialFilesInterface {
@@ -507,6 +566,8 @@ export interface SubscriptionCredentialFilesInterface {
   persist(path: string, credential: string): Promise<void>;
   read(path: string): Promise<string>;
   syncNativeCredential(path: string, fileName: string): Promise<void>;
+  /** Everything on the volume: homes of sessions and recovery files. */
+  list(): Effect.Effect<SubscriptionCredentialWork[], unknown>;
   remove(path: string): Promise<void>;
 }
 
@@ -515,7 +576,9 @@ export interface NativeStateHomeManagerInterface {
     sessionId: string;
     checkpoint?: NativeStateCheckpoint;
     directory?: string;
-  }): Promise<NativeStateHomeLease>;
+    /** Ends the download of the checkpoint. */
+    signal?: AbortSignal;
+  }): Effect.Effect<NativeStateHomeLease, unknown>;
 }
 
 export class InvalidSubscriptionCredentialError extends Error {
@@ -524,3 +587,6 @@ export class InvalidSubscriptionCredentialError extends Error {
     this.name = "InvalidSubscriptionCredentialError";
   }
 }
+
+/** The file is not complete JSON, as when a tool is still writing it. */
+export class IncompleteSubscriptionCredentialError extends InvalidSubscriptionCredentialError {}

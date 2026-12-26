@@ -67,16 +67,18 @@ export const DashboardActionBarIntegrationsPopover = ({
                 {state.kindleImportAttentionMessage}
               </AlertDescription>
               <AlertActions>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    void logic.startKindleImportLogin();
-                  }}
-                  variant={"default"}
-                  size="sm"
-                >
-                  {<>Reconnect</>}
-                </Button>
+                {state.kindleImportAttentionKind === "unmatched" ? null : (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      void logic.startKindleImportLogin();
+                    }}
+                    variant={"default"}
+                    size="sm"
+                  >
+                    {<>Reconnect</>}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   onClick={() => {

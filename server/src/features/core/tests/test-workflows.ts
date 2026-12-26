@@ -7,6 +7,7 @@ const testXSyncConfig: XSyncConfig = {
     consumerSecret: "",
     bearerToken: "",
   },
+  importRunner: { serviceUrl: "", authToken: "" },
   webhookId: "",
   webhookEndpoint: {
     publicOrigin: "",

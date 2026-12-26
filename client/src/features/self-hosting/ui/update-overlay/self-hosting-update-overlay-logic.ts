@@ -1,12 +1,15 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
 import type { MemexReleaseRecord } from "@app/common/features/self-hosting/utils/releases";
 import { AdminUpdateRequestError } from "../../utils/admin-update-error";
 import type { AdminUpdateServiceInterface } from "../../services/types";
+import { submitInstanceWrite } from "../submit-instance-write";
 export interface SelfHostingUpdateOverlayLogicDependencies {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
   runtime?: MemexWebRuntimeConfig;
@@ -57,141 +60,219 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
     this.ready = true;
     this.registerCleanup(() => {
       this.ready = false;
+      this.refreshRequest.cancel();
     });
     await this.refreshUpdatePrompt();
   }
-  private async refreshUpdatePrompt(): Promise<void> {
+
+  private refreshUpdatePrompt(): Promise<void> {
     const signal = this.refreshRequest.start();
     const runtime = this.currentInputs.runtime;
-    if (!runtime) return;
+    if (!runtime) return Promise.resolve();
     const publicOrigin = runtime.publicOrigin;
-    if (signal.aborted) return;
-    this.setState({
-      refreshState: "running",
-      refreshError: null,
-    });
-    try {
-      const accessToken = await this.getAccessToken();
+    return runTask({
+      task: () => this.refreshUpdatePromptEffect(publicOrigin, signal),
+      signal,
+      deps: this.deps,
+      name: "refresh",
+    }).then(() => undefined);
+  }
+
+  private refreshUpdatePromptEffect(
+    publicOrigin: string,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
       if (signal.aborted) return;
-      const prompt = await this.deps.adminUpdate.check({
+      this.setState({
+        refreshState: "running",
+        refreshError: null,
+      });
+      const accessToken = yield* this.accessTokenEffect();
+      if (signal.aborted) return;
+      const prompt = yield* this.deps.adminUpdate.check({
         publicOrigin,
         accessToken,
       });
       if (signal.aborted) return;
-      this.setState({
-        visible:
-          prompt.state.updateAvailable &&
-          prompt.release != null &&
-          !prompt.dismissed,
-        release: prompt.release,
-        installedVersion: prompt.state.installedVersion,
-        autoUpdates: prompt.preferences.autoUpdates,
-        updateError: null,
-        continueError: null,
+      yield* Effect.try({
+        try: () =>
+          this.setState({
+            visible:
+              prompt.state.updateAvailable &&
+              prompt.release != null &&
+              !prompt.dismissed,
+            release: prompt.release,
+            installedVersion: prompt.state.installedVersion,
+            autoUpdates: prompt.preferences.autoUpdates,
+            updateError: null,
+            continueError: null,
+            refreshState: "success",
+          }),
+        catch: (error) => error,
       });
-    } catch (error) {
-      if (signal.aborted) return;
-      if (
-        error instanceof AdminUpdateRequestError &&
-        (error.statusCode === 401 || error.statusCode === 403)
-      ) {
-        return;
-      }
-      this.deps.logger.error("Memex update prompt check failed", {
-        error,
-      });
-      this.setState({
-        refreshState: "error",
-        refreshError: error instanceof Error ? error.message : String(error),
-      });
-    } finally {
-      if (!signal.aborted && this.state.refreshState === "running")
-        this.setState({
-          refreshState: "success",
-        });
-    }
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          if (
+            error instanceof AdminUpdateRequestError &&
+            (error.statusCode === 401 || error.statusCode === 403)
+          ) {
+            this.setState({ refreshState: "success" });
+            return;
+          }
+          this.deps.logger.error("Memex update prompt check failed", {
+            error,
+          });
+          this.setState({
+            refreshState: "error",
+            refreshError:
+              error instanceof Error ? error.message : String(error),
+          });
+        }),
+      ),
+    );
   }
+
   protected onInputsChange(
     previous: SelfHostingUpdateOverlayLogicDependencies,
   ): void {
     if (
       this.ready &&
-      previous.runtime?.instanceId !== this.currentInputs.runtime?.instanceId
+      (previous.runtime?.instanceId !==
+        this.currentInputs.runtime?.instanceId ||
+        previous.runtime?.publicOrigin !==
+          this.currentInputs.runtime?.publicOrigin)
     ) {
+      // A choice must not send the release of one instance to another one.
+      this.setState({
+        visible: false,
+        release: null,
+        installedVersion: null,
+        refreshState: "pristine",
+        refreshError: null,
+        updateError: null,
+        continueError: null,
+      });
       void this.refreshUpdatePrompt();
     }
   }
+
   setAutoUpdates = (autoUpdates: boolean): void => {
     this.setState({
       autoUpdates,
     });
   };
-  updateNow = async (): Promise<void> => {
+
+  updateNow = (): Promise<void> => {
     if (
       !this.state.release ||
       this.state.updateState === "running" ||
       this.state.continueState === "running"
-    )
-      return;
+    ) {
+      return Promise.resolve();
+    }
+    const autoUpdates = this.state.autoUpdates;
     this.setState({
       continueError: null,
     });
-    await this.executeTask("update", async () => {
-      const accessToken = await this.getAccessToken();
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user made this choice, so the save finishes after the overlay closes.
-      await this.deps.adminUpdate.saveChoice({
-        publicOrigin: this.getPublicOrigin(),
-        accessToken,
-        choice: {
-          autoUpdates: this.state.autoUpdates,
-          dismissedVersion: null,
-        },
-      });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this update, so the request is sent after the overlay closes.
-      await this.deps.adminUpdate.requestUpdate({
-        publicOrigin: this.getPublicOrigin(),
-        accessToken,
-      });
-      this.setState({
-        visible: false,
-      });
-    });
+    return this.executeTask("update", () => this.updateNowEffect(autoUpdates));
   };
-  continueWithout = async (): Promise<void> => {
+
+  private updateNowEffect(autoUpdates: boolean): Effect.Effect<void, unknown> {
+    const publicOrigin = this.currentInputs.runtime?.publicOrigin;
+    // Rule W: the user made this choice and asked for this update, so both finish after the overlay closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        if (!publicOrigin) {
+          return yield* Effect.fail(
+            new Error("Self-hosted runtime configuration is missing"),
+          );
+        }
+        yield* submitInstanceWrite({
+          signIn: this.accessTokenEffect(),
+          write: (accessToken) =>
+            Effect.andThen(
+              this.deps.adminUpdate.saveChoice({
+                publicOrigin,
+                accessToken,
+                choice: {
+                  autoUpdates,
+                  dismissedVersion: null,
+                },
+              }),
+              this.deps.adminUpdate.requestUpdate({
+                publicOrigin,
+                accessToken,
+              }),
+            ),
+        });
+        this.hidePrompt(publicOrigin);
+      }),
+    );
+  }
+
+  continueWithout = (): Promise<void> => {
     const release = this.state.release;
     if (
       !release ||
       this.state.updateState === "running" ||
       this.state.continueState === "running"
-    )
-      return;
+    ) {
+      return Promise.resolve();
+    }
+    const autoUpdates = this.state.autoUpdates;
     this.setState({
       updateError: null,
     });
-    await this.executeTask("continue", async () => {
-      const accessToken = await this.getAccessToken();
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user made this choice, so the save finishes after the overlay closes.
-      await this.deps.adminUpdate.saveChoice({
-        publicOrigin: this.getPublicOrigin(),
-        accessToken,
-        choice: {
-          autoUpdates: this.state.autoUpdates,
-          dismissedVersion: release.version,
-        },
-      });
-      this.setState({
-        visible: false,
-      });
-    });
+    return this.executeTask("continue", () =>
+      this.continueWithoutEffect(autoUpdates, release.version),
+    );
   };
-  private getPublicOrigin(): string {
-    if (!this.currentInputs.runtime) {
-      throw new Error("Self-hosted runtime configuration is missing");
-    }
-    return this.currentInputs.runtime.publicOrigin;
+
+  private continueWithoutEffect(
+    autoUpdates: boolean,
+    dismissedVersion: string,
+  ): Effect.Effect<void, unknown> {
+    const publicOrigin = this.currentInputs.runtime?.publicOrigin;
+    // Rule W: the user made this choice, so the save finishes after the overlay closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        if (!publicOrigin) {
+          return yield* Effect.fail(
+            new Error("Self-hosted runtime configuration is missing"),
+          );
+        }
+        yield* submitInstanceWrite({
+          signIn: this.accessTokenEffect(),
+          write: (accessToken) =>
+            this.deps.adminUpdate.saveChoice({
+              publicOrigin,
+              accessToken,
+              choice: {
+                autoUpdates,
+                dismissedVersion,
+              },
+            }),
+        });
+        this.hidePrompt(publicOrigin);
+      }),
+    );
   }
-  private async getAccessToken(): Promise<string> {
-    const session = await this.currentInputs.auth.refreshIdToken();
-    return session.accessToken;
+
+  /** The prompt of another instance stays open when an earlier choice ends. */
+  private hidePrompt(publicOrigin: string): void {
+    if (this.currentInputs.runtime?.publicOrigin === publicOrigin) {
+      this.setState({ visible: false });
+    }
+  }
+
+  private accessTokenEffect(): Effect.Effect<string, unknown> {
+    return Effect.tryPromise({
+      try: async () =>
+        (await this.currentInputs.auth.refreshIdToken()).accessToken,
+      catch: (error) => error,
+    });
   }
 }

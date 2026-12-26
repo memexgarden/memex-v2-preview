@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import type { ImagesFetchedAsset } from "../images/services/types";
 import type {
   AvatarMediaEntry,
   ImageMediaEntry,
@@ -17,12 +19,18 @@ export type InstagramMediaPersistenceInput = {
 };
 
 export interface InstagramServiceInterface {
-  fetchContent(contentUrl: string): Promise<unknown>;
-  fetchProfile(username: string): Promise<unknown>;
+  fetchContent(contentUrl: string): Effect.Effect<unknown, unknown>;
+  fetchProfile(username: string): Effect.Effect<unknown, unknown>;
   fetchRemoteAsset(
     sourceUrl: string,
-  ): Promise<{ bytes: Uint8Array; contentType: string }>;
+  ): Effect.Effect<ImagesFetchedAsset, unknown>;
 }
+
+/** Requests that go to Instagram without the social content provider. */
+export interface DirectInstagramServiceInterface extends Pick<
+  InstagramServiceInterface,
+  "fetchRemoteAsset"
+> {}
 
 export type EnrichInstagramContentInput = {
   entity_id?: string;
@@ -38,10 +46,10 @@ export interface InstagramContentDataLogicInterface {
     shortcode?: string;
     kind?: "post" | "reel";
     existingEntity?: Partial<InstagramContentEntity> | null;
-  }): Promise<InstagramContentEntity>;
+  }): Effect.Effect<InstagramContentEntity, unknown>;
   getInstagramProfileData(params: {
     sourceUrl?: string;
     handle?: string;
     existingEntity?: Partial<InstagramProfileContentEntity> | null;
-  }): Promise<InstagramProfileContentEntity>;
+  }): Effect.Effect<InstagramProfileContentEntity, unknown>;
 }

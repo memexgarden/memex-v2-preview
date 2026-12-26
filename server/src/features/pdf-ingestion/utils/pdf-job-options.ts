@@ -43,3 +43,41 @@ function normalizePdfSourceFileName(sourceFileName: unknown) {
   const sanitized = printable.replaceAll(/[^\w .()+,=@[\]{}~-]/g, "_").trim();
   return sanitized || fallback;
 }
+
+/**
+ * The upload that a save gives to its job. The job is stored before the upload
+ * moves to the source path of the job.
+ */
+export type PdfJobUpload = { bucket: string; storagePath: string };
+
+export function getPdfIngestionJobUpload(jobRow: {
+  options?: Json;
+}): PdfJobUpload | null {
+  const upload = pdfMetadataObject(
+    getPdfIngestionJobOptions(jobRow).source_upload,
+  );
+  const { bucket, storage_path: storagePath } = upload;
+  return typeof bucket === "string" && typeof storagePath === "string"
+    ? { bucket, storagePath }
+    : null;
+}
+
+/** The processing request of the save that started the job. */
+export function getPdfIngestionJobRequestId(jobRow: { options?: Json }) {
+  const requestId = getPdfIngestionJobOptions(jobRow).processing_request_id;
+  return typeof requestId === "string" && requestId ? requestId : undefined;
+}
+
+/** The failure of a job that a start began to end. */
+export function getPdfIngestionJobEndMessage(jobRow: { options?: Json }) {
+  const message = getPdfIngestionJobOptions(jobRow).end_message;
+  return typeof message === "string" ? message : undefined;
+}
+
+/** The process that works on the job holds this key. */
+export const getPdfIngestionJobOwnershipKey = (jobId: string) =>
+  `pdf-ingestion:${jobId}`;
+
+export function isPdfIngestionJobFinished({ status }: { status: string }) {
+  return status !== "pending" && status !== "running";
+}

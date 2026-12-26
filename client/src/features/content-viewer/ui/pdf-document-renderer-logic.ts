@@ -1,6 +1,9 @@
+import { Effect } from "effect";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 import type { PluginRegistry } from "@embedpdf/react-pdf-viewer";
 import {
@@ -75,8 +78,10 @@ export class PdfDocumentRendererLogic extends Logic<
   { confirmation: ConfirmationDialogPlugin }
 > {
   private stopViewerEvents: (() => void) | null = null;
-  private requestId = 0;
+  private loadRequest = new LatestRequest(this.signal);
+  private readonly scrollRequest = new LatestRequest(() => this.signal);
   private ready = false;
+  private renderedTimeout: number | null = null;
   private objectUrl: {
     url: string;
     browserFile: BrowserFileServiceInterface;
@@ -117,6 +122,7 @@ export class PdfDocumentRendererLogic extends Logic<
   pdfAnnotationColorRef = createRef(this.currentInputs.pdfAnnotationColor);
 
   disposeEmbedPdfIntegrationResources(): void {
+    this.scrollRequest.cancel();
     this.embedPdfTextSelectionCleanupRef.current?.();
     this.embedPdfTextSelectionCleanupRef.current = null;
     this.embedPdfDocumentCleanupRef.current?.();
@@ -137,11 +143,20 @@ export class PdfDocumentRendererLogic extends Logic<
     this.pendingEmbedPdfTextMarkupRecolorsRef.current.clear();
   }
 
+  /** The signal aborts when the reader opens another highlight or the document closes. */
+  startScrollRequest(): AbortSignal {
+    return this.scrollRequest.start();
+  }
+
   setShiftKeyDown(shiftKeyDown: boolean): void {
     this.shiftKeyDownRef.current = shiftKeyDown;
   }
 
-  rememberEmbedPdfRegistry(registry: PluginRegistry | null): void {
+  private replaceRegistry(registry: PluginRegistry | null): void {
+    if (this.renderedTimeout !== null) {
+      window.clearTimeout(this.renderedTimeout);
+      this.renderedTimeout = null;
+    }
     this.registryRef.current = registry;
   }
 
@@ -204,10 +219,12 @@ export class PdfDocumentRendererLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
+    this.loadRequest.cancel();
+    this.loadRequest = new LatestRequest(this.signal);
     this.signal.addEventListener(
       "abort",
       () => {
-        this.requestId += 1;
+        this.loadRequest.cancel();
         this.revokeObjectUrl();
       },
       { once: true },
@@ -263,9 +280,13 @@ export class PdfDocumentRendererLogic extends Logic<
     });
   }
 
-  handleEmbedPdfReady = (registry: PluginRegistry): void => {
+  handleEmbedPdfReady(registry: PluginRegistry, url: string | null): void {
+    if (this.signal.aborted || !url || this.objectUrl?.url !== url) {
+      return;
+    }
+    this.replaceRegistry(registry);
     this.deps.viewerActions.handleReady(this, registry);
-  };
+  }
 
   private listenForViewerEvents(): void {
     this.stopViewerEvents?.();
@@ -301,7 +322,7 @@ export class PdfDocumentRendererLogic extends Logic<
   }
 
   protected async onCleanup(): Promise<void> {
-    this.requestId += 1;
+    this.loadRequest.cancel();
     this.revokeObjectUrl();
     this.disposeEmbedPdfIntegrationResources();
     this.currentInputs.onPdfToolbarControlsChanged?.(null);
@@ -309,57 +330,97 @@ export class PdfDocumentRendererLogic extends Logic<
   }
 
   private async loadDocument(): Promise<void> {
-    const requestId = ++this.requestId;
+    const signal = this.loadRequest.start();
     this.revokeObjectUrl();
     this.setState({ loadDocumentState: "running", loadDocumentError: null });
-    try {
-      const bytes = await this.currentInputs.document.getBytes();
-      if (requestId !== this.requestId || this.signal.aborted) {
+    await runTask({
+      name: "loadDocument",
+      signal,
+      deps: { services: this.currentInputs.context.services },
+      task: () => this.loadDocumentEffect(signal),
+    });
+  }
+
+  private loadDocumentEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    const { document, browserFile, context, onDocumentRendered } =
+      this.currentInputs;
+    return Effect.gen({ self: this }, function* () {
+      const bytes = yield* Effect.tryPromise({
+        try: () => document.getBytes(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) {
         return;
       }
 
       const pdfBytes = new ArrayBuffer(bytes.byteLength);
       new Uint8Array(pdfBytes).set(bytes);
-      this.objectUrl = {
-        browserFile: this.currentInputs.browserFile,
-        url: this.currentInputs.browserFile.createObjectUrl(
-          new Blob([pdfBytes], { type: "application/pdf" }),
-        ),
-      };
+      const url = yield* Effect.try({
+        try: () => {
+          const url = browserFile.createObjectUrl(
+            new Blob([pdfBytes], { type: "application/pdf" }),
+          );
+          // Cleanup and the next load revoke the URL that is held here.
+          this.objectUrl = { browserFile, url };
+          return url;
+        },
+        catch: (error) => error,
+      });
+      if (signal.aborted) {
+        return;
+      }
       this.setState({
-        pdfObjectUrl: this.objectUrl.url,
+        pdfObjectUrl: url,
         loadDocumentState: "success",
       });
-    } catch (error) {
-      if (requestId === this.requestId) {
-        this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "pdf-viewer:load-document",
-            errorClass: "red",
-          },
-        });
-        this.setState({
-          loadDocumentState: "error",
-          loadDocumentError:
-            error instanceof Error ? error.message : String(error),
-        });
-        this.currentInputs.onDocumentRendered?.();
-      }
-    }
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) {
+            return;
+          }
+          context.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "pdf-viewer:load-document",
+              errorClass: "red",
+            },
+          });
+          this.setState({
+            loadDocumentState: "error",
+            loadDocumentError:
+              error instanceof Error ? error.message : String(error),
+          });
+          onDocumentRendered?.();
+        }),
+      ),
+    );
   }
 
-  scheduleDocumentRendered(callback?: () => void): void {
-    const timeout = window.setTimeout(() => {
-      if (!this.signal.aborted) {
-        callback?.();
+  scheduleDocumentRendered(
+    registry: PluginRegistry,
+    callback?: () => void,
+  ): void {
+    if (
+      this.signal.aborted ||
+      registry !== this.registryRef.current ||
+      !callback
+    ) {
+      return;
+    }
+    this.renderedTimeout = window.setTimeout(() => {
+      if (!this.signal.aborted && registry === this.registryRef.current) {
+        this.renderedTimeout = null;
+        callback();
       }
     }, 0);
-    this.registerCleanup(() => window.clearTimeout(timeout));
   }
 
   private revokeObjectUrl(): void {
+    this.replaceRegistry(null);
     if (!this.objectUrl) {
       return;
     }

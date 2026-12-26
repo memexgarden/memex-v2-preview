@@ -9,9 +9,9 @@ keyboard navigation, empty states, pagination and the content-change feed.
 - Black-box scenarios follow the boilerplate "Black box tests" rules: page
   objects locate by role/label/text, fixtures never perform the tested action,
   and `resetApp` runs before each test.
-- Real data (binding, `testing/e2e/AGENTS.md`): library content is created
-  by saving **real public URLs through the real save pipeline** (live fetch),
-  never by content rows. Expected titles come from the live page or
+- Real data (binding, `e2e-testing.md`): library content is created
+  by saving **real public URLs through the real save pipeline** (recorded fetch),
+  never by content rows. Expected titles come from the recording or
   from a capture with recorded provenance (URL + capture date) in
   `fixtures.ts`. Text that the test types (view names, note text, tag
   names, search terms) is user input.
@@ -104,7 +104,7 @@ Stability: stable for library/search shell; unstable for mobile chrome
 - Steps: set grid view, a tag filter and a query; reload.
 - Acceptance: grid view, tag filter chip and query are restored; result set
   equals the pre-reload set. Persisted: page-local storage (browser-session
-  mutation → visible survival of reload is the proof per `testing/e2e/AGENTS.md` rule 6).
+  mutation → visible survival of reload is the proof per `e2e-testing.md` rule 5).
 - Cases: main path; "Clear filters" then reload → defaults restored.
 - Layer: black-box E2E (web)
 - Real data needed: saved real pages
@@ -154,9 +154,8 @@ Stability: stable for library/search shell; unstable for mobile chrome
 - Steps: drop the file, confirm import.
 - Acceptance: book/highlight cards appear; book rows exist.
 - Layer: black-box E2E (web)
-- Real data needed: a real Kindle clippings export.
-- Blockers: needs a real clippings file (Oliver's own or a public sample);
-  import area likely owns it.
+- Real data: `testing/e2e/files/walden-tom-sawyer-my-clippings.txt`.
+- Blockers: import area likely owns it.
 - Priority: P2
 
 ### Workflow: save-anywhere-prompt
@@ -351,7 +350,7 @@ visibility, never rank positions beyond "appears".
   `search_pagination_unavailable` warning.
 - Layer: black-box E2E (web)
 - Real data needed: 16+ real public pages (e.g. a set of Wikipedia articles).
-- Blockers: fixture save time for 16 pages (parallel live fetch).
+- Blockers: fixture save time for 16 pages (parallel fetch).
 - Priority: P1
 
 ### Workflow: keyboard-navigation
@@ -780,12 +779,6 @@ Surfaces: Settings → Appearance "hide scrollbars" switch.
 - Layer: black-box E2E (web) — settings area may own.
 - Priority: P2
 
-## favicons (client/src/features/favicons)
-
-Not-applicable: background favicon lookup for cards; missing favicons are
-cosmetic and fall back to an icon. Server side (`favicon-fetcher`) can get a
-backend-entry test with a real domain if wanted.
-
 ## icons (client/src/features/icons)
 
 Not-applicable: icon registry and source icons (presentation only).
@@ -912,10 +905,6 @@ Not-applicable: icon registry and source icons (presentation only).
     "status": "not-applicable",
     "reason": "Scroll service; covered by search infinite-scroll and keyword-search."
   },
-  "favicons": {
-    "status": "not-applicable",
-    "reason": "Cosmetic favicon lookup for cards with an icon fallback."
-  },
   "icons": {
     "status": "not-applicable",
     "reason": "Icon registry, presentation only."
@@ -968,7 +957,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 
 - `signInAs(account)` and `createSecondAccount()` for two-user flows.
 - `saveRealPages(urls)` — saves real public URLs through the real save API
-  (live fetch), waits until each is indexed, returns entity ids + captured
+  (recorded), waits until each is indexed, returns entity ids + captured
   titles with provenance. Needs 16+ URLs for pagination.
 - `saveRealPdf(url)` — same for a public PDF.
 - `addTagsToContent(entityId, tagNames)`, `createView(definition)`,
@@ -982,7 +971,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 ## Open questions for Oliver
 
 1. Can fixtures save real public URLs through the backend save API as a
-   prerequisite (live fetch, real content), or must every library item be
+   prerequisite (recorded, real content), or must every library item be
    saved through the UI? The real-data rule forbids inserting content rows;
    this plan assumes API saving of real URLs is fine.
 2. Is a local OpenRouter key available to the test stack for embeddings

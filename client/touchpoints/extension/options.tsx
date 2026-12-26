@@ -42,7 +42,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
-import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profiles";
+import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profile-config";
 import { BackendProfilesPage } from "@/features/self-hosting/ui/backend-profiles-page";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
@@ -52,7 +52,7 @@ import {
   getViewerRedirectUrlFromLocation,
   OptionsPageLogic,
   type PermissionReason,
-} from "./options-page-logic";
+} from "@/features/options-page/ui/options-page-logic";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 
@@ -261,7 +261,12 @@ const App = ({
         >
           <FontLoader />
           {content}
-          <ResponsiveToastProvider>
+          <ResponsiveToastProvider
+            // The sign-in page has its theme switch at the bottom right.
+            desktopPosition={route === "auth" ? "bottom-left" : undefined}
+            // The notes panel opens over the place of the toasts.
+            isAboveOverlays
+          >
             <ErrorBox />
           </ResponsiveToastProvider>
         </MemexThemeProvider>

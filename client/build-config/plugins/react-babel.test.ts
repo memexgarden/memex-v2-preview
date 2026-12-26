@@ -9,8 +9,11 @@ const SOURCE = `export function Example() {
 `;
 
 async function transformWithBabelPass(includeTestIds: boolean) {
-  const plugins = createReactPlugins({ isBookmarklet: false, includeTestIds });
-  const babelPlugin = (await plugins[1]) as {
+  const plugins = createReactPlugins({ includeTestIds });
+  // The test calls these two hooks without Vite. The cast through `unknown`
+  // names only the part of the hook context and options that they read, which
+  // Vite's own hook types do not accept.
+  const babelPlugin = (await plugins[1]) as unknown as {
     outputOptions: (this: { meta: Record<string, unknown> }) => void;
     transform: {
       handler: (

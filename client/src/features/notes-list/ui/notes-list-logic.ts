@@ -1,7 +1,7 @@
+import { Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { TaskQueue } from "@/features/core/utils/tasks";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -27,10 +27,13 @@ import {
   getSharedNoteSourceContextOf,
   getSharedNoteSourcesWithTitle,
   shouldReloadNotesForInputs,
+  hasNotesAccessChanged,
+  notesAccess,
 } from "../utils/notes-list-state";
 import type {
   NotesListOperationCore,
   NotesListRequests,
+  ReaderSourceChoice,
 } from "./notes-list-operation-core";
 import {
   clearNotesExportCopiedFeedback,
@@ -39,10 +42,13 @@ import {
 import {
   loadNotesListAuthorProfiles,
   loadNotesListNotes,
+  restoreUnsavedNotes,
   refreshNotesListSharedSources,
+  beginNotesListSourceSelection,
   selectNotesListSharedSource,
 } from "./notes-list-source-loads";
 import {
+  deleteNotesListNote,
   retryNotesListUnsavedNotes,
   saveNotesListNote,
 } from "./notes-list-note-save";
@@ -62,17 +68,17 @@ export class NotesListLogic extends Logic<
 > {
   private ready = false;
   private readonly requests: NotesListRequests = {
-    notes: new LatestRequest(this.signal),
-    sharedSources: new LatestRequest(this.signal),
-    selectedSource: new LatestRequest(this.signal),
-    reload: new LatestRequest(this.signal),
+    notes: new LatestRequest(() => this.signal),
+    sharedSources: new LatestRequest(() => this.signal),
+    selectedSource: new LatestRequest(() => this.signal),
+    reload: new LatestRequest(() => this.signal),
   };
-  private readonly exportQueue = new TaskQueue();
-  private readonly restoreUnsavedNotesQueue = new TaskQueue();
+  private readonly exportLock = Semaphore.makeUnsafe(1);
 
   private readonly requestedAuthorProfileKeys = new Set<string>();
   private readonly sharedSourceSelection = {
     initializedPublicToken: null as string | null,
+    readerChoice: null as ReaderSourceChoice | null,
   };
   private readonly exportFeedback: NotesListOperationCore["exportFeedback"] = {
     timeout: null,
@@ -91,6 +97,10 @@ export class NotesListLogic extends Logic<
       this.getWritableSelectedSharedResourceId(),
     getSelectedReferenceCacheKey: () => this.getSelectedReferenceCacheKey(),
     setEditMode: (id, mode) => this.setEditMode(id, mode),
+    selectSource: (source) =>
+      source.type === "my"
+        ? this.selectMyNotesEffect()
+        : selectNotesListSharedSource(this.operations, source.sharedResourceId),
     getResolvedContentEntityId: () => this.getResolvedContentEntityId(),
     isCurrentContentEntityAnnotation: () =>
       this.isCurrentContentEntityAnnotation(),
@@ -100,7 +110,7 @@ export class NotesListLogic extends Logic<
     requests: this.requests,
     sharedSourceSelection: this.sharedSourceSelection,
     requestedAuthorProfileKeys: this.requestedAuthorProfileKeys,
-    exportQueue: this.exportQueue,
+    exportLock: this.exportLock,
     exportFeedback: this.exportFeedback,
   };
 
@@ -177,7 +187,9 @@ export class NotesListLogic extends Logic<
       this.ready &&
       shouldReloadNotesForInputs(previous, this.currentInputs)
     ) {
-      void this.reloadNotesForCurrentProps();
+      void this.reloadNotesForCurrentProps(
+        hasNotesAccessChanged(previous, this.currentInputs),
+      );
     }
   }
 
@@ -190,63 +202,72 @@ export class NotesListLogic extends Logic<
   }
 
   protected async onCleanup() {
+    this.ready = false;
     clearNotesExportCopiedFeedback(this.exportFeedback);
   }
 
   protected async onInitialize() {
-    this.requests.notes = new LatestRequest(this.signal);
-    this.requests.sharedSources = new LatestRequest(this.signal);
-    this.requests.selectedSource = new LatestRequest(this.signal);
-    this.requests.reload = new LatestRequest(this.signal);
     this.ready = true;
     await this.reloadNotesForCurrentProps();
   }
 
-  private async reloadNotesForCurrentProps() {
-    const signal = this.requests.reload.start();
-    this.requests.notes.cancel();
-    this.requests.sharedSources.cancel();
-    this.requests.selectedSource.cancel();
-    const selectedSource = getSourceSelectionFromContext(
-      this.currentInputs.sourceContext,
-    );
-    const canRestoreFromCache =
-      this.canRestoreCurrentContentFromCache(selectedSource);
-
-    this.syncContentScopedStateFromDeps({
-      selectedSource,
-      preserveLoadState: canRestoreFromCache,
-    });
-    await this.restoreUnsavedNotes();
-    if (signal.aborted) return;
-
-    if (canRestoreFromCache) {
-      await this.refreshSharedNoteSourcesForCurrentContent();
-      if (this.state.selectedSource.type === "sharedResource") {
-        this.setState({ selectedSharedSourceNotesLoadState: "success" });
-      }
-      return;
-    }
-
-    await this.loadNotes({ force: true });
+  private reloadNotesForCurrentProps(accessChanged = false): Promise<void> {
+    return Effect.runPromise(this.restoreAndLoadNotes(accessChanged));
   }
 
-  private restoreUnsavedNotes = () =>
-    this.restoreUnsavedNotesQueue.run(async () => {
-      if (this.signal.aborted) return;
-      const errors: unknown[] = [];
-      await this.executeTask("restoreUnsavedNotes", async () => {
-        try {
-          await this.deps.globalLogic.loadUnsavedAnnotationSavesFromLocalStorage();
-        } catch (error) {
-          errors.push(error);
-          throw error;
-        }
-      });
-      if (errors.length > 0) {
-        throw errors[0];
+  /** Restores the unsaved notes first, then reads the notes or their sources. */
+  private restoreAndLoadNotes(accessChanged: boolean): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.requests.reload.start();
+      this.requests.notes.cancel();
+      this.requests.sharedSources.cancel();
+      this.requests.selectedSource.cancel();
+      if (accessChanged) {
+        this.sharedSourceSelection.initializedPublicToken = null;
+        this.setState({
+          sharedNoteSources: [],
+          sharedNoteSourcesByContentEntityId: {},
+          sharedNoteSourcesContentEntityId: null,
+        });
       }
+      const selectedSource = getSourceSelectionFromContext(
+        this.currentInputs.sourceContext,
+      );
+      const canRestoreFromCache =
+        !accessChanged &&
+        this.canRestoreCurrentContentFromCache(selectedSource);
+
+      this.syncContentScopedStateFromDeps({
+        selectedSource,
+        preserveLoadState: canRestoreFromCache,
+      });
+      this.setState({
+        loadedAccess: canRestoreFromCache
+          ? notesAccess(this.currentInputs)
+          : !accessChanged &&
+              this.state.loadedAccess?.contentEntityId ===
+                this.currentInputs.contentEntityId
+            ? this.state.loadedAccess
+            : null,
+        restoreUnsavedNotesState: "running",
+        restoreUnsavedNotesError: null,
+        notesLoadState: "pristine",
+        notesLoadError: null,
+      });
+      yield* restoreUnsavedNotes(this.operations, signal);
+      if (
+        signal.aborted ||
+        this.state.selectedSource !== selectedSource ||
+        this.state.restoreUnsavedNotesState !== "success"
+      )
+        return;
+      if (canRestoreFromCache) {
+        yield* refreshNotesListSharedSources(this.operations);
+        return;
+      }
+      yield* loadNotesListNotes(this.operations, { force: true });
     });
+  }
 
   private syncContentScopedStateFromDeps = (params?: {
     selectedSource?: NotesSourceSelection;
@@ -268,7 +289,11 @@ export class NotesListLogic extends Logic<
   private canRestoreCurrentContentFromCache = (
     selectedSource: NotesSourceSelection,
   ): boolean => {
-    if (this.currentInputs.forceLoadRequestKey != null) {
+    if (
+      this.currentInputs.forceLoadRequestKey != null ||
+      this.getPublicTokenForNotesLoad() ||
+      this.currentInputs.sourceContext?.publicNoteId
+    ) {
       return false;
     }
 
@@ -291,11 +316,8 @@ export class NotesListLogic extends Logic<
     });
   };
 
-  private loadNotes = (options?: { force?: boolean }) =>
-    loadNotesListNotes(this.operations, options);
-
   refreshSharedNoteSourcesForCurrentContent = () =>
-    refreshNotesListSharedSources(this.operations);
+    Effect.runPromise(refreshNotesListSharedSources(this.operations));
 
   private hasCachedMyNotesForCurrentContent = (): boolean => {
     const contentId = this.getResolvedContentEntityId();
@@ -310,6 +332,8 @@ export class NotesListLogic extends Logic<
   private hasCachedSelectedSharedNotesForCurrentContent = (
     sharedResourceId: string,
   ): boolean =>
+    !this.getPublicTokenForNotesLoad() &&
+    !this.currentInputs.sourceContext?.publicNoteId &&
     hasCachedSharedSourceNotes({
       cache: this.deps.globalLogic.state,
       contentId: this.getResolvedContentEntityId(),
@@ -416,25 +440,30 @@ export class NotesListLogic extends Logic<
   retryUnsavedNotes = (noteIds: AnnotationEntity["id"][]) =>
     retryNotesListUnsavedNotes(this.operations, noteIds);
 
-  selectMyNotes = async () => {
-    this.requests.selectedSource.cancel();
-    this.setState({
-      selectedSource: { type: "my" },
-      isSourceDropdownOpen: false,
-      selectedSharedSourceNotesLoadState: "pristine",
+  selectMyNotes = () => Effect.runPromise(this.selectMyNotesEffect());
+
+  private selectMyNotesEffect(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const selectedSource = { type: "my" } as const;
+      beginNotesListSourceSelection(this.operations, selectedSource);
+      this.setState({
+        selectedSource,
+        isSourceDropdownOpen: false,
+        selectedSharedSourceNotesLoadState: "pristine",
+      });
+      if (this.state.loadedAccess && this.hasCachedMyNotesForCurrentContent()) {
+        return Effect.void;
+      }
+      return loadNotesListNotes(this.operations, {
+        force: !this.isCurrentContentEntityAnnotation(),
+      });
     });
-    if (this.hasCachedMyNotesForCurrentContent()) {
-      return;
-    }
-    if (this.isCurrentContentEntityAnnotation()) {
-      await this.loadNotes();
-      return;
-    }
-    await this.loadNotes({ force: true });
-  };
+  }
 
   selectSharedNoteSource = (sharedResourceId: string) =>
-    selectNotesListSharedSource(this.operations, sharedResourceId);
+    Effect.runPromise(
+      selectNotesListSharedSource(this.operations, sharedResourceId),
+    );
 
   loadCollaborativeAuthorProfiles = (notes: AnnotationEntity[]) =>
     loadNotesListAuthorProfiles(this.operations, notes);
@@ -473,10 +502,10 @@ export class NotesListLogic extends Logic<
   exportVisibleNotes = (
     format: AnnotationExportFormat,
     notes: AnnotationEntity[],
-  ) => exportNotesListNotes(this.operations, format, notes);
+  ) => Effect.runPromise(exportNotesListNotes(this.operations, format, notes));
 
   saveNote = (props: Parameters<typeof saveNotesListNote>[1]) =>
-    saveNotesListNote(this.operations, props);
+    Effect.runPromise(saveNotesListNote(this.operations, props));
 
   cancelNoteEdit = (id?: string) => {
     if (id) {
@@ -494,19 +523,14 @@ export class NotesListLogic extends Logic<
     }
   };
 
-  deleteNote = async (id: string) => {
-    if (
-      !(await this.plugins.confirmation.request({
-        title: "Delete note",
-        description: "Are you sure you want to delete this note?",
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the confirmed note deletion finishes also after the notes list closes.
-    await this.deps.globalLogic.deleteAnnotation(id);
-  };
+  deleteNote = (id: string): Promise<void> =>
+    Effect.runPromise(
+      deleteNotesListNote({
+        globalLogic: this.deps.globalLogic,
+        confirmation: this.plugins.confirmation,
+        id,
+      }),
+    );
 
   setEditMode = (id: string, mode: "edit" | "view") => {
     this.setState({ editModes: { ...this.state.editModes, [id]: mode } });

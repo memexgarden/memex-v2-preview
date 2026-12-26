@@ -1,8 +1,15 @@
+import type { Effect } from "effect";
+import type { TypedMessageListener } from "@/features/web-extension-api/utils/wake-event";
 import type { KindleImportNotebookDomResponse } from "../utils/messages";
 
 export type RuntimeMessageListener = Parameters<
   typeof chrome.runtime.onMessage.addListener
 >[0];
+
+export type KindleMessageListener = TypedMessageListener<
+  string,
+  RuntimeMessageListener
+>;
 
 export interface NotebookDomRequest {
   tabId: number;
@@ -12,7 +19,7 @@ export interface NotebookDomRequest {
 
 export interface KindleImportBrowserServiceInterface {
   onAlarm(name: string, listener: () => void): () => void;
-  onRuntimeMessage(listener: RuntimeMessageListener): () => void;
+  onRuntimeMessage(listener: KindleMessageListener): () => void;
   getRuntimeId(): string;
   canScheduleAlarm(): boolean;
   hasAlarm(name: string): Promise<boolean>;
@@ -26,8 +33,11 @@ export interface KindleImportBrowserServiceInterface {
   canUsePopupDomSync(): boolean;
   createSyncPopup(url: string): Promise<{ windowId: number; tabId: number }>;
   closeSyncPopup(windowId: number): Promise<void>;
-  waitForTabComplete(tabId: number): Promise<void>;
-  navigateSyncPopupTab(params: { tabId: number; url: string }): Promise<void>;
+  waitForTabComplete(tabId: number): Effect.Effect<void, unknown>;
+  navigateSyncPopupTab(params: {
+    tabId: number;
+    url: string;
+  }): Effect.Effect<void, unknown>;
   sendNotebookDomRequest(
     params: NotebookDomRequest,
   ): Promise<KindleImportNotebookDomResponse>;
@@ -40,9 +50,9 @@ export interface KindleImportHttpServiceInterface {
   fetchLibrarySearchPage(params: {
     marketplaceDomain: string;
     paginationToken?: string;
-  }): Promise<string>;
-  fetchNotebookPage(marketplaceDomain: string): Promise<string>;
-  fetchDigitalLibraryPage(url: string): Promise<string>;
+  }): Effect.Effect<string, unknown>;
+  fetchNotebookPage(marketplaceDomain: string): Effect.Effect<string, unknown>;
+  fetchDigitalLibraryPage(url: string): Effect.Effect<string, unknown>;
 }
 
 export interface KindleImportBridgeServiceInterface {
@@ -50,6 +60,9 @@ export interface KindleImportBridgeServiceInterface {
   sendStartLoginCommand(input: {
     marketplaceDomain?: string;
     syncsPerDay: number;
-  }): Promise<void>;
-  sendForceSyncCommand(input?: { marketplaceDomain?: string }): Promise<void>;
+  }): Effect.Effect<void, Error>;
+  /** Gives the message of a sync that saved only a part of the highlights. */
+  sendForceSyncCommand(input?: {
+    marketplaceDomain?: string;
+  }): Effect.Effect<string | undefined, Error>;
 }

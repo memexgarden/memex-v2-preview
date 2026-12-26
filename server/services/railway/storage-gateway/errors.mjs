@@ -9,6 +9,16 @@ export class GatewayError extends Error {
   }
 }
 
+/** The text of a store error can hold provider details, so it stays out. */
+export function describeStoreError(error) {
+  return {
+    name: error?.name,
+    code: error?.code,
+    status: error?.$metadata?.httpStatusCode,
+    requestId: error?.$metadata?.requestId,
+  };
+}
+
 export const errors = {
   noSuchKey: () =>
     new GatewayError(400, {

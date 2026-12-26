@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
+import { createQdrantCollectionEffect } from "../../core/utils/create-qdrant-collection";
 import {
   QDRANT_DENSE_DIMENSIONS,
   QDRANT_DENSE_VECTOR,
@@ -6,6 +9,7 @@ import {
 import {
   denseQuantizationConfig,
   hasExpectedDenseQuantization,
+  isTenantScopedQdrantMemoryMode,
   resolveQdrantMemoryModeProfile,
 } from "../utils/qdrant-memory-mode";
 import { optionalRecord, record } from "../utils/qdrant-search-helpers";
@@ -16,7 +20,11 @@ import type {
 } from "../types";
 
 export interface QdrantCollectionDeps {
-  request: (method: string, path: string, body?: unknown) => Promise<unknown>;
+  request: (
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => Effect.Effect<unknown, unknown>;
   collectionPath: string;
 }
 
@@ -77,188 +85,218 @@ function snapshot(value: unknown): QdrantSnapshot {
   };
 }
 
-export async function ensureCollection({
+export function ensureCollection({
   request,
   collectionPath,
-}: QdrantCollectionDeps): Promise<void> {
-  const memoryProfile = resolveQdrantMemoryModeProfile();
-  const targetQuantization = denseQuantizationConfig(
-    memoryProfile.quantizationAlwaysRam,
-  );
-  const exists = record(
-    await request("GET", `${collectionPath}/exists`),
-    "collection existence",
-  );
-  if (typeof exists.exists !== "boolean")
-    throw new Error("Invalid Qdrant collection existence");
-  if (!exists.exists) {
-    await request("PUT", collectionPath, {
-      vectors: {
-        [QDRANT_DENSE_VECTOR]: {
-          size: QDRANT_DENSE_DIMENSIONS,
-          distance: "Cosine",
-          // Keep raw float32 vectors on disk; quantization/indexes follow memory mode.
-          on_disk: true,
-        },
-      },
-      sparse_vectors: {
-        [QDRANT_LEXICAL_VECTOR]: {
-          modifier: "idf",
-          index: { on_disk: memoryProfile.sparseIndexOnDisk },
-        },
-      },
-      quantization_config: targetQuantization,
-      on_disk_payload: memoryProfile.onDiskPayload,
-      // Shared points belong to overlapping scopes; retain the ordinary cross-scope HNSW graph.
-      hnsw_config: {
-        m: 16,
-        ef_construct: 100,
-        ...(memoryProfile.hnswOnDisk ? { on_disk: true } : {}),
-      },
-      replication_factor: 1,
-      write_consistency_factor: 1,
-    });
-  }
-  const info = record(await request("GET", collectionPath), "collection info");
-  const config = record(info.config, "collection config");
-  const params = record(config.params, "collection params");
-  const dense = record(
-    record(params.vectors, "vectors")[QDRANT_DENSE_VECTOR],
-    "dense vector config",
-  );
-  const lexical = record(
-    record(params.sparse_vectors, "sparse vectors")[QDRANT_LEXICAL_VECTOR],
-    "lexical vector config",
-  );
-  if (
-    dense.size !== QDRANT_DENSE_DIMENSIONS ||
-    dense.distance !== "Cosine" ||
-    lexical.modifier !== "idf"
-  ) {
-    throw new Error(
-      "Qdrant collection is incompatible; use a new collection version",
+}: QdrantCollectionDeps): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const memoryProfile = resolveQdrantMemoryModeProfile();
+    const targetQuantization = denseQuantizationConfig(
+      memoryProfile.quantizationAlwaysRam,
     );
-  }
-  const lexicalIndex = optionalRecord(lexical.index);
-  const hnswConfig = optionalRecord(config.hnsw_config);
-  const patch: Record<string, unknown> = {};
-  if (memoryProfile.mode === "tenant" && dense.on_disk !== true) {
-    // Unpinned quantization inherits the raw vector's placement.
-    patch.vectors = { [QDRANT_DENSE_VECTOR]: { on_disk: true } };
-  }
-  if (
-    !hasExpectedDenseQuantization(config, memoryProfile.quantizationAlwaysRam)
-  ) {
-    patch.quantization_config = targetQuantization;
-  }
-  if (lexicalIndex?.on_disk !== memoryProfile.sparseIndexOnDisk) {
-    patch.sparse_vectors = {
-      [QDRANT_LEXICAL_VECTOR]: {
-        index: { on_disk: memoryProfile.sparseIndexOnDisk },
+    yield* createQdrantCollectionEffect({
+      request,
+      collectionPath,
+      definition: {
+        vectors: {
+          [QDRANT_DENSE_VECTOR]: {
+            size: QDRANT_DENSE_DIMENSIONS,
+            distance: "Cosine",
+            // Keep raw float32 vectors on disk; quantization/indexes follow memory mode.
+            on_disk: true,
+          },
+        },
+        sparse_vectors: {
+          [QDRANT_LEXICAL_VECTOR]: {
+            modifier: "idf",
+            index: { on_disk: memoryProfile.sparseIndexOnDisk },
+          },
+        },
+        quantization_config: targetQuantization,
+        on_disk_payload: memoryProfile.onDiskPayload,
+        // Shared points belong to overlapping scopes; retain the ordinary cross-scope HNSW graph.
+        hnsw_config: {
+          m: 16,
+          ef_construct: 100,
+          ...(memoryProfile.hnswOnDisk ? { on_disk: true } : {}),
+        },
+        replication_factor: 1,
+        write_consistency_factor: 1,
       },
-    };
-  }
-  if (params.on_disk_payload !== memoryProfile.onDiskPayload) {
-    patch.params = { on_disk_payload: memoryProfile.onDiskPayload };
-  }
-  if (Boolean(hnswConfig?.on_disk) !== memoryProfile.hnswOnDisk) {
-    patch.hnsw_config = { on_disk: memoryProfile.hnswOnDisk };
-  }
-  if (Object.keys(patch).length > 0) {
-    const updated = await request("PATCH", collectionPath, patch);
-    if (updated !== true) {
-      throw new Error("Qdrant collection update was not completed");
-    }
-  }
-  const schema = record(info.payload_schema, "payload schema");
-  for (const [field, type] of Object.entries(PAYLOAD_INDEXES)) {
-    const tenant = field === "user_ids" && memoryProfile.mode === "tenant";
-    const onDisk = !tenant && memoryProfile.payloadIndexOnDisk;
-    if (schema[field] != null) {
-      const existing = record(schema[field], "payload index");
-      if (existing.data_type !== type) {
-        throw new Error(
-          `Qdrant payload index ${field} has an incompatible type`,
-        );
-      }
-      const indexParams = optionalRecord(existing.params);
-      if (
-        Boolean(indexParams?.on_disk) === onDisk &&
-        Boolean(indexParams?.is_tenant) === tenant
-      ) {
-        continue;
-      }
-      await request(
-        "DELETE",
-        `${collectionPath}/index/${encodeURIComponent(field)}?wait=true`,
+    });
+    const info = record(
+      yield* request("GET", collectionPath),
+      "collection info",
+    );
+    const config = record(info.config, "collection config");
+    const params = record(config.params, "collection params");
+    const dense = record(
+      record(params.vectors, "vectors")[QDRANT_DENSE_VECTOR],
+      "dense vector config",
+    );
+    const lexical = record(
+      record(params.sparse_vectors, "sparse vectors")[QDRANT_LEXICAL_VECTOR],
+      "lexical vector config",
+    );
+    if (
+      dense.size !== QDRANT_DENSE_DIMENSIONS ||
+      dense.distance !== "Cosine" ||
+      lexical.modifier !== "idf"
+    ) {
+      return yield* Effect.fail(
+        new Error(
+          "Qdrant collection is incompatible; use a new collection version",
+        ),
       );
     }
-    const fieldSchema = tenant
-      ? { type, is_tenant: true, on_disk: false }
-      : onDisk
-        ? { type, on_disk: true }
-        : type;
-    const created = record(
-      await request("PUT", `${collectionPath}/index?wait=true`, {
-        field_name: field,
-        field_schema: fieldSchema,
+    const lexicalIndex = optionalRecord(lexical.index);
+    const hnswConfig = optionalRecord(config.hnsw_config);
+    const patch: Record<string, unknown> = {};
+    if (
+      isTenantScopedQdrantMemoryMode(memoryProfile.mode) &&
+      dense.on_disk !== true
+    ) {
+      // Keep raw float32 vectors on disk in tenant modes.
+      patch.vectors = { [QDRANT_DENSE_VECTOR]: { on_disk: true } };
+    }
+    if (
+      !hasExpectedDenseQuantization(config, memoryProfile.quantizationAlwaysRam)
+    ) {
+      patch.quantization_config = targetQuantization;
+    }
+    if (lexicalIndex?.on_disk !== memoryProfile.sparseIndexOnDisk) {
+      patch.sparse_vectors = {
+        [QDRANT_LEXICAL_VECTOR]: {
+          index: { on_disk: memoryProfile.sparseIndexOnDisk },
+        },
+      };
+    }
+    if (params.on_disk_payload !== memoryProfile.onDiskPayload) {
+      patch.params = { on_disk_payload: memoryProfile.onDiskPayload };
+    }
+    if (Boolean(hnswConfig?.on_disk) !== memoryProfile.hnswOnDisk) {
+      patch.hnsw_config = { on_disk: memoryProfile.hnswOnDisk };
+    }
+    if (Object.keys(patch).length > 0) {
+      const updated = yield* request("PATCH", collectionPath, patch);
+      if (updated !== true) {
+        return yield* Effect.fail(
+          new Error("Qdrant collection update was not completed"),
+        );
+      }
+    }
+    const schema = record(info.payload_schema, "payload schema");
+    for (const [field, type] of Object.entries(PAYLOAD_INDEXES)) {
+      const tenant =
+        field === "user_ids" &&
+        isTenantScopedQdrantMemoryMode(memoryProfile.mode);
+      const onDisk = !tenant && memoryProfile.payloadIndexOnDisk;
+      if (schema[field] != null) {
+        const existing = record(schema[field], "payload index");
+        if (existing.data_type !== type) {
+          return yield* Effect.fail(
+            new Error(`Qdrant payload index ${field} has an incompatible type`),
+          );
+        }
+        const indexParams = optionalRecord(existing.params);
+        if (
+          Boolean(indexParams?.on_disk) === onDisk &&
+          Boolean(indexParams?.is_tenant) === tenant
+        ) {
+          continue;
+        }
+        yield* request(
+          "DELETE",
+          `${collectionPath}/index/${encodeURIComponent(field)}?wait=true`,
+        );
+      }
+      const fieldSchema = tenant
+        ? { type, is_tenant: true, on_disk: false }
+        : onDisk
+          ? { type, on_disk: true }
+          : type;
+      const created = record(
+        yield* request("PUT", `${collectionPath}/index?wait=true`, {
+          field_name: field,
+          field_schema: fieldSchema,
+        }),
+        "index result",
+      );
+      if (created.status !== "completed")
+        return yield* Effect.fail(
+          new Error(`Qdrant payload index ${field} was not completed`),
+        );
+    }
+  });
+}
+
+export function getCollectionInfo({
+  request,
+  collectionPath,
+}: QdrantCollectionDeps): Effect.Effect<QdrantCollectionInfo, unknown> {
+  return request("GET", collectionPath).pipe(
+    Effect.flatMap((result) =>
+      attemptSync(() => {
+        const info = record(result, "collection info");
+        if (typeof info.status !== "string")
+          throw new Error("Invalid Qdrant collection status");
+        const storage = extractCollectionStorageInfo(info);
+        return {
+          status: info.status,
+          optimizerStatus: info.optimizer_status,
+          pointsCount:
+            typeof info.points_count === "number" ? info.points_count : null,
+          indexedVectorsCount:
+            typeof info.indexed_vectors_count === "number"
+              ? info.indexed_vectors_count
+              : null,
+          ...(storage ? { storage } : {}),
+        };
       }),
-      "index result",
-    );
-    if (created.status !== "completed")
-      throw new Error(`Qdrant payload index ${field} was not completed`);
-  }
-}
-
-export async function getCollectionInfo({
-  request,
-  collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantCollectionInfo> {
-  const info = record(await request("GET", collectionPath), "collection info");
-  if (typeof info.status !== "string")
-    throw new Error("Invalid Qdrant collection status");
-  const storage = extractCollectionStorageInfo(info);
-  return {
-    status: info.status,
-    optimizerStatus: info.optimizer_status,
-    pointsCount:
-      typeof info.points_count === "number" ? info.points_count : null,
-    indexedVectorsCount:
-      typeof info.indexed_vectors_count === "number"
-        ? info.indexed_vectors_count
-        : null,
-    ...(storage ? { storage } : {}),
-  };
-}
-
-export async function createSnapshot({
-  request,
-  collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantSnapshot> {
-  return snapshot(
-    await request("POST", `${collectionPath}/snapshots?wait=true`),
+    ),
   );
 }
 
-export async function listSnapshots({
+export function createSnapshot({
   request,
   collectionPath,
-}: QdrantCollectionDeps): Promise<QdrantSnapshot[]> {
-  const results = await request("GET", `${collectionPath}/snapshots`);
-  if (!Array.isArray(results)) throw new Error("Invalid Qdrant snapshot list");
-  return results.map(snapshot);
+}: QdrantCollectionDeps): Effect.Effect<QdrantSnapshot, unknown> {
+  return request("POST", `${collectionPath}/snapshots?wait=true`).pipe(
+    Effect.flatMap((result) => attemptSync(() => snapshot(result))),
+    Effect.uninterruptible,
+  );
 }
 
-export async function deleteSnapshot(
+export function listSnapshots({
+  request,
+  collectionPath,
+}: QdrantCollectionDeps): Effect.Effect<QdrantSnapshot[], unknown> {
+  return request("GET", `${collectionPath}/snapshots`).pipe(
+    Effect.flatMap((results) =>
+      attemptSync(() => {
+        if (!Array.isArray(results))
+          throw new Error("Invalid Qdrant snapshot list");
+        return results.map(snapshot);
+      }),
+    ),
+  );
+}
+
+export function deleteSnapshot(
   { request, collectionPath }: QdrantCollectionDeps,
   name: string,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name === "." || name === "..")
-    throw new Error("Invalid Qdrant snapshot name");
-  const result = await request(
+    return Effect.fail(new Error("Invalid Qdrant snapshot name"));
+  return request(
     "DELETE",
     `${collectionPath}/snapshots/${encodeURIComponent(name)}?wait=true`,
+  ).pipe(
+    Effect.flatMap((result) =>
+      result === true
+        ? Effect.void
+        : Effect.fail(new Error("Qdrant snapshot deletion was not completed")),
+    ),
+    Effect.uninterruptible,
   );
-  if (result !== true)
-    throw new Error("Qdrant snapshot deletion was not completed");
 }

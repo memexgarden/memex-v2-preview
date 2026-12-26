@@ -122,8 +122,6 @@ export class SearchLogic extends Logic<
           ...deps.initialInputs,
         })?.contentScope ?? "library");
   }
-  removePendingMobileSharePayload =
-    this.parts.mobileShare.removePendingMobileSharePayload;
   reportResultCardsPreloadFailure =
     this.parts.persist.reportResultCardsPreloadFailure;
   protected onInputsChange(previous: Readonly<SearchLogicProps>): void {
@@ -173,6 +171,8 @@ export class SearchLogic extends Logic<
   closeExternalAgentConnectionGate =
     this.parts.agent.closeExternalAgentConnectionGate;
   resumeExternalAgentRequest = this.parts.agent.resumeExternalAgentRequest;
+  continueRequestWithOpenRouter =
+    this.parts.agent.continueRequestWithOpenRouter;
   addSelectedToAi() {
     return this.parts.agent.addSelectedToAi();
   }
@@ -215,7 +215,6 @@ export class SearchLogic extends Logic<
   buildPublicSharedSearchUrlForLink =
     this.parts.share.buildPublicSharedSearchUrlForLink;
   openDashboard = this.parts.share.openDashboard;
-  openVisitedSharedLink = this.parts.share.openVisitedSharedLink;
   openPromoLearnMore = this.parts.share.openPromoLearnMore;
   dismissTwitterClaimDashboardNotice =
     this.parts.share.dismissTwitterClaimDashboardNotice;
@@ -227,19 +226,10 @@ export class SearchLogic extends Logic<
     this.parts.share.deleteExistingSharedSearchLink;
   updateExistingSharedSearchLink =
     this.parts.share.updateExistingSharedSearchLink;
-  loadVisitedSharedSearchLinks = this.parts.share.loadVisitedSharedSearchLinks;
-  startEditingVisitedSharedLinkAlias =
-    this.parts.share.startEditingVisitedSharedLinkAlias;
-  cancelEditingVisitedSharedLinkAlias =
-    this.parts.share.cancelEditingVisitedSharedLinkAlias;
-  setVisitedLinkAliasDraft = this.parts.share.setVisitedLinkAliasDraft;
-  saveVisitedSharedLinkAlias = this.parts.share.saveVisitedSharedLinkAlias;
-  deleteVisitedSharedSearchLink =
-    this.parts.share.deleteVisitedSharedSearchLink;
   claimTwitterAccount = this.parts.share.claimTwitterAccount;
   setSelectedReferenceMode = this.parts.view.setSelectedReferenceMode;
   toggleResultPreviewMode = this.parts.view.toggleResultPreviewMode;
-  selectResultEntity = this.parts.view.selectResultEntity;
+  selectResultEntity = this.parts.keyboard.selectResultEntity;
   setContainerWidth = this.parts.container.setContainerWidth;
   setObservedContainerElement =
     this.parts.container.setObservedContainerElement;
@@ -372,6 +362,20 @@ export class SearchLogic extends Logic<
   getResultLinkUrl = this.parts.keyboard.getResultLinkUrl;
   handleSelect = this.parts.keyboard.handleSelect;
   handleSelectSummary = this.parts.keyboard.handleSelectSummary;
+  private lastScrolledSummaryFailure = 0;
+  claimSummaryScroll = (count: number) => {
+    if (count <= this.lastScrolledSummaryFailure) return false;
+    this.lastScrolledSummaryFailure = count;
+    return true;
+  };
+  selectSummaryErrorForEntity = this.select(
+    (state, entityId: string) =>
+      state.selectSummaryErrorEntityId === entityId &&
+      state.selectSummaryError != null
+        ? state.selectSummaryErrorCount
+        : 0,
+    { keyed: true },
+  );
   handleYoutubeSegmentSelect = this.parts.keyboard.handleYoutubeSegmentSelect;
   handleKeyboardEvent = this.parts.keyboard.handleKeyboardEvent;
   handleComposerInputKeyboardEvent =

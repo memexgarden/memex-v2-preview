@@ -14,6 +14,7 @@ export interface SearchScopedContentSetContext extends Pick<
   SearchLogicCore,
   "deps" | "getInputs" | "getState" | "setState"
 > {
+  readonly startSearch: () => number;
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly results: () => Pick<
     SearchResultProcessing,
@@ -44,11 +45,11 @@ export function createSearchScopedContentSet(
     ).entities;
   };
 
-  const loadScopedContentEntitySetFromCache = async (params: {
+  const loadScopedContentEntitySetFromCache = (params: {
     searchId: number;
     offset: number;
     mode: "replace" | "append";
-  }): Promise<void> => {
+  }): void => {
     const results = getScopedContentEntitySetResults();
     const page = results.slice(
       params.offset,
@@ -68,6 +69,7 @@ export function createSearchScopedContentSet(
     if (params.mode === "replace") {
       ctx.setState({
         filteredResults: processed.results,
+        goodMatchResultIds: undefined,
         snippets: processed.snippets,
         selectedIndex: undefined,
         canLoadMore: results.length > params.offset + page.length,
@@ -148,6 +150,7 @@ export function createSearchScopedContentSet(
         return;
       }
 
+      ctx.startSearch();
       ctx.setState({
         filteredResults: [],
         snippets: {},
@@ -189,8 +192,8 @@ export function createSearchScopedContentSet(
       return;
     }
 
-    await loadScopedContentEntitySetFromCache({
-      searchId: ++ctx.runtime.latestSearchId,
+    loadScopedContentEntitySetFromCache({
+      searchId: ctx.startSearch(),
       offset: 0,
       mode: "replace",
     });

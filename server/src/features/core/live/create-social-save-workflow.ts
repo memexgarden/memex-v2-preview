@@ -9,6 +9,7 @@ import {
   getLinkedInProfileSaveData,
 } from "~/features/linkedIn/handlers/get-linkedin-post-data";
 import { syncSavedSocialPostTargets } from "~/features/twitter/utils/save-linked-tweet-articles";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { RumbleSaveLogic } from "~/features/rumble/logic/rumble-save-logic";
 import type { InstagramContentDataLogic } from "~/features/instagram/logic/instagram-content-data-logic";
 import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
@@ -31,7 +32,8 @@ export function createSocialSaveWorkflow({
   });
 
   return {
-    syncSavedSocialPostTargets,
+    syncSavedSocialPostTargets: (params) =>
+      runBoundaryEffect(syncSavedSocialPostTargets(params)),
     getFacebookPostData,
     getInstagramPostData: (params) =>
       instagramContentData.getInstagramPostData(params),

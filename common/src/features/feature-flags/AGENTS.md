@@ -52,6 +52,10 @@ backend path must be gated.
 - `requireFeatureForUser(userId, flagId)` throws `FeatureFlagAccessError` with
   code `FEATURE_FLAG_DISABLED`.
 
+Construct the class in a composition root in `server/src/features/core/live`.
+Search and MCP code calls `isFeatureEnabledForUser` of its runtime workflow,
+which passes the dependencies of the request to the class.
+
 Backend access requires the saved flag value to be enabled and all access rules
 to pass.
 

@@ -127,6 +127,7 @@ const BACKGROUND_METHODS: Record<string, string[]> = {
     "listFailedUrlInboxEntries",
     "deleteFailedUrlInboxEntry",
     "deleteFailedUrlInboxEntryByNormalizedUrl",
+    "discardQueuedPageSaves",
     "retryFailedUrlInboxEntry",
     "getContentEntities",
     "getTagEntities",
@@ -140,12 +141,13 @@ type SearchPage = {
   results: SearchResultEntity[];
   hasMore?: boolean;
   nextOffset?: number;
-  /** The meta of a `complete` event after the results, when given. */
+  /** Changes the meta of the `complete` event, which ends each stream. */
   complete?: Partial<SearchContentMeta>;
   /** Fails the stream with this error before it gives results. */
   error?: Error;
   /** Keeps the stream open after the results until the Logic closes it. */
   hold?: boolean;
+  firstRead?: Promise<void>;
 };
 
 /**
@@ -213,14 +215,14 @@ export async function createSearchLogicHarness(options?: {
         next: () => {
           if (sent) return new Promise(() => {});
           sent = true;
-          return Promise.resolve({
-            done: false,
+          return Promise.resolve(page.firstRead).then(() => ({
+            done: false as const,
             value: {
-              type: "results",
+              type: "results" as const,
               results: page.results,
               meta: { offset, limit: 20, returnedCount: page.results.length },
             },
-          });
+          }));
         },
         return: async () => {
           closedStreams += 1;
@@ -233,30 +235,23 @@ export async function createSearchLogicHarness(options?: {
     }
     return (async function* (): AsyncGenerator<SearchStreamEvent> {
       if (page.error) throw page.error;
+      const meta = {
+        offset,
+        limit: 20,
+        returnedCount: page.results.length,
+        hasMore: page.hasMore ?? false,
+        nextOffset: page.nextOffset,
+      };
+      yield { type: "results", results: page.results, meta };
       yield {
-        type: "results",
-        results: page.results,
+        type: "complete",
         meta: {
-          offset,
-          limit: 20,
-          returnedCount: page.results.length,
-          hasMore: page.hasMore ?? false,
-          nextOffset: page.nextOffset,
+          ...meta,
+          rerankApplied: false,
+          usageMicrosCharged: 0,
+          ...page.complete,
         },
       };
-      if (page.complete) {
-        yield {
-          type: "complete",
-          meta: {
-            offset,
-            limit: 20,
-            returnedCount: page.results.length,
-            rerankApplied: false,
-            usageMicrosCharged: 0,
-            ...page.complete,
-          },
-        };
-      }
     })();
   };
   const search = new Proxy(rpcBgModules.search, {

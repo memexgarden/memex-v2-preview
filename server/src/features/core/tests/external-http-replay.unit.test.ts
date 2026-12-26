@@ -53,6 +53,15 @@ test("returns the raw captured response body without a network call", async () =
   expect(() => replay.assertExhausted()).not.toThrow();
 });
 
+test("lets a caller drop the answer body without reading it", async () => {
+  const replay = createExternalHttpReplay([exchange()]);
+  const response = await send(replay);
+
+  await response.body!.cancel();
+
+  replay.assertExhausted();
+});
+
 test("preserves sanitized response headers for the real adapter", async () => {
   const capture = exchange();
   capture.provenance.redactions = [

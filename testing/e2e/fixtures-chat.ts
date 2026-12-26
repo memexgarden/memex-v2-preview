@@ -242,7 +242,7 @@ export interface PrerequisiteChatThread {
 
 export interface CreateCompletedChatThreadOptions {
   /**
-   * Wait until `chat_thread_indexing_queue` has indexed the thread for Qdrant
+   * Wait until the server has indexed the saved thread for Qdrant
    * BM25 history search (`search-content`). Needed when the scenario searches
    * chat history by keyword immediately after seeding.
    */
@@ -255,9 +255,7 @@ export interface CreateCompletedChatThreadOptions {
  * calling an AI provider, using the real captured turn in
  * `testing/e2e/captures/agent-chat-completed-turn.json`.
  *
- * Writes through the app's own authenticated PostgREST RPCs
- * (`persist_chat_thread_state` and `persist_chat_thread_messages`), matching
- * the metadata and v2 message payload that `provider-runtime` stores on
+ * Saves through the app's own `save-chat-thread` function, matching the metadata and v2 message payload that `provider-runtime` stores on
  * completion so the UI treats it as a normal interactive chat thread.
  * For scenarios whose tested action is not asking the first question
  * (reopening, continuing, searching history, starting a new chat).
@@ -286,36 +284,6 @@ export async function createCompletedChatThread(
   const createdAt = new Date(createdAtMs).toISOString();
   const completedAt = new Date(createdAtMs + 1).toISOString();
 
-  await requireOk("/api/v1/rest/rpc/persist_chat_thread_state", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      p_thread_id: threadId,
-      p_metadata: {
-        title: capture.title,
-        agent_state: {
-          revision: 0,
-          provider_runtime: {
-            provider: connection?.provider ?? capture.source.provider,
-            connection_id: connection?.id ?? randomUUID(),
-            session_binding_id: sessionBindingId,
-            state_generation: 0,
-            conversation_revision: 0,
-            runtime_version: capture.source.runtimeVersion,
-            adapter_version: capture.source.adapterVersion,
-          },
-        },
-      },
-      p_expected_revision: 0,
-      p_created_at: createdAt,
-      p_idempotency_key: `provider-runtime:${runId}:final`,
-      p_user_id: account.id,
-      p_execution_state: null,
-      p_delete_execution: false,
-    }),
-    operation: "Prerequisite chat thread state persistence",
-  });
-
   const completedPayload = {
     result: {
       output: { text: capture.answer, type: "text" },
@@ -330,13 +298,30 @@ export async function createCompletedChatThread(
     stateChanges: {},
   };
 
-  await requireOk("/api/v1/rest/rpc/persist_chat_thread_messages", {
+  await requireOk("/api/v1/functions/save-chat-thread", {
     method: "POST",
     headers,
     body: JSON.stringify({
-      p_thread_id: threadId,
-      p_user_id: account.id,
-      p_messages: [
+      threadId,
+      metadata: {
+        title: capture.title,
+        agent_state: {
+          revision: 0,
+          provider_runtime: {
+            provider: connection?.provider ?? capture.source.provider,
+            connection_id: connection?.id ?? randomUUID(),
+            session_binding_id: sessionBindingId,
+            state_generation: 0,
+            conversation_revision: 0,
+            runtime_version: capture.source.runtimeVersion,
+            adapter_version: capture.source.adapterVersion,
+          },
+        },
+      },
+      expectedRevision: 0,
+      createdAt,
+      idempotencyKey: `provider-runtime:${runId}:final`,
+      messages: [
         {
           id: `${runId}:user`,
           role: "user",
@@ -440,22 +425,14 @@ export async function createCompletedChatThread(
 
   if (options.waitForIndexing) {
     const deadline = Date.now() + 30_000;
-    while (Date.now() < deadline) {
-      const [row] = await serviceRows<{
-        revision: number;
-        indexed_revision: number;
-        last_error: string | null;
-      }>("chat_thread_indexing_queue", {
-        thread_id: `eq.${threadId}`,
-        select: "revision,indexed_revision,last_error",
-      });
-      if (row && row.indexed_revision >= row.revision) {
-        break;
-      }
-      if (row?.last_error) {
-        throw new Error(
-          `Prerequisite chat thread indexing failed: ${row.last_error}`,
-        );
+    for (;;) {
+      const [row] = await serviceRows<{ lifecycle_status: string | null }>(
+        "content_entities",
+        { id: `eq.${threadId}`, select: "lifecycle_status" },
+      );
+      if (row?.lifecycle_status === "indexing-done") break;
+      if (Date.now() >= deadline) {
+        throw new Error("Prerequisite chat thread was not indexed in time");
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -468,4 +445,25 @@ export async function createCompletedChatThread(
     answer: capture.answer,
     runId,
   };
+}
+
+/**
+ * The first OpenRouter key of a new test backend starts a refresh of the model
+ * list. Until it ends, Ask has no default model and keeps the error on screen.
+ */
+export async function waitUntilDefaultModelIsReady(): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const rows = await serviceRows<{ id: string }>("openrouter_models", {
+      id: "eq.deepseek/deepseek-v4-flash",
+      is_available: "is.true",
+      supports_tools: "is.true",
+      select: "id",
+    });
+    if (rows.length > 0) return;
+    if (Date.now() >= deadline) {
+      throw new Error("The default chat model was not ready in time");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }

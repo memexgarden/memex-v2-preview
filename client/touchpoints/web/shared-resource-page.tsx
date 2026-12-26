@@ -12,7 +12,7 @@ const SharedResultSurface: SharedResourcePageProps["SharedResultSurface"] = ({
 }) => {
   return (
     <OpenSearchResultSurfaceContext.Provider
-      value={{ displayContext: "dashboard" }}
+      value={{ displayContext: "dashboard", isSharedPage: true }}
     >
       {children}
     </OpenSearchResultSurfaceContext.Provider>

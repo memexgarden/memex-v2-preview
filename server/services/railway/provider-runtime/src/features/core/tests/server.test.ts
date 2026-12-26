@@ -35,6 +35,7 @@ const signalListeners = signalNames.map((name) => process.listeners(name));
 let tables: Record<string, Rows | Promise<Rows>> = {};
 let requests: string[] = [];
 let authStatus = 200;
+let databaseStatus = 200;
 
 async function answerRequest(
   input: string | URL | Request,
@@ -46,6 +47,9 @@ async function answerRequest(
   }
   if (url.pathname === "/api/v1/auth/user") {
     return Response.json({ id: "user-1" }, { status: authStatus });
+  }
+  if (databaseStatus !== 200) {
+    return new Response(null, { status: databaseStatus });
   }
   const table = url.pathname.split("/").at(-1)!;
   requests.push(`${init?.method ?? "GET"} ${table}`);
@@ -149,6 +153,7 @@ beforeEach(() => {
   tables = {};
   requests = [];
   authStatus = 200;
+  databaseStatus = 200;
 });
 
 it("answers preflight and health requests without a login", async () => {
@@ -163,6 +168,7 @@ it("answers preflight and health requests without a login", async () => {
         "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
         "access-control-allow-origin": "http://other.test",
         "vary": "Origin",
+        "x-memex-provider-runtime": "1",
       },
       "status": 204,
     }
@@ -516,6 +522,13 @@ it("controls an execution", async () => {
   });
 });
 
+it("marks its answer to a Stop as its own", async () => {
+  tables = {};
+  const answer = await call("POST", "/executions/execution-1/cancel");
+  expect(answer).toMatchObject({ status: 202, body: { accepted: true } });
+  expect(answer.headers).toHaveProperty("x-memex-provider-runtime");
+});
+
 it("starts an execution, and refuses one above the capacity", async () => {
   await expect(
     call("POST", "/executions", { body: { taskKind: "other" } }),
@@ -542,6 +555,16 @@ it("starts an execution, and refuses one above the capacity", async () => {
   expect(refused.headers["retry-after"]).toMatchInlineSnapshot(`"5"`);
 });
 
+it("gives a readable text when the database fails without a message", async () => {
+  databaseStatus = 503;
+  await expect(
+    call("GET", "/preferences/chat", { headers: asService() }),
+  ).resolves.toMatchObject({
+    status: 400,
+    body: { error: "The request failed. Try again." },
+  });
+});
+
 it("answers other paths with 404", async () => {
   for (const [method, path] of [
     ["GET", "/"],
@@ -554,4 +577,10 @@ it("answers other paths with 404", async () => {
       body: { error: "Not found" },
     });
   }
+});
+
+it("returns 400 when an execution ID cannot be decoded", async () => {
+  await expect(call("GET", "/executions/%/stream")).resolves.toMatchObject({
+    status: 400,
+  });
 });

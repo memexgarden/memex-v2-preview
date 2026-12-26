@@ -10,7 +10,41 @@ import {
   openWithSelection,
   PAGE_ID,
   selectText,
+  USER_ID,
 } from "./test-highlighting-tooltip";
+
+type Tooltip = ReturnType<typeof createTooltip>;
+
+function imageRange(): Range {
+  const paragraph = document.createElement("p");
+  paragraph.innerHTML = 'Image <img src="/picture.png" alt="Chart">';
+  document.body.appendChild(paragraph);
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  return range;
+}
+
+function expectOneHighlightReport(tooltip: Tooltip, error: Error): void {
+  expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
+    [
+      {
+        type: "captureError",
+        error,
+        options: {
+          context: "highlighting-tooltip:create-highlight",
+          errorClass: "red",
+        },
+      },
+    ],
+  ]);
+  expect(tooltip.eventsOfType("showError")).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not save the highlight.",
+    },
+  ]);
+}
 
 describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
   afterEach(() => {
@@ -138,6 +172,7 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
       fileName: "highlight-image.png",
       isReference: true,
       originalUrl: imageUrl,
+      expectedUserId: USER_ID,
     });
     await vi.waitFor(() =>
       expect(tooltip.errorEvents.emitDetached).toHaveBeenCalledWith({
@@ -156,6 +191,89 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
         message: "Could not save an image in the highlight.",
       },
     ]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("reports an image that the cache cannot take, and still saves the note", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const error = new Error("cache is closed");
+    tooltip.globalLogic.addTempImageContentToCache.mockImplementation(() => {
+      throw error;
+    });
+
+    await tooltip.logic.createHighlight({ range: imageRange() });
+
+    expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
+      [
+        {
+          type: "captureError",
+          error,
+          options: {
+            context: "highlighting-tooltip:upload-formatted-image",
+            errorClass: "red",
+          },
+        },
+      ],
+    ]);
+    expect(tooltip.imageSupport.uploadImage).not.toHaveBeenCalled();
+    expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalledOnce();
+    await tooltip.logic.cleanup();
+  });
+
+  it.each([
+    { name: "a rejected selector save", renderImmediately: false },
+    { name: "a rejected immediate selector save", renderImmediately: true },
+  ])(
+    "reports $name one time, also after the tooltip closes",
+    async ({ renderImmediately }) => {
+      const tooltip = createTooltip();
+      const { range } = await openWithSelection(tooltip);
+      const error = new Error("offline");
+      const save = Promise.withResolvers<never>();
+      tooltip.highlightAnchoring.addHighlight.mockReturnValue(save.promise);
+
+      const saving = tooltip.logic
+        .createHighlight({ range, renderImmediately })
+        .catch((reason: unknown) => reason);
+      await vi.waitFor(() =>
+        expect(tooltip.highlightAnchoring.addHighlight).toHaveBeenCalledOnce(),
+      );
+      await tooltip.logic.cleanup();
+      save.reject(error);
+
+      expect(await saving).toBe(error);
+      expectOneHighlightReport(tooltip, error);
+      expect(tooltip.globalLogic.saveNoteToPage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports an error that the immediate highlight rendering throws", async () => {
+    const tooltip = createTooltip();
+    const { range } = await openWithSelection(tooltip);
+    const error = new Error("range is detached");
+    tooltip.annotations.renderHighlightRange.mockImplementation(() => {
+      throw error;
+    });
+
+    await expect(
+      tooltip.logic.createHighlight({ range, renderImmediately: true }),
+    ).rejects.toBe(error);
+
+    expectOneHighlightReport(tooltip, error);
+    await tooltip.logic.cleanup();
+  });
+
+  it("leaves the report of a failed note save to the note owner", async () => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    const error = new Error("offline");
+    tooltip.globalLogic.saveNoteToPage.mockRejectedValue(error);
+
+    await expect(tooltip.logic.createHighlight()).rejects.toBe(error);
+
+    expect(tooltip.errorEvents.emitDetached).not.toHaveBeenCalled();
+    expect(tooltip.eventsOfType("showError")).toEqual([]);
     await tooltip.logic.cleanup();
   });
 
@@ -338,6 +456,46 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(tooltip.logic.state.isOpen).toBe(false);
+    await tooltip.logic.cleanup();
+  });
+
+  it.each([
+    ["a highlight", (tooltip: Tooltip) => tooltip.logic.createHighlight()],
+    [
+      "a highlight for the active editor",
+      (tooltip: Tooltip) =>
+        tooltip.logic.createHighlight({ addToActiveEditor: true }),
+    ],
+    [
+      "an Ask AI highlight",
+      (tooltip: Tooltip) => tooltip.logic.askAI({ source: "context-menu" }),
+    ],
+  ])("keeps a newer selection and its toolbar when %s ends", async (_, run) => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    const addHighlight = tooltip.highlightAnchoring.addHighlight;
+    const added = Promise.withResolvers<void>();
+    const create = addHighlight.getMockImplementation()!;
+    addHighlight.mockImplementationOnce(async (...args) => {
+      await added.promise;
+      return create(...args);
+    });
+
+    const running = run(tooltip);
+    await vi.waitFor(() => expect(addHighlight).toHaveBeenCalled());
+    // The same words at another place are a newer selection too.
+    const newer = selectText("Selected words").range;
+    mouseUp();
+    added.resolve();
+    await running;
+
+    expect(tooltip.globalState.contentEntities["selector-1"]).toBeDefined();
+    const selected = document.getSelection()!.getRangeAt(0);
+    expect(selected.startContainer).toBe(newer.startContainer);
+    expect(tooltip.logic.state.isOpen).toBe(true);
+    expect(tooltip.logic.state.selectionRange!.startContainer).toBe(
+      newer.startContainer,
+    );
     await tooltip.logic.cleanup();
   });
 

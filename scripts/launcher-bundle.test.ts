@@ -4,16 +4,17 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   lstatSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -21,6 +22,7 @@ import { pathToFileURL } from "node:url";
 import { installPrograms } from "../server/launcher/installer.mjs";
 import { resolveInstalledBinaries } from "../server/launcher/services.mjs";
 import { makeSocketDir } from "../server/launcher/state-dirs.mjs";
+import { getFreePort } from "../testing/e2e/pglite/free-port.ts";
 
 test("the release launcher installs a program before node_modules exists", async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "memex-release-"));
@@ -87,6 +89,19 @@ test("the release launcher installs a program before node_modules exists", async
     /server\/launcher\/exec\.sh core --mode self-hosted/,
   );
   assert.equal(existsSync(path.join(bundle, "node_modules")), false);
+  // The runner takes its lock from the launcher, also before a restore has
+  // installed the packages.
+  assert.match(
+    execFileSync(
+      process.execPath,
+      [path.join(current, "client/touchpoints/self-hosting/ops/runner.mjs")],
+      {
+        encoding: "utf8",
+        env: { HOME: root, MEMEX_ENABLE_SELF_HOSTED_OPS: "false" },
+      },
+    ),
+    /operations loop disabled/,
+  );
 
   // Install the release's own command offline through the real download and receipt path.
   const command = readFileSync(path.join(bundle, "bin/memex"));
@@ -179,14 +194,7 @@ test("the release launcher installs a program before node_modules exists", async
   await t.test(
     "the watchdog starts core and stops it on SIGTERM",
     async (t) => {
-      const listener = createServer();
-      listener.listen(0, "127.0.0.1");
-      await once(listener, "listening");
-      const address = listener.address();
-      listener.close();
-      await once(listener, "close");
-      assert.ok(address && typeof address === "object");
-      const { port } = address;
+      const port = await getFreePort();
       const specPath = path.join(root, "watchdog.json");
       const pidFile = path.join(root, "core.pid");
       const logPath = path.join(root, "core.log");
@@ -305,3 +313,61 @@ async function stopLauncher(child: ReturnType<typeof spawn>) {
   }
   assert.equal(child.exitCode, 0);
 }
+
+test("a watchdog restart preserves the PID record for an open reader", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "memex-watchdog-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const specPath = path.join(root, "watchdog.json");
+  const pidFile = path.join(root, "service.pid");
+  const logPath = path.join(root, "service.log");
+  writeFileSync(
+    specPath,
+    JSON.stringify({
+      name: "service",
+      command: process.execPath,
+      args: [
+        "-e",
+        "process.on('SIGTERM', () => process.exit(0)); console.log(process.pid); setInterval(() => {}, 1000)",
+      ],
+      cwd: root,
+      pidFile,
+      logPath,
+      restartDelayMs: 250,
+    }),
+  );
+  const watchdog = spawn(
+    process.execPath,
+    ["server/launcher/watchdog.mjs", specPath],
+    { stdio: "inherit" },
+  );
+  const readRecord = () => JSON.parse(readFileSync(pidFile, "utf8"));
+  try {
+    await t.waitFor(
+      () => assert.equal(readRecord().supervisorPid, watchdog.pid),
+      {
+        timeout: 10000,
+      },
+    );
+    const first = readRecord();
+    const reader = openSync(pidFile, "r");
+    try {
+      process.kill(first.pid, "SIGTERM");
+      await t.waitFor(
+        () => {
+          const next = readRecord();
+          assert.notEqual(next.pid, first.pid);
+          assert.equal(
+            readFileSync(logPath, "utf8").trim().split("\n").at(-1),
+            String(next.pid),
+          );
+        },
+        { timeout: 10000 },
+      );
+      assert.deepEqual(JSON.parse(readFileSync(reader, "utf8")), first);
+    } finally {
+      closeSync(reader);
+    }
+  } finally {
+    await stopLauncher(watchdog);
+  }
+});

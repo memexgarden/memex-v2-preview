@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import type { PrefetchedXProfile } from "@app/common/features/page-interactions/handlers/types";
+import { Effect } from "effect";
 import type { PoolClient } from "pg";
 import { afterEach, beforeEach, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -10,7 +11,10 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import type { createTestBackend, TestBackend } from "../../core/tests/api";
 import { createDatabase } from "../../core/tests/index";
+import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 import {
   createRecordedDeps,
@@ -35,8 +39,8 @@ let testId = "";
 /**
  * Connects each test of the file to the isolated backend and stops the clock at
  * the present time, because the claim functions of the database use its own
- * clock. A sweep and an import claim the rows of all readers, so one X sync
- * test runs at a time. The lock is the one of the sweep worker, which then
+ * clock. A sweep claims the rows of all readers, so one X sync test runs at a
+ * time. The lock is the one of the sweep worker, which then
  * skips its run.
  *
  * Each test file gives `createTestBackend` itself, because `run-tests.mjs`
@@ -125,8 +129,8 @@ export const OWN_KEYS = {
 /** What X returns for the keys above, which readers save without a token. */
 export const OWN_BEARER_TOKEN = "own-bearer";
 
-const createContext = () =>
-  setupDatabaseDeps({ services: createTestBackendServices() });
+const createContext = (options: { fetch?: typeof fetch } = {}) =>
+  setupDatabaseDeps({ services: createTestBackendServices(), ...options });
 
 const saveOwnKeys = (userId: string) =>
   createContext().storage.twitterCredentials.saveCredentials({
@@ -137,9 +141,8 @@ const saveOwnKeys = (userId: string) =>
 type StoredConnection = ConnectionRow & {
   last_active_at: string;
   last_daily_check_on: string | null;
-  last_attempt_at: string | null;
   lease_expires_at: string | null;
-  import_lease_expires_at: string | null;
+  updated_at: string;
 };
 export type ConnectionSeed = Partial<StoredConnection> & {
   /** Stored encrypted. */
@@ -228,6 +231,18 @@ export async function createXSyncReader({
     userId,
     xUserId: connection?.x_user_id ?? `x-${userId}`,
     connection: () => readConnection(userId),
+    replaceRefreshToken: async (token: string) => {
+      const { ciphertext, iv } = await encryptToken({
+        token,
+        ...TOKEN_ENCRYPTION,
+      });
+      await query(
+        `update public.x_sync_connections
+            set refresh_token_ciphertext = $2, refresh_token_iv = $3
+          where user_id = $1`,
+        [userId, ciphertext, iv],
+      );
+    },
     /** The saved items as "<X ID> <tags>", in the order of the IDs. */
     library: async () =>
       (
@@ -259,6 +274,7 @@ export async function createXSyncReader({
  */
 export async function createXSyncWorld({
   answers: givenAnswers = {},
+  crashBeforeRequest,
   isSelfHosted = false,
   balanceMicros,
   saveBatch,
@@ -266,6 +282,7 @@ export async function createXSyncWorld({
   ...readerOptions
 }: Parameters<typeof createXSyncReader>[0] & {
   answers?: Record<string, unknown>;
+  crashBeforeRequest?: string;
   isSelfHosted?: boolean;
   balanceMicros?: number;
   saveBatch?: SaveXSyncBatch;
@@ -282,10 +299,23 @@ export async function createXSyncWorld({
       [reader.userId, balanceMicros],
     );
   }
-  const context = createContext();
+  const stopPoint = createStopPoint();
+  let crashed = false;
+  const context = createContext({
+    fetch: async (input, init) => {
+      const request = describeRequest(input, init);
+      if (crashBeforeRequest && request.includes(crashBeforeRequest)) {
+        crashed = true;
+      }
+      if (crashed) throw new TypeError("The X sync process has ended");
+      await stopPoint.reach(request);
+      return fetch(input, init);
+    },
+  });
   const events: RecordedCall[] = [];
   const answers: Record<string, unknown> = {
     "services.logger.warn": undefined,
+    "services.xHistoryImportRunner.trigger": () => Effect.void,
     "services.xOwnKeys.requestAppBearerToken": () =>
       Promise.resolve(OWN_BEARER_TOKEN),
     "services.xSync.getAccount": {
@@ -313,7 +343,25 @@ export async function createXSyncWorld({
     "services.xSync.deleteWebhook": undefined,
     ...givenAnswers,
   };
-  const recorded = createRecordedDeps({ events, answers });
+  const recorded = createRecordedDeps({
+    events,
+    answers: new Proxy(answers, {
+      // The X service always answers with an Effect.
+      get: (_target, path: string) =>
+        path.startsWith("services.xSync.")
+          ? (...args: unknown[]) =>
+              attempt(async () => {
+                await stopPoint.reach(path);
+                const answer = answers[path];
+                const result = await (typeof answer === "function"
+                  ? answer(...args)
+                  : answer);
+                await stopPoint.reach(`answer to ${path}`);
+                return result;
+              })
+          : answers[path],
+    }),
+  });
   const { services } = recorded.deps as Pick<FunctionHandlerDeps, "services"> &
     XSyncLogicDeps;
   const logic = new XSyncLogic({
@@ -342,6 +390,10 @@ export async function createXSyncWorld({
       isServiceRequest: true,
       getApiUrl: () => backend.stack.apiUrl,
       invokeRegisteredFunction: () => Promise.resolve({}),
+      // The enrichment after a save ends with the process of the test.
+      backgroundTaskTracker: {
+        track: ({ promise }) => void promise.catch(() => {}),
+      },
     };
     return context.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
       { items },
@@ -349,7 +401,8 @@ export async function createXSyncWorld({
     );
   };
   const batches: Parameters<SaveXSyncBatch>[0]["items"][] = [];
-  const save: SaveXSyncBatch = (params) => {
+  const save: SaveXSyncBatch = async (params) => {
+    await stopPoint.reach("save");
     batches.push(params.items);
     return (saveBatch ?? saveContent)(params);
   };
@@ -358,7 +411,35 @@ export async function createXSyncWorld({
     ...recorded,
     ...reader,
     answers,
-    logic,
+    logic: {
+      sweep: (...args: Parameters<XSyncLogic["sweep"]>) =>
+        runBoundaryEffect(logic.sweep(...args)),
+      beforeOwnKeysChange: (userId: string) =>
+        runBoundaryEffect(logic.beforeOwnKeysChange(userId)),
+      afterOwnKeysChange: (userId: string) =>
+        runBoundaryEffect(logic.afterOwnKeysChange(userId)),
+      listUnfinishedImportUserIds: () =>
+        runBoundaryEffect(logic.listUnfinishedImportUserIds()),
+      runImport: (resumed = false) =>
+        runBoundaryEffect(
+          logic.runImport({ userId: reader.userId, resumed }, save),
+        ),
+      handleWebhookEvent: (
+        ...args: Parameters<XSyncLogic["handleWebhookEvent"]>
+      ) => runBoundaryEffect(logic.handleWebhookEvent(...args)),
+    },
+    /** The same work as in `logic`, for a test that stops it. */
+    work: {
+      sweep: () => logic.sweep({}, save),
+      runImport: (resumed = false) =>
+        logic.runImport({ userId: reader.userId, resumed }, save),
+    },
+    /** Stops the worker at the first call or request that contains `text`. */
+    runUntil: (work: Effect.Effect<unknown, unknown>, text: string) =>
+      stopPoint.runUntil(work, (point) => point.includes(text)),
+    /** The Logic itself, for a caller that runs its Effects. */
+    syncLogic: logic,
+    databaseUrl: backend.stack.databaseUrl,
     save,
     batches,
     /** The X IDs of each saved batch, in the order of the save. */
@@ -369,7 +450,11 @@ export async function createXSyncWorld({
         ),
       ),
     manage: (input: Parameters<XSyncLogic["manage"]>[0]["input"]) =>
-      logic.manage({ input, userId: reader.userId, saveBatch: save }),
+      runBoundaryEffect(
+        logic.manage({ input, userId: reader.userId, saveBatch: save }),
+      ),
+    manageSignedOut: (input: Parameters<XSyncLogic["manage"]>[0]["input"]) =>
+      runBoundaryEffect(logic.manage({ input, userId: null, saveBatch: save })),
     /** The calls that change something at X, in order. */
     xWrites: () =>
       events

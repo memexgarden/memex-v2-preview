@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   PrepareImageUploadInput,
   PrepareImageUploadOutput,
@@ -21,7 +22,7 @@ export interface ImageProxyWorkflow {
   execute(params: {
     input: FetchImageProxyInput;
     getApiUrl: () => string;
-  }): Promise<FetchImageProxyOutput>;
+  }): Effect.Effect<FetchImageProxyOutput, unknown>;
 }
 
 export interface PrepareImageUploadWorkflow {
@@ -46,14 +47,18 @@ export type ImageAnalysisResult = {
 };
 
 export interface ImageAnalysisWorkflow {
-  analyzeImage(input: ImageAnalysisInput): Promise<ImageAnalysisResult>;
-  analyzeRemoteImageForIndexing(params: {
-    sourceUrl: string;
-  }): Promise<string | undefined>;
-  analyzeTransformedStorageImage(params: {
-    path: string;
-    profile?: ImageRenderProfileId;
-  }): Promise<string | undefined>;
+  analyzeImage(
+    input: ImageAnalysisInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<ImageAnalysisResult>;
+  analyzeRemoteImageForIndexing(
+    params: { sourceUrl: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<string | undefined>;
+  analyzeTransformedStorageImage(
+    params: { path: string; profile?: ImageRenderProfileId },
+    options?: { signal?: AbortSignal },
+  ): Promise<string | undefined>;
   downloadTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;
@@ -61,7 +66,7 @@ export interface ImageAnalysisWorkflow {
 }
 
 export interface PublicImageLogicInterface {
-  execute(): Promise<Response>;
+  execute(): Effect.Effect<Response, unknown>;
 }
 
 export class ImageRenderError extends Error {

@@ -1,4 +1,11 @@
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import {
+  runFunctionHandler,
+  type FunctionHandlerReturn,
+} from "../../core/handlers/handler-effect";
+import type {
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../core/handlers/types";
 import {
   isRegisteredStreamFunctionName,
   isRegisteredUnaryFunctionName,
@@ -15,7 +22,7 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
   (
     input: RegisteredFunctionIOMap[Name]["input"],
     deps: FunctionHandlerDeps,
-  ) => Promise<RegisteredFunctionIOMap[Name]["output"]>
+  ) => FunctionHandlerReturn<RegisteredFunctionIOMap[Name]["output"]>
 > {
   switch (name) {
     case "agent-create-user": {
@@ -308,10 +315,10 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
         await import("../../auto-tagging/handlers/list-auto-tagging-backfill-queue.js");
       return module.listAutoTaggingBackfillQueue as never;
     }
-    case "sweep-auto-tagging-backfill": {
+    case "retry-connection-failed-auto-tagging": {
       const module =
-        await import("../../auto-tagging/handlers/sweep-auto-tagging-backfill.js");
-      return module.sweepAutoTaggingBackfill as never;
+        await import("../../auto-tagging/handlers/retry-connection-failed-auto-tagging.js");
+      return module.retryConnectionFailedAutoTaggingForUser as never;
     }
     case "process-pdf-embeddings": {
       const module =
@@ -350,10 +357,24 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
       const module = await import("../../ai-billing/handlers/model-billing.js");
       return module.getOpenRouterCredentialStatus as never;
     }
+    case "index-chat-thread": {
+      const module =
+        await import("../../ai-chat/handlers/index-chat-thread.js");
+      return module.indexChatThread as never;
+    }
+    case "save-chat-thread": {
+      const module = await import("../../ai-chat/handlers/save-chat-thread.js");
+      return module.saveChatThread as never;
+    }
     case "manage-openrouter-key": {
       const module =
         await import("../../ai-chat/handlers/manage-openrouter-key.js");
       return module.manageOpenRouterKey as never;
+    }
+    case "refresh-openrouter-models": {
+      const module =
+        await import("../../ai-model-catalog/handlers/refresh-openrouter-models.js");
+      return module.refreshOpenRouterModels as never;
     }
     case "manage-x-sync": {
       const module = await import("../../x-sync/handlers/index.js");
@@ -388,7 +409,7 @@ async function loadStreamHandler<Name extends RegisteredStreamFunctionName>(
   (
     input: RegisteredFunctionIOMap[Name]["input"],
     deps: FunctionHandlerDeps,
-  ) => Promise<Response>
+  ) => FunctionHandlerReturn<Response>
 > {
   switch (name) {
     case "stream-search": {
@@ -406,6 +427,7 @@ export async function invokeDirectFunction<
   name: Name,
   input: RegisteredFunctionIOMap[Name]["input"],
   deps: FunctionHandlerDeps,
+  options?: Pick<FunctionHandlerOptions, "demoAccess" | "cancelOnDisconnect">,
 ): Promise<RegisteredFunctionIOMap[Name]["output"]> {
   if (!isRegisteredUnaryFunctionName(name)) {
     throw new Error(
@@ -414,9 +436,12 @@ export async function invokeDirectFunction<
   }
 
   const handler = await loadUnaryHandler(name);
-  return handler(input as never, deps) as Promise<
-    RegisteredFunctionIOMap[Name]["output"]
-  >;
+  return runFunctionHandler({
+    handler,
+    input,
+    deps,
+    options,
+  }) as Promise<RegisteredFunctionIOMap[Name]["output"]>;
 }
 
 export async function invokeDirectStreamFunction<
@@ -425,6 +450,7 @@ export async function invokeDirectStreamFunction<
   name: Name,
   input: RegisteredFunctionIOMap[Name]["input"],
   deps: FunctionHandlerDeps,
+  options?: Pick<FunctionHandlerOptions, "demoAccess" | "cancelOnDisconnect">,
 ): Promise<Response> {
   if (!isRegisteredStreamFunctionName(name)) {
     throw new Error(
@@ -433,5 +459,10 @@ export async function invokeDirectStreamFunction<
   }
 
   const handler = await loadStreamHandler(name);
-  return handler(input as never, deps);
+  return runFunctionHandler({
+    handler,
+    input,
+    deps,
+    options,
+  }) as Promise<Response>;
 }

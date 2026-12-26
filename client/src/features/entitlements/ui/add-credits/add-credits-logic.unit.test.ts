@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { HostEnvironment } from "@app/common/features/ui-environment/utils/host-environment";
@@ -41,8 +42,10 @@ function createLogic(options: { isMobileApp?: boolean } = {}) {
   const warn = vi.fn();
   const globalLogic = {
     state: { user: { entitlements: balance(0) } },
-    requestUpgradeFlow: vi.fn(async () => ({ status: "purchased" })),
-    syncEntitlementsState: vi.fn(async () => undefined),
+    requestUpgradeFlow: vi.fn(async (_params?: { signal?: AbortSignal }) => ({
+      status: "purchased",
+    })),
+    syncEntitlementsState: vi.fn(() => Effect.void),
   };
   const logic = new AddCreditsLogic({
     services: { logger: { warn } },
@@ -97,6 +100,31 @@ describe("AddCreditsLogic after the view closes", () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
     await logic.cleanup();
+  });
+
+  it("ends the wait for the store of the phone app", async () => {
+    const { logic, globalLogic, entitlements, captureError } = createLogic({
+      isMobileApp: true,
+    });
+    const answer = Promise.withResolvers<{ status: string }>();
+    let viewSignal: AbortSignal | undefined;
+    globalLogic.requestUpgradeFlow.mockImplementationOnce(
+      (params?: { signal?: AbortSignal }) => {
+        viewSignal = params?.signal;
+        return answer.promise;
+      },
+    );
+    await logic.initialize();
+    logic.selectPack(logic.state.packs[0].planId);
+    expect(viewSignal?.aborted).toBe(false);
+
+    await logic.cleanup();
+
+    expect(viewSignal?.aborted).toBe(true);
+    answer.resolve({ status: "purchased" });
+    await answer.promise;
+    expect(entitlements.getFreshEntitlements).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
   });
 
   it("stops the credit reads of a mobile purchase", async () => {

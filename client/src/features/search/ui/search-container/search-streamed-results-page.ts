@@ -53,6 +53,7 @@ export function applyStreamedResultsPage(input: {
       canLoadMore: hasMore,
       activeSearchSessionId: meta?.searchSessionId,
       activeSearchNextOffset: meta?.nextOffset,
+      goodMatchResultIds: meta?.goodMatchResultIds,
       searchQualityWarning: meta?.searchQualityWarning,
       searchPaginationWarning: meta?.searchPaginationWarning,
     });
@@ -83,6 +84,13 @@ export function applyStreamedResultsPage(input: {
           ...deps.getState().filteredResults,
           ...dedupedResults,
         ],
+        // Good matches come first, so a later page only continues them.
+        goodMatchResultIds: deps.getState().goodMatchResultIds?.length
+          ? [
+              ...(deps.getState().goodMatchResultIds ?? []),
+              ...(meta?.goodMatchResultIds ?? []),
+            ]
+          : undefined,
         snippets: {
           ...deps.getState().snippets,
           ...processed.snippets,

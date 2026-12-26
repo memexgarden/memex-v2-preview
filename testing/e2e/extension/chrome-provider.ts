@@ -42,7 +42,13 @@ export function extensionChrome(
         );
       }
       if (namespace.profileMode === "fresh") {
-        await rm(namespace.profileDir, { recursive: true, force: true });
+        // The last browser's helper processes can still write for a moment.
+        await rm(namespace.profileDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 100,
+        });
       }
       await mkdir(namespace.profileDir, { recursive: true });
       // A stale file from a killed browser would point at a dead port.
@@ -68,6 +74,9 @@ export function extensionChrome(
         "--password-store=basic",
         "--use-mock-keychain",
         "--window-size=1280,800",
+        // A computer without a mouse, such as a CI runner, reports that it
+        // cannot hover, and then the buttons that show on hover stay hidden.
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
         // Videos (YouTube scenarios) must never play sound.
         "--mute-audio",
         // Production-mode builds report errors to Memex's Sentry; a
@@ -115,7 +124,11 @@ export function extensionChrome(
         };
       } catch (error) {
         await stopPid(pid);
-        throw error;
+        const lines = (await readFile(logFile, "utf8")).trim().split("\n");
+        throw new Error(
+          `Chrome did not start with the extension. The end of its log:\n${lines.slice(-10).join("\n")}`,
+          { cause: error },
+        );
       }
     },
     async release(lease) {

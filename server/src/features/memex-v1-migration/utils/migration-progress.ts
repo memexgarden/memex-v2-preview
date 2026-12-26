@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getMigrationErrorMessage } from "./migration-error-message";
+import { confirmRunActive } from "./migration-run-state";
 import type {
   MigrationRun,
   MigrationWorkerContext,
@@ -44,65 +44,79 @@ export function recordItemFailure(
   );
 }
 
-export async function persistProgress(
+/**
+ * Stores the finished items. A stop waits for it, so that the next start does
+ * not import them again.
+ */
+export function persistProgress(
   context: Pick<
     MigrationWorkerContext,
-    "progressStorage" | "progress" | "lease"
+    "db" | "progressStorage" | "progress" | "activity"
   >,
   runId: string,
-): Promise<void> {
-  const checkpoints = [...context.progress.pendingCheckpoints.values()];
-  if (!checkpoints.length) return;
-  await context.progressStorage.checkpointRequests(
-    runId,
-    checkpoints,
-    context.lease.active?.workerId,
-  );
-  for (const checkpoint of checkpoints) {
-    if (context.progress.pendingCheckpoints.get(checkpoint.id) === checkpoint) {
-      context.progress.pendingCheckpoints.delete(checkpoint.id);
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const checkpoints = [...context.progress.pendingCheckpoints.values()];
+    if (!checkpoints.length) return;
+    yield* context.progressStorage.checkpointRequests(runId, checkpoints);
+    for (const checkpoint of checkpoints) {
+      if (
+        context.progress.pendingCheckpoints.get(checkpoint.id) === checkpoint
+      ) {
+        context.progress.pendingCheckpoints.delete(checkpoint.id);
+      }
     }
-  }
+    yield* confirmRunActive(context, runId, { madeProgress: true });
+  }).pipe(Effect.uninterruptible);
 }
 
-export async function loadProgress(
+export function loadProgress(
   context: Pick<MigrationWorkerContext, "progressStorage" | "progress">,
   runId: string,
-): Promise<void> {
-  context.progress.completedContent = new Map();
-  context.progress.completedAnnotations = new Set();
-  context.progress.itemFailures = new Map();
-  context.progress.pendingCheckpoints.clear();
-  await runBoundaryEffect(loadRequests(context, runId));
-  for (const [itemId, request] of context.progress.requests) {
-    const result = request.result_payload;
-    const resolvedId =
-      result &&
-      typeof result === "object" &&
-      !Array.isArray(result) &&
-      typeof result.resolvedContentId === "string"
-        ? result.resolvedContentId
-        : request.content_entity_id;
-    // The pipeline may have finished after a pause, before its migration checkpoint.
-    const completed =
-      !request.migration_error &&
-      request.overall_status !== "failed" &&
-      (request.migration_completed_at ||
-        (request.migration_item_kind === "content" &&
-          request.overall_status === "completed"));
-    if (completed && resolvedId && request.migration_item_kind === "content") {
-      context.progress.completedContent.set(itemId, resolvedId);
-    } else if (completed && request.migration_item_kind === "annotation") {
-      context.progress.completedAnnotations.add(itemId);
-    } else if (request.migration_error || request.overall_status === "failed") {
-      context.progress.itemFailures.set(
-        itemId,
-        request.migration_error ??
-          request.last_error_message ??
-          "Content processing failed",
-      );
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    context.progress.completedContent = new Map();
+    context.progress.completedAnnotations = new Set();
+    context.progress.itemFailures = new Map();
+    context.progress.pendingCheckpoints.clear();
+    yield* loadRequests(context, runId);
+    for (const [itemId, request] of context.progress.requests) {
+      const result = request.result_payload;
+      const resolvedId =
+        result &&
+        typeof result === "object" &&
+        !Array.isArray(result) &&
+        typeof result.resolvedContentId === "string"
+          ? result.resolvedContentId
+          : request.content_entity_id;
+      // The pipeline may have finished after a pause, before its migration checkpoint.
+      const completed =
+        !request.migration_error &&
+        request.overall_status !== "failed" &&
+        (request.migration_completed_at ||
+          (request.migration_item_kind === "content" &&
+            request.overall_status === "completed"));
+      if (
+        completed &&
+        resolvedId &&
+        request.migration_item_kind === "content"
+      ) {
+        context.progress.completedContent.set(itemId, resolvedId);
+      } else if (completed && request.migration_item_kind === "annotation") {
+        context.progress.completedAnnotations.add(itemId);
+      } else if (
+        request.migration_error ||
+        request.overall_status === "failed"
+      ) {
+        context.progress.itemFailures.set(
+          itemId,
+          request.migration_error ??
+            request.last_error_message ??
+            "Content processing failed",
+        );
+      }
     }
-  }
+  });
 }
 
 export function loadRequests(
@@ -115,23 +129,4 @@ export function loadRequests(
       if (row.migration_item_id)
         context.progress.requests.set(row.migration_item_id, row);
   });
-}
-
-export function contentManifestProgress(
-  context: Pick<MigrationWorkerContext, "progress">,
-): {
-  total: number;
-  pending: number;
-} {
-  const contentRequests = [...context.progress.requests.values()].filter(
-    (request) => request.migration_item_kind === "content",
-  );
-  return {
-    total: contentRequests.length,
-    pending: contentRequests.filter(
-      (request) =>
-        request.overall_status !== "completed" &&
-        request.overall_status !== "failed",
-    ).length,
-  };
 }

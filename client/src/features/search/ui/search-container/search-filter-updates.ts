@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
@@ -20,6 +23,8 @@ import { getInitialSharedSearchState } from "../../utils/search-shared-definitio
 import { DEFAULT_SEARCH_RELEVANCE_THRESHOLD } from "@/features/search/utils/stream-search-request";
 import { getDefaultDashboardExcludedContentTypes } from "../../utils/search-initial-filter-state";
 import { DEFAULT_TAG_FILTER_MATCH_MODE } from "./tag-filter-match-mode";
+import { runSearch } from "./run-search";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 
 /** What the filter updates read and change in the SearchLogic. */
 export interface SearchFilterUpdatesContext extends Pick<
@@ -35,15 +40,9 @@ export interface SearchFilterUpdatesContext extends Pick<
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
-    | "hasUserChangedContentScope"
-    | "lastNonPageContentScope"
-    | "latestFilterSidebarSearchRequestId"
-    | "latestNamedEntityFilterSearchRequestId"
-    | "latestWebDomainFilterSearchRequestId"
-    | "pendingNamedEntityFilterSearchTimeout"
-    | "pendingTimeRangeSearchTimeout"
-    | "pendingWebDomainFilterSearchTimeout"
+    "hasUserChangedContentScope" | "lastNonPageContentScope"
   >;
+  readonly clearSummarySelection: () => void;
   readonly loadContent: (options?: {
     reuseSearchSession?: boolean;
     performance?: SearchPerformanceTrigger;
@@ -59,49 +58,30 @@ export interface SearchFilterUpdatesContext extends Pick<
   readonly topBar: () => Pick<SearchTopBar, "setDashboardMobileSearchState">;
   readonly filterOptions: () => Pick<
     SearchFilterOptions,
-    "loadWebDomainFilterOptions"
+    | "cancelFilterOptionReads"
+    | "loadWebDomainFilterOptions"
+    | "requestNamedEntityFilterOptions"
   >;
 }
 
 /** Applies filter changes to the state and runs the search for them, including the date range checks. */
 export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
-  const scheduleTimeRangeSearch = () => {
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-    }
+  /** The search of the latest filter change, until its search starts. */
+  const sidebarSearchRequest = new LatestRequest(ctx.getSignal);
 
-    ctx.runtime.pendingTimeRangeSearchTimeout = setTimeout(() => {
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-      void runLatestFilterSidebarSearchAfterUiPaint(() =>
-        ctx.loadContent({ reuseSearchSession: true }),
-      );
-    }, TIME_RANGE_SEARCH_DEBOUNCE_MS);
-  };
-
-  const waitForFilterSidebarUiPaint = async (): Promise<void> => {
-    if (ctx.getSignal().aborted) {
-      return;
-    }
-
-    await waitForNextPaint(ctx.getSignal());
-  };
-
-  const runLatestFilterSidebarSearchAfterUiPaint = async (
-    runSearch: () => Promise<void>,
-  ): Promise<void> => {
-    const signal = ctx.getSignal();
-    const requestId = ++ctx.runtime.latestFilterSidebarSearchRequestId;
-    await waitForFilterSidebarUiPaint();
-
-    if (
-      signal.aborted ||
-      requestId !== ctx.runtime.latestFilterSidebarSearchRequestId
-    ) {
-      return;
-    }
-
-    await runSearch();
-  };
+  /** A later filter change or a close cancels the wait before the search. */
+  const runLatestFilterSidebarSearchAfterUiPaint = (
+    search: () => Promise<void>,
+    { delayMs = 0 }: { delayMs?: number } = {},
+  ): Promise<void> =>
+    runSearch(
+      (delayMs > 0 ? Effect.sleep(delayMs) : Effect.void).pipe(
+        Effect.andThen(Effect.promise(waitForNextPaint)),
+        Effect.andThen(cacheRead(search)),
+      ),
+      sidebarSearchRequest.start(),
+      undefined,
+    );
 
   const applySearchFilterStateUpdates = (
     updates: SearchFilterCommitStateUpdates,
@@ -109,6 +89,7 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
       resetSelectionView?: boolean;
     } = {},
   ): void => {
+    ctx.clearSummarySelection();
     if (options.resetSelectionView === true) {
       ctx.selection().setSelectionViewActive(false);
     }
@@ -161,45 +142,47 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
     ctx.getInputs().onFiltersToggle?.(isFiltersOpen);
   };
 
-  const applySearchFilterUpdates = async (
+  const applySearchFilterUpdatesEffect = (
     updates: SearchFilterCommitStateUpdates,
     options: {
-      beforeSearch?: () => Promise<void>;
       resetSelectionView?: boolean;
       runSearch?: () => Promise<void>;
       searchMode?: SearchFilterSearchMode;
     } = {},
-  ): Promise<void> => {
-    const signal = ctx.getSignal();
-    // Search-affecting filter controls should pass through this path so
-    // the control state can paint before result-list work starts.
-    applySearchFilterStateUpdates(updates, {
-      resetSelectionView: options.resetSelectionView,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      // Search-affecting filter controls should pass through this path so
+      // the control state can paint before result-list work starts.
+      applySearchFilterStateUpdates(updates, {
+        resetSelectionView: options.resetSelectionView,
+      });
+
+      const searchMode = options.searchMode ?? "deferred";
+      if (searchMode === "none") {
+        return;
+      }
+      ctx.searchPerformance.noteFilterChange();
+
+      if (searchMode === "debounced") {
+        void runLatestFilterSidebarSearchAfterUiPaint(
+          () => ctx.loadContent({ reuseSearchSession: true }),
+          { delayMs: TIME_RANGE_SEARCH_DEBOUNCE_MS },
+        );
+        return;
+      }
+
+      yield* cacheRead(() =>
+        runLatestFilterSidebarSearchAfterUiPaint(
+          options.runSearch ??
+            (() => ctx.loadContent({ reuseSearchSession: true })),
+        ),
+      );
     });
 
-    const searchMode = options.searchMode ?? "deferred";
-    if (searchMode === "none") {
-      return;
-    }
-    ctx.searchPerformance.noteFilterChange();
-
-    if (options.beforeSearch != null) {
-      await options.beforeSearch();
-    }
-    if (signal.aborted) {
-      return;
-    }
-
-    if (searchMode === "debounced") {
-      scheduleTimeRangeSearch();
-      return;
-    }
-
-    await runLatestFilterSidebarSearchAfterUiPaint(
-      options.runSearch ??
-        (() => ctx.loadContent({ reuseSearchSession: true })),
-    );
-  };
+  const applySearchFilterUpdates = (
+    ...args: Parameters<typeof applySearchFilterUpdatesEffect>
+  ): Promise<void> =>
+    runBoundaryEffect(applySearchFilterUpdatesEffect(...args));
 
   const isDateOutsideSelectedViewBounds = (params: {
     startDate?: number;
@@ -341,76 +324,68 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
     });
   };
 
-  const resetSearchFilters = async () => {
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-    }
-    if (ctx.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingNamedEntityFilterSearchTimeout);
-      ctx.runtime.pendingNamedEntityFilterSearchTimeout = null;
-    }
-    if (ctx.runtime.pendingWebDomainFilterSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingWebDomainFilterSearchTimeout);
-      ctx.runtime.pendingWebDomainFilterSearchTimeout = null;
-    }
-    ctx.runtime.latestNamedEntityFilterSearchRequestId += 1;
-    ctx.runtime.latestWebDomainFilterSearchRequestId += 1;
+  const resetSearchFilters = (): Promise<void> =>
+    runBoundaryEffect(
+      Effect.gen(function* () {
+        ctx.filterOptions().cancelFilterOptionReads();
 
-    const sharedState = getInitialSharedSearchState({
-      ...ctx.deps,
-      ...ctx.getInputs(),
-    });
-    ctx.topBar().setDashboardMobileSearchState("vanilla");
+        const sharedState = getInitialSharedSearchState({
+          ...ctx.deps,
+          ...ctx.getInputs(),
+        });
+        ctx.topBar().setDashboardMobileSearchState("vanilla");
 
-    await applySearchFilterUpdates(
-      {
-        query: sharedState?.query ?? "",
-        draftQuery: sharedState?.query ?? "",
-        selectedIndex: undefined,
-        isVectorSearchRequired: false,
-        relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
-        startDate: sharedState?.startDate,
-        endDate: sharedState?.endDate,
-        relativeTimeRange: "all-time",
-        contentTypes: sharedState?.contentTypes ?? [],
-        excludedContentTypes: sharedState
-          ? []
-          : getDefaultDashboardExcludedContentTypes(),
-        selectedTagIds: sharedState?.selectedTagIds ?? [],
-        selectedNamedEntityIds: [],
-        selectedDomains: [],
-        domainFilterQuery: "",
-        domainFilterOptions: [],
-        domainFilterHasMore: false,
-        domainFiltersLoadState: ctx.getInputs().sharedSearchScope
-          ? "success"
-          : "pristine",
-        domainFiltersLoadError: null,
-        namedEntityFilterQuery: "",
-        namedEntityFilterOptions: [],
-        namedEntityFilterHasMore: false,
-        namedEntityFilterCursor: undefined,
-        loadMoreNamedEntityFiltersState: "pristine",
-        loadMoreNamedEntityFiltersError: null,
-        tagFilterMode:
-          sharedState?.tagFilterMode ?? DEFAULT_TAG_FILTER_MATCH_MODE,
-        sortBy: sharedState?.sortBy,
-        selectedViewId: undefined,
-        selectedContentScope: "library",
-        selectedViewScope: undefined,
-        viewTimeRangeErrorMessage: null,
-      },
-      { resetSelectionView: true },
+        yield* applySearchFilterUpdatesEffect(
+          {
+            query: sharedState?.query ?? "",
+            draftQuery: sharedState?.query ?? "",
+            selectedIndex: undefined,
+            isVectorSearchRequired: false,
+            relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
+            startDate: sharedState?.startDate,
+            endDate: sharedState?.endDate,
+            relativeTimeRange: "all-time",
+            contentTypes: sharedState?.contentTypes ?? [],
+            excludedContentTypes: sharedState
+              ? []
+              : getDefaultDashboardExcludedContentTypes(),
+            selectedTagIds: sharedState?.selectedTagIds ?? [],
+            selectedNamedEntityIds: [],
+            selectedDomains: [],
+            domainFilterQuery: "",
+            domainFilterOptions: [],
+            domainFilterHasMore: false,
+            domainFiltersLoadState: ctx.getInputs().sharedSearchScope
+              ? "success"
+              : "pristine",
+            domainFiltersLoadError: null,
+            namedEntityFilterQuery: "",
+            namedEntityFilterOptions: [],
+            namedEntityFilterHasMore: false,
+            namedEntityFilterCursor: undefined,
+            loadMoreNamedEntityFiltersState: "pristine",
+            loadMoreNamedEntityFiltersError: null,
+            tagFilterMode:
+              sharedState?.tagFilterMode ?? DEFAULT_TAG_FILTER_MATCH_MODE,
+            sortBy: sharedState?.sortBy,
+            selectedViewId: undefined,
+            selectedContentScope: "library",
+            selectedViewScope: undefined,
+            viewTimeRangeErrorMessage: null,
+          },
+          { resetSelectionView: true },
+        );
+        void ctx.filterOptions().loadWebDomainFilterOptions();
+        ctx.filterOptions().requestNamedEntityFilterOptions();
+      }),
     );
-    void ctx.filterOptions().loadWebDomainFilterOptions("");
-  };
 
   return {
     runLatestFilterSidebarSearchAfterUiPaint,
     applySearchFilterStateUpdates,
     notifyFiltersOpenChange,
     applySearchFilterUpdates,
+    applySearchFilterUpdatesEffect,
     setStartDate,
     setEndDate,
     setRelativeTimeRange,

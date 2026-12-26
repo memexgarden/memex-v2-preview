@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   LogicInputs,
   TaskName,
@@ -7,30 +8,19 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/types";
 import type { getCurrentViewerYoutubeInjectionIntegration } from "@/features/core/utils/youtube-injection-integration";
 
-export interface DisplayTranscriptSegment {
-  offset: string;
-  text: string;
-  duration: number;
-}
-
 export interface YouTubeInjectionLogicState {
   viewerIntegration: ReturnType<
     typeof getCurrentViewerYoutubeInjectionIntegration
   >;
   videoDuration: number;
-  transcript: DisplayTranscriptSegment[] | null;
-  loadTranscriptState: TaskState;
-  loadTranscriptError: string | null;
   summarizePrompt: string;
   showSummarizeTooltip: boolean;
   showAINoteTooltip: boolean;
-  showTranscript: TaskState;
   timelineSelection: number[];
   videoTime: number;
   mountPoint: HTMLElement | null;
   mobileSpeedControlAnchor: HTMLElement | null;
   playerButtonMountPoint: HTMLElement | null;
-  chapterButtonMountPoint: HTMLElement | null;
   isInterfaceVisible: boolean;
   takeSnapshotLoadState: TaskState;
   takeSnapshotLoadError: string | null;
@@ -73,8 +63,8 @@ export interface YouTubeInjectionCore {
   /** The signal of the current run. A restart replaces it. */
   getSignal(): AbortSignal;
   getInputs(): LogicInputs<YouTubeInjectionDeps>;
-  executeTask(
+  executeTask<E>(
     name: TaskName<YouTubeInjectionLogicState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, E>,
   ): Promise<void>;
 }

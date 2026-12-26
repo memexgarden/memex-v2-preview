@@ -7,6 +7,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { WrapperOptions } from "@shared/wrapper.ts";
 
 // The path segment after x-sync-webhook names the connection whose own X app
@@ -64,7 +65,9 @@ export async function xSyncWebhook(
   const webhookKey = readWebhookKey(deps.request.url);
   let consumerSecret: string | undefined;
   if (webhookKey) {
-    consumerSecret = await webhook.getConsumerSecret(webhookKey);
+    consumerSecret = await runBoundaryEffect(
+      webhook.getConsumerSecret(webhookKey),
+    );
     if (!consumerSecret) {
       return Response.json({ error: "Unknown webhook" }, { status: 404 });
     }

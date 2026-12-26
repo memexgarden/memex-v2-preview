@@ -48,8 +48,9 @@ runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts
 
 ## Live LLM strategy (real-data rule)
 
-`testing/e2e/AGENTS.md` forbids provider replay and fabricated responses in
-product E2E. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
+`docs/agents/testing.md` requires recorded real
+responses, so option A is out. Where a workflow
+below names a live provider or a provider key, use recorded responses. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
 provider only in app business-logic integration tests and requires real
 captures for provider adapter tests. Three layers, each with its tradeoff:
 
@@ -59,12 +60,11 @@ captures for provider adapter tests. Three layers, each with its tradeoff:
 | B. Provider adapter replay (integration, no browser). Capture real NDJSON stdout of the Codex/Claude CLIs and real HTTP of the runtime control plane once, redact, replay into the real adapter (`adapters/*-adapter.ts`) and the real client service (`AiRuntimeClientService`) with `client/src/features/core/tests/external-http-replay.ts`. CLI output needs a process-replay helper (the boilerplate says process replay follows the same rules; Memex has none yet). | Event normalisation, terminal events, auth-failure classification, cancel/steer request shape. | Needs one capture session per provider/CLI version; captures go stale when a CLI is upgraded (`package.json` pins `@openai/codex 0.159.0`, `@anthropic-ai/claude-code 2.1.220`).                                                         |
 | C. Fake provider for app business logic (integration). A test-composition-root adapter that emits scripted `AiExecutionEvent`s, used to test thread persistence, reference resolution (`ASK-REF-PROC-*`), cancel/queue rules, error display.                                                                                                                                                                                                                               | Deterministic app rules: exact rows, ordering, reference identity, error states.               | Memex has no `FakeAIService` or test adapter registry hook; adding one touches the runtime's composition root (architecture change → Oliver decides). Its events are synthetic, so it may only assert app rules, never provider content. |
 
-Recommendation: A for a small P0 smoke set (one Ask per surface, stop, error
-when no provider), B for every provider adapter and the subscription token
-refresh, C only if Oliver approves the composition-root hook. Until then A
-covers the deterministic chat rules with structural assertions.
+Recommendation: B for every provider adapter and the subscription token refresh.
+A small P0 browser smoke set (one Ask per surface, stop, error when no provider)
+runs against `testing/e2e/fake-openrouter/`. C needs approval.
 
-Deterministic under A (assert exactly): new `chatThread` entity and
+What is deterministic in the smoke set (assert exactly): new `chatThread` entity and
 link; `chat_thread_messages` user row with the typed prompt text and
 `sequence` order; one assistant row for the run with non-empty `content`;
 `chat_thread_executions.status` and `ai_runtime_executions.status`
@@ -86,7 +86,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 
 - Intent: ask a question about my library and get an answer in a new chat.
 - Entry point(s): web dashboard → "Ask mode" switch (`shared-composer/ask-search-mode-switch.tsx:37`) → composer → "Send" (`agent-chat/ui/index.tsx:627`); mobile phone dashboard Ask.
-- Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API with the real key from local env — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
+- Starting state: signed-in user with a connected provider (fixture creates the `ai_runtime_connections` row through the runtime API — the connection is not under test here) and 2–3 real saved pages (saved via fixture from real public URLs).
 - Steps: switch to Ask, type a question naming a saved page's topic, Send, wait for the answer to finish (Stop button disappears).
 - Acceptance: user bubble with the exact prompt, assistant bubble with non-empty text, thread appears in "History"; persisted: new `content_entities` (`type='chatThread'`) + `chat_thread_messages` user row (prompt text) and assistant row, `ai_runtime_executions.status='completed'` for the run id. Reload → thread reopens with both messages.
 - Cases: main path + reload; empty prompt (Send disabled); very long prompt (boundary: accepted); missing session (signed out → sign-in screen, nothing persisted); offline at send (error shown at composer, no assistant row; back online → resend works).
@@ -103,7 +103,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Starting state: extension installed, signed in, provider connected; real public article open in a tab (not yet saved).
 - Steps: open sidebar, Ask, type "Summarise this page", Send.
 - Acceptance: page reference chip visible in the sent message; answer streams; persisted: page saved through `save-content-entity` (new `content_entities` row for the URL if it was unsaved), thread → page relationship in `content_entities_relationships`, `ai_runtime_executions.input` names that content id.
-- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `AgentChatBackgroundLogic`).
+- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference), page whose processing is still running (UI shows "preparing reference" state from `startProviderRuntimeChat`, `AgentChatBackgroundLogic`).
 - Layer: black-box E2E (extension). Reference resolution exactness (ASK-REF-PROC-01/02/03) → UI Logic integration (option C) when approved.
 - Real data needed: real article URL, real YouTube video with captions; live provider.
 - Blockers: headless extension harness; provider key; YouTube transcript fetch needs network.
@@ -154,7 +154,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 ### Workflow: continue-and-reopen-thread
 
 - Intent: follow up in an existing chat, also after reopening it later.
-- Entry point(s): "History" button (`index.tsx:1961`) → thread list (`Tree aria-label="Chats"`, `index.tsx:3097`) → open → composer.
+- Entry point(s): "History" button (`index.tsx:1961`) → thread list (`thread-history-list.tsx`) → open → composer.
 - Starting state: an existing thread created by an earlier step in the same scenario (setup must not create the outcome; a fixture-made thread is acceptable only when reopening is the thing under test and its messages come from a real earlier run in the same namespace).
 - Steps: open thread, send follow-up, reload, reopen.
 - Acceptance: old messages remain above, new pair appended; persisted: new rows share `thread_id`, `sequence` increases, same `ai_runtime_sessions` session (native resume) — or, for legacy threads without a session binding, the README's rule: history readable, continuing blocked with a visible "start a new chat" message.
@@ -171,7 +171,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Entry point(s): History sidebar: search field (`setThreadHistorySearchQuery`), sections (`toggleThreadHistorySection`), sidebar lock/overlay (`lockThreadHistorySidebar`), delete (`deleteThread`, `logic.ts:3938`).
 - Starting state: several threads from real runs.
 - Steps: search by a word from a thread; delete a thread; reload.
-- Acceptance: filtered list; deleted thread gone after reload; persisted: thread entity soft-deleted/removed and its `chat_thread_messages` no longer returned; search uses Qdrant chat index (dd3dfc8ee) → new thread findable after indexing (`chat_thread_indexing_queue` drained).
+- Acceptance: filtered list; deleted thread gone after reload; persisted: thread entity soft-deleted/removed and its `chat_thread_messages` no longer returned; search uses Qdrant chat index (dd3dfc8ee) → new thread findable after indexing (`save-chat-thread` starts it).
 - Cases: no match → empty state; delete the open thread → composer resets to new chat.
 - Layer: black-box E2E (web).
 - Real data needed: threads from live runs.
@@ -331,7 +331,7 @@ Stability: unstable in details (connector modal rebuilt d4df64e01, phone sheet 7
 - Intent: fix a provider that stopped working.
 - Entry point(s): chat error → reconnect (`requestProviderReconnect`); overlay `ai-provider-connection-required` mode `connection-failed`; auto-tagging also opens it (`features/auto-tagging/ui/logic.ts`).
 - Starting state: connection with `status='reauthentication_required'` (fixture state).
-- Acceptance: overlay names the provider; after reconnecting with a valid key the chat retries/refreshes (`handleProviderReconnected`) and the row is `connected`.
+- Acceptance: overlay names the provider; after reconnecting with a valid key the chat retries/refreshes (`refreshProviderAccess`) and the row is `connected`.
 - Layer: black-box E2E (web).
 - Real data needed: real key.
 - Blockers: key.
@@ -628,7 +628,7 @@ Stability: not-applicable (one constant: `MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS`, 
 
 Page objects (`testing/e2e/page-objects/`):
 
-- `ask-chat-page-object.ts` — composer (Send, Stop generating, Add reference, model button, Dismiss error), timeline (user/assistant messages, Edit message, copy menu), History (`Tree` "Chats", search, delete), New Chat, Share thread, queued messages.
+- `ask-chat-page-object.ts` — composer (Send, Stop generating, Add reference, model button, Dismiss error), timeline (user/assistant messages, Edit message, copy menu), History (rows, search, delete), New Chat, Share thread, queued messages.
 - `model-picker-page-object.ts` — search, free-only toggle, model options, thinking level, OpenRouter key field.
 - `provider-connection-page-object.ts` — "Connect your AI provider" overlay, "Available AI providers", "<Provider> API key", "Choose another AI provider", subscription login code fields.
 - `settings-ai-page-object.ts` — "Your AI subscriptions and API keys", "Model Choices", per-task model selects, "Master prompt".
@@ -648,7 +648,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 ## Open questions for Oliver
 
 1. Decided 2026-12-13: Memex-funded model credits are gone from the app.
-2. Live provider for E2E: may the test round spend on a real key, and which one — an OpenRouter key with a small budget (cheapest model) as the default, plus a Claude API key for the Claude adapter? Where should it live (`.env.e2e.local`, untracked)?
-3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on the live provider with structural assertions only?
+2. Live provider for E2E: settled. A fake OpenRouter answers, so no test spends money.
+3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on recorded responses with structural assertions only?
 4. Edit-and-resend: does editing a user message replace history after it or branch? The persisted assertion depends on it.
 5. Subscription sign-in: is a manual check of the OAuth completion acceptable as the coverage for that step, with automation stopping at the external login?

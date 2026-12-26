@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import { isMemexPage } from "@/features/core/utils/memex-url-utils";
 
@@ -17,99 +18,112 @@ function canHostContentScript(url: string): boolean {
   );
 }
 
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+function injectContentScript(webExtAPIs: typeof chrome, tabId: number) {
+  return call(() =>
+    webExtAPIs.scripting.executeScript({
+      target: { tabId },
+      files: ["content-script.js"],
+    }),
+  );
+}
+
 /** Unloads the content script of each open tab, then injects the new one. */
-export async function replaceContentScripts({
+export function replaceContentScripts({
   newVersion,
   webExtAPIs,
   contentScriptRpcClient,
   permissions,
   logger,
-}: ContentScriptDeps & { newVersion?: string }): Promise<void> {
-  const hasPermissions = await permissions.hasScriptingAccess();
-  const windows = await webExtAPIs.windows.getAll({ populate: true });
-  const tabs = windows.flatMap((win) => win.tabs || []);
-  const version = newVersion || webExtAPIs.runtime.getManifest().version;
+}: ContentScriptDeps & { newVersion?: string }): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const hasPermissions = yield* call(() => permissions.hasScriptingAccess());
+    const windows = yield* call(() =>
+      webExtAPIs.windows.getAll({ populate: true }),
+    );
+    const tabs = windows.flatMap((win) => win.tabs || []);
+    const version = newVersion || webExtAPIs.runtime.getManifest().version;
 
-  await Promise.allSettled(
-    tabs.map(async (tab) => {
+    const replaceInTab = Effect.fnUntraced(function* (tab: chrome.tabs.Tab) {
+      const tabId = tab.id;
       const url = tab.url || tab.pendingUrl;
-      if (tab.id && url && canHostContentScript(url)) {
-        try {
-          await contentScriptRpcClient({
-            tabId: tab.id,
-            timeoutMs: 1000,
-            extraRetries: 0,
-          }).lifecycle.unload({
-            newVersion: version,
-            canReinject: hasPermissions,
-          });
-        } catch (e) {
-          // Script might already be invalidated or not present
-        }
-
-        if (hasPermissions) {
-          try {
-            await webExtAPIs.scripting.executeScript({
-              target: { tabId: tab.id },
-              files: ["content-script.js"],
-            });
-          } catch (error) {
+      if (!tabId || !url || !canHostContentScript(url)) return;
+      // The script can be invalid already or not present.
+      yield* call(() =>
+        contentScriptRpcClient({
+          tabId,
+          timeoutMs: 1000,
+          extraRetries: 0,
+        }).lifecycle.unload({
+          newVersion: version,
+          canReinject: hasPermissions,
+        }),
+      ).pipe(Effect.ignore);
+      if (!hasPermissions) return;
+      yield* injectContentScript(webExtAPIs, tabId).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
             logger.error("Failed to reinject content script into tab", {
-              tabId: tab.id,
+              tabId,
               error,
-            });
-          }
-        }
-      }
-    }),
-  );
+            }),
+          ),
+        ),
+      );
+    });
+    // Each tab gets its script, whatever happens in another tab.
+    yield* Effect.forEach(tabs, (tab) => Effect.exit(replaceInTab(tab)), {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  });
 }
 
 /** Injects the content script into a tab where it does not answer. */
-export async function injectMissingContentScript({
+export function injectMissingContentScript({
   tabId,
   webExtAPIs,
   contentScriptRpcClient,
   permissions,
   logger,
-}: ContentScriptDeps & { tabId: number }): Promise<void> {
-  try {
-    const [hasPermissions, tab] = await Promise.all([
-      permissions.hasScriptingAccess(),
-      webExtAPIs.tabs.get(tabId).catch(() => null),
-    ]);
+}: ContentScriptDeps & { tabId: number }): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const [hasPermissions, tab] = yield* Effect.all(
+      [
+        call(() => permissions.hasScriptingAccess()),
+        call(() => webExtAPIs.tabs.get(tabId)).pipe(
+          Effect.orElseSucceed(() => null),
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const url = tab?.url || tab?.pendingUrl;
+    if (!hasPermissions || !url || !canHostContentScript(url)) return;
 
-    if (!hasPermissions || !tab) {
-      return;
-    }
-
-    const url = tab.url || tab.pendingUrl;
-    if (!url || !canHostContentScript(url)) {
-      return;
-    }
-
-    try {
-      // Allow for occasional startup delays before deciding the script is missing.
-      await contentScriptRpcClient({
+    // Allow for occasional startup delays before deciding the script is missing.
+    // A failed check covers a missing script, a disconnected port and an
+    // invalidated extension context.
+    const isLoaded = yield* call(() =>
+      contentScriptRpcClient({
         tabId,
         timeoutMs: 1500,
         extraRetries: 1,
-      }).lifecycle.checkLoaded();
-      return; // Script is already loaded and responsive, stop here.
-    } catch (e) {
-      // If the check fails, we proceed to inject the script.
-      // This covers cases where the script is missing, the port is disconnected,
-      // or the extension context was invalidated.
-    }
-
-    await webExtAPIs.scripting.executeScript({
-      target: { tabId },
-      files: ["content-script.js"],
-    });
-  } catch (e) {
-    logger.error("Failed to inject content script into tab", {
-      tabId,
-      error: e,
-    });
-  }
+      }).lifecycle.checkLoaded(),
+    ).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!isLoaded) yield* injectContentScript(webExtAPIs, tabId);
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        logger.error("Failed to inject content script into tab", {
+          tabId,
+          error,
+        }),
+      ),
+    ),
+  );
 }

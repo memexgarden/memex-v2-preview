@@ -1,11 +1,17 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { QdrantSearchStorage } from "../storage/qdrant-search-storage";
-import type { SearchRetrievalTiming } from "./types";
+import type { SearchRetrievalInput, SearchRetrievalTiming } from "./types";
 import type { QdrantPoint } from "../types";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
 import { answerFromPoints, testVector } from "../utils/test-qdrant-library";
 import { buildQdrantSearchScopeKey } from "../utils/qdrant-scope-key";
 import { SearchRetrievalLogic } from "./search-retrieval-logic";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 
 const createTestQdrantHttp = testQdrantHttp(
   (config) => new QdrantSearchStorage(config),
@@ -57,11 +63,14 @@ function createSearch({
   directUserScopeEnabled = true,
   scope,
   compose,
+  service,
 }: {
   points?: QdrantPoint[];
   directUserScopeEnabled?: boolean;
   scope?: { content_ids: string[]; named_entity_content_ids: string[] };
   compose?: (documents: string[]) => unknown;
+  /** Replaces the recorded calls. */
+  service?: PostgrestSearchService;
 } = {}) {
   const http = createTestQdrantHttp(answerFromPoints(points));
   const calls: Rpc[] = [];
@@ -82,7 +91,9 @@ function createSearch({
         ...(ranking?.internalLexicalChunkScores ?? []).map((row) =>
           documentOf.get(row.search_chunk_id),
         ),
-        ...(ranking?.internalVectorChunkScores ?? []).map((row) => row[1]),
+        ...(ranking?.internalVectorChunkScores ?? []).map((row) =>
+          documentOf.get(String(row[0])),
+        ),
       ]),
     ] as string[];
     return compose
@@ -90,8 +101,20 @@ function createSearch({
       : documents.map((id) => ({ content_entity_id: id }));
   };
   const logic = new SearchRetrievalLogic({
-    storage: { searchQdrant: http.storage },
-    services: { search: { executeSearchRpc } },
+    storage: {
+      searchQdrant: http.storage,
+      search: {
+        getSearchChunkTexts: () => {
+          throw new Error("The test has no database with texts");
+        },
+      },
+    },
+    services: {
+      search: service ?? {
+        executeSearchRpc: (input) =>
+          Effect.promise(() => executeSearchRpc(input)),
+      },
+    },
     directQueries: {
       callQdrantRerankCandidatesDirect: () => {
         throw new Error("The test has no direct database connection");
@@ -101,23 +124,27 @@ function createSearch({
   });
   const search = async (
     payload: Record<string, unknown>,
-    options: Partial<Parameters<typeof logic.execute>[0]> = {},
+    options: Partial<SearchRetrievalInput> = {},
   ) => {
     const timings: SearchRetrievalTiming[] = [];
-    const result = await logic.execute({
-      params: {
-        rpcName: "hybrid_search_v2",
-        payload: { p_user_id: USER, p_limit: 1, ...payload },
-      } as Parameters<typeof logic.execute>[0]["params"],
-      context: {
-        apiUrl: "https://memex.test",
-        apiKey: "key",
-        authorizationHeader: "Bearer token",
-      },
-      configuration: {},
-      onTiming: (timing) => timings.push(timing),
-      ...options,
-    });
+    const { signal, ...rest } = options;
+    const result = await runBoundaryEffect(
+      logic.execute({
+        params: {
+          rpcName: "hybrid_search_v2",
+          payload: { p_user_id: USER, p_limit: 1, ...payload },
+        } as Parameters<typeof logic.execute>[0]["params"],
+        context: {
+          apiUrl: "https://memex.test",
+          apiKey: "key",
+          authorizationHeader: "Bearer token",
+        },
+        configuration: {},
+        onTiming: (timing) => timings.push(timing),
+        ...rest,
+      }),
+      { signal },
+    );
     return {
       result,
       timing: timings.at(-1),
@@ -271,9 +298,47 @@ describe("which documents a search reads", () => {
 
     await expect(
       search({ p_query_text: "bread" }, { signal: AbortSignal.abort() }),
-    ).rejects.toThrow("aborted");
+    ).rejects.toBeInstanceOf(RequestCancelledError);
     expect([...calls, ...requests]).toEqual([]);
   });
+
+  test.each([
+    { step: "the list of a search without words", payload: {} },
+    {
+      step: "the scope",
+      payload: { p_query_text: "bread" },
+      directUserScopeEnabled: false,
+    },
+    { step: "the ranking", payload: { p_query_text: "bread" } },
+  ])(
+    "a search that stops ends the request for $step",
+    async ({ payload, directUserScopeEnabled }) => {
+      const signals: Array<AbortSignal | null | undefined> = [];
+      const { search } = createSearch({
+        directUserScopeEnabled,
+        service: new PostgrestSearchService({
+          fetch: (_input, init) => {
+            signals.push(init?.signal);
+            return new Promise<never>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new Error("The request stopped")),
+              );
+            });
+          },
+        }),
+      });
+      const client = new AbortController();
+      const outcome = expect(
+        search(payload, { signal: client.signal }),
+      ).rejects.toBeInstanceOf(RequestCancelledError);
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+
+      client.abort();
+
+      await outcome;
+      expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    },
+  );
 });
 
 describe("what the database receives to rank", () => {
@@ -294,10 +359,10 @@ describe("what the database receives to rank", () => {
         { search_chunk_id: uuid(3), fts_score: 1 },
       ],
       internalVectorChunkScores: [
-        [uuid(1), documentId(1), "text", 1],
-        [uuid(2), documentId(1), "title", expect.closeTo(0.6)],
-        [uuid(3), documentId(2), "text", expect.closeTo(0.8)],
-        [uuid(4), documentId(3), "text", 0],
+        [uuid(1), "", "default", 1],
+        [uuid(3), "", "default", expect.closeTo(0.8)],
+        [uuid(2), "", "default", expect.closeTo(0.6)],
+        [uuid(4), "", "default", 0],
       ],
       internalCandidatesInScope: true,
       internalPageMembershipCheck: false,
@@ -308,33 +373,34 @@ describe("what the database receives to rank", () => {
     );
   });
 
-  test("the chunks that contain each coverage word", async () => {
+  test("the chunks that contain the word of the query", async () => {
     const { search, calls } = createSearch();
 
     const { ranking } = await search({
-      p_query_text: "rye bread",
+      p_query_text: "rye",
       p_scope_expression: {
         type: "not",
         child: { type: "contentType", contentType: "annotation" },
       },
       p_ranking_config: {
         internalOutputMode: "ranking",
-        internalCoverageTerms: ["rye", "bicycles"],
+        internalMatchQuery: "rye",
         internalPageMembershipCheck: true,
       },
     });
 
     expect(calls.at(-1)?.rpcName).toBe("qdrant_rerank_candidates_v1");
     expect(ranking).toMatchObject({
-      internalCoverageTerms: [],
       internalCoverageTermChunkIds: [
         { term: "rye", search_chunk_ids: [uuid(1)] },
-        { term: "bicycles", search_chunk_ids: [] },
+        { term: "same passage", search_chunk_ids: [uuid(1)] },
       ],
       // The database must apply the excluded type and the page check.
       internalCandidatesInScope: false,
       internalPageMembershipCheck: true,
     });
+    // The database does not know the query itself.
+    expect(ranking).not.toHaveProperty("internalMatchQuery");
   });
 
   test("the chunks near a part of the query, with their score for the full query", async () => {
@@ -373,8 +439,8 @@ describe("what the database receives to rank", () => {
     });
     expect(ranking.internalVectorChunkScores).toContainEqual([
       uuid(20),
-      documentId(1),
-      "title",
+      "",
+      "default",
       expect.closeTo(0.0995, 3),
     ]);
     expect(timing?.vectorCandidates).toBe(4);
@@ -432,7 +498,7 @@ describe("how many candidates a search reads", () => {
     const { search, calls } = createSearch({
       points: manyDocuments,
       // The database drops all documents but the last ones.
-      compose: (documents) => documents.slice(500),
+      compose: (documents) => documents.slice(600),
     });
 
     const { result, timing } = await search({
@@ -443,10 +509,10 @@ describe("how many candidates a search reads", () => {
     expect(calls).toHaveLength(2);
     expect(timing).toMatchObject({
       candidateLimit: 512,
-      vectorCandidates: 512,
-      moreCandidates: true,
+      vectorCandidates: 700,
+      moreCandidates: false,
     });
-    expect(result).toHaveLength(12);
+    expect(result).toHaveLength(100);
   });
 
   test("stays the same when the caller names it", async () => {

@@ -1,4 +1,5 @@
 import type { PdfAnnotationObject } from "@embedpdf/models";
+import { Effect } from "effect";
 import type {
   ScrollCapability,
   SelectionCapability,
@@ -84,33 +85,34 @@ export function getEmbedPdfAnnotationTextFromSelectionData(params: {
   return params.cachedSelection.data.selectedText;
 }
 
-export async function getEmbedPdfAnnotationTextFromActiveSelection(params: {
+export function getEmbedPdfAnnotationTextFromActiveSelection(params: {
   annotation: PdfAnnotationObject;
   documentId: string;
   selection: SelectionCapability | null;
-}): Promise<string> {
+}): Effect.Effect<string> {
   if (!params.selection || !isTextMarkupAnnotation(params.annotation)) {
-    return "";
+    return Effect.succeed("");
   }
 
-  try {
-    const data = await readEmbedPdfTextSelectionData({
-      selection: params.selection,
-      documentId: params.documentId,
-    });
-    if (
-      !data.selectedText ||
-      !doesEmbedPdfTextSelectionMatchAnnotation({
-        data,
-        annotation: params.annotation,
-      })
-    ) {
-      return "";
-    }
-    return data.selectedText;
-  } catch {
-    return "";
-  }
+  return readEmbedPdfTextSelectionData({
+    selection: params.selection,
+    documentId: params.documentId,
+  }).pipe(
+    Effect.flatMap((data) =>
+      Effect.try({
+        try: () =>
+          doesEmbedPdfTextSelectionMatchAnnotation({
+            data,
+            annotation: params.annotation,
+          })
+            ? data.selectedText
+            : "",
+        catch: (error) => error,
+      }),
+    ),
+    // The caller then reads the text from the page.
+    Effect.catch(() => Effect.succeed("")),
+  );
 }
 
 export function getEmbedPdfAnnotationTextFromDom(params: {

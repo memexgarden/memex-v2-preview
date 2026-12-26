@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { root, STATE_PATTERN } from "./agent-review-constants.ts";
+import { reviewRoot, root, STATE_PATTERN } from "./agent-review-constants.ts";
 import { githubRepository } from "./github-repository.ts";
 import type {
   Issue,
@@ -40,7 +40,7 @@ export function isMaintainer(login: string | undefined): boolean {
 }
 
 export const git = (...args: string[]): string =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  execFileSync("git", args, { cwd: reviewRoot(), encoding: "utf8" }).trim();
 
 export function repositoryName(): string {
   const repository = githubRepository(root);

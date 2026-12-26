@@ -3,6 +3,7 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LinkedInContentScriptLogic } from "./linkedin-content-script-logic";
 
@@ -64,6 +65,7 @@ async function start({
   const logged: unknown[] = [];
   const deps = {
     document: page,
+    readSaveAccount: createPageStateAccountReader(() => null),
     services: { logger: { error: (message: string) => logged.push(message) } },
     bgModules: {
       pageInteractions: {

@@ -110,40 +110,43 @@ export class VoiceCaptureService implements VoiceCaptureServiceInterface {
     updateWaveform();
     recorder.start();
   }
-  async stop(): Promise<Blob> {
-    const recorder = this.recorder;
-    if (recorder == null) {
-      throw new Error("Audio recording was not initialized.");
-    }
-    if (recorder.state === "inactive") {
-      throw new Error("Audio recording stopped unexpectedly.");
-    }
-    this.stopWaveform();
-    const mimeType = recorder.mimeType || "audio/webm";
-    const chunks = this.chunks;
-    const recording = new Promise<Blob>((resolve, reject) => {
+  stop(): Effect.Effect<Blob, unknown> {
+    return Effect.callback<Blob, unknown>((resume) => {
+      const recorder = this.recorder;
+      if (recorder == null) {
+        resume(Effect.fail(new Error("Audio recording was not initialized.")));
+        return;
+      }
+      if (recorder.state === "inactive") {
+        resume(Effect.fail(new Error("Audio recording stopped unexpectedly.")));
+        return;
+      }
+      this.stopWaveform();
+      const mimeType = recorder.mimeType || "audio/webm";
+      const chunks = this.chunks;
+      const listeners = new AbortController();
+      const finish = (result: Effect.Effect<Blob, unknown>) => {
+        listeners.abort();
+        resume(result);
+      };
+      const { signal } = listeners;
       recorder.addEventListener(
         "stop",
-        () =>
-          resolve(
-            new Blob(chunks, {
-              type: mimeType,
-            }),
-          ),
-        {
-          once: true,
-        },
+        () => finish(Effect.succeed(new Blob(chunks, { type: mimeType }))),
+        { signal },
       );
       recorder.addEventListener(
         "error",
-        () => reject(new Error("Audio recording failed.")),
-        {
-          once: true,
-        },
+        () => finish(Effect.fail(new Error("Audio recording failed."))),
+        { signal },
       );
+      try {
+        recorder.stop();
+      } catch (error) {
+        finish(Effect.fail(error));
+      }
+      return Effect.sync(() => listeners.abort());
     });
-    recorder.stop();
-    return recording;
   }
   release(): void {
     const recorder = this.recorder;

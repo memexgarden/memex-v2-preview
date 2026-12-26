@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   FOCUSING_ILLUSION,
   LIBRARY_ROUTES,
@@ -11,10 +13,13 @@ import {
   userSettingsWithKindle,
 } from "./test-kindle-import-background-logic";
 
-function directSync(
+async function directSync(
   options: Parameters<typeof createKindleImportBackgroundLogic>[0] = {},
 ) {
+  const { storage, first } = await setupSharedReadApp();
   return createKindleImportBackgroundLogic({
+    aiChat: storage.aiChat,
+    userId: first.user.id,
     storedSettings: userSettingsWithKindle({ enabled: true }),
     canUsePopupDomSync: false,
     fetchRoutes: {
@@ -31,7 +36,7 @@ function titles(batch: Array<{ data: Record<string, unknown> }>) {
 
 describe("KindleImportBackgroundLogic direct sync", () => {
   it("without popup support, saves the books of the library, the Notebook page and the digital library", async () => {
-    const harness = directSync();
+    const harness = await directSync();
     await harness.logic.initialize();
 
     await harness.logic.manualSync();
@@ -65,7 +70,7 @@ describe("KindleImportBackgroundLogic direct sync", () => {
   });
 
   it("a signed-out Notebook page fails the direct sync with a new sign-in request", async () => {
-    const harness = directSync({
+    const harness = await directSync({
       fetchRoutes: {
         ...LIBRARY_ROUTES,
         [NOTEBOOK_URL]: {
@@ -83,7 +88,7 @@ describe("KindleImportBackgroundLogic direct sync", () => {
   });
 
   it("manualSyncFromNotebookDom saves the library books with the highlights that the page sent", async () => {
-    const harness = directSync();
+    const harness = await directSync();
     await harness.logic.initialize();
 
     const result = await harness.logic.manualSyncFromNotebookDom({
@@ -113,7 +118,7 @@ describe("KindleImportBackgroundLogic direct sync", () => {
   });
 
   it("manualSyncFromNotebookDom warns about a payload without highlights", async () => {
-    const harness = directSync();
+    const harness = await directSync();
     await harness.logic.initialize();
 
     await harness.logic.manualSyncFromNotebookDom({
@@ -128,7 +133,7 @@ describe("KindleImportBackgroundLogic direct sync", () => {
   });
 
   it("manualSyncFromNotebookDom fails when the Notebook page is signed out", async () => {
-    const harness = directSync({
+    const harness = await directSync({
       fetchRoutes: {
         ...LIBRARY_ROUTES,
         [NOTEBOOK_URL]: { body: "<p>Sign in with your Amazon account</p>" },
@@ -157,7 +162,7 @@ describe("KindleImportBackgroundLogic highlight matching", () => {
   }
 
   it("does not match a highlight by title when two books have that title", async () => {
-    const harness = directSync();
+    const harness = await directSync();
     await harness.logic.initialize();
 
     await harness.logic.manualSyncFromNotebookDom({
@@ -194,7 +199,7 @@ describe("KindleImportBackgroundLogic highlight matching", () => {
   });
 
   it("matches a highlight by the title that the book had before the enrichment", async () => {
-    const harness = directSync({
+    const harness = await directSync({
       enrichedBooks: [
         {
           clientBookKey: "meditations",
@@ -238,7 +243,7 @@ describe("KindleImportBackgroundLogic highlight matching", () => {
   });
 
   it("fails the sync when the save of the highlights fails", async () => {
-    const harness = directSync({
+    const harness = await directSync({
       saveFailures: [[], ["Kindle session is not authorized"]],
     });
     await harness.logic.initialize();
@@ -256,7 +261,7 @@ describe("KindleImportBackgroundLogic highlight matching", () => {
 
 describe("KindleImportBackgroundLogic save attempts", () => {
   it("retries a failed save and then completes the sync", async () => {
-    const harness = directSync({ saveFailures: [["Database is busy"]] });
+    const harness = await directSync({ saveFailures: [["Database is busy"]] });
     await harness.logic.initialize();
 
     await harness.logic.manualSync();
@@ -271,7 +276,7 @@ describe("KindleImportBackgroundLogic save attempts", () => {
 
   it("stops after four failed saves and records the error", async () => {
     const failure = ["Database is busy", "", "", "Database is busy"];
-    const harness = directSync({
+    const harness = await directSync({
       saveFailures: [failure, failure, failure, failure],
     });
     await harness.logic.initialize();
@@ -295,7 +300,7 @@ describe("KindleImportBackgroundLogic save attempts", () => {
   });
 
   it("does not retry a save that failed for a lost Kindle session", async () => {
-    const harness = directSync({
+    const harness = await directSync({
       saveFailures: [["Kindle session is not authorized"]],
     });
     await harness.logic.initialize();
@@ -308,10 +313,10 @@ describe("KindleImportBackgroundLogic save attempts", () => {
   });
 
   it("reports a failure to save the error status separately", async () => {
-    const harness = directSync({ fetchRoutes: {} });
-    harness.setUserSettings.mockImplementationOnce(async () => undefined);
-    harness.setUserSettings.mockRejectedValueOnce(
-      new Error("Settings write failed"),
+    const harness = await directSync({ fetchRoutes: {} });
+    harness.updateUserSettings.mockReturnValueOnce(Effect.succeed(true));
+    harness.updateUserSettings.mockReturnValueOnce(
+      Effect.fail(new Error("Settings write failed")),
     );
     await harness.logic.initialize();
 
@@ -336,12 +341,12 @@ describe("KindleImportBackgroundLogic save attempts", () => {
   });
 
   it("does not save an error status when the sync fails before it starts", async () => {
-    const harness = directSync({ userId: null });
+    const harness = await directSync({ userId: null });
     await harness.logic.initialize();
 
     await expect(harness.logic.manualSync()).rejects.toThrow("No current user");
 
-    expect(harness.setUserSettings).not.toHaveBeenCalled();
+    expect(harness.updateUserSettings).not.toHaveBeenCalled();
     expect(harness.captureError).toHaveBeenCalledTimes(1);
     expect(harness.logic.state).toEqual({
       isSyncing: false,

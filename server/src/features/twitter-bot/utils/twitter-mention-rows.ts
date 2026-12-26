@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
 import type {
   ProcessTwitterMentionInput,
@@ -9,10 +10,10 @@ import { normalizeString } from "./normalize-string";
 
 type MentionRowDeps = Pick<ProcessTwitterMentionDeps, "storage">;
 
-export async function loadMentionRow(
+export function loadMentionRow(
   tweetId: string,
   deps: MentionRowDeps,
-): Promise<TwitterBotMentionRow | null> {
+): Effect.Effect<TwitterBotMentionRow | null, unknown> {
   return deps.storage.twitterBot.loadMention(tweetId);
 }
 
@@ -48,7 +49,7 @@ export function getMentionShortCircuitResult(
   return null;
 }
 
-export async function updateMentionRow(
+export function updateMentionRow(
   mentionId: string,
   deps: MentionRowDeps,
   updates: Partial<{
@@ -62,11 +63,23 @@ export async function updateMentionRow(
     twitter_user_id: string | null;
     twitter_handle: string | null;
   }>,
-): Promise<void> {
-  await deps.storage.twitterBot.updateMention(mentionId, updates);
+): Effect.Effect<void, unknown> {
+  return deps.storage.twitterBot.updateMention(mentionId, updates);
 }
 
-export async function upsertMentionRow(params: {
+/**
+ * The intent of a mention in progress says that its reply may be on X. A later
+ * run must not post that reply again.
+ */
+export function markReplyStarted(
+  mentionId: string,
+  deps: MentionRowDeps,
+  intent: TwitterBotMentionIntent,
+): Effect.Effect<void, unknown> {
+  return updateMentionRow(mentionId, deps, { intent });
+}
+
+export function upsertMentionRow(params: {
   deps: MentionRowDeps;
   tweetId: string;
   mentionText: string;
@@ -74,7 +87,7 @@ export async function upsertMentionRow(params: {
   userId?: string | null;
   twitterUserId: string;
   twitterHandle: string;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const upsertPayload: {
     tweet_id: string;
     mention_text: string;
@@ -98,10 +111,10 @@ export async function upsertMentionRow(params: {
     upsertPayload.user_id = params.userId;
   }
 
-  await params.deps.storage.twitterBot.upsertMention(upsertPayload);
+  return params.deps.storage.twitterBot.upsertMention(upsertPayload);
 }
 
-export async function upsertRecoveredMentionRow(params: {
+export function upsertRecoveredMentionRow(params: {
   deps: MentionRowDeps;
   tweetId: string;
   mentionText: string;
@@ -115,26 +128,26 @@ export async function upsertRecoveredMentionRow(params: {
   failureReason?: string | null;
   targetUserLibraryId?: string | null;
   replyUserLibraryId?: string | null;
-}): Promise<TwitterBotMentionRow | null> {
-  await params.deps.storage.twitterBot.upsertMention({
-    tweet_id: params.tweetId,
-    mention_text: params.mentionText,
-    in_reply_to_tweet_id: params.inReplyToTweetId ?? null,
-    twitter_user_id: params.twitterUserId,
-    twitter_handle: params.twitterHandle,
-    user_id: params.userId ?? null,
-    intent: params.intent ?? null,
-    status: params.status,
-    reply_thread_tweet_ids: params.replyThreadTweetIds ?? [],
-    failure_reason: params.failureReason ?? null,
-    target_user_library_id: params.targetUserLibraryId ?? null,
-    reply_user_library_id: params.replyUserLibraryId ?? null,
-  });
-
-  return loadMentionRow(params.tweetId, params.deps);
+}): Effect.Effect<TwitterBotMentionRow | null, unknown> {
+  return params.deps.storage.twitterBot
+    .upsertMention({
+      tweet_id: params.tweetId,
+      mention_text: params.mentionText,
+      in_reply_to_tweet_id: params.inReplyToTweetId ?? null,
+      twitter_user_id: params.twitterUserId,
+      twitter_handle: params.twitterHandle,
+      user_id: params.userId ?? null,
+      intent: params.intent ?? null,
+      status: params.status,
+      reply_thread_tweet_ids: params.replyThreadTweetIds ?? [],
+      failure_reason: params.failureReason ?? null,
+      target_user_library_id: params.targetUserLibraryId ?? null,
+      reply_user_library_id: params.replyUserLibraryId ?? null,
+    })
+    .pipe(Effect.andThen(loadMentionRow(params.tweetId, params.deps)));
 }
 
-async function createMentionRowIfMissing(params: {
+function createMentionRowIfMissing(params: {
   deps: MentionRowDeps;
   tweetId: string;
   mentionText: string;
@@ -142,7 +155,7 @@ async function createMentionRowIfMissing(params: {
   twitterUserId: string;
   twitterHandle: string;
   userId?: string | null;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const upsertPayload: {
     tweet_id: string;
     mention_text: string;
@@ -166,42 +179,42 @@ async function createMentionRowIfMissing(params: {
     upsertPayload.user_id = params.userId;
   }
 
-  await params.deps.storage.twitterBot.upsertMention(upsertPayload, {
+  return params.deps.storage.twitterBot.upsertMention(upsertPayload, {
     ignoreDuplicates: true,
   });
 }
 
-export async function tryClaimMentionForProcessing(
+export function tryClaimMentionForProcessing(
   tweetId: string,
   deps: MentionRowDeps,
-): Promise<TwitterBotMentionRow | null> {
+): Effect.Effect<TwitterBotMentionRow | null, unknown> {
   return deps.storage.twitterBot.claimMentionForProcessing(tweetId);
 }
 
-export async function resetStaleProcessingMention(params: {
+export function resetStaleProcessingMention(params: {
   deps: MentionRowDeps;
   mentionRow: TwitterBotMentionRow & { updated_at: string };
-}): Promise<TwitterBotMentionRow | null> {
+}): Effect.Effect<TwitterBotMentionRow | null, unknown> {
   return params.deps.storage.twitterBot.resetMentionForProcessing({
     mentionId: params.mentionRow.id,
     updatedAt: params.mentionRow.updated_at,
   });
 }
 
-export async function createMentionRowFromPayload(
+export function createMentionRowFromPayload(
   payload: ProcessTwitterMentionInput,
   deps: MentionRowDeps,
   tweetId: string,
-): Promise<boolean> {
+): Effect.Effect<boolean, unknown> {
   const mentionText = normalizeString(payload.mentionText);
   const twitterUserId = normalizeString(payload.twitterUserId);
   const twitterHandle = normalizeString(payload.twitterHandle);
 
   if (!mentionText || !twitterUserId || !twitterHandle) {
-    return false;
+    return Effect.succeed(false);
   }
 
-  await createMentionRowIfMissing({
+  return createMentionRowIfMissing({
     deps,
     tweetId,
     mentionText,
@@ -209,7 +222,5 @@ export async function createMentionRowFromPayload(
     twitterUserId,
     twitterHandle,
     userId: null,
-  });
-
-  return true;
+  }).pipe(Effect.as(true));
 }

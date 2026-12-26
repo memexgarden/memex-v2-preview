@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { Json } from "@app/common/features/core/database/database.types";
 
@@ -15,12 +16,12 @@ export interface ImagesStorageInterface {
     storagePath: string,
     transform: ImageRenderTransform,
   ): string;
-  downloadImageAsset(params: {
+  downloadImageAssetEffect(params: {
     bucket?: string;
     storagePath: string;
     transform?: ImageRenderTransform;
     throwOnError?: boolean;
-  }): Promise<Blob | null>;
+  }): Effect.Effect<Blob | null, unknown>;
   getContentEntity(entityId: string): Promise<ImageContentEntityRow | null>;
   upsertContentEntity(params: {
     id: string;

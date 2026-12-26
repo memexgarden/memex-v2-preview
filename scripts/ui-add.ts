@@ -80,9 +80,12 @@ try {
         throw error;
       },
     );
+    // An item that the project installs again is no longer left out.
     const names = [
       ...new Set([...(JSON.parse(previous) as string[]), ...additions]),
-    ];
+    ].filter(
+      (name) => !name.startsWith("!") || !additions.includes(name.slice(1)),
+    );
     const content = await format(JSON.stringify(names), {
       ...(await resolveConfig(filename)),
       filepath: filename,

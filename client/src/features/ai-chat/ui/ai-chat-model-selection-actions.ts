@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   AIChatModelSpeed,
   AIChatSelectedModel,
@@ -169,6 +170,8 @@ export function createAIChatModelSelectionActions(
     refreshProviderRuntimeConnection: (
       openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
     ): Promise<void> =>
-      refreshProviderRuntimeConnection(ctx, openRouterKeyStatus),
+      runBoundaryEffect(
+        refreshProviderRuntimeConnection(ctx, openRouterKeyStatus),
+      ),
   };
 }

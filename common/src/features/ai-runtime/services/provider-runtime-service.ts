@@ -4,7 +4,9 @@ import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "../types";
+import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -13,115 +15,34 @@ import type {
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
 } from "./types";
-import { AiConnectionUnavailableError } from "@app/common/features/core/utils/ai-connection-errors";
+import {
+  assertOk,
+  CancelCommandError,
+  ExecutionAlreadyTerminalError,
+  readNdjsonStream,
+} from "../utils/provider-runtime-response";
+import { runProviderExecution } from "../utils/run-provider-execution";
 
-const SUMMARY_ADMISSION_TIMEOUT_MS = 120_000;
-
-async function waitForAdmissionRetry(delayMs: number, signal: AbortSignal) {
-  signal.throwIfAborted();
-  await new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", abort);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, delayMs);
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
-  });
-}
+// The same limit as for the wake-up of a sleeping backend service.
+const CANCEL_TIMEOUT_MS = 30_000;
 
 function normalizeServiceUrl(serviceUrl: string): string {
   return serviceUrl.replace(/\/+$/g, "");
-}
-
-async function assertOk(response: Response): Promise<void> {
-  if (response.ok) return;
-  const body = await response.text().catch(() => "");
-  const message = `Provider runtime returned ${response.status}${
-    body.trim() ? `: ${body.trim()}` : ""
-  }`;
-  const parsed = parseConnectionUnavailableBody(body);
-  if (parsed) {
-    throw new AiConnectionUnavailableError(
-      parsed.error ?? message,
-      parsed.provider,
-      parsed.connectionId,
-    );
-  }
-  throw new Error(message);
-}
-
-function parseConnectionUnavailableBody(
-  body: string,
-): { error?: string; provider: string; connectionId?: string } | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(body);
-  } catch {
-    // Not JSON: a plain error body, handled by the caller.
-    return null;
-  }
-  if (
-    !value ||
-    typeof value !== "object" ||
-    !("code" in value) ||
-    value.code !== "connection_unavailable" ||
-    !("provider" in value) ||
-    typeof value.provider !== "string"
-  ) {
-    return null;
-  }
-  return {
-    provider: value.provider,
-    error:
-      "error" in value && typeof value.error === "string"
-        ? value.error
-        : undefined,
-    connectionId:
-      "connectionId" in value && typeof value.connectionId === "string"
-        ? value.connectionId
-        : undefined,
-  };
-}
-
-async function* readNdjsonStream<T>(
-  response: Response,
-): AsyncGenerator<T, void, void> {
-  if (!response.body) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed) yield JSON.parse(trimmed) as T;
-      }
-    }
-    buffer += decoder.decode();
-    if (buffer.trim()) yield JSON.parse(buffer.trim()) as T;
-  } finally {
-    try {
-      await reader.cancel();
-    } finally {
-      reader.releaseLock();
-    }
-  }
 }
 
 interface ProviderRuntimeServiceDeps {
   serviceUrl?: string;
   internalToken?: string;
   fetch?: typeof fetch;
+  /**
+   * Gets the failed cancel command of a run whose caller has left. That run can
+   * continue at the provider, and nobody else sees the failure. The error holds
+   * nothing that must stay out of a log.
+   */
+  reportCancelFailure?(
+    error: CancelCommandError,
+    run: { userId: string; executionId: string },
+  ): void;
 }
 
 export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
@@ -237,119 +158,43 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
       );
     }
     const fetchImpl = this.deps.fetch ?? fetch;
-    const summary = params.request.taskKind === "content_summary";
-    const admissionTimeout = summary
-      ? AbortSignal.timeout(SUMMARY_ADMISSION_TIMEOUT_MS)
-      : undefined;
-    const admissionSignal = admissionTimeout
-      ? params.signal
-        ? combineSignals(params.signal, admissionTimeout)
-        : admissionTimeout
-      : params.signal;
-    const admissionStartedAt = Date.now();
-    let waitedForCapacity = false;
-    let response: Response;
-    while (true) {
-      response = await fetchImpl(`${this.getServiceUrl()}/executions`, {
-        method: "POST",
-        headers: this.getHeaders(params),
-        body: JSON.stringify(params.request),
-        signal: admissionSignal,
-      });
-      if (!summary || response.status !== 429) break;
-      const error = (await response
-        .clone()
-        .json()
-        .catch(() => null)) as {
-        code?: string;
-      } | null;
-      if (error?.code !== "execution_capacity_full") break;
-      // Admission was refused before any execution record was created.
-      // Retry the same request, not the provider execution or credentials.
-      await response.body?.cancel();
-      if (!waitedForCapacity) {
-        console.warn("[provider-runtime] summary_capacity_wait", {
-          executionId: params.request.executionId,
-        });
-        waitedForCapacity = true;
-      }
-      const retryAfterSeconds = Number(response.headers.get("Retry-After"));
-      const delayMs =
-        (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
-          ? Math.min(retryAfterSeconds, 30) * 1000
-          : 5000) +
-        Math.random() * 1000;
-      await waitForAdmissionRetry(delayMs, admissionSignal!);
-    }
-    await assertOk(response);
-    if (waitedForCapacity) {
-      console.warn("[provider-runtime] summary_capacity_admitted", {
-        executionId: params.request.executionId,
-        waitedMs: Date.now() - admissionStartedAt,
-      });
-    }
-    const body = (await response.json()) as { execution: { id: string } };
-    const executionId = body.execution?.id?.trim();
-    if (!executionId) {
-      throw new Error("Provider runtime did not return an execution ID");
-    }
-
-    let cancellationPromise: Promise<void> | undefined;
-    const requestCancellation = (): Promise<void> => {
-      cancellationPromise ??= this.cancelExecutionForUser({
-        userId: params.userId,
-        userJwt: params.userJwt,
-        executionId,
-      });
-      return cancellationPromise;
-    };
-    const handleAbort = (): void => {
-      void requestCancellation().catch(() => undefined);
-    };
-    params.signal?.addEventListener("abort", handleAbort, { once: true });
-
-    try {
-      params.signal?.throwIfAborted();
-      const streamResponse = await fetchImpl(
-        `${this.getServiceUrl()}/executions/${encodeURIComponent(
-          executionId,
-        )}/stream`,
-        {
-          method: "GET",
-          headers: {
-            ...this.getHeaders(params),
-            Accept: "application/x-ndjson",
-          },
-          signal: params.signal,
-        },
-      );
-      await assertOk(streamResponse);
-      const events = readNdjsonStream<AiExecutionEvent>(streamResponse);
-      const signal = params.signal;
-      return {
-        async *[Symbol.asyncIterator]() {
-          let receivedTerminalEvent = false;
-          try {
-            for await (const event of events) {
-              receivedTerminalEvent =
-                receivedTerminalEvent ||
-                event.type === "completed" ||
-                event.type === "error";
-              yield event;
-            }
-          } finally {
-            signal?.removeEventListener("abort", handleAbort);
-            if (!receivedTerminalEvent) {
-              await requestCancellation().catch(() => undefined);
-            }
-          }
-        },
-      };
-    } catch (error) {
-      params.signal?.removeEventListener("abort", handleAbort);
-      await requestCancellation().catch(() => undefined);
-      throw error;
-    }
+    const executionsUrl = `${this.getServiceUrl()}/executions`;
+    const headers = this.getHeaders(params);
+    return runBoundaryEffect(
+      runProviderExecution({
+        request: params.request,
+        signal: params.signal,
+        start: (signal) =>
+          fetchImpl(executionsUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(params.request),
+            signal,
+          }),
+        openStream: (executionId) =>
+          fetchImpl(
+            `${executionsUrl}/${encodeURIComponent(executionId)}/stream`,
+            {
+              method: "GET",
+              headers: { ...headers, Accept: "application/x-ndjson" },
+              signal: params.signal,
+            },
+          ),
+        cancel: (executionId) =>
+          this.cancelExecution({ ...params, executionId }).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                // The run ended before its Stop arrived.
+                if (error instanceof ExecutionAlreadyTerminalError) return;
+                this.reportCancelFailure(new CancelCommandError(error), {
+                  userId: params.userId,
+                  executionId,
+                });
+              }),
+            ),
+          ),
+      }),
+    );
   }
 
   async replayExecutionForUser(params: {
@@ -389,16 +234,47 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     userJwt?: string;
     executionId: string;
   }): Promise<void> {
-    const response = await (this.deps.fetch ?? fetch)(
-      `${this.getServiceUrl()}/executions/${encodeURIComponent(
-        params.executionId,
-      )}/cancel`,
-      {
-        method: "POST",
-        headers: this.getHeaders(params),
+    return runBoundaryEffect(this.cancelExecution(params));
+  }
+
+  private cancelExecution(params: {
+    userId: string;
+    userJwt?: string;
+    executionId: string;
+  }): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await (this.deps.fetch ?? fetch)(
+          `${this.getServiceUrl()}/executions/${encodeURIComponent(
+            params.executionId,
+          )}/cancel`,
+          {
+            method: "POST",
+            headers: this.getHeaders(params),
+            signal: combineSignals(
+              signal,
+              AbortSignal.timeout(CANCEL_TIMEOUT_MS),
+            ),
+          },
+        );
+        await assertOk(response);
       },
-    );
-    await assertOk(response);
+      catch: (error) => error,
+    });
+  }
+
+  private reportCancelFailure(
+    error: CancelCommandError,
+    run: { userId: string; executionId: string },
+  ): void {
+    if (this.deps.reportCancelFailure) {
+      this.deps.reportCancelFailure(error, run);
+    } else {
+      console.error("[provider-runtime] cancel_failed", {
+        ...run,
+        ...error.details,
+      });
+    }
   }
 
   async steerExecutionForUser(params: {
@@ -464,28 +340,49 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     return body.execution;
   }
 
-  async resolveTaskSelectionForUser(params: {
+  resolveTaskSelectionForUser(params: {
     userId: string;
     userJwt?: string;
     taskKind: AiRuntimeTaskKind;
     connectionId?: string;
     modelId?: string;
-  }): Promise<AiRuntimeTaskSelection> {
-    const url = new URL(
-      `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
-    );
-    if (params.connectionId)
-      url.searchParams.set("connectionId", params.connectionId);
-    if (params.modelId) url.searchParams.set("modelId", params.modelId);
-    const response = await (this.deps.fetch ?? fetch)(url.toString(), {
-      method: "GET",
-      headers: this.getHeaders(params),
-    });
-    await assertOk(response);
-    const body = (await response.json()) as {
-      selection: AiRuntimeTaskSelection;
-    };
-    return body.selection;
+    waitForFirstFill?: boolean;
+  }): Effect.Effect<AiRuntimeTaskSelection, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // A stop must also end an answer whose body is still on its way.
+      const signal = yield* Effect.abortSignal;
+      const url = yield* Effect.try({
+        try: () =>
+          new URL(
+            `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
+          ),
+        catch: (error) => error,
+      });
+      if (params.connectionId)
+        url.searchParams.set("connectionId", params.connectionId);
+      if (params.modelId) url.searchParams.set("modelId", params.modelId);
+      if (params.waitForFirstFill === false)
+        url.searchParams.set("waitForFirstFill", "false");
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          (this.deps.fetch ?? fetch)(url.toString(), {
+            method: "GET",
+            headers: this.getHeaders(params),
+            signal,
+          }),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => assertOk(response),
+        catch: (error) => error,
+      });
+      const body = yield* Effect.tryPromise({
+        try: () =>
+          response.json() as Promise<{ selection: AiRuntimeTaskSelection }>,
+        catch: (error) => error,
+      });
+      return body.selection;
+    }).pipe(Effect.scoped);
   }
 
   async getTaskPreferenceForUser(params: {

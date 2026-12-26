@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type { KindleImportSettings } from "@app/common/features/books/types";
@@ -74,6 +75,22 @@ describe("DashboardActionBarLogic Kindle import settings", () => {
       kindleImportLastSyncAt: "2026-12-20T08:00:00.000Z",
       kindleImportMarketplaceDomain: "amazon.co.uk",
       kindleImportSyncsPerDay: 4,
+    });
+  });
+
+  it("shows the message of a sync that left out highlights without a book", async () => {
+    const message = "2 Kindle highlights have no matching book";
+    const { logic } = await setupDashboardActionBarTest({
+      inputs: {
+        userId: "user-1",
+        userKindleImportConfig: { ...syncedSettings, errorMessage: message },
+      },
+    });
+
+    expect(kindleState(logic)).toMatchObject({
+      kindleImportNeedsAttention: true,
+      kindleImportAttentionMessage: message,
+      kindleImportAttentionKind: "unmatched",
     });
   });
 
@@ -266,6 +283,20 @@ describe("DashboardActionBarLogic Kindle import actions", () => {
     );
   });
 
+  it("ends the syncing state when the sync fails after the action bar reopened", async () => {
+    const { logic, uiCapabilities } = await setupDashboardActionBarTest();
+    const sync = Promise.withResolvers<string | undefined>();
+    uiCapabilities.kindleImport.forceSync = () => sync.promise;
+    logic.manualSyncKindleImport();
+    expect(logic.state.isKindleImportSyncing).toBe(true);
+
+    await logic.cleanup();
+    await logic.initialize();
+    sync.reject(new Error("Extension did not answer"));
+
+    await expect.poll(() => logic.state.isKindleImportSyncing).toBe(false);
+  });
+
   it("opens the extension install overlay instead of the Kindle login without the extension", async () => {
     const { logic, uiCapabilities } = await setupDashboardActionBarTest({
       inputs: { hasInstalledExtension: false },
@@ -313,26 +344,53 @@ describe("DashboardActionBarLogic Kindle import actions", () => {
     });
   });
 
-  it("shows the error of a failed Kindle login in the starting overlay", async () => {
-    const { logic, uiCapabilities, logger } = await setupDashboardActionBarTest(
-      { inputs: { hasInstalledExtension: true } },
-    );
-    uiCapabilities.kindleImport.startLoginFlow = async () => {
-      throw new Error("Amazon sign-in page did not load");
-    };
+  it.each([
+    ["in the extension", true],
+    ["on the website", false],
+  ])(
+    "shows a Kindle login that fails %s and reports it once",
+    async (_place, isExtension) => {
+      const failure = new Error("Amazon sign-in page did not load");
+      const { logic, uiCapabilities, logger, capturedErrors } =
+        await setupDashboardActionBarTest({
+          inputs: { hasInstalledExtension: true },
+          remote: {
+            kindleImport: {
+              startLoginFlow: async () => {
+                throw failure;
+              },
+            },
+          },
+        });
+      const { startLoginFlow } = uiCapabilities.kindleImport;
+      uiCapabilities.kindleImport.startLoginFlow = (params) =>
+        startLoginFlow({
+          ...params,
+          bridgeService: {
+            ...params.bridgeService,
+            canUseDirectExtensionRuntime: () => isExtension,
+            sendStartLoginCommand: () => Effect.fail(failure),
+          },
+        });
 
-    await logic.startKindleImportLogin();
+      await logic.startKindleImportLogin();
 
-    expect(logic.state).toMatchObject({
-      kindleImportStartState: "error",
-      kindleImportStartError: "Amazon sign-in page did not load",
-      isKindleImportStartingOverlayOpen: true,
-      isKindleInstallOverlayOpen: false,
-    });
-    expect(logger.entries).toContainEqual(
-      expect.objectContaining({ message: "Failed to start Kindle login flow" }),
-    );
-  });
+      expect(logic.state).toMatchObject({
+        kindleImportStartState: "error",
+        kindleImportStartError: failure.message,
+        isKindleImportStartingOverlayOpen: true,
+        isKindleInstallOverlayOpen: false,
+      });
+      expect(logger.entries).toContainEqual(
+        expect.objectContaining({
+          message: "Failed to start Kindle login flow",
+        }),
+      );
+      expect(capturedErrors).toMatchObject([
+        { options: { context: "kindle-import:start-login" } },
+      ]);
+    },
+  );
 });
 
 describe("DashboardActionBarLogic help chat", () => {

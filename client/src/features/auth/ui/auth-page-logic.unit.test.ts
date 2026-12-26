@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://app.example.com/" }
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deferred } from "./test-auth-form-logic";
@@ -95,6 +96,26 @@ describe("auth page email sign-in", () => {
       expect.objectContaining({ session: { accessToken: "access-2" } }),
     ]);
   });
+
+  it("reports a failed sign-in once, also after the page closed", async () => {
+    const { logic, auth, captureError } = createAuthPageLogic();
+    const answer = deferred<{ isNewUser: boolean }>();
+    auth.authWithEmailAndPassword.mockReturnValueOnce(answer.promise);
+    const signingIn = logic
+      .getAuthPageProps()
+      .authService.authWithEmailAndPassword("a@b.c", "secret", "login");
+    await vi.waitFor(() =>
+      expect(auth.authWithEmailAndPassword).toHaveBeenCalledOnce(),
+    );
+    await logic.cleanup();
+    const error = new Error("offline");
+    answer.reject(error);
+
+    await expect(signingIn).rejects.toBe(error);
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "captureError", error }),
+    );
+  });
 });
 
 describe("auth page provider sign-in", () => {
@@ -106,16 +127,18 @@ describe("auth page provider sign-in", () => {
     expect(auth.requestOAuth).toHaveBeenCalledExactlyOnceWith(
       "github",
       options,
+      { timeoutMs: 0 },
     );
 
-    auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
+    auth.getCurrentAuthUser.mockResolvedValue({ uid: "1", isAnonymous: true });
     auth.linkOAuthIdentity.mockResolvedValue({ isNewUser: true, uid: "1" });
     expect(await authService.signInWithOAuth("github")).toEqual({
       isNewUser: true,
     });
     expect(auth.linkOAuthIdentity).toHaveBeenCalledExactlyOnceWith(
       "github",
-      options,
+      { ...options, userId: "1" },
+      { timeoutMs: 0 },
     );
   });
 
@@ -151,6 +174,7 @@ describe("auth page provider sign-in", () => {
     expect(auth.requestOAuth).toHaveBeenCalledExactlyOnceWith(
       "chatgpt",
       expect.objectContaining({ skipBrowserRedirect: true }),
+      { timeoutMs: 0 },
     );
 
     auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
@@ -244,15 +268,13 @@ describe("auth page admin setup", () => {
 
   it("reads the setup state and creates the account of this instance", async () => {
     setup.instance = { publicOrigin: instanceOrigin, capabilities: {} };
-    setup.setupState.mockResolvedValue({ needsAdmin: true });
+    setup.setupState.mockReturnValue(Effect.succeed({ needsAdmin: true }));
+    setup.createSetupAdmin.mockReturnValue(Effect.void);
     const { logic } = createAuthPageLogic({ adminUpdate: setup });
     const { instanceAdminSetup } = logic.getAuthPageProps();
 
     expect(await instanceAdminSetup!.needsAdmin()).toBe(true);
-    expect(setup.setupState).toHaveBeenCalledExactlyOnceWith({
-      publicOrigin: instanceOrigin,
-      signal: expect.any(AbortSignal),
-    });
+    expect(setup.setupState).toHaveBeenCalledExactlyOnceWith(instanceOrigin);
     await instanceAdminSetup!.createAdmin("a@b.c", "secret");
     expect(setup.createSetupAdmin).toHaveBeenCalledExactlyOnceWith({
       publicOrigin: instanceOrigin,
@@ -263,8 +285,8 @@ describe("auth page admin setup", () => {
 
   it("reports failures, but not a setup read that the closed page stopped", async () => {
     setup.instance = { publicOrigin: instanceOrigin, capabilities: {} };
-    setup.setupState.mockRejectedValue(new Error("Offline"));
-    setup.createSetupAdmin.mockRejectedValue("Refused");
+    setup.setupState.mockReturnValue(Effect.fail(new Error("Offline")));
+    setup.createSetupAdmin.mockReturnValue(Effect.fail("Refused"));
     const { logic, captureError } = createAuthPageLogic({
       adminUpdate: setup,
     });
@@ -276,7 +298,9 @@ describe("auth page admin setup", () => {
       "Refused",
     );
     await logic.cleanup();
-    await expect(instanceAdminSetup!.needsAdmin()).rejects.toThrow("Offline");
+    await expect(instanceAdminSetup!.needsAdmin()).rejects.toMatchObject({
+      name: "AbortError",
+    });
 
     expect(captureError.mock.calls.map(([event]) => event)).toEqual([
       {
@@ -312,26 +336,39 @@ describe("auth page theme and support chat", () => {
     );
   });
 
-  it("reports a failed support chat, and shows it while the page is open", async () => {
-    const page = createAuthPageLogic();
-    const failure = new Error("Blocked");
-    page.openSupportChat.mockRejectedValue(failure);
-    await page.logic.initialize();
-    const anchor = document.createElement("button");
-    const { onHelpClick } = page.logic.getAuthPageProps();
-
-    await expect(onHelpClick!(anchor)).rejects.toBe(failure);
-    expect(page.logic.state.supportChatState).toBe("error");
-    expect(toastAdd).toHaveBeenCalledExactlyOnceWith({
-      type: "error",
-      title: "Could not open support chat",
-    });
-    expect(page.captureError).toHaveBeenCalledExactlyOnceWith({
-      type: "captureError",
-      error: failure,
-      options: { context: "Failed to open help chat", errorClass: "yellow" },
-    });
-  });
+  it.each([false, true])(
+    "reports chat failure (restart: %s)",
+    async (restart) => {
+      const { logic, openSupportChat, captureError } = createAuthPageLogic();
+      const failure = new Error("Blocked");
+      const chat = deferred();
+      openSupportChat.mockReturnValue(chat.promise);
+      await logic.initialize();
+      const result = logic.getAuthPageProps().onHelpClick!(
+        document.createElement("button"),
+      );
+      if (restart) {
+        await logic.cleanup();
+        await logic.initialize();
+      }
+      chat.reject(failure);
+      await expect(result).rejects.toBe(failure);
+      expect(captureError).toHaveBeenCalledExactlyOnceWith({
+        type: "captureError",
+        error: failure,
+        options: { context: "Failed to open help chat", errorClass: "yellow" },
+      });
+      if (restart) {
+        expect(toastAdd).not.toHaveBeenCalled();
+      } else {
+        expect(logic.state.supportChatState).toBe("error");
+        expect(toastAdd).toHaveBeenCalledExactlyOnceWith({
+          type: "error",
+          title: "Could not open support chat",
+        });
+      }
+    },
+  );
 });
 
 describe("hosted popup", () => {
@@ -391,11 +428,11 @@ describe("hosted popup", () => {
     const { authService } = logic.getAuthPageProps();
 
     await expect(authService.signInWithOAuth("google")).rejects.toThrow(
-      "Failed to open OAuth popup window",
+      "The browser blocked the sign-in window. Allow popups for Memex, then try again.",
     );
     const closed = expect(
       authService.signInWithOAuth("google"),
-    ).rejects.toThrow("OAuth popup closed before login completed");
+    ).rejects.toThrow("The sign-in did not finish. Please try again.");
     await vi.advanceTimersByTimeAsync(250);
     popup.closed = true;
     await vi.advanceTimersByTimeAsync(250);
@@ -449,10 +486,14 @@ describe("hosted popup", () => {
     await logic.initialize();
     await vi.waitFor(() => expect(auth.requestOAuth).toHaveBeenCalledOnce());
 
-    expect(auth.requestOAuth).toHaveBeenCalledWith("google", {
-      redirectTo: "https://app.example.com/?mode=auth&requestId=r1",
-      scopes: "openid email profile",
-    });
+    expect(auth.requestOAuth).toHaveBeenCalledWith(
+      "google",
+      {
+        redirectTo: "https://app.example.com/?mode=auth&requestId=r1",
+        scopes: "openid email profile",
+      },
+      { timeoutMs: 0 },
+    );
     expect(window.location.search).toBe("?mode=auth&requestId=r1");
   });
 

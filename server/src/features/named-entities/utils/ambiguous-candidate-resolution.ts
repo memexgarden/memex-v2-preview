@@ -1,7 +1,11 @@
+import { Effect } from "effect";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
+import { attemptSync } from "../../core/utils/attempt";
 import type {
+  TypeSafeEvaluateOptions,
+  TypeSafeEvaluation,
   TypeSafeQuestion,
-  TypeSafeServiceInterface,
+  TypeSafeQuestions,
 } from "../../typesafe/services/types";
 import type { ExtractedMention, ExtractionUnit } from "../types";
 import { stripCommonSourceTitleSuffix } from "./extraction-plan";
@@ -23,134 +27,142 @@ const MAX_RESOLUTION_CONTEXT_CHARS = 1_200;
 const MAX_RESOLUTION_TITLE_CHARS = 200;
 const MAX_AMBIGUOUS_RESOLUTION_BATCH_SIZE = 12;
 
-export type NamedEntityEvaluator = Pick<TypeSafeServiceInterface, "evaluate">;
+export type NamedEntityEvaluator = {
+  evaluate<const Q extends TypeSafeQuestions>(
+    options: TypeSafeEvaluateOptions<Q>,
+  ): Effect.Effect<TypeSafeEvaluation<Q>, unknown>;
+};
 
-export async function resolvePreloadedAmbiguousCandidates(params: {
-  typeSafe: NamedEntityEvaluator;
-  contentRow: Record<string, unknown>;
-  mentions: ExtractedMention[];
-  unitsById: Map<string, ExtractionUnit>;
-  candidatesByMentionKey: Map<string, NamedEntityCandidate[]>;
-}): Promise<Map<string, AmbiguousCandidateResolution>> {
-  const requestsByCacheKey = new Map<
-    string,
-    AmbiguousCandidateResolutionRequest
-  >();
-  const requestKeysByCacheKey = new Map<string, string[]>();
-  for (const mention of params.mentions) {
-    const candidates =
-      params.candidatesByMentionKey.get(getMentionLookupKey(mention)) ?? [];
-    const sameKindCandidates = candidates.filter(
-      (candidate) => candidate.kind === mention.kind,
-    );
-    if (
-      candidates.length === 0 ||
-      (candidates.length === 1 && sameKindCandidates.length === 1)
-    ) {
-      continue;
-    }
+export const resolvePreloadedAmbiguousCandidates = Effect.fnUntraced(
+  function* (params: {
+    typeSafe: NamedEntityEvaluator;
+    contentRow: Record<string, unknown>;
+    mentions: ExtractedMention[];
+    unitsById: Map<string, ExtractionUnit>;
+    candidatesByMentionKey: Map<string, NamedEntityCandidate[]>;
+  }): Effect.fn.Return<Map<string, AmbiguousCandidateResolution>, unknown> {
+    const requestsByCacheKey = new Map<
+      string,
+      AmbiguousCandidateResolutionRequest
+    >();
+    const requestKeysByCacheKey = new Map<string, string[]>();
+    for (const mention of params.mentions) {
+      const candidates =
+        params.candidatesByMentionKey.get(getMentionLookupKey(mention)) ?? [];
+      const sameKindCandidates = candidates.filter(
+        (candidate) => candidate.kind === mention.kind,
+      );
+      if (
+        candidates.length === 0 ||
+        (candidates.length === 1 && sameKindCandidates.length === 1)
+      ) {
+        continue;
+      }
 
-    const key = getAmbiguousResolutionRequestKey({
-      mention,
-      candidates,
-    });
-    const cacheKey = getAmbiguousResolutionCacheKey({ mention, candidates });
-    const requestKeys = requestKeysByCacheKey.get(cacheKey) ?? [];
-    requestKeys.push(key);
-    requestKeysByCacheKey.set(cacheKey, requestKeys);
-
-    if (requestsByCacheKey.has(cacheKey)) {
-      continue;
-    }
-    requestsByCacheKey.set(cacheKey, {
-      key,
-      mention,
-      context: buildResolverContext({
-        contentRow: params.contentRow,
-        unit: params.unitsById.get(mention.unitId),
+      const key = getAmbiguousResolutionRequestKey({
         mention,
-      }),
-      candidates,
-    });
-  }
-  const requests = [...requestsByCacheKey.values()];
+        candidates,
+      });
+      const cacheKey = getAmbiguousResolutionCacheKey({ mention, candidates });
+      const requestKeys = requestKeysByCacheKey.get(cacheKey) ?? [];
+      requestKeys.push(key);
+      requestKeysByCacheKey.set(cacheKey, requestKeys);
 
-  const resolutions = new Map<string, AmbiguousCandidateResolution>();
-  for (const requestBatch of chunkArray(
-    requests,
-    MAX_AMBIGUOUS_RESOLUTION_BATCH_SIZE,
-  )) {
-    const batchResolutions = await resolveAmbiguousCandidatesBatch({
-      typeSafe: params.typeSafe,
-      requests: requestBatch,
-    });
-    for (const [key, resolution] of batchResolutions) {
-      const request = requestBatch.find((item) => item.key === key);
-      const cacheKey = request
-        ? getAmbiguousResolutionCacheKey({
-            mention: request.mention,
-            candidates: request.candidates,
-          })
-        : undefined;
-      const requestKeys =
-        cacheKey != null
-          ? (requestKeysByCacheKey.get(cacheKey) ?? [key])
-          : [key];
-      for (const requestKey of requestKeys) {
-        resolutions.set(requestKey, resolution);
+      if (requestsByCacheKey.has(cacheKey)) {
+        continue;
+      }
+      requestsByCacheKey.set(cacheKey, {
+        key,
+        mention,
+        context: buildResolverContext({
+          contentRow: params.contentRow,
+          unit: params.unitsById.get(mention.unitId),
+          mention,
+        }),
+        candidates,
+      });
+    }
+    const requests = [...requestsByCacheKey.values()];
+
+    const resolutions = new Map<string, AmbiguousCandidateResolution>();
+    for (const requestBatch of chunkArray(
+      requests,
+      MAX_AMBIGUOUS_RESOLUTION_BATCH_SIZE,
+    )) {
+      const batchResolutions = yield* resolveAmbiguousCandidatesBatch({
+        typeSafe: params.typeSafe,
+        requests: requestBatch,
+      });
+      for (const [key, resolution] of batchResolutions) {
+        const request = requestBatch.find((item) => item.key === key);
+        const cacheKey = request
+          ? getAmbiguousResolutionCacheKey({
+              mention: request.mention,
+              candidates: request.candidates,
+            })
+          : undefined;
+        const requestKeys =
+          cacheKey != null
+            ? (requestKeysByCacheKey.get(cacheKey) ?? [key])
+            : [key];
+        for (const requestKey of requestKeys) {
+          resolutions.set(requestKey, resolution);
+        }
       }
     }
-  }
-  return resolutions;
-}
+    return resolutions;
+  },
+);
 
-export async function resolveAmbiguousCandidateWithCache(params: {
-  typeSafe: NamedEntityEvaluator;
-  mention: ExtractedMention;
-  context: ResolverContext;
-  candidates: NamedEntityCandidate[];
-  preloadedAmbiguousResolutions: Map<string, AmbiguousCandidateResolution>;
-  resolverDecisionCache: Map<string, AmbiguousCandidateResolution>;
-}): Promise<AmbiguousCandidateResolution> {
-  const requestKey = getAmbiguousResolutionRequestKey({
-    mention: params.mention,
-    candidates: params.candidates,
-  });
-  const preloadedResolution =
-    params.preloadedAmbiguousResolutions.get(requestKey);
-  if (preloadedResolution) {
+export const resolveAmbiguousCandidateWithCache = Effect.fnUntraced(
+  function* (params: {
+    typeSafe: NamedEntityEvaluator;
+    mention: ExtractedMention;
+    context: ResolverContext;
+    candidates: NamedEntityCandidate[];
+    preloadedAmbiguousResolutions: Map<string, AmbiguousCandidateResolution>;
+    resolverDecisionCache: Map<string, AmbiguousCandidateResolution>;
+  }): Effect.fn.Return<AmbiguousCandidateResolution, unknown> {
+    const requestKey = getAmbiguousResolutionRequestKey({
+      mention: params.mention,
+      candidates: params.candidates,
+    });
+    const preloadedResolution =
+      params.preloadedAmbiguousResolutions.get(requestKey);
+    if (preloadedResolution) {
+      rememberCacheableResolution({
+        cache: params.resolverDecisionCache,
+        mention: params.mention,
+        candidates: params.candidates,
+        resolution: preloadedResolution,
+      });
+      return preloadedResolution;
+    }
+
+    const cacheKey = getAmbiguousResolutionCacheKey({
+      mention: params.mention,
+      candidates: params.candidates,
+    });
+    const cachedResolution = params.resolverDecisionCache.get(cacheKey);
+    if (cachedResolution) {
+      return cachedResolution;
+    }
+
+    const resolution = yield* resolveAmbiguousCandidate({
+      typeSafe: params.typeSafe,
+      mention: params.mention,
+      context: params.context,
+      candidates: params.candidates,
+    });
     rememberCacheableResolution({
       cache: params.resolverDecisionCache,
       mention: params.mention,
       candidates: params.candidates,
-      resolution: preloadedResolution,
+      resolution,
     });
-    return preloadedResolution;
-  }
-
-  const cacheKey = getAmbiguousResolutionCacheKey({
-    mention: params.mention,
-    candidates: params.candidates,
-  });
-  const cachedResolution = params.resolverDecisionCache.get(cacheKey);
-  if (cachedResolution) {
-    return cachedResolution;
-  }
-
-  const resolution = await resolveAmbiguousCandidate({
-    typeSafe: params.typeSafe,
-    mention: params.mention,
-    context: params.context,
-    candidates: params.candidates,
-  });
-  rememberCacheableResolution({
-    cache: params.resolverDecisionCache,
-    mention: params.mention,
-    candidates: params.candidates,
-    resolution,
-  });
-  return resolution;
-}
+    return resolution;
+  },
+);
 
 function rememberCacheableResolution(params: {
   cache: Map<string, AmbiguousCandidateResolution>;
@@ -170,10 +182,10 @@ function rememberCacheableResolution(params: {
   );
 }
 
-async function resolveAmbiguousCandidatesBatch(params: {
+const resolveAmbiguousCandidatesBatch = Effect.fnUntraced(function* (params: {
   typeSafe: NamedEntityEvaluator;
   requests: AmbiguousCandidateResolutionRequest[];
-}): Promise<Map<string, AmbiguousCandidateResolution>> {
+}): Effect.fn.Return<Map<string, AmbiguousCandidateResolution>, unknown> {
   const resolutions = new Map<string, AmbiguousCandidateResolution>();
   if (params.requests.length === 0) {
     return resolutions;
@@ -206,7 +218,7 @@ async function resolveAmbiguousCandidatesBatch(params: {
       },
     ]),
   );
-  const response = await params.typeSafe.evaluate({
+  const response = yield* params.typeSafe.evaluate({
     state: JSON.stringify({
       resolutionGuidance: NAMED_ENTITY_RESOLUTION_GUIDANCE,
       cases: params.requests.map((request) => ({
@@ -221,30 +233,34 @@ async function resolveAmbiguousCandidatesBatch(params: {
   for (const [index, request] of params.requests.entries()) {
     const answer = response.answers[String(index)];
     if (!answer) {
-      throw new Error("Jev returned no named entity resolution");
+      return yield* Effect.fail(
+        new Error("Jev returned no named entity resolution"),
+      );
     }
     resolutions.set(
       request.key,
-      parseAmbiguousCandidateResolution({
-        choice: answer.choice,
-        candidates: request.candidates,
-      }),
+      yield* attemptSync(() =>
+        parseAmbiguousCandidateResolution({
+          choice: answer.choice,
+          candidates: request.candidates,
+        }),
+      ),
     );
   }
   return resolutions;
-}
+});
 
-async function resolveAmbiguousCandidate(params: {
+const resolveAmbiguousCandidate = Effect.fnUntraced(function* (params: {
   typeSafe: NamedEntityEvaluator;
   mention: ExtractedMention;
   context: ResolverContext;
   candidates: NamedEntityCandidate[];
-}): Promise<AmbiguousCandidateResolution> {
+}): Effect.fn.Return<AmbiguousCandidateResolution, unknown> {
   const key = getAmbiguousResolutionRequestKey({
     mention: params.mention,
     candidates: params.candidates,
   });
-  const resolutions = await resolveAmbiguousCandidatesBatch({
+  const resolutions = yield* resolveAmbiguousCandidatesBatch({
     typeSafe: params.typeSafe,
     requests: [
       {
@@ -257,10 +273,12 @@ async function resolveAmbiguousCandidate(params: {
   });
   const resolution = resolutions.get(key);
   if (!resolution) {
-    throw new Error("Jev returned no named entity resolution");
+    return yield* Effect.fail(
+      new Error("Jev returned no named entity resolution"),
+    );
   }
   return resolution;
-}
+});
 
 function parseAmbiguousCandidateResolution(params: {
   choice: string;

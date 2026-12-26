@@ -1,10 +1,16 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { signIn, test } from "../../fixtures.ts";
+import {
+  type BackendProbe,
+  signIn,
+  type TestAccount,
+  test,
+} from "../../fixtures.ts";
 import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
 
 // A stable, non-political public article.
 const ARTICLE_URL = "https://en.wikipedia.org/wiki/Plate_tectonics";
+const CANCELLED_URL = "https://en.wikipedia.org/wiki/Moraine";
 // Every save goes through this backend function.
 const SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
 // The reserved .invalid top-level domain never resolves (RFC 2606).
@@ -31,6 +37,8 @@ describe("a save made while the backend is unreachable", () => {
 
     await addContent.importUrls(ARTICLE_URL);
 
+    // The summary opens on a hover only after an import has started.
+    await expect(addContent.failedImportCard(ARTICLE_URL)).toBeVisible();
     await addContent.showImportSummary();
     await expect(addContent.importSummary(0, 1)).toBeVisible();
     expect(
@@ -66,6 +74,46 @@ describe("a save made while the backend is unreachable", () => {
     await expect(addContent.cardTitles(entity!.metadata.title!)).toHaveCount(1);
   });
 
+  test("never sends a cancelled link again, while another queued link is still saved", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    backend,
+  }) => {
+    const account = await accounts.create();
+    await signIn(app, browser, account);
+    const addContent = new AddContentPageObject(app, screen);
+    await addContent.goto();
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
+    let failedSends = 0;
+    await browser.route(SAVE_FUNCTION, (route) => {
+      failedSends++;
+      return route.abort();
+    });
+    // Queued saves are sent oldest first, so the cancelled one would go first.
+    await addContent.submitInSearchField(CANCELLED_URL);
+    await expect(addContent.failedImportCard(CANCELLED_URL)).toBeVisible();
+    // The retry fails too, so a second attempt waits next to the first one.
+    const sendsBeforeRetry = failedSends;
+    await addContent.retryFailedImport(CANCELLED_URL);
+    await expect.poll(() => failedSends).toBeGreaterThan(sendsBeforeRetry);
+    await addContent.submitInSearchField(ARTICLE_URL);
+    await expect(addContent.failedImportCard(ARTICLE_URL)).toBeVisible();
+
+    await addContent.cancelFailedImport(CANCELLED_URL);
+
+    await expect(addContent.failedImportCard(CANCELLED_URL)).toBeHidden();
+    await browser.unroute(SAVE_FUNCTION);
+    await browser.reload();
+    await expect
+      .poll(async () => savedPages(backend, account), { timeout: 90_000 })
+      .toContain("en.wikipedia.org/wiki/Plate_tectonics");
+    expect(await savedPages(backend, account)).toEqual([
+      "en.wikipedia.org/wiki/Plate_tectonics",
+    ]);
+  });
+
   test("lists a queued save that fails again when the next visit sends it, without a reload", async ({
     app,
     browser,
@@ -77,8 +125,11 @@ describe("a save made while the backend is unreachable", () => {
     await signIn(app, browser, account);
     const addContent = new AddContentPageObject(app, screen);
     await addContent.goto();
+    // The connection drops after the page has loaded.
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
     await browser.route(SAVE_FUNCTION, (route) => route.abort());
     await addContent.importUrls(UNREACHABLE);
+    await expect(addContent.failedImportCard(UNREACHABLE)).toBeVisible();
     await addContent.showImportSummary();
     await expect(addContent.importSummary(0, 1)).toBeVisible();
     expect(
@@ -123,3 +174,21 @@ describe("a save made while the backend is unreachable", () => {
     await browser.unroute(SAVE_FUNCTION);
   });
 });
+
+/** The normalized links of the pages in the account's library. */
+async function savedPages(
+  backend: BackendProbe,
+  account: TestAccount,
+): Promise<string[]> {
+  const entries = await backend.rows<{ content_id: string }>(
+    account,
+    "user_content_entities",
+  );
+  if (entries.length === 0) return [];
+  const entities = await backend.rows<{
+    metadata: { normalized_url?: string };
+  }>(account, "content_entities", {
+    id: `in.(${entries.map((entry) => entry.content_id).join(",")})`,
+  });
+  return entities.map((entity) => entity.metadata.normalized_url ?? "");
+}

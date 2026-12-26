@@ -1,5 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP } from "./constants";
 import { isYoutubeVideoEntityType } from "../../utils/youtube-injection-surface";
 import {
   getCurrentViewerYoutubeInjectionIntegration,
@@ -8,11 +9,7 @@ import {
 import { createYouTubeInjectionInitialState } from "./youtube-injection-initial-state";
 import { createYoutubeMainMount } from "./youtube-main-mount";
 import { takeYoutubeSnapshot } from "./youtube-snapshot";
-import {
-  fetchYoutubeTranscript,
-  openYoutubeTranscriptInSidebar,
-  toggleYoutubeTranscript,
-} from "./youtube-transcript";
+import { openYoutubeTranscriptInSidebar } from "./youtube-transcript";
 import {
   createYoutubeVideoCache,
   type YoutubeVideoMetadata,
@@ -61,7 +58,7 @@ export class YouTubeInjectionLogic extends Logic<
       this.stopIfRuntimeContextInvalidated(),
     findPlayerIfDisconnected: () => {
       if (!this.session.isPlayerConnected()) {
-        void this.session.findVideoPlayer(this.initGeneration);
+        this.session.findVideoPlayer(this.initGeneration);
       }
     },
   });
@@ -79,10 +76,6 @@ export class YouTubeInjectionLogic extends Logic<
     page: this.page,
     getPlayer: () => this.session.getPlayer(),
   });
-  private readonly transcriptContext = {
-    ...this.core,
-    videoCache: this.videoCache,
-  };
   private readonly mainMount = createYoutubeMainMount({
     ...this.core,
     page: this.page,
@@ -108,7 +101,7 @@ export class YouTubeInjectionLogic extends Logic<
     onPageChange: (generation) => {
       this.checkMountPoints();
       if (!this.session.isPlayerConnected()) {
-        void this.session.findVideoPlayer(generation);
+        this.session.findVideoPlayer(generation);
       }
     },
   });
@@ -189,8 +182,8 @@ export class YouTubeInjectionLogic extends Logic<
           if (this.shouldBlockEmbedNoteUntilPlayback()) {
             this.currentInputs.events.emitDetached({
               type: "showError",
-              errorCategory: "yellow",
-              message: ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP,
+              errorCategory: "red",
+              message: "Play the video first, then add the timestamp.",
             });
             return;
           }
@@ -198,14 +191,6 @@ export class YouTubeInjectionLogic extends Logic<
           void this.addNoteFromRange({
             useCurrentTime: true,
             selectorReferenceRouting: event.routing,
-          }).catch((error) => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this timestamp note, so its failure must reach the user also after cleanup.
-            this.currentInputs.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "Failed to add video timestamp: " + (error as Error).message,
-            });
           });
         }
       });
@@ -217,18 +202,25 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    const isLoaded = await this.playerSettings.load(generation);
-    if (!isLoaded || !this.isCurrentGeneration(generation)) {
-      return;
-    }
+    await runBoundaryEffect(this.startVideoSessionEffect(generation));
+  }
 
-    this.observer.disconnect();
-    if (this.isCurrentYoutubeContent()) {
-      this.observer.start(generation);
-    }
-    this.checkMountPoints();
+  private startVideoSessionEffect(generation: number): Effect.Effect<void> {
+    return this.playerSettings.loadEffect(generation).pipe(
+      Effect.map((isLoaded) => {
+        if (!isLoaded || !this.isCurrentGeneration(generation)) {
+          return;
+        }
 
-    void this.session.findVideoPlayerWithRetry(generation);
+        this.observer.disconnect();
+        if (this.isCurrentYoutubeContent()) {
+          this.observer.start(generation);
+        }
+        this.checkMountPoints();
+
+        this.session.startPlayerSearch(generation);
+      }),
+    );
   }
 
   private resetVideoSession() {
@@ -382,14 +374,6 @@ export class YouTubeInjectionLogic extends Logic<
     this.playerSettings.setPlaybackSpeed(speed);
   }
 
-  async fetchTranscript() {
-    await fetchYoutubeTranscript(this.transcriptContext);
-  }
-
-  async toggleTranscript() {
-    await toggleYoutubeTranscript(this.transcriptContext);
-  }
-
   openTranscriptInSidebar = () =>
     openYoutubeTranscriptInSidebar({
       ...this.core,
@@ -461,18 +445,10 @@ export class YouTubeInjectionLogic extends Logic<
     this.playerButton.remove();
     this.mobileMount.removeSpeedControlAnchor();
 
-    const chapterButtonContainer = this.page
-      .getDocument()
-      .getElementById("memex-chapter-summarize-container");
-    if (chapterButtonContainer) {
-      chapterButtonContainer.remove();
-    }
-
     this.setState({
       mountPoint: null,
       mobileSpeedControlAnchor: null,
       playerButtonMountPoint: null,
-      chapterButtonMountPoint: null,
     });
   }
 }

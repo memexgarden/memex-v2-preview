@@ -15,45 +15,119 @@ instance with AI agents and keep it in sync with our updates.
 
 ## Branches
 
-Use `develop` for day-to-day work. Branch from the latest `develop` into
-`feature/<name>` and target `develop` with the pull request. Maintainers
-release through a pull request from `develop` into `main`. Use merge commits
-at both steps so the original commits retain their IDs. Merge `main` back
-into `develop` before the next release. Never squash or rebase published work.
+`main` is the only long-lived branch. Make a short-lived branch for each
+change:
+
+1. Start a branch from the latest `main`. The command makes a linked worktree,
+   which is a second folder of the same repository, and prints its path. The
+   commit hook refuses a commit outside such a worktree.
+
+   ```bash
+   # In a fork
+   git remote add upstream https://github.com/memexgarden/memex.git  # one time
+   pnpm install --frozen-lockfile
+   git fetch upstream
+   pnpm run memex:change start <name> upstream/main
+
+   # In a clone of the Memex repository
+   pnpm install --frozen-lockfile
+   git fetch origin
+   pnpm run memex:change start <name> origin/main
+   ```
+
+2. Open the pull request to `main`.
+3. A maintainer adds the approved pull request to the
+   [merge queue](docs/agents/ci.md#merge-queue), which tests it with the latest
+   `main` and makes a merge commit.
+4. Delete the branch after the merge.
+
+Do not squash, rebase or force-push commits after a review starts. The next
+review then reads only your new commits.
 
 ## Pull requests
 
-Describe the change in the title. Under `## Intent`, give the agreed outcome and
-the reason, if known. Explain how you verified the change. Follow
+Describe the change in the title. Under `## Intent`, say in one or two sentences
+what changes for the person who uses Memex, and why. For example:
+
+> ## Intent
+>
+> Keep the text of an unsent note when the sidebar closes. People lose a note
+> when they close the sidebar by accident.
+
+Also explain how you verified the change. Follow
 [make-commits](.agents/core/publishing/make-commits.md) for commits. Keep
 secrets and private details out of commits and pull requests.
 
+Ask in an [issue](https://github.com/memexgarden/memex/issues) before you add a
+dependency or change the database schema, because a maintainer must approve
+both. For any other large change, an issue tells you whether we want it before
+you write the code.
+
 ### Check the branch before you open a pull request
 
-Commit your change, then run:
+Commit your change. Then run these commands in the folder of your branch:
 
 ```bash
+pnpm install --frozen-lockfile
+node server/launcher/cli.mjs install node-deps
 pnpm run pr:check
 ```
 
-It runs each local check that applies to the files of your branch: the fast
-checks (types, lint, formatting, Effect usage and the secret check), the
-script tests, Gitleaks, the app tests, the browser tests, the live start and
-the dashboard rendering benchmark. It needs no AI subscription, private
-credential or deployed app. It stops at the first failure and lists each check
-that did not apply, with the reason.
+It runs each check that applies to the files of your branch: the fast checks
+(types, lint, formatting, Effect usage and the secret check), the script tests,
+Gitleaks, the app tests, the browser tests, the live start,
+and the builds of the extension, mobile JavaScript,
+Obsidian plugin, provider runtime, SDK and agent plugins. It stops at the first
+failure. Run `pnpm run benchmark` separately
+if you want to measure dashboard rendering.
 
-- In a fork, add the Memex repository as the `upstream` remote. The command
-  compares your branch with the default branch of `upstream`, or of `origin`
-  when there is no `upstream`.
-- Use macOS or Linux on arm64 or x64, with `curl` and `tar`. The command
-  downloads the Gitleaks release of CI and checks its checksum.
-- The browser tests and the benchmark install their Chromium. The benchmark's
-  Chromium needs a system that Playwright supports, such as Ubuntu 24.04.
+You need macOS or Linux on arm64 or x64, with Node.js 24, `pnpm` 12.29.0,
+`git`, `curl` and `tar`. You do not need an AI subscription, a provider key,
+Xcode, a simulator or a deployed app. A change of the app runs every test.
+That takes about half an hour on a computer with four cores, and longer on a
+slower one.
 
-Hosted CI runs the checks again on the pull request. A maintainer must approve
-CI for your first pull request. A maintainer must also review and approve each
-of your pull requests before it can merge.
+- The command compares your branch with the default branch of the `upstream`
+  remote, or of `origin` when there is no `upstream`. In a fork, add the Memex
+  repository as `upstream`.
+- It downloads the Gitleaks release of CI and checks its checksum. It also
+  installs Chromium for the app tests, the browser tests and the benchmark. Chromium needs
+  a system that Playwright supports, such as Ubuntu 24.04. If Chromium cannot
+  start on Linux, run `pnpm exec playwright install-deps chromium`.
+- If the installation of `sharp` fails on Linux because it finds a `libvips` of
+  your system, set `SHARP_IGNORE_GLOBAL_LIBVIPS=1` and install again.
+- When your change affects the provider runtime, its build downloads about
+  330 MB.
+- For a change of the mobile app it runs the types, lint, unit tests and JavaScript builds. The
+  native tests need a Mac and private keys, so a maintainer runs them.
+- The output lists each check that did not apply and each check that a
+  maintainer still runs, with the reason.
+
+### What happens after you open it
+
+1. **A maintainer reads the intent.** They tell you whether we want the change.
+   For your first pull request, they also approve the run of hosted CI. That
+   approval only starts the checks. It does not accept the change.
+2. **Hosted CI runs the checks again** when the pull request is ready for
+   review.
+3. **Agents review the code.** This starts after the intent is accepted and the
+   checks pass. A maintainer runs the agents on their own computer with their
+   own models, so you need no AI subscription. The "Agent review" check of a
+   pull request from a fork stays red until a maintainer signs off the review of
+   the last commit. A new push makes it red again. You do not have to act on it.
+4. **You get one round of feedback.** A maintainer collects the results in one
+   review. It separates the required fixes from the suggestions, which you can
+   skip.
+5. **You push the fixes, and we check again.** The checks and the review cover
+   the new commits. We aim for one round to spare you routine back-and-forth. A
+   check that fails must still pass, and a new problem still needs a fix.
+6. **A maintainer approves the last commit** and adds the pull request to the
+   merge queue.
+
+If only small mechanical fixes remain, a maintainer can offer to finish the pull
+request for you. They do it only when you agree. Your commits keep you as their
+author, and a new pull request links to yours. You can also say no and finish it
+yourself. Questions about the design or the scope always come back to you.
 
 ## How we work
 
@@ -80,9 +154,7 @@ Prerequisites:
   Memex Auth, functions, background workers (including `sharp` image rendering
   and media transcription), and provider runtime on standard local ports.
 
-Use a dedicated linked worktree for each new change. Run
-`pnpm run memex:change start <short-name> <base>` and switch to the directory
-it prints. There, `pnpm run memex:dev` starts an isolated live preview.
+Start each change as [Branches](#branches) says. In its folder, `pnpm run memex:dev` starts an isolated live preview.
 Run focused black-box checks for changed behaviour during development
 according to [Testing](docs/agents/testing.md). Keep the preview separate
 from the test database.
@@ -136,11 +208,11 @@ Use the smallest web command that matches the runtime surface you are changing.
 
 Use the smallest backend command that matches the backend services you are changing.
 
-| Command                        | Use when                                                                                                                    | Starts                                                                                                                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run dev:backend`         | Working on cloud functions, shared backend logic, auth/storage/database-backed features, or normal API flows.               | Native launcher stack (`node server/launcher/cli.mjs up`), `check:watch`, `serve:functions`, `watch:prepare:functions`, `watch:runtime`, background workers logs, and provider runtime logs. |
-| `pnpm run dev:backend:railway` | Working on features that need local Railway-style services, such as media transcription, PDF ingestion, or background jobs. | Same native launcher stack and watchers as `dev:backend` (background workers, transcription API, and provider runtime run via `server/launcher/`).                                           |
-| `pnpm run dev:backend:viewer`  | Working on backend plus the web annotation viewer proxy.                                                                    | Everything in `dev:backend` plus the local viewer proxy on `127.0.0.1:8787`.                                                                                                                 |
+| Command                        | Use when                                                                                                                    | Starts                                                                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run dev:backend`         | Working on cloud functions, shared backend logic, auth/storage/database-backed features, or normal API flows.               | Native launcher stack (`node server/launcher/cli.mjs up`), `serve:functions`, `watch:prepare:functions`, `watch:runtime`, background workers logs, and provider runtime logs. |
+| `pnpm run dev:backend:railway` | Working on features that need local Railway-style services, such as media transcription, PDF ingestion, or background jobs. | Same native launcher stack and watchers as `dev:backend` (background workers, transcription API, and provider runtime run via `server/launcher/`).                            |
+| `pnpm run dev:backend:viewer`  | Working on backend plus the web annotation viewer proxy.                                                                    | Everything in `dev:backend` plus the local viewer proxy on `127.0.0.1:8787`.                                                                                                  |
 
 The local Railway background workers listen on port `8082` by default so they can run alongside Expo/Metro on port `8081`. Override this with `BACKGROUND_WORKERS_PORT` if needed.
 

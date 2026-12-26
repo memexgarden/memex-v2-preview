@@ -48,6 +48,73 @@ export class PromptTemplatesPageObject {
     });
   }
 
+  get referencePicker(): Locator {
+    return this.#screen.getByRole("dialog", { name: "Select content" });
+  }
+
+  referenceOption(title: string): Locator {
+    return this.referencePicker.getByRole("article", {
+      name: title,
+      exact: true,
+    });
+  }
+
+  referenceMode(title: string): Locator {
+    return this.referenceOption(title).getByRole("combobox", {
+      name: "Reference content",
+      exact: true,
+    });
+  }
+
+  async tabToReferenceMode(title: string): Promise<void> {
+    await this.referenceOption(title)
+      .getByRole("button", { name: "Collapse result card" })
+      .press("Tab");
+  }
+
+  async selectReference(title: string): Promise<void> {
+    await this.referenceOption(title).getByText(title).click();
+  }
+
+  async scrollToReferenceMode(title: string): Promise<void> {
+    await this.referenceMode(title).hover();
+  }
+
+  async selectScrolledReference(title: string): Promise<void> {
+    await this.referenceOption(title).click();
+  }
+
+  async searchReferences(query: string): Promise<void> {
+    await this.promptField.fill(`@${query}`);
+  }
+
+  async setReferenceMode(
+    title: string,
+    mode: "Add relevant chunks" | "Add full summary",
+  ): Promise<void> {
+    await this.referenceMode(title).click({ timeout: 10_000 });
+    await this.#screen.getByRole("option", { name: mode, exact: true }).click();
+  }
+
+  async chooseFullSummary(query: string, title: string): Promise<void> {
+    await this.searchReferences(query);
+    await this.setReferenceMode(title, "Add full summary");
+    // The first click expands the card. Its center plays the video.
+    await this.referenceOption(title).getByText(title).click();
+  }
+
+  referenceError(title: string): Locator {
+    return this.referenceOption(title).getByRole("alert");
+  }
+
+  referenceTag(title: string, tagName: string): Locator {
+    return this.referenceOption(title).getByText(tagName, { exact: true });
+  }
+
+  get referenceErrors(): Locator {
+    return this.referencePicker.getByRole("alert");
+  }
+
   get saveButton(): Locator {
     return this.editor.getByRole("button", { name: "Save", exact: true });
   }

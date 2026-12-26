@@ -27,13 +27,12 @@ export function handleKeyboardEvent(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   event: React.KeyboardEvent<HTMLInputElement>,
@@ -162,13 +161,12 @@ export function closePopout(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
 ): void {

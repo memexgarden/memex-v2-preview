@@ -1,17 +1,19 @@
-export type SaveContentBulkImportQueuedItem = {
-  id: string;
-  parent_request_id: string | null;
-};
+import type { Effect } from "effect";
 
 export type SaveContentBulkImportItemOutcome = {
-  ok: true;
-  claimed?: boolean;
-  failed?: boolean;
+  /** False when the item is finished or in progress. */
+  started: boolean;
+  failed: boolean;
 };
 
 export interface SaveContentBulkImportWorkerServiceInterface {
-  invokeQueuedItem(input: {
-    item: SaveContentBulkImportQueuedItem;
-    staleAfterMinutes: number;
-  }): Promise<SaveContentBulkImportItemOutcome>;
+  /** Fails with `SaveFunctionUnavailableError` when a later try can work. */
+  saveItem(input: {
+    itemRequestId: string;
+    resume: boolean;
+  }): Effect.Effect<SaveContentBulkImportItemOutcome, Error>;
+}
+
+export class SaveFunctionUnavailableError extends Error {
+  readonly name = "SaveFunctionUnavailableError";
 }

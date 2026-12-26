@@ -1,13 +1,13 @@
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/types";
 import { normalizeMemexPublicOrigin } from "@app/common/features/core/utils/public-endpoints";
 import { createPublicKey } from "node:crypto";
+import { Effect } from "effect";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import { readDirectPgEffect } from "../../core/storage/backend-read-query";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
-import {
-  getDirectPgPool,
-  type DirectPgClient,
-} from "../../core/utils/direct-pg-pool";
+import { getDirectPgPool } from "../../core/utils/direct-pg-pool";
 
 const AUTHENTICATED_AUDIENCE = "authenticated";
 const MAX_JWT_LENGTH = 32_768;
@@ -59,11 +59,18 @@ function isUuid(value: unknown): value is string {
 }
 
 function readVerificationKey() {
-  return createPublicKey({
+  const key = createPublicKey({
     key: Buffer.from(getEnv("MEMEX_AUTH_PUBLIC_KEY"), "base64"),
     format: "der",
     type: "spki",
   });
+  if (
+    key.asymmetricKeyType !== "ec" ||
+    key.asymmetricKeyDetails?.namedCurve !== "prime256v1"
+  ) {
+    throw new Error("MEMEX_AUTH_PUBLIC_KEY is not an EC P-256 key");
+  }
+  return key;
 }
 
 function readAcceptedIssuers(): [string, string] {
@@ -88,48 +95,48 @@ function getPool() {
   });
 }
 
-async function hasActiveSession(
+function hasActiveSessionEffect(
   sessionId: string,
   userId: string,
-): Promise<boolean> {
-  const pool = await getPool();
-  let client: DirectPgClient | undefined;
-  let discard = false;
-  try {
-    client = await pool.connect();
-    const result = await client.query<{ "?column?": number }>(
-      ACTIVE_SESSION_SQL,
-      [sessionId, userId],
-    );
-    return result.rows.length > 0;
-  } catch (error) {
-    discard = true;
-    throw error;
-  } finally {
-    client?.release(discard);
-  }
+): Effect.Effect<boolean, unknown> {
+  return readDirectPgEffect({
+    getPool,
+    run: async (client) => {
+      const result = await client.query<{ "?column?": number }>(
+        ACTIVE_SESSION_SQL,
+        [sessionId, userId],
+      );
+      return result.rows.length > 0;
+    },
+  });
 }
 
-export async function verifyAccessTokenClaimsLocally(
+function verifyAccessTokenClaimsLocallyEffect(
   accessToken: string,
-): Promise<LocalAccessTokenClaimsResult> {
-  const token = accessToken.trim();
-  if (
-    !token ||
-    token.length > MAX_JWT_LENGTH ||
-    /\s/.test(token) ||
-    token.split(".").length !== 3
-  ) {
-    return {
-      userId: null,
-      claims: null,
-      error: new Error("Invalid JWT structure"),
-    };
-  }
+): Effect.Effect<LocalAccessTokenClaimsResult, Error> {
+  return Effect.gen(function* () {
+    const token = accessToken.trim();
+    if (
+      !token ||
+      token.length > MAX_JWT_LENGTH ||
+      /\s/.test(token) ||
+      token.split(".").length !== 3
+    ) {
+      return {
+        userId: null,
+        claims: null,
+        error: new Error("Invalid JWT structure"),
+      };
+    }
 
-  try {
-    const publicKey = readVerificationKey();
-    const acceptedIssuers = readAcceptedIssuers();
+    const publicKey = yield* Effect.try({
+      try: () => readVerificationKey(),
+      catch: (error) => error,
+    });
+    const acceptedIssuers = yield* Effect.try({
+      try: () => readAcceptedIssuers(),
+      catch: (error) => error,
+    });
 
     let claims: string | JwtPayload;
     try {
@@ -139,14 +146,13 @@ export async function verifyAccessTokenClaimsLocally(
         audience: AUTHENTICATED_AUDIENCE,
       });
     } catch (error) {
-      if (error instanceof jwt.JsonWebTokenError) {
-        return {
-          userId: null,
-          claims: null,
-          error,
-        };
-      }
-      throw error;
+      // The key and the issuers are valid here, so the fault is in the token.
+      // The library throws other error classes for some malformed tokens.
+      return {
+        userId: null,
+        claims: null,
+        error: error instanceof Error ? error : new Error(String(error)),
+      };
     }
 
     if (!claims || typeof claims !== "object") {
@@ -172,7 +178,7 @@ export async function verifyAccessTokenClaimsLocally(
       };
     }
 
-    const sessionActive = await hasActiveSession(sessionId, userId);
+    const sessionActive = yield* hasActiveSessionEffect(sessionId, userId);
     if (!sessionActive) {
       return {
         userId: null,
@@ -186,18 +192,30 @@ export async function verifyAccessTokenClaimsLocally(
       claims,
       error: null,
     };
-  } catch (caughtError) {
-    const error =
-      caughtError instanceof Error
-        ? caughtError
-        : new Error(String(caughtError));
-    await captureBackendSentryException(error, {
-      context: "auth:verify-access-token-claims",
-    });
-    return {
-      userId: null,
-      claims: null,
-      error,
-    };
-  }
+  }).pipe(
+    Effect.catch((caughtError) =>
+      Effect.gen(function* () {
+        const error =
+          caughtError instanceof Error
+            ? caughtError
+            : new Error(String(caughtError));
+        yield* Effect.promise(() =>
+          captureBackendSentryException(error, {
+            context: "auth:verify-access-token-claims",
+          }),
+        );
+        return yield* Effect.fail(error);
+      }),
+    ),
+  );
+}
+
+/**
+ * `error` says why the token is refused. A check that could not finish, such
+ * as a failed session query, rejects.
+ */
+export function verifyAccessTokenClaimsLocally(
+  accessToken: string,
+): Promise<LocalAccessTokenClaimsResult> {
+  return runBoundaryEffect(verifyAccessTokenClaimsLocallyEffect(accessToken));
 }

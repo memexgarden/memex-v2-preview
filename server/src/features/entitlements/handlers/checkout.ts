@@ -1,13 +1,14 @@
+import type { Effect } from "effect";
 import type { CheckoutInput, CheckoutOutput } from "../types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 
-export async function checkout(
+export function checkout(
   payload: CheckoutInput,
   deps: FunctionHandlerDeps,
-): Promise<CheckoutOutput> {
+): Effect.Effect<CheckoutOutput, unknown> {
   const idempotencyKey =
     deps.request.headers.get("Idempotency-Key")?.trim() || undefined;
   return deps.checkoutWorkflow.checkout({

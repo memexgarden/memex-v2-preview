@@ -598,18 +598,8 @@ export class MockWebExtAPIs {
     } as any,
   } as typeof chrome.webNavigation;
 
-  alarms = {
-    onAlarm: {
-      addListener: () => {},
-      removeListener: () => {},
-      hasListener: () => false,
-    },
-    create: async () => {},
-    clear: async () => true,
-    clearAll: async () => true,
-    get: async () => undefined,
-    getAll: async () => [],
-  } as any;
+  // No `alarms`: a fake that never fires would stop the callers from using a
+  // timer of their own.
   bookmarks = {} as any;
   commands = {
     onCommand: {

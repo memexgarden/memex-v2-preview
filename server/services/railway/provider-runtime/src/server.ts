@@ -1,14 +1,17 @@
+import { Cause, Effect } from "effect";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import type { AddressInfo } from "node:net";
 import { handleConnectionRequest } from "./features/subscription-auth/handlers/connection-routes";
 import { handleExecutionRequest } from "./features/provider-execution/handlers/execution-routes";
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { answerWithActivity } from "./features/core/utils/request-activity";
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
+import { PROVIDER_RUNTIME_ANSWER_HEADER } from "@app/common/features/core/utils/provider-runtime-protocol";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   ReadOnlyDemoAccountError,
@@ -22,19 +25,28 @@ import {
   AuthServiceUnavailableError,
   authenticateRuntimeRequest,
 } from "./features/core/utils/request-auth";
+import { describeError } from "./features/core/utils/describe-error";
 import { loadEnv } from "./features/core/utils/env";
 import { getBearerToken, writeJson } from "./features/core/utils/http";
 import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
 import { applyBackendNetworkDefaults } from "../../../../launcher/network-defaults.mjs";
 import { createProviderRuntime } from "./features/core/live/create-provider-runtime";
+import { stopProviderRuntime } from "./features/core/live/stop-provider-runtime";
+import {
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "./features/core/utils/runtime-scope";
 
 applyBackendNetworkDefaults();
 const env = loadEnv();
+const processScope = createRuntimeScope();
+const runtime = createProviderRuntime(env, { processScope });
 const {
   executionCapacity,
   executionCoordinator,
   subscriptionAuth,
   subscriptionKeepAlive,
+  autoTaggingRetry,
   modelCatalogRefresh,
   connections,
   credentials,
@@ -44,7 +56,7 @@ const {
   connectionRoutes,
   preferenceRoutes,
   executionRoutes,
-} = createProviderRuntime(env);
+} = runtime;
 
 function resolveAllowedOrigin(origin: string | undefined): string {
   if (env.allowedOrigins.length === 0) return "*";
@@ -56,117 +68,133 @@ function resolveAllowedOrigin(origin: string | undefined): string {
 let stopping = false;
 const pendingRequests = new Set<Promise<void>>();
 
-async function handleRequest(
+function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
-): Promise<void> {
-  response.setHeader(
-    "Access-Control-Allow-Origin",
-    resolveAllowedOrigin(request.headers.origin),
-  );
-  response.setHeader("Vary", "Origin");
-  if (stopping) {
-    writeJson(
-      response,
-      503,
-      { error: "Provider runtime is shutting down" },
-      corsHeaders(),
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    response.setHeader(
+      "Access-Control-Allow-Origin",
+      resolveAllowedOrigin(request.headers.origin),
     );
-    return;
-  }
-  const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
-  for (const login of logins) {
-    if (await login.handle(request, response)) return;
-  }
-  if (request.method === "OPTIONS") {
-    response.writeHead(204, corsHeaders());
-    response.end();
-    return;
-  }
-  if (request.method === "GET" && url.pathname === "/health") {
-    writeJson(
-      response,
-      200,
-      {
-        ok: true,
-        service: "provider-runtime",
-        providers: adapters.list().map((adapter) => adapter.provider),
-        executionCapacity: executionCapacity.snapshot(),
-      },
-      corsHeaders(),
-    );
-    return;
-  }
-
-  try {
-    const auth = await authenticateRuntimeRequest({
-      bearerToken: getBearerToken(request),
-      serviceToken: header(request, "x-provider-runtime-token"),
-      serviceUserId: header(request, "x-memex-user-id"),
-      expectedServiceToken: env.internalServiceToken,
-      authOrigin: env.authOrigin,
-      publishableKey: env.publishableKey,
-      publicOrigin: env.publicOrigin,
-    });
-
-    if (request.method === "GET" && url.pathname === "/connections") {
-      if (!isDemoUserId(auth.userId)) {
-        for (const login of logins) await login.claimForUser(auth.userId);
-      }
+    response.setHeader("Vary", "Origin");
+    response.setHeader(PROVIDER_RUNTIME_ANSWER_HEADER, "1");
+    if (stopping) {
+      writeJson(
+        response,
+        503,
+        { error: "Provider runtime is shutting down" },
+        corsHeaders(),
+      );
+      return;
+    }
+    const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
+    for (const login of logins) {
+      const handled = yield* Effect.uninterruptible(
+        login.handle(request, response),
+      );
+      if (handled) return;
+    }
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, corsHeaders());
+      response.end();
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/health") {
       writeJson(
         response,
         200,
-        { connections: await connections.list(auth.userId) },
-        corsHeaders(),
-      );
-      return;
-    }
-
-    // Even GET routes such as task selection can trigger model discovery.
-    assertUserCanWrite(auth.userId);
-
-    const authenticated = { request, response, url, auth };
-    if (await handleConnectionRequest(connectionRoutes, authenticated)) return;
-    if (await handlePreferenceRequest(preferenceRoutes, authenticated)) return;
-    if (await handleExecutionRequest(executionRoutes, authenticated)) return;
-
-    writeJson(response, 404, { error: "Not found" }, corsHeaders());
-  } catch (error) {
-    if (error instanceof ReadOnlyDemoAccountError) {
-      writeJson(
-        response,
-        error.httpStatus,
-        { error: error.message, code: error.errorCode },
-        corsHeaders(),
-      );
-      return;
-    }
-    if (error instanceof AuthServiceUnavailableError) {
-      writeJson(
-        response,
-        503,
-        { error: error.message, code: "auth_service_unavailable" },
-        corsHeaders(),
-      );
-      return;
-    }
-    if (error instanceof ModelCatalogPendingError) {
-      writeJson(
-        response,
-        503,
-        { error: error.message, code: "model_catalog_refreshing" },
         {
-          ...corsHeaders(),
-          "Retry-After": "30",
+          ok: true,
+          service: "provider-runtime",
+          providers: adapters.list().map((adapter) => adapter.provider),
+          executionCapacity: executionCapacity.snapshot(),
         },
+        corsHeaders(),
       );
       return;
     }
-    if (writeExecutionError(response, error)) return;
-    const message = error instanceof Error ? error.message : String(error);
-    const status = /bearer token|service token/i.test(message) ? 401 : 400;
-    writeJson(response, status, { error: message }, corsHeaders());
-  }
+
+    yield* Effect.gen(function* () {
+      const auth = yield* authenticateRuntimeRequest({
+        bearerToken: getBearerToken(request),
+        serviceToken: header(request, "x-provider-runtime-token"),
+        serviceUserId: header(request, "x-memex-user-id"),
+        expectedServiceToken: env.internalServiceToken,
+        authOrigin: env.authOrigin,
+        publishableKey: env.publishableKey,
+        publicOrigin: env.publicOrigin,
+      });
+
+      if (request.method === "GET" && url.pathname === "/connections") {
+        if (!isDemoUserId(auth.userId)) {
+          for (const login of logins) {
+            yield* Effect.uninterruptible(login.claimForUser(auth.userId));
+          }
+        }
+        const listed = yield* connections.list(auth.userId);
+        writeJson(response, 200, { connections: listed }, corsHeaders());
+        return;
+      }
+
+      // Even GET routes such as task selection can trigger model discovery.
+      yield* Effect.try({
+        try: () => assertUserCanWrite(auth.userId),
+        catch: (error) => error,
+      });
+
+      const authenticated = { request, response, url, auth };
+      if (yield* handleConnectionRequest(connectionRoutes, authenticated))
+        return;
+      if (yield* handlePreferenceRequest(preferenceRoutes, authenticated))
+        return;
+      if (yield* handleExecutionRequest(executionRoutes, authenticated)) return;
+
+      writeJson(response, 404, { error: "Not found" }, corsHeaders());
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          if (error instanceof ReadOnlyDemoAccountError) {
+            writeJson(
+              response,
+              error.httpStatus,
+              { error: error.message, code: error.errorCode },
+              corsHeaders(),
+            );
+            return;
+          }
+          if (error instanceof AuthServiceUnavailableError) {
+            writeJson(
+              response,
+              503,
+              { error: error.message, code: "auth_service_unavailable" },
+              corsHeaders(),
+            );
+            return;
+          }
+          if (error instanceof ModelCatalogPendingError) {
+            writeJson(
+              response,
+              503,
+              { error: error.message, code: "model_catalog_refreshing" },
+              {
+                ...corsHeaders(),
+                "Retry-After": "30",
+              },
+            );
+            return;
+          }
+          if (writeExecutionError(response, error)) return;
+          const message = describeError(error);
+          const status = /bearer token|service token/i.test(message)
+            ? 401
+            : 400;
+          writeJson(response, status, { error: message }, corsHeaders());
+        }),
+      ),
+    );
+  });
 }
 
 let shutdownPromise: Promise<void> | null = null;
@@ -179,7 +207,8 @@ const idleSleep = createIdleSleepController({
     subscriptionAuth.hasActiveCeremonies() ||
     credentials.hasActiveRefreshes() ||
     subscriptionKeepAlive.hasActiveWork() ||
-    modelCatalogRefresh.hasActiveWork(),
+    modelCatalogRefresh.hasActiveWork() ||
+    autoTaggingRetry.hasActiveWork(),
   onIdle: ({ idleMinutes }) => {
     console.warn(
       `[provider-runtime] idle exit ${JSON.stringify({
@@ -200,6 +229,7 @@ const server = createServer((request, response) => {
     response,
     beginActive: () => idleSleep.beginActive(),
     handle: handleRequest,
+    processScope,
   });
   pendingRequests.add(pending);
   void pending.finally(() => pendingRequests.delete(pending));
@@ -209,25 +239,9 @@ async function shutdown(): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
   stopping = true;
   idleSleep.stop();
-  shutdownPromise = (async () => {
-    const serverClosed = server.listening
-      ? new Promise<void>((resolve) => {
-          server.close(() => resolve());
-        })
-      : Promise.resolve();
-    modelCatalogRefresh.stop();
-    subscriptionKeepAlive.stop();
-    subscriptionAuth.shutdown();
-    credentials.shutdown();
-    await processes.shutdown();
-    await Promise.allSettled([
-      executionCoordinator.shutdown(),
-      ...pendingRequests,
-    ]);
-    server.closeIdleConnections?.();
-    server.closeAllConnections();
-    await serverClosed;
-  })();
+  shutdownPromise = runRuntimeEffect(
+    stopProviderRuntime({ runtime, server, pendingRequests, processScope }),
+  );
   return shutdownPromise;
 }
 
@@ -248,10 +262,12 @@ listenServerWithSocketActivation(
     pid: process.pid,
   },
   (target) => {
+    // With PORT=0 the system chooses the port, and only the server knows it.
+    const { port } = server.address() as AddressInfo;
     console.warn(
       target.kind === "fd"
         ? `provider-runtime listening on fd ${target.fd}`
-        : `provider-runtime listening on :${target.port}`,
+        : `provider-runtime listening on :${port}`,
     );
     subscriptionKeepAlive.start();
     idleSleep.start();

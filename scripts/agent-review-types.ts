@@ -8,7 +8,7 @@ export interface PullRequest {
   user: { login: string };
   labels: { name: string }[];
   base: { sha: string };
-  head: { sha: string };
+  head: { sha: string; repo?: { full_name: string } | null | undefined };
 }
 
 export interface ReviewEvent {

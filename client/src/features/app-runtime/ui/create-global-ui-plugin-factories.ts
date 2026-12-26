@@ -1,3 +1,4 @@
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { SettingsGlobalPlugin } from "@/features/settings/ui/settings-global-plugin";
 import { TagsGlobalPlugin } from "@/features/tag-picker/ui/tags-global-plugin";
 import { ViewsGlobalPlugin } from "@/features/views/ui/views-global-plugin";
@@ -37,6 +38,7 @@ export function createGlobalUIPluginFactories(
           } as Partial<ExtGlobalUIState>);
         },
         auth: deps.bgModules.auth,
+        pageHelperMode: deps.pageHelperMode,
         errorHandling: deps.bgModules.errorHandling,
         settings: deps.bgModules.settings,
         aiExecutions: deps.bgModules.aiExecutions,
@@ -59,6 +61,7 @@ export function createGlobalUIPluginFactories(
             url,
           }),
         getGlobalState: () => ({
+          user: getHost().getState().user,
           currentContentEntity: getHost().getState().currentContentEntity,
           contentEntities: getHost().getState().contentEntities,
         }),
@@ -100,6 +103,7 @@ export function createGlobalUIPluginFactories(
     autoTagging: () =>
       new AutoTaggingGlobalLogicPlugin({
         pageInteractions: deps.bgModules.pageInteractions,
+        getUserId: () => getHost().getState().user?.id,
       }),
     highlightAnchoring: () =>
       new HighlightAnchoringGlobalPlugin({
@@ -145,6 +149,14 @@ export function createGlobalUIPluginFactories(
             annotationService.refreshHighlightColor(...args),
         },
         pageInteractions: deps.bgModules.pageInteractions,
+        writeApp: {
+          get state() {
+            return getHost().getState();
+          },
+          get plugins() {
+            return getHost().plugins;
+          },
+        },
         webExtension: deps.services.webExtension,
         errorHandling: deps.bgModules.errorHandling,
         runtimeConfig: deps.services.runtimeConfig,
@@ -162,11 +174,21 @@ export function createGlobalUIPluginFactories(
             },
           } as Partial<ExtGlobalUIState>);
         },
-        deleteAnnotation: (id) => getHost().deleteAnnotation(id),
         isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
+        hasReaderDocument: () => getHost().hasReaderDocument(),
       }),
-    onboarding: () =>
-      new OnboardingGlobalPlugin({
+    highlightSaves: () => new KeyedSavesPlugin({ services: deps.services }),
+    onboarding: () => {
+      const saves = new KeyedSavesPlugin({ services: deps.services });
+      return new OnboardingGlobalPlugin({
+        saveProgress: (key, work) => saves.save(key, work),
+        captureError: (error, context) => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: { context, errorClass: "yellow" },
+          });
+        },
         logger: deps.services.logger,
         events: {
           listen: (listener) => getHost().events.listen(listener as never),
@@ -184,6 +206,7 @@ export function createGlobalUIPluginFactories(
         getCurrentUserId: () => getHost().getState().user?.id,
         applyTrackedOnboardingPath: (onboardingPath) =>
           getHost().applyTrackedOnboardingPath(onboardingPath),
-      }),
+      });
+    },
   };
 }

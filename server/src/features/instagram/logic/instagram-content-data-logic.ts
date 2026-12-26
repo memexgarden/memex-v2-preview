@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ImageMediaEntry,
@@ -14,7 +15,11 @@ import {
   getInstagramPostShortcodeFromUrl,
   getInstagramProfileHandleFromUrl,
 } from "@app/common/features/social-media/utils/instagram-url";
-import type { InstagramServiceInterface } from "../types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import type {
+  InstagramContentDataLogicInterface,
+  InstagramServiceInterface,
+} from "../types";
 
 type InstagramApiObject = Record<string, unknown>;
 
@@ -219,180 +224,238 @@ async function mapInstagramMedia(params: {
   );
 }
 
+type InstagramPostRequest = Parameters<
+  InstagramContentDataLogicInterface["getInstagramPostData"]
+>[0];
+type InstagramProfileRequest = Parameters<
+  InstagramContentDataLogicInterface["getInstagramProfileData"]
+>[0];
+
+function resolveInstagramPost(params: InstagramPostRequest): {
+  sourceUrl: string;
+  shortcode: string;
+} {
+  const sourceUrl = resolveInstagramPostSourceUrl(params);
+  const shortcode =
+    getInstagramPostShortcodeFromUrl(sourceUrl) ??
+    params.shortcode?.trim() ??
+    params.existingEntity?.shortcode?.trim();
+  if (!shortcode) {
+    throw new Error("Instagram post shortcode is required");
+  }
+  return { sourceUrl, shortcode };
+}
+
+function resolveInstagramProfile(params: InstagramProfileRequest): {
+  sourceUrl: string;
+  requestedHandle: string;
+} {
+  const sourceUrl = resolveInstagramProfileSourceUrl(params);
+  const requestedHandle =
+    getInstagramProfileHandleFromUrl(sourceUrl) ??
+    normalizeHandle(params.handle) ??
+    normalizeHandle(params.existingEntity?.author_handle);
+  if (!requestedHandle) {
+    throw new Error("Instagram profile handle is required");
+  }
+  return { sourceUrl, requestedHandle };
+}
+
 type InstagramContentDataLogicDeps = {
   services: { instagram: InstagramServiceInterface };
   getAvatarAssetPath: (handle: string) => string;
 };
 
-export class InstagramContentDataLogic extends Logic<
-  InstagramContentDataLogicDeps,
-  Record<string, never>
-> {
+export class InstagramContentDataLogic
+  extends Logic<InstagramContentDataLogicDeps, Record<string, never>>
+  implements InstagramContentDataLogicInterface
+{
   constructor(deps: InstagramContentDataLogicDeps) {
     super({ deps, initialState: {} });
   }
 
-  async getInstagramPostData(params: {
-    sourceUrl?: string;
-    shortcode?: string;
-    kind?: "post" | "reel";
-    existingEntity?: Partial<InstagramContentEntity> | null;
-  }): Promise<InstagramContentEntity> {
-    const sourceUrl = resolveInstagramPostSourceUrl(params);
-    const shortcode =
-      getInstagramPostShortcodeFromUrl(sourceUrl) ??
-      params.shortcode?.trim() ??
-      params.existingEntity?.shortcode?.trim();
-    if (!shortcode) {
-      throw new Error("Instagram post shortcode is required");
-    }
-
-    const payload = asObject(
-      await this.deps.services.instagram.fetchContent(sourceUrl),
-    );
-    if (!payload) {
-      throw new Error("Instagram API response missing payload");
-    }
-
-    const owner = getOwner(payload);
-    const authorHandle =
-      normalizeHandle(owner?.username) ??
-      params.existingEntity?.author_handle?.trim();
-    if (!authorHandle) {
-      throw new Error("Instagram API response missing owner.username");
-    }
-
-    const media = await mapInstagramMedia({
-      shortcode,
-      media: payload.media,
+  getInstagramPostData(
+    params: InstagramPostRequest,
+  ): Effect.Effect<InstagramContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const post = yield* attemptSync(() => resolveInstagramPost(params));
+      const answer = yield* this.deps.services.instagram.fetchContent(
+        post.sourceUrl,
+      );
+      return yield* this.toInstagramPost({ ...params, ...post, answer });
     });
-    const caption = Array.isArray(payload.media)
-      ? (payload.media
-          .map((entry) => asString(asObject(entry)?.caption))
-          .find((value): value is string => !!value) ?? "")
-      : "";
-    const externalId = shortcode;
-    const id = await mapSharedContentIdDeterministic({
-      type: "instagram",
-      externalId,
-    });
-    const now = Date.now();
-
-    return {
-      ...(params.existingEntity ?? {}),
-      id,
-      type: "instagram",
-      external_id: externalId,
-      shortcode,
-      url: sourceUrl,
-      caption: caption || params.existingEntity?.caption || "",
-      author_name:
-        asString(owner?.full_name) ??
-        params.existingEntity?.author_name ??
-        authorHandle,
-      author_handle: authorHandle,
-      ...(asIdString(owner?.id) ? { author_id: asIdString(owner?.id) } : {}),
-      ...(normalizeRemoteAssetUrl(owner?.profile_picture)
-        ? {
-            author_profile_picture_url: normalizeRemoteAssetUrl(
-              owner?.profile_picture,
-            ),
-          }
-        : {}),
-      instagram_kind:
-        getInstagramKindFromUrl(sourceUrl) ??
-        params.kind ??
-        params.existingEntity?.instagram_kind ??
-        "post",
-      media: media.length > 0 ? media : (params.existingEntity?.media ?? []),
-      created_at: params.existingEntity?.created_at ?? now,
-      updated_at: now,
-    };
   }
 
-  async getInstagramProfileData(params: {
-    sourceUrl?: string;
-    handle?: string;
-    existingEntity?: Partial<InstagramProfileContentEntity> | null;
-  }): Promise<InstagramProfileContentEntity> {
-    const sourceUrl = resolveInstagramProfileSourceUrl(params);
-    const requestedHandle =
-      getInstagramProfileHandleFromUrl(sourceUrl) ??
-      normalizeHandle(params.handle) ??
-      normalizeHandle(params.existingEntity?.author_handle);
-    if (!requestedHandle) {
-      throw new Error("Instagram profile handle is required");
-    }
+  private toInstagramPost(
+    params: InstagramPostRequest &
+      ReturnType<typeof resolveInstagramPost> & { answer: unknown },
+  ): Effect.Effect<InstagramContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { sourceUrl, shortcode } = params;
+      const payload = asObject(params.answer);
+      if (!payload) {
+        return yield* Effect.fail(
+          new Error("Instagram API response missing payload"),
+        );
+      }
 
-    const payload = asObject(
-      await this.deps.services.instagram.fetchProfile(requestedHandle),
-    );
-    if (!payload) {
-      throw new Error("Instagram API response missing payload");
-    }
+      const owner = getOwner(payload);
+      const authorHandle =
+        normalizeHandle(owner?.username) ??
+        params.existingEntity?.author_handle?.trim();
+      if (!authorHandle) {
+        return yield* Effect.fail(
+          new Error("Instagram API response missing owner.username"),
+        );
+      }
 
-    const owner = getProfileResult(payload);
-    if (!owner) {
-      throw new Error("Instagram profile API response missing result");
-    }
-    const authorHandle =
-      normalizeHandle(owner?.username) ??
-      params.existingEntity?.author_handle ??
-      requestedHandle;
-    const avatarUrl =
-      normalizeRemoteAssetUrl(owner?.profile_pic_url_hd) ??
-      normalizeRemoteAssetUrl(owner?.profile_pic_url) ??
-      params.existingEntity?.media?.find((entry) => entry.type === "avatar")
-        ?.original_url;
-    const avatarAssetPath = this.deps.getAvatarAssetPath(authorHandle);
-    const id = await mapSharedContentIdDeterministic({
-      type: "instagramProfile",
-      externalId: authorHandle,
+      const media = yield* attempt(() =>
+        mapInstagramMedia({
+          shortcode,
+          media: payload.media,
+        }),
+      );
+      const caption = Array.isArray(payload.media)
+        ? (payload.media
+            .map((entry) => asString(asObject(entry)?.caption))
+            .find((value): value is string => !!value) ?? "")
+        : "";
+      const externalId = shortcode;
+      const id = yield* attempt(() =>
+        mapSharedContentIdDeterministic({
+          type: "instagram",
+          externalId,
+        }),
+      );
+      const now = Date.now();
+
+      return {
+        ...(params.existingEntity ?? {}),
+        id,
+        type: "instagram",
+        external_id: externalId,
+        shortcode,
+        url: sourceUrl,
+        caption: caption || params.existingEntity?.caption || "",
+        author_name:
+          asString(owner?.full_name) ??
+          params.existingEntity?.author_name ??
+          authorHandle,
+        author_handle: authorHandle,
+        ...(asIdString(owner?.id) ? { author_id: asIdString(owner?.id) } : {}),
+        ...(normalizeRemoteAssetUrl(owner?.profile_picture)
+          ? {
+              author_profile_picture_url: normalizeRemoteAssetUrl(
+                owner?.profile_picture,
+              ),
+            }
+          : {}),
+        instagram_kind:
+          getInstagramKindFromUrl(sourceUrl) ??
+          params.kind ??
+          params.existingEntity?.instagram_kind ??
+          "post",
+        media: media.length > 0 ? media : (params.existingEntity?.media ?? []),
+        created_at: params.existingEntity?.created_at ?? now,
+        updated_at: now,
+      };
     });
-    const now = Date.now();
+  }
 
-    return {
-      ...(params.existingEntity ?? {}),
-      id,
-      type: "instagramProfile",
-      external_id: authorHandle,
-      author_handle: authorHandle,
-      url: sourceUrl,
-      author_id:
-        asIdString(owner?.id) ?? params.existingEntity?.author_id ?? undefined,
-      author_name:
-        asString(owner?.full_name) ??
-        params.existingEntity?.author_name ??
-        authorHandle,
-      description:
-        asString(owner?.biography) ??
-        params.existingEntity?.description ??
-        undefined,
-      follower_count:
-        getNestedCount(owner, "edge_followed_by") ??
-        asNumber(owner?.follower_count) ??
-        params.existingEntity?.follower_count,
-      following_count:
-        getNestedCount(owner, "edge_follow") ??
-        asNumber(owner?.following_count) ??
-        params.existingEntity?.following_count,
-      is_private:
-        asBoolean(owner?.is_private) ?? params.existingEntity?.is_private,
-      is_verified:
-        asBoolean(owner?.is_verified) ?? params.existingEntity?.is_verified,
-      bio_links:
-        extractBioLinks(owner?.bio_links) ?? params.existingEntity?.bio_links,
-      media: avatarUrl
-        ? [
-            {
-              type: "avatar",
-              asset_id: avatarAssetPath,
-              original_url: avatarUrl,
-            },
-          ]
-        : params.existingEntity?.media,
-      created_at: params.existingEntity?.created_at ?? now,
-      updated_at: now,
-    };
+  getInstagramProfileData(
+    params: InstagramProfileRequest,
+  ): Effect.Effect<InstagramProfileContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const profile = yield* attemptSync(() => resolveInstagramProfile(params));
+      const answer = yield* this.deps.services.instagram.fetchProfile(
+        profile.requestedHandle,
+      );
+      return yield* this.toInstagramProfile({ ...params, ...profile, answer });
+    });
+  }
+
+  private toInstagramProfile(
+    params: InstagramProfileRequest &
+      ReturnType<typeof resolveInstagramProfile> & { answer: unknown },
+  ): Effect.Effect<InstagramProfileContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { sourceUrl, requestedHandle } = params;
+      const payload = asObject(params.answer);
+      if (!payload) {
+        return yield* Effect.fail(
+          new Error("Instagram API response missing payload"),
+        );
+      }
+
+      const owner = getProfileResult(payload);
+      if (!owner) {
+        return yield* Effect.fail(
+          new Error("Instagram profile API response missing result"),
+        );
+      }
+      const authorHandle =
+        normalizeHandle(owner?.username) ??
+        params.existingEntity?.author_handle ??
+        requestedHandle;
+      const avatarUrl =
+        normalizeRemoteAssetUrl(owner?.profile_pic_url_hd) ??
+        normalizeRemoteAssetUrl(owner?.profile_pic_url) ??
+        params.existingEntity?.media?.find((entry) => entry.type === "avatar")
+          ?.original_url;
+      const avatarAssetPath = this.deps.getAvatarAssetPath(authorHandle);
+      const id = yield* attempt(() =>
+        mapSharedContentIdDeterministic({
+          type: "instagramProfile",
+          externalId: authorHandle,
+        }),
+      );
+      const now = Date.now();
+
+      return {
+        ...(params.existingEntity ?? {}),
+        id,
+        type: "instagramProfile",
+        external_id: authorHandle,
+        author_handle: authorHandle,
+        url: sourceUrl,
+        author_id:
+          asIdString(owner?.id) ??
+          params.existingEntity?.author_id ??
+          undefined,
+        author_name:
+          asString(owner?.full_name) ??
+          params.existingEntity?.author_name ??
+          authorHandle,
+        description:
+          asString(owner?.biography) ??
+          params.existingEntity?.description ??
+          undefined,
+        follower_count:
+          getNestedCount(owner, "edge_followed_by") ??
+          asNumber(owner?.follower_count) ??
+          params.existingEntity?.follower_count,
+        following_count:
+          getNestedCount(owner, "edge_follow") ??
+          asNumber(owner?.following_count) ??
+          params.existingEntity?.following_count,
+        is_private:
+          asBoolean(owner?.is_private) ?? params.existingEntity?.is_private,
+        is_verified:
+          asBoolean(owner?.is_verified) ?? params.existingEntity?.is_verified,
+        bio_links:
+          extractBioLinks(owner?.bio_links) ?? params.existingEntity?.bio_links,
+        media: avatarUrl
+          ? [
+              {
+                type: "avatar",
+                asset_id: avatarAssetPath,
+                original_url: avatarUrl,
+              },
+            ]
+          : params.existingEntity?.media,
+        created_at: params.existingEntity?.created_at ?? now,
+        updated_at: now,
+      };
+    });
   }
 }

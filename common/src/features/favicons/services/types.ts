@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface FaviconManifest {
   icons?: FaviconManifestIcon[];
 }
@@ -8,23 +10,14 @@ interface FaviconManifestIcon {
   sizes?: string;
 }
 
+/** A request stops with its caller. */
 export interface FaviconDiscoveryServiceInterface {
-  fetchDuckDuckGoIconUrl(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<string | null>;
-  fetchPageHtml(url: string, signal?: AbortSignal): Promise<string | null>;
-  fetchManifest(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<FaviconManifest | null>;
+  fetchDuckDuckGoIconUrl(url: string): Effect.Effect<string | null, unknown>;
+  fetchPageHtml(url: string): Effect.Effect<string | null>;
+  fetchManifest(url: string): Effect.Effect<FaviconManifest | null>;
   fetchFaviconData(
     url: string,
-    options: {
-      signal?: AbortSignal;
-      acceptKnownImageExtension: boolean;
-      logFailures?: boolean;
-    },
-  ): Promise<string | null>;
-  verifyFaviconUrl(url: string, signal?: AbortSignal): Promise<boolean>;
+    options: { acceptKnownImageExtension: boolean; logFailures?: boolean },
+  ): Effect.Effect<string | null>;
+  verifyFaviconUrl(url: string): Effect.Effect<boolean>;
 }
