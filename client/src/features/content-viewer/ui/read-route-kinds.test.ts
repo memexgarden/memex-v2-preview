@@ -15,7 +15,6 @@ async function setupReader() {
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 type Reader = Awaited<ReturnType<typeof setupReader>>;
 
-/** The visits that the server stored for the reader of the route. */
 const readVisits = async (app: Reader) => {
   const { rows } = await app.sql.query(
     "select shared_resource_id, view_count from public.shared_resource_visits where user_id = $1",
