@@ -3,15 +3,20 @@ import http, {
   type Server,
   type ServerResponse,
 } from "node:http";
-import type {
-  MigrationAdminOperation,
-  MigrationAdminRequest,
-  MigrationAdminResponse,
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { Cause, Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import {
+  UnreadableBodyError,
+  type MigrationAdminOperation,
+  type MigrationAdminRequest,
+  type MigrationAdminResponse,
 } from "../types";
 
 type MigrationAdminHandler = (
   input: MigrationAdminRequest,
-) => Promise<MigrationAdminResponse>;
+) => Effect.Effect<MigrationAdminResponse, unknown>;
 
 type MigrationStartHandler = (
   token: string | undefined,
@@ -27,25 +32,24 @@ const ADMIN_ROUTES: Readonly<Record<string, MigrationAdminOperation>> = {
   "/admin/process-focused-pending-content": "process-focused-pending-content",
 };
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const chunk of request) {
-    bytes += chunk.length;
-    if (bytes > 16_384) throw new Error("Request body is too large");
-    chunks.push(chunk);
-  }
-  if (chunks.length === 0) return {};
-  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-}
-
-function sendJson(
-  response: ServerResponse,
-  status: number,
-  body: unknown,
-): void {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
+function readJsonBody(
+  request: IncomingMessage,
+): Effect.Effect<unknown, UnreadableBodyError> {
+  return Effect.tryPromise({
+    try: async () => {
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      for await (const chunk of request) {
+        bytes += chunk.length;
+        if (bytes > 16_384) throw new Error("Request body is too large");
+        chunks.push(chunk);
+      }
+      if (chunks.length === 0) return {};
+      return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    },
+    catch: (cause) =>
+      new UnreadableBodyError("The request body is not readable", { cause }),
+  });
 }
 
 interface MigrationWorkerHttpServiceInterface {
@@ -56,60 +60,113 @@ interface MigrationWorkerHttpServiceInterface {
 }
 
 export class MigrationWorkerHttpService implements MigrationWorkerHttpServiceInterface {
+  constructor(private readonly deps: { logger: LoggerServiceInterface }) {}
+
   createServer(
     handleAdminRequest: MigrationAdminHandler,
     startRun: MigrationStartHandler,
   ): Server {
-    return http.createServer(async (request, response) => {
-      if (request.method === "GET" && request.url === "/ping") {
-        sendJson(response, 200, {
-          ok: true,
-          worker: "user-data-migration",
-        });
-        return;
-      }
-
-      const route = request.url ?? "";
-      if (request.method === "POST" && route === "/admin/run-migration") {
-        const token = request.headers["x-memex-migration-worker-token"];
-        // An unreadable body names no run, which the handler refuses.
-        const payload = await readJsonBody(request).catch(() => undefined);
-        const result = startRun(
-          typeof token === "string" ? token : undefined,
-          payload,
-        );
-        sendJson(response, result.status, result.body);
-        return;
-      }
-      const operation =
-        request.method === "POST" && Object.hasOwn(ADMIN_ROUTES, route)
-          ? ADMIN_ROUTES[route]
-          : undefined;
-      if (!operation) {
-        sendJson(response, 404, { error: "not_found" });
-        return;
-      }
-
-      const payload = await readJsonBody(request);
-      const authorization = request.headers.authorization ?? "";
-      const result = await handleAdminRequest({
-        operation,
-        payload,
-        credentials: {
-          bearerToken: authorization.startsWith("Bearer ")
-            ? authorization.slice("Bearer ".length).trim()
-            : "",
-          apiKey:
-            typeof request.headers["x-memex-key"] === "string"
-              ? request.headers["x-memex-key"].trim()
-              : "",
-          retryToken:
-            typeof request.headers["x-migration-retry-token"] === "string"
-              ? request.headers["x-migration-retry-token"]
-              : undefined,
-        },
-      });
-      sendJson(response, result.status, result.body);
+    return http.createServer((request, response) => {
+      void runBoundaryEffect(
+        this.answer({ request, response, handleAdminRequest, startRun }),
+      );
     });
+  }
+
+  /** Has no failure, because nothing can receive one at the listener. */
+  private answer({
+    request,
+    response,
+    ...handlers
+  }: {
+    request: IncomingMessage;
+    response: ServerResponse;
+    handleAdminRequest: MigrationAdminHandler;
+    startRun: MigrationStartHandler;
+  }): Effect.Effect<void> {
+    return Effect.suspend(() => this.route(request, handlers)).pipe(
+      Effect.map(({ status, body }) => ({
+        status,
+        text: JSON.stringify(body),
+      })),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          this.deps.logger.error(
+            "[user-data-migration-worker] request failed",
+            { route: request.url, error: Cause.squash(cause) },
+          );
+          return {
+            status: 500,
+            text: JSON.stringify({ error: "internal_error" }),
+          };
+        }),
+      ),
+      Effect.map(({ status, text }) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(text);
+      }),
+    );
+  }
+
+  private route(
+    request: IncomingMessage,
+    {
+      handleAdminRequest,
+      startRun,
+    }: {
+      handleAdminRequest: MigrationAdminHandler;
+      startRun: MigrationStartHandler;
+    },
+  ): Effect.Effect<MigrationAdminResponse, unknown> {
+    const { headers, method, url: route = "" } = request;
+    if (method === "GET" && route === "/ping") {
+      return Effect.succeed({
+        status: 200,
+        body: { ok: true, worker: "user-data-migration" },
+      });
+    }
+    if (method === "POST" && route === "/admin/run-migration") {
+      const token = headers["x-memex-migration-worker-token"];
+      return readJsonBody(request).pipe(
+        // An unreadable body names no run, which the handler refuses.
+        Effect.orElseSucceed(() => undefined),
+        Effect.flatMap((payload) =>
+          attemptSync(() =>
+            startRun(typeof token === "string" ? token : undefined, payload),
+          ),
+        ),
+      );
+    }
+    const operation =
+      method === "POST" && Object.hasOwn(ADMIN_ROUTES, route)
+        ? ADMIN_ROUTES[route]
+        : undefined;
+    if (!operation) {
+      return Effect.succeed({ status: 404, body: { error: "not_found" } });
+    }
+
+    const authorization = headers.authorization ?? "";
+    const apiKey = headers["x-memex-key"];
+    const retryToken = headers["x-migration-retry-token"];
+    return readJsonBody(request).pipe(
+      Effect.flatMap((payload) =>
+        handleAdminRequest({
+          operation,
+          payload,
+          credentials: {
+            bearerToken: authorization.startsWith("Bearer ")
+              ? authorization.slice("Bearer ".length).trim()
+              : "",
+            apiKey: typeof apiKey === "string" ? apiKey.trim() : "",
+            retryToken: typeof retryToken === "string" ? retryToken : undefined,
+          },
+        }),
+      ),
+      // An operation without its payload would run with default limits.
+      Effect.catchIf(
+        (error) => error instanceof UnreadableBodyError,
+        () => Effect.succeed({ status: 400, body: { error: "invalid_body" } }),
+      ),
+    );
   }
 }

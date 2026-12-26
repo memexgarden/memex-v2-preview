@@ -538,6 +538,10 @@ export interface AiRuntimeStorageInterface {
   ): Effect.Effect<AiExecutionEvent, unknown>;
   createApproval(params: CreateApprovalParams): Effect.Effect<void, unknown>;
   decideApproval(params: DecideApprovalParams): Effect.Effect<void, unknown>;
+  cancelPendingApprovals(
+    userId: string,
+    executionId: string,
+  ): Effect.Effect<void, unknown>;
   createArtifact(params: CreateArtifactParams): Effect.Effect<void, unknown>;
   issueMcpToken(params: IssueMcpTokenParams): Effect.Effect<string, unknown>;
   revokeMcpTokens(executionId: string): Effect.Effect<void, unknown>;

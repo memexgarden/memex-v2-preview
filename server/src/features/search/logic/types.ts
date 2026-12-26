@@ -382,7 +382,10 @@ export type ProcessPdfEmbeddingsInput = {
 export type PdfEmbeddingRequest = Pick<FunctionHandlerDeps, "userId">;
 
 export interface StreamSearchLogicInterface {
-  execute(input: StreamSearchInput, request: SearchRequest): Promise<Response>;
+  execute(
+    input: StreamSearchInput,
+    request: SearchRequest,
+  ): Effect.Effect<Response, unknown>;
 }
 
 export type StreamSearchInput = SearchFlowInput & {

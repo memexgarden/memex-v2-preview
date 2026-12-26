@@ -76,24 +76,21 @@ function storePdfSource(
   const sourceStoragePath = getCanonicalPdfSourceStoragePath({
     contentEntityId,
   });
-  return attemptWrite(async () => {
-    if (loadedSource.sourceKind === "storage") {
-      return canonicalizePdfSourceObjectBestEffort(deps, {
-        userId,
-        fromPath: loadedSource.sourceStorage.storagePath,
-        toPath: sourceStoragePath,
-        bytes: sourceBytes,
-        bucket: loadedSource.sourceStorage.bucket,
-        jobId: "initialize",
-      });
-    }
-    await uploadPdfSourceBytes(deps, {
+  if (loadedSource.sourceKind === "storage") {
+    return canonicalizePdfSourceObjectBestEffort(deps, {
       userId,
-      sourceStoragePath,
+      fromPath: loadedSource.sourceStorage.storagePath,
+      toPath: sourceStoragePath,
       bytes: sourceBytes,
+      bucket: loadedSource.sourceStorage.bucket,
+      jobId: "initialize",
     });
-    return sourceStoragePath;
-  });
+  }
+  return uploadPdfSourceBytes(deps, {
+    userId,
+    sourceStoragePath,
+    bytes: sourceBytes,
+  }).pipe(Effect.as(sourceStoragePath));
 }
 
 function removeUpload(
@@ -105,9 +102,11 @@ function removeUpload(
     return Effect.void;
   }
   const { bucket, storagePath } = loadedSource.sourceStorage;
-  return attemptWrite(() =>
-    removePdfSourceObjectBestEffort(deps, { bucket, storagePath, context }),
-  );
+  return removePdfSourceObjectBestEffort(deps, {
+    bucket,
+    storagePath,
+    context,
+  });
 }
 
 /** The upload that has to move before the job can read its source path. */

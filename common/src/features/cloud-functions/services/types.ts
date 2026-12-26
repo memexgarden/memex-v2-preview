@@ -497,6 +497,8 @@ export type IndexContentInput = {
   cleanup_on_failure?: boolean;
   skipEmbeddings?: boolean;
   skip_embeddings?: boolean;
+  /** The enrichment that started this run already asked for the summary. */
+  summary_in_enrichment?: boolean;
 };
 
 export type IndexContentOutput = {

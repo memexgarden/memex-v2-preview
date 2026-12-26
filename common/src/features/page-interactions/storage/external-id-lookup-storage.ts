@@ -22,7 +22,9 @@ import {
   getCanonicalTagsForContentIds,
   getContentEntitiesByRpc,
 } from "./content-entity-query-storage";
-import type { Effect } from "effect";
+import { Effect } from "effect";
+import { readDatabaseRow } from "@app/common/features/core/storage/database-row-read";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getPersonalPageStatusEffect } from "./personal-page-status-storage";
 
 export async function findContentEntityIdByExternalId(
@@ -285,17 +287,19 @@ export async function findContentInUserLibraryByExternalId(
     const isWebLookup =
       inferredTypes?.includes("web") ||
       (exactEntities ?? []).some((entity) => entity.type === "web");
-    const libraryRow = isWebLookup
-      ? await findWebLibraryContentRowByExternalId(db, {
-          userId,
-          externalId,
-          candidateEntities,
-          candidateEntityIds,
-        })
-      : await findLatestLibraryContentRowByContentIds(db, {
-          userId,
-          contentIds: candidateEntityIds,
-        });
+    const libraryRow = await runBoundaryEffect(
+      isWebLookup
+        ? findWebLibraryContentRowByExternalId(db, {
+            userId,
+            externalId,
+            candidateEntities,
+            candidateEntityIds,
+          })
+        : findLatestLibraryContentRowByContentIds(db, {
+            userId,
+            contentIds: candidateEntityIds,
+          }),
+    );
     if (!libraryRow) {
       return undefined;
     }
@@ -319,56 +323,49 @@ export async function findContentInUserLibraryByExternalId(
   }
 }
 
-async function findLatestLibraryContentRowByContentIds(
+const LIBRARY_ROW_COLUMNS =
+  "id, user_id, content_id, created_at, content_entities!user_content_entities_content_id_fkey!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)";
+
+function findLatestLibraryContentRowByContentIds(
   db: CommonDataClient,
   params: {
     userId: string;
     contentIds: string[];
   },
-): Promise<UserLibraryContentLookupRow | null> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select(
-      "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-    )
-    .in("content_id", params.contentIds)
-    .eq("user_id", params.userId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle<UserLibraryContentLookupRow>();
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
+): Effect.Effect<UserLibraryContentLookupRow | null> {
+  return readDatabaseRow((signal) =>
+    db
+      .from("user_content_entities")
+      .select(LIBRARY_ROW_COLUMNS)
+      .in("content_id", params.contentIds)
+      .eq("user_id", params.userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .abortSignal(signal)
+      .maybeSingle<UserLibraryContentLookupRow>(),
+  );
 }
 
-async function findLibraryContentRowByContentId(
+function findLibraryContentRowByContentId(
   db: CommonDataClient,
   params: {
     userId: string;
     contentId: string;
   },
-): Promise<UserLibraryContentLookupRow | null> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select(
-      "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-    )
-    .eq("content_id", params.contentId)
-    .eq("user_id", params.userId)
-    .limit(1)
-    .maybeSingle<UserLibraryContentLookupRow>();
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
+): Effect.Effect<UserLibraryContentLookupRow | null> {
+  return readDatabaseRow((signal) =>
+    db
+      .from("user_content_entities")
+      .select(LIBRARY_ROW_COLUMNS)
+      .eq("content_id", params.contentId)
+      .eq("user_id", params.userId)
+      .limit(1)
+      .abortSignal(signal)
+      .maybeSingle<UserLibraryContentLookupRow>(),
+  );
 }
 
-async function findWebLibraryContentRowByExternalId(
+function findWebLibraryContentRowByExternalId(
   db: CommonDataClient,
   params: {
     userId: string;
@@ -376,19 +373,20 @@ async function findWebLibraryContentRowByExternalId(
     candidateEntities: Array<{ id: string; user_id: string | null }>;
     candidateEntityIds: string[];
   },
-): Promise<UserLibraryContentLookupRow | null> {
-  const lookupContentIds = await getOrderedWebLookupIds(params);
-  for (const contentId of lookupContentIds) {
-    const libraryRow = await findLibraryContentRowByContentId(db, {
-      userId: params.userId,
-      contentId,
-    });
-    if (libraryRow) {
-      return libraryRow;
+): Effect.Effect<UserLibraryContentLookupRow | null> {
+  return Effect.gen(function* () {
+    const lookupContentIds = yield* Effect.promise(() =>
+      getOrderedWebLookupIds(params),
+    );
+    for (const contentId of lookupContentIds) {
+      const libraryRow = yield* findLibraryContentRowByContentId(db, {
+        userId: params.userId,
+        contentId,
+      });
+      if (libraryRow) return libraryRow;
     }
-  }
-
-  return null;
+    return null;
+  });
 }
 
 export async function getPageInfo(

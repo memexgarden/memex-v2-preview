@@ -17,7 +17,7 @@ import {
 import { ensureValidUserLibraryId } from "./twitter-mention-library-entries";
 import { getStandaloneAnnotateGuidanceReply } from "./twitter-mention-reply-text";
 import type { MentionReplyTiming } from "./twitter-mention-reply-timing";
-import { updateMentionRow } from "./twitter-mention-rows";
+import { markReplyStarted, updateMentionRow } from "./twitter-mention-rows";
 
 const MEMEX_WEB_ORIGIN = "https://memex.garden";
 
@@ -139,6 +139,7 @@ export function replyToAnnotateMention(params: {
       const replyText = getStandaloneAnnotateGuidanceReply(
         deps.mentionConfig.botHandle,
       );
+      yield* markReplyStarted(mentionRow.id, deps, intent);
       const reply = yield* deps.services.twitterBot.createPost({
         text: replyText,
         inReplyToTweetId: mentionRow.tweet_id,
@@ -211,7 +212,6 @@ export function replyToAnnotateMention(params: {
     }
 
     yield* updateMentionRow(mentionRow.id, deps, {
-      intent,
       user_id: userId,
       target_user_library_id: targetLibraryId,
     });
@@ -221,6 +221,7 @@ export function replyToAnnotateMention(params: {
       contentEntityId: savedTargetTweet.contentEntityId,
     });
     const replyText = `Annotate this post with Memex: ${shareUrl}`;
+    yield* markReplyStarted(mentionRow.id, deps, intent);
     const reply = yield* deps.services.twitterBot.createPost({
       text: replyText,
       inReplyToTweetId: mentionRow.tweet_id,

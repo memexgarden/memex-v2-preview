@@ -56,8 +56,8 @@ export function persistTags(
         concurrency: 25,
         mapper: (tags) => {
           const tag = tags[0];
-          return attemptWrite(() =>
-            context.backendContext.storage.pageInteractions.createTagEntity(
+          return context.backendContext.storage.pageInteractions
+            .createTagEntity(
               {
                 id: tag.id,
                 name: tag.name,
@@ -65,8 +65,8 @@ export function persistTags(
                 updated_at: Date.parse(tag.updatedAt),
               } as TagEntity,
               run.destination_user_id,
-            ),
-          ).pipe(Effect.map(({ id }) => ({ tags, id })));
+            )
+            .pipe(Effect.map(({ id }) => ({ tags, id })));
         },
       });
       for (const { tags, id } of saved) {

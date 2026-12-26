@@ -317,12 +317,15 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   getAnnotationRepliesForContentId(params: {
     contentId: string;
   }): Promise<ContentReferences>;
-  getReferencedContentForContentId(params: {
-    contentId: string;
-    publicNoteId?: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<ContentReferences>;
+  getReferencedContentForContentId(
+    params: {
+      contentId: string;
+      publicNoteId?: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<ContentReferences>;
   getUserProfilesByIds(params: {
     userIds: string[];
   }): Promise<GetUserProfilesByIdsOutput>;
@@ -510,12 +513,18 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     failure_message: string;
     expectedUserId?: string;
   }): Promise<FailedUrlInboxEntry>;
-  deleteFailedUrlInboxEntry(params: { id: string }): Promise<void>;
+  deleteFailedUrlInboxEntry(params: {
+    id: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   deleteFailedUrlInboxEntryByNormalizedUrl(params: {
     normalizedUrl: string;
     expectedUserId?: string;
   }): Promise<void>;
-  discardQueuedPageSaves(params: { normalizedUrl: string }): Promise<void>;
+  discardQueuedPageSaves(params: {
+    normalizedUrl: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   retryFailedUrlInboxEntry(params: { id: string }): Promise<ContentEntity>;
 }
 

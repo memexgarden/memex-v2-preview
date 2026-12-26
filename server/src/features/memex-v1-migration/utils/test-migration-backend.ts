@@ -168,7 +168,7 @@ export class TestMigrationBackend {
       const databaseFunction = databaseFunctions[name];
       if (!databaseFunction)
         throw new Error(`Unexpected database function: ${path}`);
-      const result = databaseFunction(
+      const result = await databaseFunction(
         (table) => this.rows(table),
         body as TestRow,
       );

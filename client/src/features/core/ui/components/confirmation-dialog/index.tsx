@@ -22,6 +22,7 @@ import { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 export { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
 interface ConfirmationDialogSurfaceProps {
+  bottomStickOnMobile?: boolean;
   documentSurface?: OverlaySurface;
   portalRoot?: HTMLElement | ShadowRoot | null;
   shadowRoot?: ShadowRoot;
@@ -62,6 +63,7 @@ export function ConfirmationDialogView({
   confirmDisabled = false,
   children,
   hasField = false,
+  bottomStickOnMobile = false,
   onConfirm,
   onCancel,
   documentSurface,
@@ -77,6 +79,17 @@ export function ConfirmationDialogView({
     const confirmButton = confirmButtonRef.current;
     return confirmButton && !confirmButton.disabled ? confirmButton : true;
   };
+  // The opening tap can send a compatibility mousedown to the new backdrop.
+  const handleOpenChangeComplete = (isOpen: boolean) => {
+    const button = confirmButtonRef.current;
+    if (
+      isOpen &&
+      button &&
+      button.ownerDocument.activeElement === button.ownerDocument.body
+    ) {
+      button.focus();
+    }
+  };
   const overlay = useOverlay({
     kind: "alert-dialog",
     isOpen: open,
@@ -88,6 +101,12 @@ export function ConfirmationDialogView({
     zIndex,
   });
   if (!open) return null;
+  const rootProps = {
+    ...overlay.rootProps,
+    onOpenChangeComplete: bottomStickOnMobile
+      ? handleOpenChangeComplete
+      : undefined,
+  };
   const Title = overlay.modal ? AlertDialogTitle : DialogTitle;
   const Description = overlay.modal
     ? AlertDialogDescription
@@ -121,20 +140,20 @@ export function ConfirmationDialogView({
   );
 
   return overlay.modal ? (
-    <AlertDialog {...overlay.rootProps}>
+    <AlertDialog {...rootProps}>
       <AlertDialogPopup
         {...overlay.popupProps}
         {...overlay.focusProps}
         initialFocus={initialFocus}
         portalProps={overlay.portalProps}
-        bottomStickOnMobile={false}
+        bottomStickOnMobile={bottomStickOnMobile}
         aria-labelledby={titleId}
       >
         {content}
       </AlertDialogPopup>
     </AlertDialog>
   ) : (
-    <Dialog {...overlay.rootProps} modal={false}>
+    <Dialog {...rootProps} modal={false}>
       <DialogPopup
         {...overlay.popupProps}
         {...overlay.focusProps}
@@ -143,7 +162,7 @@ export function ConfirmationDialogView({
         role="alertdialog"
         aria-labelledby={titleId}
         showCloseButton={false}
-        bottomStickOnMobile={false}
+        bottomStickOnMobile={bottomStickOnMobile}
       >
         {content}
       </DialogPopup>

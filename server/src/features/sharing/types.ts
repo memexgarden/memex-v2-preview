@@ -220,14 +220,12 @@ export type SharedLibraryEntryLinkOperations = {
 
 export type SharedInviteOperations = {
   normalizeInviteEmails: (emails?: string[]) => string[];
-  resolvePublicSharedInvite: (params: {
+  claimPublicSharedInvite: (params: {
     publicToken: string;
     deps: FunctionHandlerDeps;
-    createGrantForRequester?: boolean;
-  }) => Promise<Extract<
-    ResolveSharedInviteOutput,
-    { kind: "public_resource" }
-  > | null>;
+  }) => Promise<
+    Extract<ResolveSharedInviteOutput, { kind: "public_resource" }>
+  >;
 };
 
 export interface SharedResourceInviteSender {

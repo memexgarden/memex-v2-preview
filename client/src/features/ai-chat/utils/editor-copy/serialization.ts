@@ -21,6 +21,7 @@ type EditorCopyReferenceResolver = (
 type EditorCopyContent = string | JSONContent;
 
 export type EditorCopyOptions = {
+  signal: AbortSignal;
   content: EditorCopyContent;
   format: EditorCopyFormat;
   resolveReference: EditorCopyReferenceResolver;
@@ -403,6 +404,7 @@ function isMobileShareSurface(windowObject: Window): boolean {
 }
 
 function shareEditorCopyContent(params: {
+  signal: AbortSignal;
   source: string;
   text: string;
   title?: string;
@@ -418,10 +420,7 @@ function shareEditorCopyContent(params: {
       try: () => lazyMobileShareFlow.load(),
       catch: (error) => error,
     });
-    const result = yield* Effect.tryPromise({
-      try: () => requestShareFlow(params),
-      catch: (error) => error,
-    });
+    const result = yield* requestShareFlow(params);
     if (result.status === "error") {
       return yield* Effect.fail(
         new Error(result.error ?? "Failed to open share sheet"),
@@ -432,6 +431,7 @@ function shareEditorCopyContent(params: {
 }
 
 export function copyEditorContentEffect({
+  signal,
   content,
   format,
   resolveReference,
@@ -449,6 +449,7 @@ export function copyEditorContentEffect({
           });
     const text = isRichText ? convertHtmlToPlainText(formatted) : formatted;
     const isShared = yield* shareEditorCopyContent({
+      signal,
       source: `editor-copy-${format}`,
       text,
       title: "Memex output",

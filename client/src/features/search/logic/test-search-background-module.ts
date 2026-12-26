@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { onTestFinished } from "vitest";
 import type {
   CloudFunctionsServiceInterface,
@@ -109,7 +110,10 @@ export async function createSearchBackgroundHarness(options?: {
           (...args: unknown[]) => {
             const name = `${module}.${String(method)}`;
             storageCalls.push({ name, args });
-            return answerWith(options?.storage ?? {}, name, args);
+            const answer = () => answerWith(options?.storage ?? {}, name, args);
+            return name === "views.listViews"
+              ? Effect.promise(answer)
+              : answer();
           },
       },
     );

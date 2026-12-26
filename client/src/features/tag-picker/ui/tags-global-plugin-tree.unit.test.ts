@@ -30,7 +30,11 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       tagId: "a",
       name: "Renamed",
     });
-    expect(folders.renameFolder).toHaveBeenCalledExactlyOnceWith("f1", "Box");
+    expect(folders.renameFolder).toHaveBeenCalledExactlyOnceWith(
+      "f1",
+      "Box",
+      undefined,
+    );
 
     await plugin.renameTagOrFolder({ id: "a", name: "  ", type: "tag" });
     expect(pageInteractions.renameTag).toHaveBeenCalledOnce();
@@ -189,6 +193,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       "f1",
       "box",
       7000,
+      undefined,
     );
   });
 
@@ -226,7 +231,10 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     expect(plugin.state.tagFolders.f1).toBeUndefined();
     expect(plugin.state.tagFolders.f2.parent_id).toBe(ROOT);
     expect(plugin.state.tagEntities.c).toBeDefined();
-    expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith("f1");
+    expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith(
+      "f1",
+      undefined,
+    );
   });
 
   it("rejects a failed delete or member removal without a message, and reports only the tag", async () => {

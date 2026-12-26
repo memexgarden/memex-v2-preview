@@ -9,6 +9,7 @@ import {
   COMPONENT_SPECS,
   computeStagingStateInputs,
 } from "./deploy/staging-components.mjs";
+import { buildParts } from "../testing/e2e/scripts/build-inputs.ts";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -72,8 +73,19 @@ for (const [component, sources] of Object.entries(BUNDLED_SOURCES)) {
   });
 }
 
+// The browser tests reuse a build of the same sources.
+test("the browser test build covers each bundled launcher module", () => {
+  const imports = launcherImports(Object.values(BUNDLED_SOURCES).flat());
+  const missing = [...imports].filter(
+    (file) => !covers(buildParts.runtime.paths, file),
+  );
+  assert.deepEqual(missing, []);
+});
+
 const BUNDLED_LAUNCHER_MODULES = [
+  "server/launcher/env-file.mjs",
   "server/launcher/network-defaults.mjs",
+  "server/launcher/operations-lock.mjs",
   "server/launcher/feature-environment.mjs",
   "server/launcher/storage-environment.mjs",
   "server/launcher/performance-profiles.json",

@@ -24,6 +24,15 @@ import {
   openTestDatabase,
   readDatabaseTemplate,
 } from "./database.ts";
+import {
+  leaveOutChunkTextAlias,
+  LITE_UNIQUE_INDEXES,
+  nameChunkText,
+  nameMissingObject,
+  nameUploadUrl,
+  readsChunkText,
+  uploadSigning,
+} from "./lite-adapters.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
 import { servePostgresAddress } from "./postgres-address.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
@@ -63,6 +72,10 @@ Object.assign(process.env, {
   MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
+  X_SYNC_TOKEN_ENCRYPTION_KEY: randomUUID(),
+  X_OAUTH_CLIENT_ID: randomUUID(),
+  X_OAUTH_CLIENT_SECRET: randomUUID(),
+  X_SYNC_WEBHOOK_ID: randomUUID(),
 });
 const dataRoute = /^\/api\/v1\/(auth|rest|storage)(?=\/|$)/;
 const functionApp = new AsyncLocalStorage<
@@ -228,6 +241,7 @@ async function createApplication() {
          from unnest(array['images', 'media', 'pdf-assets', 'content-bodies']) as name
        on conflict do nothing`,
     );
+    await connection.driver.exec(LITE_UNIQUE_INDEXES);
     return { app, connection };
   } catch (error) {
     await connection.close();
@@ -300,31 +314,7 @@ async function readAuthAdminUser(
     : Response.json({ message: "User not found" }, { status: 404 });
 }
 
-const uploadSigning = /^\/storage\/v1(?=\/object\/upload\/sign\/)/;
 const isObjectRead = /^\/storage\/v1\/object\//;
-/** Lite answers `signedUrl` where the storage client reads `url`. */
-async function nameUploadUrl(response: Response): Promise<Response> {
-  if (!response.ok) return response;
-  const { signedUrl, ...answer } = (await response.json()) as {
-    signedUrl: string;
-  };
-  return Response.json({
-    ...answer,
-    url: signedUrl.replace(uploadSigning, ""),
-  });
-}
-
-/** Lite leaves out the code that the storage service gives for a missing file. */
-async function nameMissingObject(response: Response): Promise<Response> {
-  const answer = (await response.json()) as { message?: string };
-  return Response.json(
-    answer.message === "Object not found"
-      ? { ...answer, code: "NoSuchKey" }
-      : answer,
-    { status: response.status },
-  );
-}
-
 async function dispatchDataRequest(
   request: Request,
   { app, connection }: Awaited<ReturnType<typeof createApplication>>,
@@ -332,12 +322,14 @@ async function dispatchDataRequest(
   const userId = /^\/api\/v1\/auth\/admin\/users\/([0-9a-f-]{36})$/i.exec(
     new URL(request.url).pathname,
   )?.[1];
+  const isChunkTextRead = readsChunkText(new URL(request.url));
   const liteRequest = await toLiteRequest(request);
   return runAlone(async () => {
     if (request.method === "GET" && userId)
       return readAuthAdminUser(request, connection, userId);
     const response = await app.fetch(liteRequest);
     const { pathname } = new URL(liteRequest.url);
+    if (isChunkTextRead) return nameChunkText(response);
     if (pathname.startsWith("/auth/"))
       return issueSession(response, connection);
     if (request.method === "GET" && isObjectRead.test(pathname) && !response.ok)
@@ -352,6 +344,7 @@ async function dispatchDataRequest(
 async function toLiteRequest(request: Request): Promise<Request> {
   const url = new URL(request.url);
   url.pathname = url.pathname.replace(dataRoute, "/$1/v1");
+  leaveOutChunkTextAlias(url);
   const headers = new Headers(request.headers);
   const key = headers.get("x-memex-key");
   if (key !== null) {

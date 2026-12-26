@@ -17,7 +17,6 @@ import {
   invokeRead,
   requireUserId,
 } from "./action-input";
-import { getSavedContentByUrl } from "./get-saved-content-by-url";
 import { listAvailableTags } from "./tags";
 
 type ReadParams = {
@@ -213,6 +212,19 @@ function threadActions(deps: FunctionHandlerDeps) {
   });
 }
 
+function getSavedContentByUrl({
+  deps,
+  input,
+}: ReadParams): Effect.Effect<unknown, unknown> {
+  const params = {
+    url: getRequiredString(input.url, "url"),
+    userId: requireUserId(deps),
+  };
+  return attempt(() => deps.savedContentByUrlWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((savedContent) => savedContent.find(params)),
+  );
+}
+
 /** Checks the input at once. The caller turns a thrown input error into a failure. */
 function readAction({
   actionId,
@@ -233,10 +245,7 @@ function readAction({
         input.includeSharedAnnotations,
         "includeSharedAnnotations",
       );
-      return getSavedContentByUrl(
-        { url: getRequiredString(input.url, "url") },
-        deps,
-      );
+      return getSavedContentByUrl({ deps, input });
     case "library.inspect_contents":
       return inspectContents({ deps, input });
     case "library.get_entities":

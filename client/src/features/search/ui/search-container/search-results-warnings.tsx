@@ -19,7 +19,7 @@ function ResultsWarning({
   children: ReactNode;
 }) {
   return (
-    <div className="box-border flex w-full justify-center pb-3">
+    <div className="box-border flex w-full justify-center px-2.5 pb-3">
       <Alert
         role="status"
         aria-live="polite"

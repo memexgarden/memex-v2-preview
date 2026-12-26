@@ -25,6 +25,7 @@ import {
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
 const bucket = "pdf-assets";
+const PAPER_URL = "https://arxiv.org/pdf/2406.00693v2";
 const SOURCE_MOVE = /^POST \S+\/object\/move/;
 
 /** A new upload on the test stack, with real database and object storage. */
@@ -63,7 +64,7 @@ async function uploadPaper() {
     objectStorage: createObjectStorageAccess({ logger, fetch: stackFetch })
       .objectStorage,
   });
-  const { deps, chatRequests } = createTestPdfIngestionDeps({
+  const { deps, chatRequests, sourceResponses } = createTestPdfIngestionDeps({
     storage: new TestPdfIngestionStorage(),
     logger,
     nativeDocuments: new PdfNativeDocumentService({ logger }),
@@ -96,14 +97,14 @@ async function uploadPaper() {
     ...paperBytes,
     ...new TextEncoder().encode(`\n% ${randomUUID()}\n`),
   ]);
-  const upload = async () => {
-    const path = `pending/${user.id}/${randomUUID()}/paper.pdf`;
+  const upload = async (userId = user.id) => {
+    const path = `pending/${userId}/${randomUUID()}/paper.pdf`;
     await storage.uploadObject({
       bucket,
       path,
       bytes,
       contentType: "application/pdf",
-      ownerUserId: user.id,
+      ownerUserId: userId,
     });
     return path;
   };
@@ -147,11 +148,15 @@ async function uploadPaper() {
         },
       },
     });
-  const save = (source: { storagePath: string; processingRequestId: string }) =>
+  const save = (source: {
+    storagePath: string;
+    processingRequestId: string;
+    userId?: string;
+  }) =>
     runBoundaryEffect(
       logic.initializePdfSource({
         payload: {
-          userId: user.id,
+          userId: source.userId ?? user.id,
           processingRequestId: source.processingRequestId,
           sourceStorage: { storagePath: source.storagePath, bucket },
         },
@@ -197,11 +202,8 @@ async function uploadPaper() {
     refuse(request: RegExp | undefined) {
       refusedRequest = request;
     },
-    async readUpload() {
-      const { data } = await storage.downloadObject({
-        bucket,
-        path: storagePath,
-      });
+    async readUpload(path = storagePath) {
+      const { data } = await storage.downloadObject({ bucket, path });
       return data && new Uint8Array(await data.arrayBuffer());
     },
     /** Ends the process at the first request that matches. */
@@ -210,6 +212,37 @@ async function uploadPaper() {
       hasEnded = false;
     },
     save: () => save({ storagePath, processingRequestId }),
+    /** A person saves the link of the file. */
+    saveLink(userId: string) {
+      sourceResponses.set(PAPER_URL, {
+        status: 200,
+        contentType: "application/pdf",
+        bytes,
+      });
+      return runBoundaryEffect(
+        logic.initializePdfSource({
+          payload: {
+            userId,
+            processingRequestId: randomUUID(),
+            sourceUrl: PAPER_URL,
+          },
+          startIngestion: (jobId) => startedJobs.push(jobId),
+        }),
+      );
+    },
+    userId: user.id,
+    createOtherUser: async () => (await backend.createUser()).id,
+    /** Another person uploads the same file. */
+    async saveUploadOf(userId: string) {
+      const path = await upload(userId);
+      const processingRequestId = randomUUID();
+      const { contentEntityId } = await save({
+        storagePath: path,
+        processingRequestId,
+        userId,
+      });
+      return { contentEntityId, path };
+    },
     /** The person adds the same file a second time. */
     saveAgain: async () =>
       save({
@@ -307,7 +340,7 @@ it.each([
   60_000,
 );
 
-async function expectReadToTheEnd(
+async function expectIndexedOnce(
   paper: Awaited<ReturnType<typeof uploadPaper>>,
   contentEntityId: string,
 ) {
@@ -332,6 +365,13 @@ async function expectReadToTheEnd(
         ({ type }) => type === "selector",
       ).length,
     );
+}
+
+async function expectReadToTheEnd(
+  paper: Awaited<ReturnType<typeof uploadPaper>>,
+  contentEntityId: string,
+) {
+  await expectIndexedOnce(paper, contentEntityId);
   await expect(paper.readUpload()).resolves.toBeNull();
 }
 
@@ -422,4 +462,36 @@ it("indexes a PDF whose worker stopped before the last indexing when a person sa
   );
   expect(paper.chatRequests).toHaveLength(paidRequests);
   await expectReadToTheEnd(paper, contentEntityId);
+}, 60_000);
+
+/** The first person's save stores the file and the item, but no job. */
+async function savePaperWithoutJob() {
+  const paper = await uploadPaper();
+  paper.endAt(/^POST \S+\/pdf_ingestion_jobs/);
+  await expect(paper.saveLink(paper.userId)).rejects.toThrow();
+  paper.endAt(undefined);
+  return { paper, otherUserId: await paper.createOtherUser() };
+}
+
+it("reads the link of a PDF whose file belongs to another person", async () => {
+  const { paper, otherUserId } = await savePaperWithoutJob();
+
+  const { contentEntityId } = await paper.saveLink(otherUserId);
+  await expect(paper.runStartedJob()).resolves.toMatchObject({
+    status: "completed",
+  });
+
+  await expectIndexedOnce(paper, contentEntityId);
+}, 60_000);
+
+it("keeps no second copy of an uploaded PDF whose file belongs to another person", async () => {
+  const { paper, otherUserId } = await savePaperWithoutJob();
+
+  const { contentEntityId, path } = await paper.saveUploadOf(otherUserId);
+  await expect(paper.runStartedJob()).resolves.toMatchObject({
+    status: "completed",
+  });
+
+  expect(await paper.readUpload(path)).toBeNull();
+  await expectIndexedOnce(paper, contentEntityId);
 }, 60_000);

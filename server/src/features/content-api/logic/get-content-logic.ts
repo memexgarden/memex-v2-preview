@@ -9,17 +9,11 @@ import type {
   AgentSourceAnnotation,
   SaveContentUrlOutput,
 } from "@app/common/features/page-interactions/handlers/types";
-import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { GetContentParams } from "../types";
-import type { BackendStorageModules } from "../../core/types";
+import { NoReadableContentError } from "../../core/errors/no-readable-content-error";
+import { getReturnedContentEntityId } from "../../core/utils/get-returned-content-entity-id";
 
 export type GetContentDependencies = {
-  storage: {
-    pageInteractions: Pick<
-      BackendStorageModules["pageInteractions"],
-      "findContentInUserLibraryByExternalId"
-    >;
-  };
   fetchSocialContent: (params: {
     userId: string;
     url: string;
@@ -72,51 +66,48 @@ export class GetContentLogic extends Logic<
           }) as Promise<SaveContentUrlOutput>,
         catch: (error) => error,
       });
-      const externalId = getContentIdForUrl(params.url);
-      const entity = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.storage.pageInteractions.findContentInUserLibraryByExternalId(
-            externalId,
-            {
-              user_id: params.userId,
-              includeHtml: false,
-              includeFullText: false,
-            },
-          ),
-        catch: (error) => error,
-      });
-      if (!entity) {
-        return {
-          mode: "save" as const,
-          contentEntityId: saved.entity.id,
-          sources: [],
-          annotations: [],
-        };
+      const contentId = getReturnedContentEntityId(saved.entity);
+      if (!contentId) {
+        return yield* Effect.fail(new Error("The saved content has no ID"));
       }
       const referenceContext = yield* Effect.tryPromise({
         try: () =>
           invokeRegisteredFunction("get-agent-reference-context", {
-            contentIds: [entity.id],
+            contentIds: [contentId],
           }) as Promise<{
             sources?: AgentSource[];
             annotations?: AgentSourceAnnotation[];
           }>,
         catch: (error) => error,
-      });
+      }).pipe(
+        Effect.catch((error) =>
+          error instanceof NoReadableContentError
+            ? Effect.succeed(null)
+            : Effect.fail(error),
+        ),
+      );
+      if (!referenceContext) {
+        return {
+          mode: "save" as const,
+          contentEntityId: contentId,
+          sources: [],
+          annotations: [],
+        };
+      }
       const source = referenceContext.sources?.find(
-        (candidate) => candidate.contentEntityId === entity.id,
+        (candidate) => candidate.contentEntityId === contentId,
       );
       if (!source || !Array.isArray(referenceContext.annotations)) {
         return yield* Effect.fail(
-          new Error(`Full content is unavailable for saved item ${entity.id}`),
+          new Error(`Full content is unavailable for saved item ${contentId}`),
         );
       }
       const annotations = referenceContext.annotations.filter(
-        (annotation) => annotation.sourceContentEntityId === entity.id,
+        (annotation) => annotation.sourceContentEntityId === contentId,
       );
       return {
         mode: "save" as const,
-        contentEntityId: source.contentEntityId ?? saved.entity.id,
+        contentEntityId: contentId,
         sources: [source],
         annotations,
       };

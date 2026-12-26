@@ -4,7 +4,7 @@ import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtim
 import type { ExternalAgentLaunchPreference } from "@app/common/features/users/types";
 import { defaultSettings } from "@/features/settings/ui/test-settings-global-plugin";
 import type { SearchLogicProps } from "./search-logic-types";
-import { fixtureResults, startDashboard } from "./test-search-logic";
+import { deferred, fixtureResults, startDashboard } from "./test-search-logic";
 
 const OPENROUTER: AiProviderConnectionSummary = {
   id: "openrouter-connection",
@@ -149,5 +149,34 @@ describe("Ask with OpenRouter", () => {
 
     expect(logic.state.isExternalAgentConnectionGateOpen).toBe(false);
     expect(mentionedIds).toEqual([contentId]);
+  });
+
+  it("finishes adding the search to the host chat after the search closes", async () => {
+    const hostCheck = deferred();
+    let holdHostCheck = false;
+    const harness = await startDashboard({
+      answers: {
+        "chatgptComposer.hasHostConnection": () =>
+          holdHostCheck ? hostCheck.promise.then(() => true) : true,
+      },
+      pages: [{ results: fixtureResults }],
+    });
+    const initCalls = harness.callsTo(
+      "chatgptComposer",
+      "hasHostConnection",
+    ).length;
+    holdHostCheck = true;
+
+    const ask = harness.logic.openConfiguredExternalAgentChat();
+    await vi.waitFor(() =>
+      expect(
+        harness.callsTo("chatgptComposer", "hasHostConnection"),
+      ).toHaveLength(initCalls + 1),
+    );
+    await harness.logic.cleanup();
+    hostCheck.resolve();
+
+    await ask;
+    expect(harness.callsTo("chatgptComposer", "addReference")).toHaveLength(1);
   });
 });

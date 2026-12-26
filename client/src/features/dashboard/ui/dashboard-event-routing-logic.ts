@@ -5,10 +5,17 @@ import type { DashboardDisplayContext } from "../utils/action-bar-layout";
 import {
   routeDashboardEventCommands,
   type DashboardEventRouterHandlers,
+  type DashboardMentionRequest,
+  type EditorCommandRequest,
 } from "../utils/event-router";
 import type { DashboardInnerProps } from "../types";
 import { withDefaultInstantExecutePrompt } from "../utils/dashboard-instant-execute-prompt";
 import { normalizeDashboardEventWithDiagnostics } from "./dashboard-event-diagnostics";
+
+type RoutedEditorHandler<Request> = (
+  request: Request,
+  options: { navigationSignal: AbortSignal },
+) => void | Promise<void>;
 
 export interface DashboardEventRoutingInputs {
   dashboardContext: DashboardDisplayContext;
@@ -16,8 +23,8 @@ export interface DashboardEventRoutingInputs {
   canConsumeDashboardBack: boolean;
   openRoute: DashboardEventRouterHandlers["openRoute"];
   showNotes: DashboardEventRouterHandlers["showNotes"];
-  addMention: DashboardEventRouterHandlers["addMention"];
-  executeEditorCommand: DashboardEventRouterHandlers["executeEditorCommand"];
+  addMention: RoutedEditorHandler<DashboardMentionRequest>;
+  executeEditorCommand: RoutedEditorHandler<EditorCommandRequest>;
   viewNote: DashboardEventRouterHandlers["viewNote"];
   openSearchRoute: () => void;
   handleNotesRouteBack: (params: { openSearch: () => void }) => void;
@@ -80,11 +87,12 @@ export class DashboardEventRoutingLogic extends Logic<
     });
   }
 
-  /** A requested command runs to its end, also after the dashboard closes. */
   private routeEvent(
     event: Parameters<typeof withDefaultInstantExecutePrompt>[0],
   ): Promise<void> {
     const { promptTemplates, services } = this.deps;
+    const signal = this.signal;
+    const handlers = this.getHandlers(signal);
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const eventWithDefaultPrompt = yield* Effect.tryPromise({
@@ -95,9 +103,18 @@ export class DashboardEventRoutingLogic extends Logic<
           event: eventWithDefaultPrompt,
           logger: services.logger,
         });
-        yield* routeDashboardEventCommands(commands, this.getHandlers()).pipe(
+        const pending = signal.aborted
+          ? commands.filter(
+              ({ type }) =>
+                type === "executeEditorCommand" ||
+                type === "addMention" ||
+                type === "deleteNotesForSelector",
+            )
+          : commands;
+        yield* routeDashboardEventCommands(pending, handlers).pipe(
           Effect.catch((error) =>
             Effect.sync(() =>
+              // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed dashboard event command even after the dashboard closes.
               services.logger.error("Error routing dashboard event", { error }),
             ),
           ),
@@ -106,7 +123,9 @@ export class DashboardEventRoutingLogic extends Logic<
     );
   }
 
-  private getHandlers(): DashboardEventRouterHandlers {
+  private getHandlers(
+    navigationSignal: AbortSignal,
+  ): DashboardEventRouterHandlers {
     const inputs = this.currentInputs;
     return {
       openRoute: inputs.openRoute,
@@ -119,8 +138,9 @@ export class DashboardEventRoutingLogic extends Logic<
           openSearch: this.currentInputs.openSearchRoute,
         });
       },
-      addMention: inputs.addMention,
-      executeEditorCommand: inputs.executeEditorCommand,
+      addMention: (request) => inputs.addMention(request, { navigationSignal }),
+      executeEditorCommand: (request) =>
+        inputs.executeEditorCommand(request, { navigationSignal }),
       viewNote: inputs.viewNote,
       deleteNotesForSelector: inputs.deleteNotesForSelector,
     };

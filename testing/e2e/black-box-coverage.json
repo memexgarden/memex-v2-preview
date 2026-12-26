@@ -36,6 +36,12 @@
             "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
           ]
         },
+        "return-to-running-reply": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/return-to-running-reply.e2e.ts"
+          ]
+        },
         "send-while-an-error-message-is-open": {
           "status": "covered",
           "scenarios": [
@@ -498,6 +504,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
+          ]
+        },
+        "retry-saved-link-after-failed-reads": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/open-link-after-failed-reads.e2e.ts"
           ]
         },
         "save-opened-link-for-its-account": {
@@ -1511,6 +1523,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/save-outbox/failed-save-replays-later.e2e.ts"
+          ]
+        },
+        "failed-save-sends-after-reconnect": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/save-outbox/failed-save-sends-after-reconnect.e2e.ts"
           ]
         },
         "processing-failure-is-visible": {

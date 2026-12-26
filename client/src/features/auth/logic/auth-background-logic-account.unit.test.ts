@@ -27,9 +27,17 @@ describe("AuthBackgroundLogic stored profile", () => {
     const settings = { theme: "dark" } as unknown as NonNullable<
       UserDoc["settings"]
     >;
-    await t.logic.updateCachedCurrentUserSettings({ userId: "b", settings });
+    await t.logic.updateCachedCurrentUserSettings({
+      userId: "b",
+      settings,
+      isSave: true,
+    });
     expect(t.trace).toEqual([]);
-    await t.logic.updateCachedCurrentUserSettings({ userId: "a", settings });
+    await t.logic.updateCachedCurrentUserSettings({
+      userId: "a",
+      settings,
+      isSave: true,
+    });
     expect(t.trace).toEqual(["cache.set a"]);
     expect(t.cachedUser()?.settings).toBe(settings);
     expect((await t.logic.getCachedCurrentUser())?.settings).toBe(settings);
@@ -173,24 +181,28 @@ describe("AuthBackgroundLogic X sync connect", () => {
   it("keeps the token of a connect that this tab started, once", async () => {
     stubTopWindow();
     const { remoteInterface: auth } = createAuthBackground().logic;
-    const id = await auth.startXSyncConnect();
+    const id = await auth.startXSyncConnect({ userId: "a" });
     expect(id).toBe("ab".repeat(32));
     const search = `?xSyncConnect=1&xSyncConnectId=${id}`;
     await auth.storeXSyncConnectProviderTokenFromUrl({ search, hash: tokens });
     const stored = { providerToken: "x", providerRefreshToken: "r" };
-    await expect(auth.consumeXSyncConnectProviderToken()).resolves.toEqual(
-      stored,
-    );
-    await expect(auth.consumeXSyncConnectProviderToken()).resolves.toBeNull();
+    await expect(
+      auth.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toEqual(stored);
+    await expect(
+      auth.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toBeNull();
     // The connect request is used up too.
     await auth.storeXSyncConnectProviderTokenFromUrl({ search, hash: tokens });
-    await expect(auth.consumeXSyncConnectProviderToken()).resolves.toBeNull();
+    await expect(
+      auth.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toBeNull();
   });
 
   it("refuses a token that nobody asked for", async () => {
     const page = stubTopWindow();
     const { logic } = createAuthBackground();
-    const id = await logic.startXSyncConnect();
+    const id = await logic.startXSyncConnect({ userId: "a" });
     const store = (search: string, hash = tokens) =>
       logic.storeXSyncConnectProviderTokenFromUrl({ search, hash });
     const right = `?xSyncConnect=1&xSyncConnectId=${id}`;
@@ -199,12 +211,14 @@ describe("AuthBackgroundLogic X sync connect", () => {
     await store(right, "");
     page.top = {};
     await store(right);
-    await expect(logic.consumeXSyncConnectProviderToken()).resolves.toBeNull();
+    await expect(
+      logic.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toBeNull();
     // None of these used the request up.
     page.top = page;
     await store(right);
     await expect(
-      logic.consumeXSyncConnectProviderToken(),
+      logic.consumeXSyncConnectProviderToken({ userId: "a" }),
     ).resolves.not.toBeNull();
   });
 
@@ -213,7 +227,7 @@ describe("AuthBackgroundLogic X sync connect", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { logic } = createAuthBackground();
     const connect = async (waitMs: number) => {
-      const id = await logic.startXSyncConnect();
+      const id = await logic.startXSyncConnect({ userId: "a" });
       vi.setSystemTime(Date.now() + waitMs);
       await logic.storeXSyncConnectProviderToken({
         search: `?xSyncConnect=1&xSyncConnectId=${id}`,
@@ -221,21 +235,40 @@ describe("AuthBackgroundLogic X sync connect", () => {
       });
     };
     await connect(10 * 60_000);
-    await expect(logic.consumeXSyncConnectProviderToken()).resolves.toBeNull();
+    await expect(
+      logic.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toBeNull();
     await connect(10 * 60_000 - 1);
     vi.setSystemTime(Date.now() + 2 * 60_000);
-    await expect(logic.consumeXSyncConnectProviderToken()).resolves.toEqual({
+    await expect(
+      logic.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toEqual({
       providerToken: "x",
       providerRefreshToken: null,
     });
     await connect(0);
     vi.setSystemTime(Date.now() + 2 * 60_000 + 1);
-    await expect(logic.consumeXSyncConnectProviderToken()).resolves.toBeNull();
+    await expect(
+      logic.consumeXSyncConnectProviderToken({ userId: "a" }),
+    ).resolves.toBeNull();
+  });
+
+  it("refuses a token that belongs to another account", async () => {
+    stubTopWindow();
+    const { remoteInterface: auth } = createAuthBackground().logic;
+    const id = await auth.startXSyncConnect({ userId: "a" });
+    await auth.storeXSyncConnectProviderTokenFromUrl({
+      search: `?xSyncConnect=1&xSyncConnectId=${id}`,
+      hash: tokens,
+    });
+    await expect(
+      auth.consumeXSyncConnectProviderToken({ userId: "b" }),
+    ).resolves.toBeNull();
   });
 
   it("does not start without session storage", async () => {
     const { logic } = createAuthBackground({ hasSessionStorage: false });
-    await expect(logic.startXSyncConnect()).rejects.toThrow(
+    await expect(logic.startXSyncConnect({ userId: "a" })).rejects.toThrow(
       "X sync needs session storage.",
     );
   });

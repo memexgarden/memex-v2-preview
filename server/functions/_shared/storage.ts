@@ -10,10 +10,12 @@ export function createEdgeStorage(
   db: SupabaseClient<EdgeDatabase>,
   objects: ObjectStorageAccess,
   getServerTimestamp: () => number,
+  options?: { keepUserProfiles?: boolean },
 ): EdgeStorageModules {
   return createBackendStorage({
     db,
     ...objects,
+    ...options,
     getServerTimestamp,
     initDb: () => {
       throw new Error("Use database storage");

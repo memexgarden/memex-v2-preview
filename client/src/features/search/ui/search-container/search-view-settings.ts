@@ -1,9 +1,7 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SearchLogicCore } from "./search-logic-core";
-import type { SearchResultEntity } from "../../types";
-import type {
-  SearchFilterCommitStateUpdates,
-  SearchFilterSearchMode,
-} from "./search-logic-types";
+import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
 import { clampSearchResultsGridColumnCount } from "./grid-layout";
 import type {
@@ -18,16 +16,10 @@ export interface SearchViewSettingsContext extends Pick<
   "deps" | "events" | "getInputs" | "getState" | "setState"
 > {
   readonly clearSummarySelection: () => void;
-  readonly handleSelectSummary: (entity: SearchResultEntity) => Promise<void>;
-  readonly handleSelect: (entity: SearchResultEntity) => void;
-  readonly applySearchFilterUpdates: (
-    updates: SearchFilterCommitStateUpdates,
-    options?: {
-      resetSelectionView?: boolean;
-      runSearch?: () => Promise<void>;
-      searchMode?: SearchFilterSearchMode;
-    },
-  ) => Promise<void>;
+  readonly filterUpdates: () => Pick<
+    SearchFilterUpdates,
+    "applySearchFilterUpdatesEffect"
+  >;
   readonly persist: () => Pick<
     SearchDashboardPersistence,
     "persistDashboardGridMaxColumnCount" | "persistDashboardViewMode"
@@ -56,23 +48,15 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
     });
   };
 
-  const selectResultEntity = async (entity: SearchResultEntity) => {
-    if (ctx.getState().selectedReferenceMode === "summary") {
-      await ctx.handleSelectSummary(entity);
-      return;
-    }
-
-    ctx.clearSummarySelection();
-    ctx.handleSelect(entity);
-  };
-
-  const setSortBy = async (sortBy?: "date-asc" | "date-desc") => {
-    if (ctx.getState().isSharedSortLocked) {
-      return;
-    }
-
-    await ctx.applySearchFilterUpdates({ sortBy });
-  };
+  const setSortBy = (sortBy?: "date-asc" | "date-desc"): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() => {
+        const state = ctx.getState();
+        return state.isSharedSortLocked || state.sortBy === sortBy
+          ? Effect.void
+          : ctx.filterUpdates().applySearchFilterUpdatesEffect({ sortBy });
+      }),
+    );
 
   const setViewMode = (viewMode: "list" | "grid") => {
     if (ctx.getState().viewMode === viewMode) {
@@ -160,7 +144,6 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
   return {
     setSelectedReferenceMode,
     toggleResultPreviewMode,
-    selectResultEntity,
     setSortBy,
     setViewMode,
     setGridMaxColumnCount,

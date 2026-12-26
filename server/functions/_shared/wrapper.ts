@@ -252,7 +252,10 @@ function createEdgeRuntimeDeps({
   const objects = createObjectStorageAccess({ logger: backendLogger, fetch });
   const createStorage = (client: SupabaseClient<EdgeDatabase>) =>
     createEdgeStorage(client, objects, getServerTimestamp);
-  const storage = createStorage(db);
+  // All functions of the process share these workflows and their storage.
+  const storage = createEdgeStorage(db, objects, getServerTimestamp, {
+    keepUserProfiles: false,
+  });
 
   return createServices({ fixtureBundleId, db }).then((edgeServices) => {
     const services = { ...edgeServices, runtimeConfig };

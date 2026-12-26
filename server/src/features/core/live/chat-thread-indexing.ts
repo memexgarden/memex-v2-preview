@@ -8,12 +8,9 @@ const CONCURRENT_THREADS = 4;
 
 type ChatThreadIndexingCall = { threadId: string; deps: FunctionHandlerDeps };
 
-// Each function is its own bundle, so a module variable would not join a save
-// with the call that another function made for the same chat.
-const slot = Symbol.for("memex.chatThreadIndexing");
-const shared = globalThis as typeof globalThis & {
-  [slot]?: DirectWork<ChatThreadIndexingCall, void>;
-};
+// All functions of a process share this, so a save joins the call that another
+// function made for the same chat.
+let indexing: DirectWork<ChatThreadIndexingCall, void> | undefined;
 
 function createLogic(deps: FunctionHandlerDeps): ChatThreadIndexingLogic {
   const { failureInbox } = deps.pageInteractionsRuntimeWorkflow;
@@ -55,13 +52,13 @@ function createLogic(deps: FunctionHandlerDeps): ChatThreadIndexingLogic {
 }
 
 function submit(call: ChatThreadIndexingCall): Promise<void> {
-  shared[slot] ??= createDirectWork<ChatThreadIndexingCall, void>({
+  indexing ??= createDirectWork<ChatThreadIndexingCall, void>({
     runnerName: "chat-thread-indexing",
     concurrency: CONCURRENT_THREADS,
     keyOf: ({ threadId }) => threadId,
     run: ({ threadId, deps }) => createLogic(deps).index(threadId),
   });
-  return shared[slot].submit(call);
+  return indexing.submit(call);
 }
 
 /** Indexes a chat after the response. Calls for one chat join. */

@@ -107,7 +107,7 @@ export function saveNewPassword({
       yield* call(() =>
         authService.updatePassword(password, { userId: formUserId }),
       );
-      onSaved();
+      yield* call(async () => onSaved());
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
@@ -150,7 +150,7 @@ export function signInWithEmail({
           mode === "create-admin" ? "login" : mode,
         ),
       );
-      onSignedIn(result ?? undefined);
+      yield* call(async () => onSignedIn(result ?? undefined));
     }),
   );
 }

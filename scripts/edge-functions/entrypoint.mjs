@@ -1,12 +1,14 @@
 import { glob, readFile } from "node:fs/promises";
 import path from "node:path";
 
+export const COMPILED_FOLDER = "./functions/_shared/compiled";
+
 export function compiledEntrypoint(name, local = false) {
-  return `./functions/_shared/compiled/${name}/${local ? "local" : "index"}.js`;
+  return `${COMPILED_FOLDER}/${name}/${local ? "local" : "index"}.mjs`;
 }
 
 export function routeEntrypoint(name) {
-  return `./functions/_shared/compiled/${name}/entry.ts`;
+  return `${COMPILED_FOLDER}/${name}/entry.ts`;
 }
 
 // Each feature lists the handlers it serves as cloud functions in its

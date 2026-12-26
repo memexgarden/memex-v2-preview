@@ -492,6 +492,7 @@ export class TikTokContentScriptLogic extends Logic<
       Effect.asVoid,
       Effect.catch((error) =>
         Effect.sync(() =>
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed onboarding save write even after the content script stops.
           bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,

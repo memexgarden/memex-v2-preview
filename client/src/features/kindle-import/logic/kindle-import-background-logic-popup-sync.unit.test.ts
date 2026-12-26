@@ -14,7 +14,6 @@ import {
 } from "./test-kindle-import-background-logic";
 
 const NOW = "2026-12-22T08:00:00.000Z";
-const SELECTOR_1 = "7b694390-7bd2-503d-916a-ec916284c465";
 
 async function popupSync(
   options: Parameters<typeof createKindleImportBackgroundLogic>[0] = {},
@@ -154,17 +153,21 @@ describe("KindleImportBackgroundLogic popup sync", () => {
       waitForEnrichment: false,
       waitForIndexing: false,
     });
+    const [first, second] = harness.savedBatches[1];
+    const selectorId = (first.relatedContentIds as string[])[1];
+    expect(selectorId).toBeTypeOf("string");
+    expect((second.relatedContentIds as string[])[1]).not.toBe(selectorId);
     expect(harness.savedBatches[1]).toEqual([
       {
         data: {
-          id: "d2162639-d00d-5e2b-ad7e-71518a995e64",
+          id: expect.any(String),
           type: "annotation",
           external_id: "kindle-annotation:9780374533557:QID:1",
           text: "Focusing illusion",
           content: {
             type: "doc",
             content: [
-              { type: "memex-reference", attrs: { contentId: SELECTOR_1 } },
+              { type: "memex-reference", attrs: { contentId: selectorId } },
               {
                 type: "paragraph",
                 content: [{ type: "text", text: "Focusing illusion" }],
@@ -173,12 +176,12 @@ describe("KindleImportBackgroundLogic popup sync", () => {
           },
           private: false,
         },
-        relatedContentIds: ["saved-1", SELECTOR_1],
+        relatedContentIds: ["saved-1", selectorId],
         unsavedReferences: [
           {
-            clientReferenceId: SELECTOR_1,
+            clientReferenceId: selectorId,
             entity: {
-              id: SELECTOR_1,
+              id: selectorId,
               type: "selector",
               external_id: "kindle-selector:9780374533557:QID:1",
               selector_type: "text_selector",
@@ -197,7 +200,7 @@ describe("KindleImportBackgroundLogic popup sync", () => {
         waitForIndexing: false,
       },
       expect.objectContaining({
-        relatedContentIds: ["saved-1", "4658fa24-a1c3-598a-8edd-d271c87b16d5"],
+        relatedContentIds: ["saved-1", expect.any(String)],
         unsavedReferences: [
           expect.objectContaining({
             entity: expect.objectContaining({

@@ -62,7 +62,7 @@ import {
 import type { SharedResourceInviteSender } from "../types";
 import { sendSharedResourceInvites } from "../utils/send-shared-resource-invites";
 import { resolvePublicSharedInvite } from "../utils/sharing-utils";
-import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
+import { SharedInviteError } from "../utils/shared-invite-error";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -566,10 +566,7 @@ export class SharingLogic extends Logic<
       });
       if (!key) {
         return yield* Effect.fail(
-          new SharedInviteLookupError(
-            "Shared invite key is required",
-            "SHARED_INVITE_KEY_REQUIRED",
-          ),
+          new SharedInviteError("SHARED_INVITE_KEY_REQUIRED"),
         );
       }
 
@@ -596,10 +593,7 @@ export class SharingLogic extends Logic<
       }
 
       return yield* Effect.fail(
-        new SharedInviteLookupError(
-          "Shared invite not found",
-          "SHARED_INVITE_NOT_FOUND",
-        ),
+        new SharedInviteError("SHARED_INVITE_NOT_FOUND"),
       );
     });
   }

@@ -19,6 +19,7 @@ import {
   SUMMARY_REPLY_CHARACTER_LIMIT,
   TRANSCRIPT_HEADER,
 } from "./twitter-mention-reply-text";
+import { markReplyStarted, updateMentionRow } from "./twitter-mention-rows";
 import {
   captureChapterDataPersistenceError,
   captureSummaryDataPersistenceError,
@@ -41,25 +42,42 @@ type ReplyThreadDeps = Pick<
   "mentionWorkflows" | "services" | "storage"
 >;
 
+/** Adds each post to `replyTweetIds` and to the mention, so a later failure keeps them. */
 function createReplyThread(params: {
-  deps: Pick<ProcessTwitterMentionDeps, "services">;
+  deps: ReplyThreadDeps;
+  mentionId: string;
   mentionTweetId: string;
   replies: string[];
-}): Effect.Effect<string[], unknown> {
+  replyTweetIds: string[];
+}): Effect.Effect<void, unknown> {
+  const { deps, mentionId, replyTweetIds } = params;
   return Effect.gen(function* () {
-    const replyIds: string[] = [];
     let previousTweetId = params.mentionTweetId;
 
     for (const reply of params.replies) {
-      const createdPost = yield* params.deps.services.twitterBot.createPost({
-        text: reply,
-        inReplyToTweetId: previousTweetId,
-      });
-      replyIds.push(createdPost.id);
-      previousTweetId = createdPost.id;
+      previousTweetId = yield* deps.services.twitterBot
+        .createPost({ text: reply, inReplyToTweetId: previousTweetId })
+        .pipe(
+          Effect.tap(({ id }) => {
+            replyTweetIds.push(id);
+            return updateMentionRow(mentionId, deps, {
+              reply_thread_tweet_ids: replyTweetIds,
+            }).pipe(
+              // The next write has this ID too.
+              Effect.catch((error) =>
+                Effect.sync(() =>
+                  deps.services.backendSentry.captureException(error, {
+                    context: "twitter-bot:store-reply-id",
+                    extras: { mentionId },
+                  }),
+                ),
+              ),
+            );
+          }),
+          Effect.map(({ id }) => id),
+          Effect.uninterruptible,
+        );
     }
-
-    return replyIds;
   });
 }
 
@@ -356,6 +374,7 @@ function buildRepliesForTranscriptSourceBundle(params: {
 
 export function buildAndPostTranscriptSourceThreads(params: {
   deps: ReplyThreadDeps;
+  mentionId: string;
   mentionTweetId: string;
   intent: TwitterBotMentionIntent;
   targetContentEntityId: string;
@@ -403,14 +422,16 @@ export function buildAndPostTranscriptSourceThreads(params: {
 
       if (!firstReplyText) {
         firstReplyText = sourceReplies[0];
+        yield* markReplyStarted(params.mentionId, params.deps, params.intent);
       }
 
-      const sourceReplyTweetIds = yield* createReplyThread({
+      yield* createReplyThread({
         deps: params.deps,
+        mentionId: params.mentionId,
         mentionTweetId: params.mentionTweetId,
         replies: sourceReplies,
+        replyTweetIds,
       });
-      replyTweetIds.push(...sourceReplyTweetIds);
     }
 
     const ensuredFirstReplyText = firstReplyText;

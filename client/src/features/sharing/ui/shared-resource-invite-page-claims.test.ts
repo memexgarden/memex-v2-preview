@@ -4,6 +4,7 @@ import {
   runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { SharedInviteRouteLogic } from "./shared-invite-route-logic";
 import { SharedResourceInvitePageLogic } from "./shared-resource-invite-page-logic";
 
 runOnTestServer();
@@ -90,21 +91,85 @@ it("opens the shared resource of a claimed invite", async () => {
   expect(capturedErrors).toEqual([]);
 });
 
-it("shows and reports one time that another account has the invite", async () => {
-  const { logic, sql, navigate, inviteId, secondUser, capturedErrors } =
-    await setupInvitePage();
-  await sql.query(
-    `update public.shared_resource_invites
-        set accepted_by_user_id = $2, accepted_at = now() where id = $1`,
-    [inviteId, secondUser.id],
-  );
-  await logic.initialize();
-  await expect.poll(() => logic.state.loadState).toBe("error");
-  expect(logic.state.errorMessage).toContain(
-    "This shared invite has already been claimed",
-  );
-  await expect.poll(() => capturedErrors).toHaveLength(1);
+it.each([
+  {
+    refusal: "another account has the invite",
+    change: "accepted_by_user_id = invited_by_user_id, accepted_at = now()",
+    text: "Another account already accepted this invite. Ask the sender for a new one.",
+  },
+  {
+    refusal: "the invite is for another address",
+    change: "invited_email_normalized = 'invited@example.com'",
+    text: "This invite only opens for the email address it was sent to. Sign in with that address.",
+  },
+  {
+    refusal: "the owner revoked the invite",
+    change: "revoked_at = now()",
+    text: "Shared invite not found. This link may be invalid, expired, or has been revoked.",
+  },
+])(
+  "says in both places that $refusal, without a report",
+  async ({ change, text }) => {
+    const app = await setupInvitePage();
+    const { logic, inputs, sql, inviteId, bgModules, navigate } = app;
+    await sql.query(
+      `update public.shared_resource_invites set ${change} where id = $1`,
+      [inviteId],
+    );
+    const route = new SharedInviteRouteLogic({
+      auth: bgModules.auth,
+      errorHandling: bgModules.errorHandling,
+      initialInputs: {
+        key: inviteId,
+        pathname: "/invite",
+        searchString: `?key=${inviteId}`,
+        search: inputs.search,
+        navigate,
+        buildAuthRedirectPath: () => "/sign-in",
+      },
+    });
+    onTestFinished(() => route.cleanup());
+
+    for (const place of [logic, route]) {
+      await place.initialize();
+      await expect.poll(() => place.state.errorMessage).toBe(text);
+    }
+    expect(navigate).not.toHaveBeenCalled();
+    expect(app.capturedErrors).toEqual([]);
+  },
+);
+
+it("shows an unknown public link to a visitor, without a report", async () => {
+  const app = await setupSharedReadApp({ visitor: true });
+  const { bgModules, services, capturedErrors } = app;
+  const key = crypto.randomUUID().replaceAll("-", "");
+  const navigate = vi.fn();
+  const route = new SharedInviteRouteLogic({
+    auth: bgModules.auth,
+    errorHandling: bgModules.errorHandling,
+    initialInputs: {
+      key,
+      pathname: "/invite",
+      searchString: `?key=${key}`,
+      search: bgModules.search,
+      navigate,
+      buildAuthRedirectPath: () => "/sign-in",
+    },
+  });
+  onTestFinished(() => route.cleanup());
+  expect(await services.auth.getCurrentUser()).toBeNull();
+
+  await route.initialize();
+  await expect
+    .poll(() => route.state.errorMessage)
+    .toBe(
+      "Shared invite not found. This link may be invalid, expired, or has been revoked.",
+    );
+  expect(await services.auth.getCurrentUser()).toMatchObject({
+    isAnonymous: true,
+  });
   expect(navigate).not.toHaveBeenCalled();
+  expect(capturedErrors).toEqual([]);
 });
 
 it("reports a claim that fails after the page closed", async () => {

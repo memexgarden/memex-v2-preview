@@ -307,23 +307,32 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   storeXSyncConnectProviderToken(
     params: Parameters<typeof storeXSyncConnectProviderToken>[1],
   ): Promise<void> {
-    return storeXSyncConnectProviderToken(this.deps.storage.auth, params);
+    return Effect.runPromise(
+      storeXSyncConnectProviderToken(this.deps.storage.auth, params),
+    );
   }
   storeXSyncConnectProviderTokenFromUrl(params: {
     search: string;
     hash: string;
   }): Promise<void> {
-    return storeXSyncConnectProviderTokenFromUrl(
-      this.deps.storage.auth,
-      params,
+    return Effect.runPromise(
+      storeXSyncConnectProviderTokenFromUrl(this.deps.storage.auth, params),
     );
   }
-  startXSyncConnect(): Promise<string> {
+  startXSyncConnect(params: { userId: string }): Promise<string> {
     const { crypto } = this.deps.services;
-    return startXSyncConnect({ authStorage: this.deps.storage.auth, crypto });
+    return Effect.runPromise(
+      startXSyncConnect({
+        authStorage: this.deps.storage.auth,
+        crypto,
+        userId: params.userId,
+      }),
+    );
   }
-  consumeXSyncConnectProviderToken() {
-    return consumeXSyncConnectProviderToken(this.deps.storage.auth);
+  consumeXSyncConnectProviderToken(params: { userId: string }) {
+    return Effect.runPromise(
+      consumeXSyncConnectProviderToken(this.deps.storage.auth, params),
+    );
   }
   protected async onInitialize() {
     const runSignal = this.signal;
@@ -374,6 +383,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async updateCachedCurrentUserSettings(params: {
     userId: string;
     settings: UserSettings;
+    isSave: boolean;
   }): Promise<void> {
     return Effect.runPromise(
       updateStoredUserSettings(this.operationContext(), params),

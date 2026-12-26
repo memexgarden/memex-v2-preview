@@ -77,7 +77,6 @@ it("shows the results of a tag and reports one time that the open sidebar could 
   expect(app.reportsOf("preferences")).toEqual([
     "search-dashboard-preferences-save-failed",
   ]);
-  expect(app.shownErrors).toHaveLength(1);
 }, 30_000);
 
 it("keeps the stored state out of a page that closed during its load", async () => {

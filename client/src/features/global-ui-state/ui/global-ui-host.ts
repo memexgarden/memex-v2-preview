@@ -29,6 +29,7 @@ import type { GlobalUINoteReferencesController } from "./global-ui-note-referenc
 import type { GlobalUIOptimisticNotesController } from "./global-ui-optimistic-notes-controller";
 import type { GlobalUINoteSaveRequestController } from "./global-ui-note-save-request-controller";
 import type { GlobalUIAnnotationSaveQueueController } from "./global-ui-annotation-save-queue-controller";
+import type { GlobalUIUnsavedNotesController } from "./global-ui-unsaved-notes-controller";
 import type { GlobalUIBackgroundListenersController } from "./global-ui-background-listeners-controller";
 import type { GlobalUIUrlImportsController } from "./global-ui-url-imports-controller";
 import type { GlobalUIContentRefreshController } from "./global-ui-content-refresh-controller";
@@ -115,7 +116,9 @@ export type GlobalUILinks = {
   hideUpgradeStatusOverlay: GlobalUIOverlayController["hideUpgradeStatusOverlay"];
   hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
   holdTab: GlobalUITabGuardsController["holdTab"];
-  keepDraftOfSlowSave: GlobalUIAnnotationSaveQueueController["keepDraftOfSlowSave"];
+  getUnsavedAnnotationSaveEntries: GlobalUIUnsavedNotesController["getUnsavedAnnotationSaveEntries"];
+  hasUnsavedAnnotationSaveEntry: GlobalUIUnsavedNotesController["hasUnsavedAnnotationSaveEntry"];
+  keepDraftOfSlowSave: GlobalUIUnsavedNotesController["keepDraftOfSlowSave"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   isAskAiDebugEnabled: GlobalUIPreferencesController["isAskAiDebugEnabled"];
   isDeferredBootBundleReleased: GlobalUIBootController["isDeferredBootBundleReleased"];
@@ -134,7 +137,7 @@ export type GlobalUILinks = {
   refreshGlobalState: GlobalUIGlobalLoadController["refreshGlobalState"];
   releaseDeferredBootBundle: GlobalUIBootController["releaseDeferredBootBundle"];
   remindWhenCreditsRunLow: GlobalUISaveNotificationController["remindWhenCreditsRunLow"];
-  removeUnsavedAnnotationSaveEntries: GlobalUIAnnotationSaveQueueController["removeUnsavedAnnotationSaveEntries"];
+  removeUnsavedAnnotationSaveEntries: GlobalUIUnsavedNotesController["removeUnsavedAnnotationSaveEntries"];
   replaceLibraryResourceLoadState: GlobalUIBootController["replaceLibraryResourceLoadState"];
   reportContentChangesError: GlobalUIContentChangesController["reportContentChangesError"];
   requestUpgradeFlow: GlobalUIEntitlementsController["requestUpgradeFlow"];
@@ -171,7 +174,7 @@ export type GlobalUILinks = {
   takeLibraryBootBundle: GlobalUICurrentUserLoadController["takeLibraryBootBundle"];
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
-  upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
+  upsertUnsavedAnnotationSaveEntry: GlobalUIUnsavedNotesController["upsertUnsavedAnnotationSaveEntry"];
   withReleasableTab: GlobalUITabGuardsController["withReleasableTab"];
   withTabBlockingEffect: GlobalUITabGuardsController["withTabBlockingEffect"];
 };

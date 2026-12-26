@@ -227,8 +227,10 @@ export class OptionsPageLogic extends Logic<
   private requestPermissionAccess(): Promise<void> {
     const { bgModules, logger } = this.deps;
     const { signal } = this;
-    const showFailedAttempt = () =>
+    const showFailedAttempt = () => {
+      if (signal.aborted) return;
       this.setState({ isPermissionProcessing: false, autoAttemptFailed: true });
+    };
     return runCacheRead(
       Effect.gen(function* () {
         // Chrome needs the click, so nothing can wait before this request.
@@ -248,6 +250,7 @@ export class OptionsPageLogic extends Logic<
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed permission grant even after the options page closes.
             logger.error("Failed to grant the page permission", { error });
             showFailedAttempt();
           }),

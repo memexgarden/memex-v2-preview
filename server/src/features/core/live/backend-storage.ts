@@ -74,6 +74,8 @@ interface BackendStorageDeps extends ObjectStorageAccess {
   initDb: () => unknown; // For backward compatibility during migration
   db: BackendDatabaseClient;
   getServerTimestamp: () => number;
+  /** False for storage that outlives a request: profiles change meanwhile. */
+  keepUserProfiles?: boolean;
 }
 
 export function createBackendStorage(
@@ -100,7 +102,10 @@ export function createBackendStorage(
     xSync: deps.xSync,
     annotations: new AnnotationsStorage({ db: deps.db }),
     queryTracking: new QueryTrackingStorage({ db: deps.db }),
-    user: new UsersStorage(commonDeps),
+    user: new UsersStorage({
+      ...commonDeps,
+      keepProfiles: deps.keepUserProfiles,
+    }),
     faviconFetcher: new FaviconFetcherStorage({
       uploadObject: (params) => deps.objectStorage.upload(params),
     }),

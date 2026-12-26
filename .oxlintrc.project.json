@@ -102,6 +102,7 @@
           "server/services/railway/auth/provider-requests.mjs",
           // Process entry points and the servers and workers that they start.
           "client/touchpoints/extension/content-script-shared.ts",
+          "client/touchpoints/self-hosting/setup/configure.mjs",
           "client/touchpoints/web/app-shell-cache.ts",
           "client/touchpoints/web/dashboard-boot.ts",
           "server/launcher/activator.mjs",
@@ -134,19 +135,14 @@
     ]
   },
   "overrides": [
-    // Open layouts of the signal rule: `client/touchpoints/mobile` and
-    // `common` still have calls that do not check the signal, so no entry
-    // below covers them. Correct these calls, then add the layout here.
+    // Mobile still has calls that do not check the signal.
     // `client/src` has the rule in `.oxlintrc.json`.
-    {
-      "files": ["client/touchpoints/web/**/*.{js,jsx,ts,tsx}"],
-      "rules": { "stack/logic-signal": "error" }
-    },
     // Strict mode also rejects `this.signal` when code reads it after a wait.
     // Move each layout here, then `client/src`, when it has no finding left.
     {
       "files": [
-        "client/touchpoints/{extension,in-page-runtimes,obsidian}/**/*.{js,jsx,ts,tsx}"
+        "common/**/*.{js,jsx,ts,tsx}",
+        "client/touchpoints/{extension,in-page-runtimes,obsidian,web}/**/*.{js,jsx,ts,tsx}"
       ],
       "rules": { "stack/logic-signal": ["error", { "strict": true }] }
     }

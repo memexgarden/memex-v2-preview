@@ -240,13 +240,14 @@ export class ArxivContentScriptLogic extends Logic<
             }),
           catch: (error) => error,
         });
-      }).pipe(
-        Effect.catch((error) => {
-          button.textContent = SAVE_FAILED_BUTTON_LABEL;
-          return this.reportFailureEffect(error, "arxiv-save-pdf");
-        }),
-        Effect.ensuring(Effect.sync(() => button.removeAttribute("aria-busy"))),
-      ),
+      }),
+    ).pipe(
+      Effect.catch((error) => {
+        button.textContent = SAVE_FAILED_BUTTON_LABEL;
+        return this.reportFailureEffect(error, "arxiv-save-pdf");
+      }),
+      Effect.ensuring(Effect.sync(() => button.removeAttribute("aria-busy"))),
+      Effect.uninterruptible,
     );
   }
 

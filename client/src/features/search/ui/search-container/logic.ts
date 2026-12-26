@@ -229,7 +229,7 @@ export class SearchLogic extends Logic<
   claimTwitterAccount = this.parts.share.claimTwitterAccount;
   setSelectedReferenceMode = this.parts.view.setSelectedReferenceMode;
   toggleResultPreviewMode = this.parts.view.toggleResultPreviewMode;
-  selectResultEntity = this.parts.view.selectResultEntity;
+  selectResultEntity = this.parts.keyboard.selectResultEntity;
   setContainerWidth = this.parts.container.setContainerWidth;
   setObservedContainerElement =
     this.parts.container.setObservedContainerElement;
