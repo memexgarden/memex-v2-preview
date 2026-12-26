@@ -33,16 +33,6 @@ const makeSession = (
   providerRefreshToken: null,
 });
 
-const createDeferred = <T>() => {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-};
-
 type Setup = Awaited<ReturnType<typeof setupWelcomeScreenTest>>;
 
 const settle = async (t: Setup) => {
@@ -114,7 +104,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("does not enqueue the original failed URL when a delayed top-up purchase resolves after teardown", async () => {
     const { cloudSave, enqueue } = await setupOutOfCreditsFailure("user-1");
-    const offer = createDeferred<MobileUpgradeBridgeResult>();
+    const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
     let offerRequestId = "";
     let offerSource = "";
     vi.spyOn(
@@ -143,7 +133,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("does not enqueue the original failed URL for a replacement account after a delayed top-up restore", async () => {
     const { cloudSave, enqueue } = await setupOutOfCreditsFailure("user-1");
-    const offer = createDeferred<MobileUpgradeBridgeResult>();
+    const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
     let offerRequestId = "";
     let offerSource = "";
     vi.spyOn(
@@ -172,7 +162,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("does not enqueue the original failed URL or clear a current unrelated failure after a delayed top-up purchase", async () => {
     const { cloudSave, enqueue } = await setupOutOfCreditsFailure("user-1");
-    const offer = createDeferred<MobileUpgradeBridgeResult>();
+    const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
     let offerRequestId = "";
     let offerSource = "";
     vi.spyOn(
@@ -215,7 +205,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("does not present the upgrade offer when the account changes while syncUser is waiting", async () => {
     const { enqueue } = await setupOutOfCreditsFailure("user-1");
-    const sync = createDeferred<void>();
+    const sync = Promise.withResolvers<void>();
     vi.spyOn(t.app.services.revenuecat, "syncUser").mockImplementationOnce(
       () => sync.promise,
     );
@@ -234,7 +224,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("preserves legitimate retry after a delayed restore when the same account refreshes its session", async () => {
     const { cloudSave, enqueue } = await setupOutOfCreditsFailure("user-1");
-    const offer = createDeferred<MobileUpgradeBridgeResult>();
+    const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
     let offerRequestId = "";
     let offerSource = "";
     vi.spyOn(
@@ -266,7 +256,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("preserves already accepted enqueue work across teardown", async () => {
     const { cloudSave, enqueue } = await setupOutOfCreditsFailure("user-1");
-    const offer = createDeferred<MobileUpgradeBridgeResult>();
+    const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
     let offerRequestId = "";
     let offerSource = "";
     vi.spyOn(
@@ -278,8 +268,8 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
       return offer.promise;
     });
 
-    const acceptedSave = createDeferred<{
-      contentId: string;
+    const acceptedSave = Promise.withResolvers<{
+      ok: true;
       processingRequestId: string;
     }>();
     cloudSave.mockImplementationOnce(() => acceptedSave.promise);
@@ -301,7 +291,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
     await t.logic.cleanup();
     acceptedSave.resolve({
-      contentId: "content-1",
+      ok: true,
       processingRequestId: "proc-1",
     });
     await settle(t);
